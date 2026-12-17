@@ -1,0 +1,58 @@
+# Architecture
+
+## Module boundaries
+
+| Folder | Owns | May import |
+|---|---|---|
+| `src/sim` | Rules, physics, goalie and shooter models, scenarios, replays, tuning config | Only other `src/sim` files. No React, Three.js, DOM, `Math.random`, `Date.now`, or built-in trig. |
+| `src/render` | Three.js scene via @react-three/fiber: rink, net, goalie, shooter, puck, cameras | `src/sim` (read-only), `src/ui/session` |
+| `src/ui` | React menus, HUD, result panel, settings, tutorial, keyboard/mouse input, the session runner, Zustand store | `src/sim`, `src/render`, `src/audio` |
+| `src/audio` | Web Audio synthesis of stick, puck, post and skate sounds | nothing from the app |
+| `tests/sim` | Vitest tests of `src/sim` (Node, no browser) | `src/sim` |
+| `tests/e2e` | Playwright smoke tests against the built site | the page only |
+
+`npm run lint` (`scripts/lint.mjs`) enforces the `src/sim` import and API bans.
+
+Zustand holds UI state only (screen, settings, last result). Per-frame state lives in the session object, never in React state.
+
+## Coordinate system
+
+Simulation units are feet and seconds. The NHL play-by-play layout:
+
+- Center ice at (0, 0). `x` runs along the length, -100 to 100. `y` runs across, -42.5 to 42.5. `z` is height above the ice.
+- Goal lines at x = -89 and 89. The player defends the net at x = +89 and faces -x.
+- Facing -x, the goalie's right is +y. A left-catching goalie wears the glove on the -y side.
+- Net opening: posts' inner edges at y = ±3, crossbar underside at z = 4. Post and crossbar are capsules centered on the goal line.
+- Puck: 3 in diameter, 1 in thick, 6 oz. For collision it is a sphere of the puck's radius; resting center height is half its thickness.
+
+Three.js is Y-up. The only conversion is `toThree()` in `src/render/coords.ts`: three = (x, z, -y). Both frames are right-handed.
+
+## Simulation loop
+
+- Fixed step of 240 Hz (`DT = 1/240`). `step(sim, input)` advances exactly one tick.
+- The page runs an accumulator: real time multiplied by the slow-motion scale (1, 0.5, 0.25) is consumed in whole ticks. The renderer interpolates between the previous and current snapshot by the leftover fraction.
+- Each tick, in order: apply input to the goalie, advance the shooter, integrate the puck, detect collisions, classify the outcome, emit sound events.
+- Puck forces: gravity and quadratic air drag while airborne; kinetic friction while sliding on the ice. Semi-implicit Euler.
+- Collision is swept. Each shape (goalie parts as oriented boxes, posts and crossbar as capsules) gives a convex signed distance. Along the tick's relative path (puck motion minus part motion), distance is convex in time: a golden-section search finds the minimum, then bisection finds the first contact time. The earliest contact across all shapes wins. Because the whole segment is tested, speed cannot tunnel through a part.
+- Outcomes: `save` (goalie touched it before any frame contact), `goal` (fully across the goal line inside the frame), `post` / `crossbar` (frame touched first, no goal), `miss` (past the goal line outside the frame, stopped, or timed out).
+- Determinism: a seeded generator (mulberry32) is the only randomness. Trig and `atan2` are polynomial implementations in `src/sim/math.ts`; only `+ - * /` and `Math.sqrt` (IEEE correctly rounded) are used for physics.
+- Render snapshot: after each tick `writeSnapshot()` fills a preallocated `Float64Array`. The renderer keeps two and blends them without allocating.
+
+## Replay format
+
+```ts
+interface Replay {
+  version: 1;
+  seed: number;          // uint32
+  scenario: Scenario;    // shooter, shot type, speed, release point, target, difficulty
+  inputs: InputFrame[];  // sorted by tick, one entry per change
+}
+interface InputFrame {
+  tick: number;          // the tick at which this input takes effect
+  keys: number;          // bitmask of goalie actions
+  aimLat: number;        // hand target, integer 1/256 ft, goalie-local (+ = goalie's right)
+  aimH: number;          // hand target height, integer 1/256 ft above the ice
+}
+```
+
+An input stays active until the next frame. Aim is quantized to integers so a replay round-trips through JSON exactly. `runReplay(replay)` re-runs the simulation and returns the result; instant replay plays the same log back through the live renderer. Goalie height is part of the scenario, because it changes the goalie's geometry.

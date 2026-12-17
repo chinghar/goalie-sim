@@ -1,0 +1,48 @@
+# Goalie Sim
+
+First-person hockey goalie simulator in the browser. See `docs/FEATURES.md` (all milestones) and `docs/ARCHITECTURE.md`.
+
+## Current milestone
+
+Milestone 1: Core Simulator. Do not start Milestone 2 or later without the owner's approval.
+
+## Critical rules
+
+- Build only the current milestone, then stop. Never start a later milestone without approval.
+- The simulation is deterministic: the same seed, scenario and input log always give the same result.
+- `src/sim` never imports React, Three.js or any browser API.
+- In `src/sim`, never use `Math.random`, `Date.now` or built-in trig (`Math.sin/cos/tan/atan2/pow/exp/hypot`). Use `src/sim/rng.ts` and `src/sim/math.ts`.
+- No NHL or team logos, real jersey designs or copied broadcast assets. Generic uniforms only.
+- Never claim that the site improves real goaltending.
+- Build only what is requested: no extra features, abstractions or placeholder UI for future milestones.
+- All tuning values live in `src/sim/config.ts`.
+- Rendering code creates no new objects per frame inside `useFrame`.
+- Ask before: deleting files you did not create, adding a dependency that is not pre-approved, adding a backend/database/login/paid service, deploying or pushing, or changing the Simulation Spec.
+- Never read or modify `.env` files or anything outside this project.
+
+## Commands
+
+```
+npm run dev        # Vite dev server
+npm run build      # typecheck + production build to dist/
+npm run typecheck  # tsc --noEmit
+npm run lint       # scripts/lint.mjs: sim purity + per-frame allocation rules
+npm test           # Vitest simulation tests
+npm run e2e        # Playwright smoke tests (builds and serves dist/)
+```
+
+## Layout
+
+```
+src/sim/     simulation: math, rng, config, shapes, puck, goalie, shooter, scenario, sim, replay
+src/render/  Three.js scene (react-three-fiber), coords.ts holds the only sim->Three conversion
+src/ui/      React app, menus, HUD, input, session runner, Zustand store, CSS modules
+src/audio/   Web Audio synthesized sounds
+tests/sim/   Vitest
+tests/e2e/   Playwright
+docs/        FEATURES.md, ARCHITECTURE.md
+```
+
+## Units
+
+Feet and seconds. Center ice (0,0); x along the length; y across; z up. The player's net is at x = +89.

@@ -1,0 +1,103 @@
+# Features
+
+Checklist of every planned feature, grouped by milestone. Only Milestone 1 is in progress.
+
+## Milestone 1: Core Simulator (in progress)
+
+- [ ] First-person camera at eye height, with goalie height adjustable from 5'6" to 6'8"
+- [ ] Stances: standing, crouch, butterfly, post play. Each changes eye level and net coverage.
+- [ ] Regulation rink, lines, crease, net, and boards
+- [ ] Visible pads, glove, blocker, and stick, built from simple geometry
+- [ ] One animated shooter built from simple geometry, left- or right-handed, with a readable windup and release
+- [ ] Shot types: wrist, snap, slap, backhand. Each has its own windup time and speed range.
+- [ ] Adjustable shot speed, release point, and target
+- [ ] Save, goal, post, crossbar, and miss detection
+- [ ] Presets: point shot, slot shot, breakaway
+- [ ] Free play and repeat-shot drill
+- [ ] Three difficulty levels and slow motion at 0.25x and 0.5x
+- [ ] Instant replay from goalie, shooter, and overhead cameras
+- [ ] Result panel: outcome, shot speed, shot location on the net, first reaction time
+- [ ] Sounds for stick, puck, post, and skates, synthesized with Web Audio
+- [ ] Playable with no signup, with a control tutorial under 60 seconds
+- [ ] Low, medium, and high graphics settings
+- [ ] Input-lag calibration, with the offset applied to displayed reaction times
+- [ ] Visual style: clean, cold arena lighting, high puck-to-ice contrast, minimal HUD that never covers the shooter or net
+
+## Milestone 2: Training and Stats
+
+- [ ] Save percentage by net zone, shot type, distance, screen, and side
+- [ ] Reaction and anticipation trends, goals saved above expected, session history, data export
+- [ ] Shot-reading drill: view freezes or blacks out at release and the user predicts the location
+- [ ] Angle and depth drill, puck tracking through traffic
+- [ ] Adaptive difficulty targeting weak spots, warm-up routines, daily challenges
+- [ ] Puck's-eye view, angle lines, net coverage percentage, suggested position comparison
+- [ ] Feedback separating late reactions, bad reads, and bad positioning
+- [ ] One-timers, spin, wobbling and knuckling pucks, deflections, tips, screens, equipment-based rebounds, board and ice bounces
+- [ ] Simple "pick the save" mode for beginners
+- [ ] Gamepad and touch controls
+
+## Milestone 3: Scenario Creator
+
+- [ ] Top-down rink editor: drag players, draw skating and passing paths, place the shot
+- [ ] Instant switch between editor and goalie view
+- [ ] Save and share by link, with the scenario encoded in the URL
+- [ ] Timeline for passes, screens, and releases
+- [ ] Randomization ranges, templates, remixing
+- [ ] 2-on-1, power play, cross-ice pass, wraparound, net-front scramble, and shootout presets
+- [ ] Dekes, fakes, pass-or-shoot decisions
+- [ ] Defenders who block shots, screen, or take away lanes
+- [ ] Shooter tendencies and skill levels
+- [ ] Text-to-scenario
+- [ ] Scenario recreation from game clips or shot-location data
+
+## Milestone 4: Daily Shootout
+
+- [ ] One real NHL shootout per day, identical for everyone, with a reset countdown
+- [ ] Real shooter order, handedness, shot types, and results
+- [ ] Three rounds, then sudden death
+- [ ] One attempt per shot, with practice unlocked afterward
+- [ ] User's results compared with the real goalie's
+- [ ] Spoiler-free emoji share card
+- [ ] Shooter scouting cards, guess-the-game bonus, streaks, percentile rank, friend leaderboards
+- [ ] Archive, themed days, crowd-based difficulty rating
+- [ ] Server-side score checking by re-running the input log
+- [ ] Separate leaderboards for mouse, touch, controller, and VR
+- [ ] Admin tool to review and fix scenarios before publishing, with several weeks queued and offseason coverage
+- [ ] Data notes: the unofficial endpoint is https://api-web.nhle.com/v1/gamecenter/{gameId}/play-by-play. Fetch and inspect a real response before designing around it. Store processed copies and never call it from the browser. Check whether shootout goals have tracking data. Do not assume they do.
+
+## Milestone 5: Real Game Scenarios
+
+- [ ] Segments of 15-60 seconds with real score, period, clock, and strength
+- [ ] Objectives: survive, allow no more than one goal, or beat the real result
+- [ ] Pre-scenario briefing and scorebug
+- [ ] Full sequences with zone entries, passes, screens, rebounds, and line changes
+- [ ] Filters by team, season, goalie, situation, and difficulty
+- [ ] Collections: overtime winners, Game 7s, penalty kills, famous saves
+- [ ] "Last night in the NHL" generated from new games
+- [ ] Goalie Gauntlet: every shot one goalie faced in a game
+- [ ] Replay mode: the play stays fixed and each shot is judged separately
+- [ ] Live mode: AI takes over after the first different outcome
+- [ ] Accuracy label on every scenario: Tracked, Reconstructed, or Simulated
+- [ ] Mix goals with saves and misses, so users cannot assume every shot scores
+- [ ] Scoring weighted by shot difficulty
+- [ ] Side-by-side comparison with the real play and a link to the official highlight
+- [ ] Automatic ranking of games by drama
+- [ ] Data notes: tracking appears to be available for goals only. Reconstruct motion for other events from play-by-play data and label it honestly.
+
+## Milestone 6: Platform and Expansion
+
+- [ ] Accounts, cloud saves, full-game mode
+- [ ] Head-to-head on identical shots, shooter vs. goalie multiplayer
+- [ ] Coach accounts, assigned drills, timestamped notes, team dashboards
+- [ ] Clip export, embeddable scenarios
+- [ ] Pads, mask, and jersey designer with original designs
+- [ ] Mask cage overlay, peripheral vision, focus blur, separate head tracking
+- [ ] Rink, lighting, crowd, and ice wear options
+- [ ] Youth, junior, and pro presets, plus outdoor, ball, and roller hockey
+- [ ] Spatial audio, crowd noise, teammate callouts
+- [ ] VR with tracked hands, experimental webcam body tracking
+- [ ] Mobile layout, offline support
+- [ ] Motion-sickness options, colorblind modes, remappable controls, captions
+- [ ] Moderation, privacy and parental controls
+- [ ] Free tier with paid coach and team features
+- [ ] Analytics, bug reporting, admin panel
