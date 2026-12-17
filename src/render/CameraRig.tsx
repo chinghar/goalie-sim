@@ -1,0 +1,50 @@
+import { useFrame, useThree } from '@react-three/fiber';
+import { useMemo } from 'react';
+import * as THREE from 'three';
+import { DEFAULT_CONFIG, NET, RINK } from '../sim/config';
+import { S_EYE, S_GOALIE, S_SHOOTER } from '../sim/snapshot';
+import { session } from '../ui/session';
+import { useStore } from '../ui/store';
+import { FP_FOV, FP_PITCH, REPLAY_FOV, toThree } from './coords';
+
+/** Live: first person from the goalie's eyes. Replay: goalie, shooter or overhead camera. */
+export function CameraRig() {
+  const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera;
+  const look = useMemo(() => new THREE.Vector3(), []);
+  useFrame(() => {
+    const v = session.view;
+    const st = useStore.getState();
+    const mode = st.replayActive ? st.camera : 'goalie';
+    const fov = mode === 'goalie' ? FP_FOV : REPLAY_FOV;
+    if (camera.fov !== fov) {
+      camera.fov = fov;
+      camera.updateProjectionMatrix();
+    }
+    if (mode === 'goalie') {
+      toThree(v[S_EYE], v[S_EYE + 1], v[S_EYE + 2], camera.position);
+      camera.rotation.order = 'YXZ';
+      // Sim facing angle is PI + alpha; a Three camera looks down -Z, so subtract PI/2.
+      camera.rotation.set(-FP_PITCH, Math.PI + v[S_GOALIE + 2] - Math.PI / 2, 0);
+      return;
+    }
+    if (mode === 'shooter') {
+      const fc = v[S_SHOOTER + 2], fs = v[S_SHOOTER + 3];
+      // Behind and to the side away from the puck, so the shooter's body doesn't block the net.
+      const ps = v[S_SHOOTER + 7] === 3 ? -v[S_SHOOTER + 6] : v[S_SHOOTER + 6];
+      const back = DEFAULT_CONFIG.shooter.carryForward + 8, side = -ps * 5.5;
+      toThree(v[S_SHOOTER] - fc * back + fs * side, v[S_SHOOTER + 1] - fs * back - fc * side, 7.5, camera.position);
+      toThree(RINK.goalLineX, 0, NET.height / 2, look);
+    } else {
+      // Straight down over the shot, with sim +y as screen up: the shot runs left to right mid-screen.
+      const mid = (v[S_SHOOTER] + RINK.goalLineX) / 2, midY = v[S_SHOOTER + 1] / 2;
+      toThree(mid, midY, 42, camera.position);
+      toThree(mid, midY, 0, look);
+      camera.up.set(0, 0, -1);
+      camera.lookAt(look);
+      camera.up.set(0, 1, 0);
+      return;
+    }
+    camera.lookAt(look);
+  });
+  return null;
+}

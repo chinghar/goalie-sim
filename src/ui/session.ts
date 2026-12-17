@@ -1,0 +1,141 @@
+import { playEvent } from '../audio/sfx';
+import { AIM_PLANE_DIST, FP_FOV, FP_PITCH } from '../render/coords';
+import { AIM_UNITS_PER_FT, DT, TICK_HZ } from '../sim/config';
+import { goalieEye } from '../sim/goalie';
+import { KEY, type InputFrame, type InputState } from '../sim/input';
+import { createCursor, inputAt, recordInput, type InputCursor, type Replay } from '../sim/replay';
+import type { Scenario } from '../sim/scenario';
+import { createSim, getResult, step, type Sim } from '../sim/sim';
+import { S_DISCRETE, S_GOALIE, S_SIZE, writeSnapshot } from '../sim/snapshot';
+import { useStore } from './store';
+
+const TAN_HALF_V = Math.tan((FP_FOV * Math.PI) / 360);
+
+/** Runs the sim at 240 Hz against real time, records input, and plays replays. Not React state. */
+class Session {
+  sim: Sim | null = null;
+  mode: 'idle' | 'live' | 'replay' = 'idle';
+  lastReplay: Replay | null = null;
+  paused = false;
+  /** Held movement keys (KEY bits), from the keyboard. */
+  keys = 0;
+  stand = false;
+  pointerX = 0;
+  pointerY = 0;
+  pointerMoved = false;
+  aspect = 1.6;
+  replaySpeed: 1 | 0.5 | 0.25 = 1;
+  prev = new Float64Array(S_SIZE);
+  cur = new Float64Array(S_SIZE);
+  view = new Float64Array(S_SIZE);
+  private log: InputFrame[] = [];
+  private cursor: InputCursor | null = null;
+  private acc = 0;
+  private eventIdx = 0;
+  private notified = false;
+  private input: InputState = { keys: 0, aimLat: 0, aimH: 0 };
+  private eye = new Float64Array(3);
+
+  /** Show a shot setup without running it (menu background). */
+  preview(scenario: Scenario): void {
+    this.sim = createSim(scenario, 1);
+    this.mode = 'idle';
+    this.reset();
+  }
+
+  startShot(scenario: Scenario, seed: number): void {
+    this.sim = createSim(scenario, seed);
+    this.mode = 'live';
+    this.log = [];
+    this.lastReplay = { version: 1, seed: this.sim.seed, scenario, inputs: this.log };
+    this.reset();
+    useStore.getState().set({ result: null, replayActive: false, replayResult: null, camera: 'goalie' });
+  }
+
+  startReplay(): boolean {
+    const r = this.lastReplay;
+    if (!r || !this.sim || this.sim.phase !== 'done' || this.mode === 'idle') return false;
+    const sim = createSim(r.scenario, r.seed);
+    const cursor = createCursor(r.inputs);
+    // Start 1.5 s before release.
+    const from = Math.max(0, sim.shot.releaseTick - Math.round(1.5 * TICK_HZ));
+    while (sim.tick < from) step(sim, inputAt(cursor, sim.tick));
+    this.sim = sim;
+    this.cursor = cursor;
+    this.mode = 'replay';
+    this.reset();
+    this.eventIdx = sim.events.length;
+    useStore.getState().set({ replayActive: true, replayResult: null });
+    return true;
+  }
+
+  private reset(): void {
+    this.acc = 0;
+    this.eventIdx = 0;
+    this.notified = false;
+    writeSnapshot(this.sim!, this.cur);
+    this.prev.set(this.cur);
+    this.view.set(this.cur);
+  }
+
+  /** Map the pointer to a hand target on a plane ahead of the eye, in goalie-local units. */
+  private liveInput(sim: Sim): InputState {
+    const g = sim.goalie;
+    goalieEye(g, this.eye);
+    const ex = this.eye[0] - g.x, ey = this.eye[1] - g.y;
+    const eyeL = ex * g.rx + ey * g.ry;
+    const eyeZ = this.eye[2];
+    const sp = Math.sin(FP_PITCH), cp = Math.cos(FP_PITCH);
+    const ny = this.pointerY * TAN_HALF_V;
+    const dirF = cp + ny * sp;
+    const dirL = this.pointerX * TAN_HALF_V * this.aspect;
+    const dirU = -sp + ny * cp;
+    const t = AIM_PLANE_DIST / Math.max(0.2, dirF);
+    const inp = this.input;
+    inp.keys = this.keys | (this.stand ? KEY.STAND : 0);
+    inp.aimLat = this.pointerMoved ? Math.round((eyeL + dirL * t) * AIM_UNITS_PER_FT) : 0;
+    inp.aimH = this.pointerMoved ? Math.round(Math.max(0, eyeZ + dirU * t) * AIM_UNITS_PER_FT) : 0;
+    return inp;
+  }
+
+  /** Advance by real seconds; fills `view` with the interpolated snapshot. */
+  advance(realDt: number, liveScale: number): void {
+    const sim = this.sim;
+    if (!sim || this.paused || this.mode === 'idle') return;
+    const scale = this.mode === 'replay' ? this.replaySpeed : liveScale;
+    this.acc += Math.min(realDt, 0.1) * scale;
+    while (this.acc >= DT) {
+      this.acc -= DT;
+      if (sim.phase === 'done') { this.acc = 0; break; }
+      let inp: InputState;
+      if (this.mode === 'live') {
+        inp = this.liveInput(sim);
+        recordInput(this.log, sim.tick, inp);
+      } else inp = inputAt(this.cursor!, sim.tick);
+      this.prev.set(this.cur);
+      step(sim, inp);
+      writeSnapshot(sim, this.cur);
+      for (; this.eventIdx < sim.events.length; this.eventIdx++) {
+        const e = sim.events[this.eventIdx];
+        playEvent(e.kind, e.strength);
+      }
+      if (sim.outcome && !this.notified) {
+        this.notified = true;
+        const st = useStore.getState();
+        if (this.mode === 'live') st.set({ result: getResult(sim), resultScale: st.settings.timeScale as 1 | 0.5 | 0.25 });
+        else st.set({ replayResult: getResult(sim) });
+      }
+    }
+    const a = this.acc / DT;
+    const p = this.prev, c = this.cur, v = this.view;
+    for (let i = 0; i < S_SIZE; i++) v[i] = p[i] + (c[i] - p[i]) * a;
+    for (let k = 0; k < S_DISCRETE.length; k++) v[S_DISCRETE[k]] = c[S_DISCRETE[k]];
+    v[S_GOALIE + 2] = p[S_GOALIE + 2] + (c[S_GOALIE + 2] - p[S_GOALIE + 2]) * a;
+  }
+
+  get phase(): Sim['phase'] | null {
+    return this.sim ? this.sim.phase : null;
+  }
+}
+
+export const session = new Session();

@@ -1,0 +1,45 @@
+import { nextShot, startTutorial } from './actions';
+import css from './app.module.css';
+import { DIFFS, MODES, PRESETS, Segmented } from './Segmented';
+import { session } from './session';
+import { useStore } from './store';
+import { currentScenario } from './actions';
+
+export function Menu() {
+  const settings = useStore((s) => s.settings);
+  const setSettings = useStore((s) => s.setSettings);
+  const set = useStore((s) => s.set);
+  const change = (p: Parameters<typeof setSettings>[0]) => {
+    setSettings(p);
+    session.preview(currentScenario());
+  };
+  return (
+    <div className={css.menu}>
+      <h1 className={css.title}>Goalie Sim</h1>
+      <p className={css.sub}>Face shots in first person from the crease. No signup.</p>
+      <button type="button" className={css.primary} onClick={() => nextShot()}>
+        Face a shot
+      </button>
+      <button type="button" className={css.secondary} onClick={startTutorial}>
+        Controls tutorial (under 60 s)
+      </button>
+      <div className={css.row}>
+        <span className={css.label}>Mode</span>
+        <Segmented value={settings.mode} options={MODES} onChange={(mode) => change({ mode })} />
+      </div>
+      <div className={css.row}>
+        <span className={css.label}>Shot</span>
+        <Segmented value={settings.preset} options={PRESETS} onChange={(preset) => change({ preset })} />
+      </div>
+      <div className={css.row}>
+        <span className={css.label}>Difficulty</span>
+        <Segmented value={settings.difficulty} options={DIFFS} onChange={(difficulty) => change({ difficulty })} />
+      </div>
+      <div className={css.links}>
+        <button type="button" className={css.link} onClick={() => set({ panel: 'setup' })}>Shot setup</button>
+        <button type="button" className={css.link} onClick={() => set({ panel: 'settings' })}>Settings</button>
+        <button type="button" className={css.link} onClick={() => set({ screen: 'calibrate' })}>Calibrate input lag</button>
+      </div>
+    </div>
+  );
+}

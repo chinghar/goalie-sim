@@ -158,10 +158,10 @@ export function updateGoalie(g: GoalieState, input: InputState, track: boolean, 
   writeWorld(g);
 }
 
-/** Eye position (world), written to out[0..2]: just ahead of the head center. */
+/** Eye position (world), written to out[0..2]: at the head center, slightly raised. */
 export function goalieEye(g: GoalieState, out: Float64Array | number[], o = 0): void {
   const h = HEAD * 3;
-  out[o] = g.world[h] + g.fx * 0.15 * g.s;
-  out[o + 1] = g.world[h + 1] + g.fy * 0.15 * g.s;
+  out[o] = g.world[h];
+  out[o + 1] = g.world[h + 1];
   out[o + 2] = g.world[h + 2] + 0.05 * g.s;
 }

@@ -1,0 +1,50 @@
+import { KEY } from '../sim/input';
+import { nextShot, replay, togglePause } from './actions';
+import { session } from './session';
+import { useStore, type CameraMode } from './store';
+
+const KEYMAP: Record<string, number> = {
+  KeyA: KEY.LEFT, KeyD: KEY.RIGHT, KeyW: KEY.OUT, KeyS: KEY.IN,
+  ShiftLeft: KEY.TPUSH, ShiftRight: KEY.TPUSH, Space: KEY.BUTTERFLY, KeyQ: KEY.POST_L, KeyE: KEY.POST_R,
+};
+const CAMS: Record<string, CameraMode> = { Digit1: 'goalie', Digit2: 'shooter', Digit3: 'overhead' };
+
+/** Keyboard and pointer listeners. Returns a cleanup function. */
+export function attachInput(target: HTMLElement): () => void {
+  const down = (e: KeyboardEvent) => {
+    const st = useStore.getState();
+    if (st.screen !== 'play') return;
+    if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
+    const bit = KEYMAP[e.code];
+    if (bit) { session.keys |= bit; e.preventDefault(); return; }
+    if (e.repeat) return;
+    if (e.code === 'Escape') togglePause();
+    else if (st.panel) return;
+    else if (e.code === 'KeyR') replay();
+    else if (e.code === 'KeyN') nextShot();
+    else if (e.code === 'KeyC') session.stand = !session.stand;
+    else if (CAMS[e.code] && st.replayActive) st.set({ camera: CAMS[e.code] });
+  };
+  const up = (e: KeyboardEvent) => {
+    const bit = KEYMAP[e.code];
+    if (bit) session.keys &= ~bit;
+  };
+  const blur = () => { session.keys = 0; };
+  const move = (e: PointerEvent) => {
+    const r = target.getBoundingClientRect();
+    session.pointerX = ((e.clientX - r.left) / r.width) * 2 - 1;
+    session.pointerY = -(((e.clientY - r.top) / r.height) * 2 - 1);
+    session.aspect = r.width / r.height;
+    session.pointerMoved = true;
+  };
+  window.addEventListener('keydown', down);
+  window.addEventListener('keyup', up);
+  window.addEventListener('blur', blur);
+  target.addEventListener('pointermove', move);
+  return () => {
+    window.removeEventListener('keydown', down);
+    window.removeEventListener('keyup', up);
+    window.removeEventListener('blur', blur);
+    target.removeEventListener('pointermove', move);
+  };
+}

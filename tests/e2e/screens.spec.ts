@@ -1,0 +1,37 @@
+import { expect, test } from '@playwright/test';
+
+// Captures every stance and replay camera at 1440x900 for visual review (test-results/screens).
+const dir = 'test-results/screens/';
+
+test('stance and replay camera screenshots', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: /Controls tutorial/ }).click(); // shooter waits during the tutorial
+  await page.getByTestId('tutorial').evaluate((el) => { (el as HTMLElement).style.display = 'none'; });
+  await page.mouse.move(720, 450);
+  await page.waitForTimeout(800);
+  await page.screenshot({ path: dir + 'stance-crouch.png' });
+  await page.keyboard.press('c');
+  await page.waitForTimeout(800);
+  await page.screenshot({ path: dir + 'stance-standing.png' });
+  await page.keyboard.press('c');
+  for (const [key, name] of [['Space', 'butterfly'], ['q', 'post-left'], ['e', 'post-right']] as const) {
+    await page.keyboard.down(key);
+    await page.waitForTimeout(1200);
+    await page.screenshot({ path: dir + `stance-${name}.png` });
+    await page.keyboard.up(key);
+    await page.waitForTimeout(800);
+  }
+
+  await page.locator('[data-testid=tutorial] button').evaluate((el) => (el as HTMLElement).click());
+  await expect(page.getByTestId('outcome')).toBeVisible({ timeout: 20_000 });
+  await page.waitForTimeout(1300);
+  for (const [key, name] of [['1', 'goalie'], ['2', 'shooter'], ['3', 'overhead']] as const) {
+    await page.keyboard.press('r');
+    await page.keyboard.press(key);
+    await page.waitForTimeout(1200);
+    await page.screenshot({ path: dir + `replay-${name}-windup.png` });
+    await expect(page.getByTestId('replay-outcome')).not.toHaveText('Replay: …', { timeout: 20_000 });
+    await page.screenshot({ path: dir + `replay-${name}-result.png` });
+    await page.waitForTimeout(1300);
+  }
+});

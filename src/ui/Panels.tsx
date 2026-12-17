@@ -1,0 +1,153 @@
+import { DEFAULT_CONFIG, SHOT_TYPES, type ShotType } from '../sim/config';
+import { closePanels, currentScenario, nextShot, toMenu } from './actions';
+import css from './app.module.css';
+import { NetDiagram } from './NetDiagram';
+import { DIFFS, MODES, PRESETS, SPEEDS, Segmented } from './Segmented';
+import { session } from './session';
+import { useStore } from './store';
+
+const feetInches = (ft: number) => {
+  const inches = Math.round(ft * 12);
+  return `${Math.floor(inches / 12)}'${inches % 12}"`;
+};
+
+function back(): void {
+  const st = useStore.getState();
+  if (st.screen === 'play') st.set({ panel: 'pause' });
+  else {
+    st.set({ panel: null });
+    session.preview(currentScenario());
+  }
+}
+
+export function Panels() {
+  const panel = useStore((s) => s.panel);
+  if (panel === 'pause') return <Pause />;
+  if (panel === 'settings') return <SettingsPanel />;
+  if (panel === 'setup') return <SetupPanel />;
+  return null;
+}
+
+function Pause() {
+  const set = useStore((s) => s.set);
+  return (
+    <div className={css.panel} data-testid="pause">
+      <h2>Paused</h2>
+      <button type="button" className={css.primary} onClick={closePanels}>Resume</button>
+      <button type="button" className={css.secondary} onClick={() => set({ panel: 'setup' })}>Shot setup</button>
+      <button type="button" className={css.secondary} onClick={() => set({ panel: 'settings' })}>Settings</button>
+      <button type="button" className={css.secondary} onClick={toMenu}>Main menu</button>
+    </div>
+  );
+}
+
+function SettingsPanel() {
+  const s = useStore((st) => st.settings);
+  const setSettings = useStore((st) => st.setSettings);
+  const set = useStore((st) => st.set);
+  const { minHeightFt, maxHeightFt } = DEFAULT_CONFIG.goalie;
+  return (
+    <div className={css.panel} data-testid="settings">
+      <h2>Settings</h2>
+      <div className={css.field}>
+        <span className={css.label}>Goalie height: {feetInches(s.heightFt)}</span>
+        <input type="range" min={Math.round(minHeightFt * 12)} max={Math.round(maxHeightFt * 12)} step={1}
+          value={Math.round(s.heightFt * 12)} onChange={(e) => setSettings({ heightFt: Number(e.target.value) / 12 })} aria-label="Goalie height in inches" />
+      </div>
+      <div className={css.row}>
+        <span className={css.label}>Graphics</span>
+        <Segmented value={s.quality} options={[['low', 'Low'], ['medium', 'Medium'], ['high', 'High']] as const} onChange={(quality) => setSettings({ quality })} />
+      </div>
+      <div className={css.row}>
+        <span className={css.label}>Game speed (slow motion)</span>
+        <Segmented value={s.timeScale} options={SPEEDS} onChange={(timeScale) => setSettings({ timeScale })} />
+      </div>
+      <div className={css.row}>
+        <span className={css.label}>Difficulty</span>
+        <Segmented value={s.difficulty} options={DIFFS} onChange={(difficulty) => setSettings({ difficulty })} />
+      </div>
+      <div className={css.row}>
+        <span className={css.label}>Mode</span>
+        <Segmented value={s.mode} options={MODES} onChange={(mode) => setSettings({ mode })} />
+      </div>
+      <div className={css.row}>
+        <span className={css.label}>Input lag offset: {s.lagMs} ms</span>
+        <button type="button" className={css.seg} onClick={() => set({ screen: 'calibrate', panel: null })}>Calibrate</button>
+        <button type="button" className={css.seg} onClick={() => setSettings({ lagMs: 0 })}>Reset</button>
+      </div>
+      <p className={css.note}>Height, difficulty and mode apply from the next shot.</p>
+      <button type="button" className={css.secondary} onClick={back}>Back</button>
+    </div>
+  );
+}
+
+function SetupPanel() {
+  const setup = useStore((s) => s.setup);
+  const preset = useStore((s) => s.settings.preset);
+  const setSetup = useStore((s) => s.setSetup);
+  const setSettings = useStore((s) => s.setSettings);
+  const screen = useStore((s) => s.screen);
+  const type = setup.shotType === 'auto' ? null : DEFAULT_CONFIG.shots[setup.shotType];
+  const relDefault = DEFAULT_CONFIG.presets[preset].release;
+  return (
+    <div className={css.panel} data-testid="setup">
+      <h2>Shot setup</h2>
+      <div className={css.row}>
+        <span className={css.label}>Preset</span>
+        <Segmented value={preset} options={PRESETS} onChange={(p) => setSettings({ preset: p })} />
+      </div>
+      <div className={css.field}>
+        <span className={css.label}>Shot type</span>
+        <select value={setup.shotType} onChange={(e) => setSetup({ shotType: e.target.value as ShotType | 'auto' })} aria-label="Shot type">
+          <option value="auto">Auto (from preset)</option>
+          {SHOT_TYPES.map((t) => (
+            <option key={t} value={t}>
+              {t[0].toUpperCase() + t.slice(1)} · windup {DEFAULT_CONFIG.shots[t].windup}s · {DEFAULT_CONFIG.shots[t].minMph}–{DEFAULT_CONFIG.shots[t].maxMph} mph
+            </option>
+          ))}
+        </select>
+      </div>
+      <div className={css.field}>
+        <label className={css.check}>
+          <input type="checkbox" checked={setup.speedMph === null} onChange={(e) => setSetup({ speedMph: e.target.checked ? null : type ? Math.round((type.minMph + type.maxMph) / 2) : 70 })} />
+          Speed from shot type and difficulty
+        </label>
+        {setup.speedMph !== null && (
+          <>
+            <span className={css.label}>Speed: {setup.speedMph} mph</span>
+            <input type="range" min={DEFAULT_CONFIG.minMph} max={110} value={setup.speedMph} onChange={(e) => setSetup({ speedMph: Number(e.target.value) })} aria-label="Shot speed" />
+          </>
+        )}
+      </div>
+      <div className={css.field}>
+        <label className={css.check}>
+          <input type="checkbox" checked={setup.release === null} onChange={(e) => setSetup({ release: e.target.checked ? null : { x: relDefault[0], y: relDefault[1] } })} />
+          Release point from preset
+        </label>
+        {setup.release !== null && (
+          <>
+            <span className={css.label}>Distance from goal line: {Math.round(89 - setup.release.x)} ft</span>
+            <input type="range" min={6} max={60} value={Math.round(89 - setup.release.x)} onChange={(e) => setSetup({ release: { ...setup.release!, x: 89 - Number(e.target.value) } })} aria-label="Release distance" />
+            <span className={css.label}>Across: {setup.release.y.toFixed(0)} ft ({setup.release.y < 0 ? "goalie's left" : setup.release.y > 0 ? "goalie's right" : 'center'})</span>
+            <input type="range" min={-30} max={30} value={setup.release.y} onChange={(e) => setSetup({ release: { ...setup.release!, y: Number(e.target.value) } })} aria-label="Release across" />
+          </>
+        )}
+      </div>
+      <div className={css.field}>
+        <label className={css.check}>
+          <input type="checkbox" checked={setup.target === null} onChange={(e) => setSetup({ target: e.target.checked ? null : { y: 0, z: 1 } })} />
+          Random target
+        </label>
+        {setup.target !== null && <p className={css.note}>Click the net to set the target.</p>}
+        {setup.target !== null && <NetDiagram y={setup.target.y} z={setup.target.z} width={300} onPick={(y, z) => setSetup({ target: { y, z } })} />}
+      </div>
+      <div className={css.row}>
+        <span className={css.label}>Shooter</span>
+        <Segmented value={setup.handedness} options={[['auto', 'Auto'], ['L', 'Left'], ['R', 'Right']] as const} onChange={(handedness) => setSetup({ handedness })} />
+      </div>
+      <p className={css.note}>Applies from the next shot.</p>
+      {screen === 'play' && <button type="button" className={css.primary} onClick={() => nextShot()}>Shoot it</button>}
+      <button type="button" className={css.secondary} onClick={back}>Back</button>
+    </div>
+  );
+}

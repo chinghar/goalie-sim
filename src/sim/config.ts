@@ -56,7 +56,7 @@ const p = (c: V3, e: V3): PartPose => ({ c, e });
 const PAD_UP: V3 = [0.35, 0.46, 1.3];
 const PAD_FLAT: V3 = [0.3, 1.3, 0.45];
 const HEAD_E: V3 = [0.35, 0.3, 0.42];
-const GLOVE_E: V3 = [0.3, 0.5, 0.55];
+const GLOVE_E: V3 = [0.25, 0.42, 0.6];
 const BLOCKER_E: V3 = [0.12, 0.35, 0.65];
 const BLADE_E: V3 = [0.15, 0.65, 0.13];
 
@@ -68,8 +68,8 @@ const postL: StancePose = {
   padR: p([0.3, 0.65, 0.9], [0.35, 0.46, 0.9]),
   torso: p([0.1, -0.3, 2.9], [0.45, 0.85, 1.0]),
   head: p([0.3, -0.3, 4.2], HEAD_E),
-  glove: p([1.5, -1.4, 3.0], GLOVE_E),
-  blocker: p([1.5, 1.2, 2.6], BLOCKER_E),
+  glove: p([1.9, -1.4, 3.0], GLOVE_E),
+  blocker: p([1.9, 1.2, 2.6], BLOCKER_E),
   blade: p([1.1, 0.2, 0.13], BLADE_E),
   paddle: p([1.05, 0.6, 0.8], [0.06, 0.15, 0.7]),
 };
@@ -94,8 +94,8 @@ export const STANCES: Record<StanceId, StancePose> = {
     padR: p([0.1, 0.5, 1.3], PAD_UP),
     torso: p([0, 0, 3.95], [0.45, 0.85, 1.15]),
     head: p([0.05, 0, 5.55], HEAD_E),
-    glove: p([1.7, -1.1, 3.9], GLOVE_E),
-    blocker: p([1.7, 1.1, 3.6], BLOCKER_E),
+    glove: p([2.3, -1.2, 3.8], GLOVE_E),
+    blocker: p([2.3, 1.2, 3.5], BLOCKER_E),
     blade: p([1.0, 0.15, 0.13], BLADE_E),
     paddle: p([0.9, 0.6, 1.0], [0.06, 0.15, 0.85]),
   },
@@ -104,8 +104,8 @@ export const STANCES: Record<StanceId, StancePose> = {
     padR: p([0.25, 0.75, 1.25], [0.35, 0.46, 1.25]),
     torso: p([0.3, 0, 3.15], [0.5, 0.9, 0.95]),
     head: p([0.5, 0, 4.45], HEAD_E),
-    glove: p([1.9, -1.2, 3.2], GLOVE_E),
-    blocker: p([1.9, 1.2, 2.9], BLOCKER_E),
+    glove: p([2.5, -1.25, 3.1], GLOVE_E),
+    blocker: p([2.5, 1.25, 2.8], BLOCKER_E),
     blade: p([1.4, 0.1, 0.13], BLADE_E),
     paddle: p([1.3, 0.55, 0.95], [0.06, 0.15, 0.8]),
   },
@@ -114,13 +114,13 @@ export const STANCES: Record<StanceId, StancePose> = {
     padR: p([0.45, 1.25, 0.45], PAD_FLAT),
     torso: p([0.15, 0, 2.6], [0.5, 0.9, 0.95]),
     head: p([0.35, 0, 3.9], HEAD_E),
-    glove: p([1.6, -1.35, 2.4], GLOVE_E),
-    blocker: p([1.6, 1.35, 2.1], BLOCKER_E),
+    glove: p([2.2, -1.35, 2.4], GLOVE_E),
+    blocker: p([2.2, 1.35, 2.1], BLOCKER_E),
     blade: p([1.2, 0, 0.13], BLADE_E),
     paddle: p([1.15, 0.5, 0.7], [0.06, 0.15, 0.6]),
   },
   postL,
-  postR: mirrorBody(postL, p([1.5, -1.2, 2.6], GLOVE_E), p([1.5, 1.4, 3.0], BLOCKER_E)),
+  postR: mirrorBody(postL, p([1.9, -1.2, 2.6], GLOVE_E), p([1.9, 1.4, 3.0], BLOCKER_E)),
 };
 
 export const DEFAULT_CONFIG = {

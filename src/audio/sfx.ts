@@ -1,0 +1,88 @@
+// Sounds synthesized with Web Audio: no audio files.
+
+type Kind = 'stick' | 'puck' | 'post' | 'skate' | 'net';
+
+let ctx: AudioContext | null = null;
+let master: GainNode | null = null;
+let noise: AudioBuffer | null = null;
+
+/** Create or resume the audio context. Call from a user gesture. */
+export function unlockAudio(): void {
+  if (!ctx) {
+    ctx = new AudioContext();
+    master = ctx.createGain();
+    master.gain.value = 0.6;
+    master.connect(ctx.destination);
+    noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+    const d = noise.getChannelData(0);
+    let s = 1;
+    for (let i = 0; i < d.length; i++) {
+      s = (s * 16807) % 2147483647;
+      d[i] = (s / 2147483647) * 2 - 1;
+    }
+  }
+  if (ctx.state === 'suspended') void ctx.resume();
+}
+
+function env(c: AudioContext, peak: number, attack: number, decay: number): GainNode {
+  const g = c.createGain();
+  const t = c.currentTime;
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(Math.max(0.0002, peak), t + attack);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + attack + decay);
+  g.connect(master!);
+  return g;
+}
+
+function noiseBurst(c: AudioContext, type: BiquadFilterType, freq: number, q: number, peak: number, attack: number, decay: number, sweepTo?: number): void {
+  const src = c.createBufferSource();
+  src.buffer = noise;
+  src.playbackRate.value = 0.7 + Math.random() * 0.6;
+  const f = c.createBiquadFilter();
+  f.type = type;
+  f.frequency.setValueAtTime(freq, c.currentTime);
+  if (sweepTo) f.frequency.exponentialRampToValueAtTime(sweepTo, c.currentTime + attack + decay);
+  f.Q.value = q;
+  src.connect(f);
+  f.connect(env(c, peak, attack, decay));
+  src.start();
+  src.stop(c.currentTime + attack + decay + 0.05);
+}
+
+function tone(c: AudioContext, freq: number, peak: number, attack: number, decay: number, type: OscillatorType = 'sine', bendTo?: number): void {
+  const o = c.createOscillator();
+  o.type = type;
+  o.frequency.setValueAtTime(freq, c.currentTime);
+  if (bendTo) o.frequency.exponentialRampToValueAtTime(bendTo, c.currentTime + attack + decay);
+  o.connect(env(c, peak, attack, decay));
+  o.start();
+  o.stop(c.currentTime + attack + decay + 0.05);
+}
+
+export function playEvent(kind: Kind, strength: number): void {
+  const c = ctx;
+  if (!c || !master || c.state !== 'running') return;
+  const s = Math.max(0.05, Math.min(1, strength));
+  switch (kind) {
+    case 'stick': // crack of the stick on the puck and ice
+      noiseBurst(c, 'highpass', 1800, 0.7, 0.5 + 0.5 * s, 0.002, 0.05 + 0.06 * s);
+      tone(c, 160, 0.35 * s + 0.1, 0.002, 0.08, 'triangle', 70);
+      break;
+    case 'puck': // rubber on padding
+      noiseBurst(c, 'lowpass', 700, 1, 0.3 + 0.6 * s, 0.002, 0.09);
+      tone(c, 190, 0.2 + 0.4 * s, 0.002, 0.1, 'sine', 90);
+      break;
+    case 'post': // metallic ring
+      for (const [f, a, d] of [[1180, 0.4, 1.1], [2710, 0.25, 0.8], [3960, 0.18, 0.6], [5230, 0.12, 0.45]] as const) {
+        tone(c, f, a * (0.4 + 0.6 * s), 0.001, d);
+      }
+      noiseBurst(c, 'highpass', 3000, 0.5, 0.4 * s, 0.001, 0.03);
+      break;
+    case 'skate': // blade scrape
+      noiseBurst(c, 'bandpass', 4200, 1.2, 0.12 + 0.25 * s, 0.02, 0.18 + 0.12 * s, 2200);
+      break;
+    case 'net': // puck into the mesh
+      noiseBurst(c, 'bandpass', 900, 0.8, 0.35, 0.01, 0.25, 400);
+      break;
+  }
+}

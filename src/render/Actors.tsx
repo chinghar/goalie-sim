@@ -1,0 +1,192 @@
+import { useFrame } from '@react-three/fiber';
+import { useMemo, useRef } from 'react';
+import * as THREE from 'three';
+import { DEFAULT_CONFIG, HEAD, PART_COUNT, PART_NAMES, PUCK, type PartName } from '../sim/config';
+import { S_GOALIE, S_PARTS, S_PUCK, S_SHOOTER } from '../sim/snapshot';
+import { session } from '../ui/session';
+import { useStore } from '../ui/store';
+import { toThree } from './coords';
+
+const unitBox = new THREE.BoxGeometry(1, 1, 1);
+const PAD = new THREE.MeshStandardMaterial({ color: '#f3f5f8', roughness: 0.55 });
+const TRIM = new THREE.MeshStandardMaterial({ color: '#c9d3df', roughness: 0.6 });
+const JERSEY = new THREE.MeshStandardMaterial({ color: '#2b3f5c', roughness: 0.8 });
+const MASK = new THREE.MeshStandardMaterial({ color: '#dfe3e8', roughness: 0.4, metalness: 0.2 });
+const STICK = new THREE.MeshStandardMaterial({ color: '#2a2d33', roughness: 0.6 });
+const NAVY = new THREE.MeshStandardMaterial({ color: '#2f4d78', roughness: 0.7 });
+/** Trim drawn inside each part's unit box (local X forward, Y up, Z to the goalie's right). */
+const TRIM_BOXES: Partial<Record<PartName, [number, number, number, number, number, number][]>> = {
+  glove: [[-0.52, 0.1, 0, 0.04, 0.6, 0.8], [0, -0.42, 0, 1.06, 0.18, 1.06]],
+  blocker: [[-0.52, 0, 0, 0.04, 0.75, 0.55], [0, -0.45, 0, 1.06, 0.12, 1.06]],
+  padL: [[0.51, 0.15, 0, 0.02, 0.06, 1.0], [0.51, -0.25, 0, 0.02, 0.06, 1.0]],
+  padR: [[0.51, 0.15, 0, 0.02, 0.06, 1.0], [0.51, -0.25, 0, 0.02, 0.06, 1.0]],
+  head: [[0.51, 0, 0, 0.02, 0.5, 0.8]],
+};
+const PART_MAT: Record<PartName, THREE.Material> = {
+  padL: PAD, padR: PAD, torso: JERSEY, head: MASK, glove: TRIM, blocker: PAD, blade: STICK, paddle: STICK,
+};
+
+/** Goalie parts as boxes, sized and placed from the sim snapshot. */
+export function Goalie() {
+  const refs = useRef<(THREE.Mesh | null)[]>(new Array(PART_COUNT).fill(null));
+  useFrame(() => {
+    const v = session.view;
+    const yaw = Math.PI + v[S_GOALIE + 2];
+    const st = useStore.getState();
+    const firstPerson = !st.replayActive || st.camera === 'goalie';
+    for (let i = 0; i < PART_COUNT; i++) {
+      const m = refs.current[i];
+      if (!m) continue;
+      const o = S_PARTS + i * 6;
+      toThree(v[o], v[o + 1], v[o + 2], m.position);
+      m.rotation.y = yaw;
+      m.scale.set(2 * v[o + 3], 2 * v[o + 5], 2 * v[o + 4]);
+      if (i === HEAD) m.visible = !firstPerson;
+    }
+  });
+  return (
+    <group>
+      {PART_NAMES.map((n, i) => (
+        <mesh key={n} ref={(el) => { refs.current[i] = el; }} geometry={unitBox} material={PART_MAT[n]} castShadow>
+          {TRIM_BOXES[n]?.map(([x, y, z, sx, sy, sz], k) => (
+            <mesh key={k} geometry={unitBox} material={NAVY} position={[x, y, z]} scale={[sx, sy, sz]} />
+          ))}
+        </mesh>
+      ))}
+    </group>
+  );
+}
+
+const puckGeo = new THREE.CylinderGeometry(PUCK.radius, PUCK.radius, PUCK.halfThickness * 2, 24);
+const puckMat = new THREE.MeshStandardMaterial({ color: '#050505', roughness: 0.6 });
+
+export function Puck() {
+  const ref = useRef<THREE.Mesh>(null);
+  useFrame(() => {
+    const v = session.view;
+    if (ref.current) toThree(v[S_PUCK], v[S_PUCK + 1], v[S_PUCK + 2], ref.current.position);
+  });
+  return <mesh ref={ref} geometry={puckGeo} material={puckMat} castShadow />;
+}
+
+// Shooter: built in its own frame (X forward, Y up, Z to its right).
+const SH = {
+  jersey: new THREE.MeshStandardMaterial({ color: '#8f2430', roughness: 0.8 }),
+  pants: new THREE.MeshStandardMaterial({ color: '#23262b', roughness: 0.8 }),
+  helmet: new THREE.MeshStandardMaterial({ color: '#15171a', roughness: 0.35 }),
+  skin: new THREE.MeshStandardMaterial({ color: '#c9d0d8', roughness: 0.7 }),
+  stick: new THREE.MeshStandardMaterial({ color: '#d8c49a', roughness: 0.6 }),
+  tape: new THREE.MeshStandardMaterial({ color: '#f5f5f5', roughness: 0.6 }),
+};
+const HANDS_FWD = 0.7, HANDS_UP = 3.0, HANDS_LAT = 0.45;
+const { carryForward, carryLateral } = DEFAULT_CONFIG.shooter;
+
+const ease = (t: number) => t * t * (3 - 2 * t);
+
+export function Shooter() {
+  const root = useRef<THREE.Group>(null);
+  const torso = useRef<THREE.Group>(null);
+  const swing = useRef<THREE.Group>(null);
+  const aim = useRef<THREE.Group>(null);
+  const shaft = useRef<THREE.Mesh>(null);
+  const blade = useRef<THREE.Mesh>(null);
+  const legL = useRef<THREE.Mesh>(null);
+  const legR = useRef<THREE.Mesh>(null);
+
+  // Stick rest pose for each (hand side, puck side): direction from the hands to the puck.
+  const rest = useMemo(() => {
+    const out: { q: THREE.Quaternion; len: number }[] = [];
+    for (const hand of [-1, 1]) for (const ps of [-1, 1]) {
+      const d = new THREE.Vector3(carryForward - HANDS_FWD, 0.05 - HANDS_UP, ps * carryLateral - hand * HANDS_LAT);
+      const len = d.length();
+      out.push({ q: new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, -1, 0), d.normalize()), len });
+    }
+    return out;
+  }, []);
+
+  useFrame(() => {
+    const v = session.view;
+    const g = root.current;
+    if (!g || !torso.current || !swing.current || !aim.current || !shaft.current || !blade.current || !legL.current || !legR.current) return;
+    const fc = v[S_SHOOTER + 2], fs = v[S_SHOOTER + 3];
+    const phase = v[S_SHOOTER + 4], prog = v[S_SHOOTER + 5];
+    const hand = v[S_SHOOTER + 6];
+    const backhand = v[S_SHOOTER + 7] === 3;
+    const type = v[S_SHOOTER + 7];
+    const ps = backhand ? -hand : hand; // side the puck is carried on
+    // Body: puck carry point minus the carry offset. Right of facing (fc, fs) is (fs, -fc).
+    const bx = v[S_SHOOTER] - fc * carryForward - fs * ps * carryLateral;
+    const by = v[S_SHOOTER + 1] + fc * ps * carryLateral;
+    toThree(bx, by, 0, g.position);
+    g.rotation.y = Math.atan2(fs, fc);
+
+    // Stick orientation.
+    const r = rest[(hand > 0 ? 2 : 0) + (ps > 0 ? 1 : 0)];
+    aim.current.position.set(0, 0, hand * HANDS_LAT);
+    aim.current.quaternion.copy(r.q);
+    shaft.current.scale.set(1, r.len, 1);
+    shaft.current.position.set(0, -r.len / 2, 0);
+    blade.current.position.set(0.25, -r.len + 0.08, 0);
+
+    // Windup and release, readable from the crease: slap lifts high, wrist and backhand drag back, snap is short.
+    const liftMax = type === 2 ? -1.9 : type === 1 ? -0.7 : -0.3;
+    const dragMax = type === 2 ? -0.1 : type === 1 ? -0.25 : -0.7;
+    let w = 0, follow = 0;
+    if (phase === 2) w = ease(prog);
+    else if (phase === 3) { w = 1 - ease(Math.min(1, prog * 6)); follow = ease(Math.min(1, prog * 4)); }
+    swing.current.rotation.set(0, ps * dragMax * w + ps * 0.6 * follow, liftMax * w + (type === 2 ? 1.2 : 0.9) * follow);
+    torso.current.rotation.y = -ps * 0.35 * w + ps * 0.3 * follow;
+
+    // Stride while skating in.
+    const stride = phase === 1 ? Math.sin(prog * 14) * 0.35 : 0;
+    legL.current.rotation.z = stride;
+    legR.current.rotation.z = -stride;
+  });
+
+  return (
+    <group ref={root}>
+      <mesh ref={legL} position={[0, 1.3, -0.35]} castShadow>
+        <boxGeometry args={[0.45, 2.6, 0.4]} />
+        <primitive object={SH.pants} attach="material" />
+      </mesh>
+      <mesh ref={legR} position={[0, 1.3, 0.35]} castShadow>
+        <boxGeometry args={[0.45, 2.6, 0.4]} />
+        <primitive object={SH.pants} attach="material" />
+      </mesh>
+      <group ref={torso}>
+        <mesh position={[0.1, 3.55, 0]} rotation-z={-0.25} castShadow>
+          <boxGeometry args={[0.85, 1.9, 1.45]} />
+          <primitive object={SH.jersey} attach="material" />
+        </mesh>
+        <mesh position={[0.4, 4.85, 0]} castShadow>
+          <sphereGeometry args={[0.42, 16, 12]} />
+          <primitive object={SH.helmet} attach="material" />
+        </mesh>
+        <mesh position={[0.78, 4.75, 0]}>
+          <boxGeometry args={[0.08, 0.42, 0.5]} />
+          <primitive object={SH.skin} attach="material" />
+        </mesh>
+        <mesh position={[0.45, 3.6, -0.75]} rotation-z={0.6} castShadow>
+          <boxGeometry args={[0.3, 1.4, 0.3]} />
+          <primitive object={SH.jersey} attach="material" />
+        </mesh>
+        <mesh position={[0.45, 3.6, 0.75]} rotation-z={0.6} castShadow>
+          <boxGeometry args={[0.3, 1.4, 0.3]} />
+          <primitive object={SH.jersey} attach="material" />
+        </mesh>
+        <group ref={swing} position={[HANDS_FWD, HANDS_UP, 0]}>
+          <group ref={aim}>
+            <mesh ref={shaft} castShadow>
+              <boxGeometry args={[0.1, 1, 0.07]} />
+              <primitive object={SH.stick} attach="material" />
+            </mesh>
+            <mesh ref={blade} castShadow>
+              <boxGeometry args={[0.95, 0.25, 0.06]} />
+              <primitive object={SH.tape} attach="material" />
+            </mesh>
+          </group>
+        </group>
+      </group>
+    </group>
+  );
+}

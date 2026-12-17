@@ -1,0 +1,67 @@
+.app { position: relative; width: 100vw; height: 100vh; }
+.canvas, .canvasPlay { position: absolute; inset: 0; }
+.canvasPlay { cursor: crosshair; }
+
+/* Menu: left column, leaves the shooter and net in view. */
+.menu { position: absolute; left: 32px; top: 32px; width: 340px; padding: 24px; border-radius: 10px;
+  background: rgba(10, 16, 24, 0.82); border: 1px solid rgba(160, 200, 240, 0.15); backdrop-filter: blur(6px); }
+.title { margin: 0 0 4px; font-size: 28px; letter-spacing: 0.02em; }
+.sub { margin: 0 0 20px; color: #9fb3c8; }
+.primary { width: 100%; padding: 14px; border: 0; border-radius: 8px; background: #3a9bf0; color: #fff;
+  font-size: 18px; font-weight: 600; cursor: pointer; }
+.primary:hover { background: #56acf5; }
+.secondary { width: 100%; margin-top: 8px; padding: 10px; border-radius: 8px; border: 1px solid #3a4a5c;
+  background: transparent; color: #dbe6f2; cursor: pointer; }
+.secondary:hover { background: rgba(255, 255, 255, 0.06); }
+.row { display: flex; gap: 6px; margin-top: 14px; align-items: center; flex-wrap: wrap; }
+.label { width: 100%; font-size: 12px; color: #8aa0b8; text-transform: uppercase; letter-spacing: 0.06em; }
+.seg { flex: 1; padding: 6px 8px; border-radius: 6px; border: 1px solid #33465a; background: transparent;
+  color: #cfdbe8; cursor: pointer; font-size: 13px; }
+.segOn { composes: seg; background: #24425f; border-color: #3a9bf0; color: #fff; }
+.links { display: flex; gap: 14px; margin-top: 18px; flex-wrap: wrap; }
+.link { padding: 0; border: 0; background: none; color: #7cc0f0; cursor: pointer; text-decoration: underline; }
+
+/* HUD: corners only, never over the shooter or net. */
+.hudTop { position: absolute; left: 16px; top: 12px; display: flex; gap: 10px; align-items: center; padding: 3px 8px;
+  border-radius: 6px; background: rgba(10, 16, 24, 0.6); font-size: 13px; color: #c5d4e3; pointer-events: none; }
+.badge { padding: 2px 8px; border-radius: 10px; background: rgba(58, 155, 240, 0.85); color: #fff; font-weight: 600; }
+.replayBar { position: absolute; left: 16px; top: 44px; display: flex; gap: 6px; align-items: center; }
+.small { padding: 3px 8px; border-radius: 5px; border: 1px solid #44586d; background: rgba(10, 16, 24, 0.7);
+  color: #dbe6f2; cursor: pointer; font-size: 12px; }
+.smallOn { composes: small; border-color: #3a9bf0; background: #24425f; }
+.keys { position: absolute; left: 16px; bottom: 12px; padding: 4px 8px; border-radius: 6px; background: rgba(10, 16, 24, 0.6);
+  font-size: 12px; color: #9fb3c8; pointer-events: none; max-width: 46vw; }
+.keys b { color: #e8eef5; font-weight: 600; }
+
+.result { position: absolute; right: 16px; bottom: 16px; width: 270px; padding: 14px 16px; border-radius: 10px;
+  background: rgba(10, 16, 24, 0.85); border: 1px solid rgba(160, 200, 240, 0.15); }
+.outcome { margin: 0; font-size: 26px; font-weight: 800; letter-spacing: 0.04em; }
+.save { color: #6fe0a0; }
+.goal { color: #ff6b6b; }
+.post, .crossbar { color: #ffd166; }
+.miss { color: #9fb3c8; }
+.meta { margin: 4px 0 8px; color: #b9c8d8; font-size: 13px; }
+.netBox { display: block; margin: 6px 0; }
+.btns { display: flex; gap: 8px; margin-top: 10px; }
+.btns button { flex: 1; }
+
+.panel { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 420px; max-height: 86vh;
+  overflow: auto; padding: 22px; border-radius: 10px; background: rgba(10, 16, 24, 0.95);
+  border: 1px solid rgba(160, 200, 240, 0.2); }
+.panel h2 { margin: 0 0 8px; font-size: 20px; }
+.field { margin-top: 14px; }
+.field input[type='range'] { width: 100%; }
+.field select { width: 100%; padding: 6px; background: #0f1823; color: #e8eef5; border: 1px solid #33465a; border-radius: 6px; }
+.note { font-size: 12px; color: #8aa0b8; margin-top: 6px; }
+.check { display: flex; gap: 6px; align-items: center; font-size: 13px; }
+
+.tutorial { position: absolute; left: 16px; bottom: 44px; width: 360px; padding: 14px 16px; border-radius: 10px;
+  background: rgba(10, 16, 24, 0.88); border: 1px solid #3a9bf0; }
+.tutorial p { margin: 6px 0 10px; font-size: 15px; }
+.progress { height: 3px; background: #24425f; border-radius: 2px; overflow: hidden; }
+.progress div { height: 100%; background: #3a9bf0; }
+
+.calib { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  background: rgba(6, 10, 15, 0.94); text-align: center; }
+.pulse { width: 120px; height: 120px; margin: 30px; border-radius: 50%; background: #1c2a3a; }
+.pulseOn { composes: pulse; background: #e8f4ff; }
