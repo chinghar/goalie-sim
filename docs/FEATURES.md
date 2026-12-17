@@ -1,27 +1,27 @@
 # Features
 
-Checklist of every planned feature, grouped by milestone. Only Milestone 1 is in progress.
+Checklist of every planned feature, grouped by milestone. Milestone 1 is built and awaiting review; later milestones are not started.
 
-## Milestone 1: Core Simulator (in progress)
+## Milestone 1: Core Simulator (built, awaiting review)
 
-- [ ] First-person camera at eye height, with goalie height adjustable from 5'6" to 6'8"
-- [ ] Stances: standing, crouch, butterfly, post play. Each changes eye level and net coverage.
-- [ ] Regulation rink, lines, crease, net, and boards
-- [ ] Visible pads, glove, blocker, and stick, built from simple geometry
-- [ ] One animated shooter built from simple geometry, left- or right-handed, with a readable windup and release
-- [ ] Shot types: wrist, snap, slap, backhand. Each has its own windup time and speed range.
-- [ ] Adjustable shot speed, release point, and target
-- [ ] Save, goal, post, crossbar, and miss detection
-- [ ] Presets: point shot, slot shot, breakaway
-- [ ] Free play and repeat-shot drill
-- [ ] Three difficulty levels and slow motion at 0.25x and 0.5x
-- [ ] Instant replay from goalie, shooter, and overhead cameras
-- [ ] Result panel: outcome, shot speed, shot location on the net, first reaction time
-- [ ] Sounds for stick, puck, post, and skates, synthesized with Web Audio
-- [ ] Playable with no signup, with a control tutorial under 60 seconds
-- [ ] Low, medium, and high graphics settings
-- [ ] Input-lag calibration, with the offset applied to displayed reaction times
-- [ ] Visual style: clean, cold arena lighting, high puck-to-ice contrast, minimal HUD that never covers the shooter or net
+- [x] First-person camera at eye height, with goalie height adjustable from 5'6" to 6'8"
+- [x] Stances: standing, crouch, butterfly, post play. Each changes eye level and net coverage.
+- [x] Regulation rink, lines, crease, net, and boards
+- [x] Visible pads, glove, blocker, and stick, built from simple geometry
+- [x] One animated shooter built from simple geometry, left- or right-handed, with a readable windup and release
+- [x] Shot types: wrist, snap, slap, backhand. Each has its own windup time and speed range.
+- [x] Adjustable shot speed, release point, and target
+- [x] Save, goal, post, crossbar, and miss detection
+- [x] Presets: point shot, slot shot, breakaway
+- [x] Free play and repeat-shot drill
+- [x] Three difficulty levels and slow motion at 0.25x and 0.5x
+- [x] Instant replay from goalie, shooter, and overhead cameras
+- [x] Result panel: outcome, shot speed, shot location on the net, first reaction time
+- [x] Sounds for stick, puck, post, and skates, synthesized with Web Audio
+- [x] Playable with no signup, with a control tutorial under 60 seconds
+- [x] Low, medium, and high graphics settings
+- [x] Input-lag calibration, with the offset applied to displayed reaction times
+- [x] Visual style: clean, cold arena lighting, high puck-to-ice contrast, minimal HUD that never covers the shooter or net
 
 ## Milestone 2: Training and Stats
 

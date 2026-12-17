@@ -55,3 +55,41 @@ test('pause, settings and shot setup open and close without errors', async ({ pa
   await expect(page.getByText(/Slap shot/)).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+test('input-lag calibration measures an offset and applies it', async ({ page }) => {
+  const errors = collectErrors(page);
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Calibrate input lag' }).click();
+  await page.getByRole('button', { name: 'Start' }).click();
+  // Tap ~40 ms after each beat (first beat 800 ms after Start, every 600 ms).
+  const t0 = Date.now();
+  for (let k = 0; k < 12; k++) {
+    const wait = 800 + k * 600 + 40 - (Date.now() - t0);
+    if (wait > 0) await page.waitForTimeout(wait);
+    await page.keyboard.press('Space');
+  }
+  await expect(page.getByText(/Measured offset: \d+ ms/)).toBeVisible({ timeout: 5000 });
+  const ms = Number((await page.getByText(/Measured offset/).textContent())!.match(/(\d+) ms/)![1]);
+  expect(ms).toBeGreaterThanOrEqual(10);
+  expect(ms).toBeLessThanOrEqual(150);
+  await page.getByRole('button', { name: 'Save' }).click();
+  await page.getByRole('button', { name: 'Settings' }).click();
+  await expect(page.getByText(`Input lag offset: ${ms} ms`)).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('repeat drill replays the identical shot on N', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Repeat drill' }).click();
+  await page.getByRole('button', { name: 'Face a shot' }).click();
+  const meta = page.getByTestId('result').locator('p').nth(1);
+  await expect(page.getByTestId('outcome')).toBeVisible({ timeout: 20_000 });
+  const first = await meta.textContent();
+  const firstSpot = await page.getByText(/^Location:/).textContent();
+  await page.waitForTimeout(1300);
+  await page.keyboard.press('n');
+  await expect(page.getByText(/Shot 2/)).toBeVisible();
+  await expect(page.getByTestId('outcome')).toBeVisible({ timeout: 20_000 });
+  expect(await meta.textContent()).toBe(first);
+  expect(await page.getByText(/^Location:/).textContent()).toBe(firstSpot);
+});
