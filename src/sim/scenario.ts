@@ -1,0 +1,30 @@
+import { type Difficulty, type PresetId, type ShotType, REFERENCE_HEIGHT_FT } from './config';
+
+/** A shot setup. Null fields are filled from the seed. */
+export interface Scenario {
+  preset: PresetId;
+  difficulty: Difficulty;
+  shotType: ShotType | null;
+  speedMph: number | null;
+  /** Puck position at release (sim feet). */
+  release: { x: number; y: number } | null;
+  /** Aim point on the goal-line plane: y across, z height. */
+  target: { y: number; z: number } | null;
+  handedness: 'L' | 'R' | null;
+  goalieHeightFt: number;
+  /** Seconds before the shooter starts moving. The tutorial uses a long wait. */
+  readySeconds?: number;
+}
+
+export function makeScenario(preset: PresetId = 'slot', difficulty: Difficulty = 'medium'): Scenario {
+  return {
+    preset,
+    difficulty,
+    shotType: null,
+    speedMph: null,
+    release: null,
+    target: null,
+    handedness: null,
+    goalieHeightFt: REFERENCE_HEIGHT_FT,
+  };
+}

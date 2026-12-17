@@ -1,0 +1,167 @@
+import {
+  AIM_UNITS_PER_FT, BLOCKER, DT, GLOVE, HEAD, NET, PART_COUNT, PART_NAMES, REFERENCE_HEIGHT_FT, RINK, STANCES, TICK_HZ,
+  type SimConfig, type StanceId,
+} from './config';
+import { approach, clamp, datan2, dcos, dsin } from './math';
+import { KEY, type InputState } from './input';
+import { makeBox, type Box } from './shapes';
+import type { SimEvent } from './events';
+
+export interface GoalieState {
+  x: number; y: number; vx: number; vy: number;
+  /** Yaw offset from square to center ice (facing -x). */
+  alpha: number;
+  fx: number; fy: number; rx: number; ry: number;
+  /** Height scale relative to the reference goalie. */
+  s: number;
+  stance: StanceId;
+  wasDown: boolean;
+  recoverTicks: number;
+  pushing: boolean;
+  /** Per part: local center (fwd, lat, z) then half extents (fwd, lat, z). */
+  local: Float64Array;
+  world: Float64Array; // per part: world center xyz, end of tick
+  prevWorld: Float64Array; // per part: world center xyz, start of tick
+  boxes: Box[];
+}
+
+const isDown = (s: StanceId): boolean => s === 'butterfly' || s === 'postL' || s === 'postR';
+
+export function createGoalie(cfg: SimConfig, heightFt: number): GoalieState {
+  const G = cfg.goalie;
+  const s = clamp(heightFt, G.minHeightFt, G.maxHeightFt) / REFERENCE_HEIGHT_FT;
+  const g: GoalieState = {
+    x: RINK.goalLineX - G.startDepth, y: 0, vx: 0, vy: 0, alpha: 0,
+    fx: -1, fy: 0, rx: 0, ry: 1, s,
+    stance: 'crouch', wasDown: false, recoverTicks: 0, pushing: false,
+    local: new Float64Array(PART_COUNT * 6),
+    world: new Float64Array(PART_COUNT * 3),
+    prevWorld: new Float64Array(PART_COUNT * 3),
+    boxes: PART_NAMES.map(() => makeBox()),
+  };
+  const pose = STANCES.crouch;
+  for (let i = 0; i < PART_COUNT; i++) {
+    const pp = pose[PART_NAMES[i]];
+    for (let j = 0; j < 3; j++) {
+      g.local[i * 6 + j] = pp.c[j] * s;
+      g.local[i * 6 + 3 + j] = pp.e[j] * s;
+    }
+  }
+  writeWorld(g);
+  g.prevWorld.set(g.world);
+  return g;
+}
+
+function writeWorld(g: GoalieState): void {
+  for (let i = 0; i < PART_COUNT; i++) {
+    const o = i * 6;
+    const cf = g.local[o], cl = g.local[o + 1];
+    const wx = g.x + g.fx * cf + g.rx * cl;
+    const wy = g.y + g.fy * cf + g.ry * cl;
+    const wz = g.local[o + 2];
+    g.world[i * 3] = wx; g.world[i * 3 + 1] = wy; g.world[i * 3 + 2] = wz;
+    const b = g.boxes[i];
+    b.cx = wx; b.cy = wy; b.cz = wz;
+    b.fx = g.fx; b.fy = g.fy; b.rx = g.rx; b.ry = g.ry;
+    b.hf = g.local[o + 3]; b.hl = g.local[o + 4]; b.hz = g.local[o + 5];
+  }
+}
+
+/** Advance the goalie one tick from input. While `track` is set, the goalie squares up to the puck at puckX/Y. */
+export function updateGoalie(g: GoalieState, input: InputState, track: boolean, puckX: number, puckY: number, cfg: SimConfig, events: SimEvent[], tick: number): void {
+  const G = cfg.goalie;
+  const s = g.s;
+  const k = input.keys;
+  const stance: StanceId =
+    k & KEY.POST_L ? 'postL' : k & KEY.POST_R ? 'postR' : k & KEY.BUTTERFLY ? 'butterfly' : k & KEY.STAND ? 'standing' : 'crouch';
+  const down = isDown(stance);
+  if (g.wasDown && !down) g.recoverTicks = Math.round(G.recoverDelay * TICK_HZ);
+  if (down && !g.wasDown) events.push({ tick, kind: 'skate', strength: 0.6 });
+  g.wasDown = down;
+  g.stance = stance;
+  const recovering = g.recoverTicks > 0;
+  if (recovering) g.recoverTicks--;
+
+  // Movement
+  let alphaTarget = g.alpha;
+  if (stance === 'postL' || stance === 'postR') {
+    const postPad = STANCES.postL.padL;
+    const reach = (-postPad.c[1] + postPad.e[1]) * s;
+    const ax = RINK.goalLineX - G.postAnchorDepth * s;
+    const ay = (stance === 'postL' ? -1 : 1) * (NET.halfWidth - reach);
+    const dx = ax - g.x, dy = ay - g.y;
+    const d = Math.sqrt(dx * dx + dy * dy);
+    const stepLen = G.postMoveSpeed * DT;
+    if (d <= stepLen) { g.x = ax; g.y = ay; } else { g.x += (dx / d) * stepLen; g.y += (dy / d) * stepLen; }
+    g.vx = 0; g.vy = 0;
+    alphaTarget = 0;
+  } else {
+    let latIn = (k & KEY.RIGHT ? 1 : 0) - (k & KEY.LEFT ? 1 : 0);
+    let fwdIn = (k & KEY.OUT ? 1 : 0) - (k & KEY.IN ? 1 : 0);
+    if (recovering) { latIn = 0; fwdIn = 0; }
+    const tpush = (k & KEY.TPUSH) !== 0 && latIn !== 0 && stance !== 'butterfly';
+    const latMax = stance === 'butterfly' ? G.butterflySlideSpeed : tpush ? G.tPushSpeed : G.shuffleSpeed;
+    const latAcc = stance === 'butterfly' ? G.butterflySlideAccel : tpush ? G.tPushAccel : G.shuffleAccel;
+    let vf = g.vx * g.fx + g.vy * g.fy;
+    let vl = g.vx * g.rx + g.vy * g.ry;
+    vl = approach(vl, latIn * latMax, (latIn !== 0 ? latAcc : G.stopDecel) * DT);
+    vf = approach(vf, fwdIn * G.depthSpeed, (fwdIn !== 0 ? G.depthAccel : G.stopDecel) * DT);
+    g.vx = vf * g.fx + vl * g.rx;
+    g.vy = vf * g.fy + vl * g.ry;
+    const pushing = latIn !== 0 || fwdIn !== 0;
+    if (pushing && !g.pushing) events.push({ tick, kind: 'skate', strength: tpush ? 1 : 0.5 });
+    g.pushing = pushing;
+    g.x += g.vx * DT;
+    g.y += g.vy * DT;
+    const minX = RINK.goalLineX - G.maxDepth, maxX = RINK.goalLineX - G.minDepth;
+    if (g.x < minX) { g.x = minX; g.vx = 0; } else if (g.x > maxX) { g.x = maxX; g.vx = 0; }
+    if (g.y < -G.maxAbsY) { g.y = -G.maxAbsY; g.vy = 0; } else if (g.y > G.maxAbsY) { g.y = G.maxAbsY; g.vy = 0; }
+    const dx = puckX - g.x, dy = puckY - g.y;
+    if (track && dx < -0.5) alphaTarget = clamp(datan2(-dy, -dx), -G.maxYaw, G.maxYaw);
+  }
+  g.alpha = approach(g.alpha, alphaTarget, G.yawRate * DT);
+  const ca = dcos(g.alpha), sa = dsin(g.alpha);
+  g.fx = -ca; g.fy = -sa; g.rx = -sa; g.ry = ca;
+
+  // Body parts move toward the stance pose at limited speed.
+  const pose = STANCES[stance];
+  const bodyStep = (down ? G.dropSpeed : G.recoverSpeed) * DT;
+  for (let i = 0; i < PART_COUNT; i++) {
+    if (i === GLOVE || i === BLOCKER || recovering) continue;
+    const pp = pose[PART_NAMES[i]];
+    const o = i * 6;
+    for (let j = 0; j < 3; j++) {
+      g.local[o + j] = approach(g.local[o + j], pp.c[j] * s, bodyStep);
+      g.local[o + 3 + j] = approach(g.local[o + 3 + j], pp.e[j] * s, bodyStep);
+    }
+  }
+
+  // Hands: the one on the aimed side tracks the aim; the other returns to rest.
+  const aimLat = input.aimLat / AIM_UNITS_PER_FT;
+  const aimH = input.aimH / AIM_UNITS_PER_FT;
+  const maxZ = (pose.head.c[2] + G.handAboveHead) * s;
+  const active = aimLat < -G.handDeadzone ? GLOVE : aimLat > G.handDeadzone ? BLOCKER : -1;
+  for (let hand = GLOVE; hand <= BLOCKER; hand++) {
+    const rest = hand === GLOVE ? pose.glove : pose.blocker;
+    const range = hand === GLOVE ? G.gloveLatRange : G.blockerLatRange;
+    const stepLen = (hand === GLOVE ? G.gloveSpeed : G.blockerSpeed) * DT;
+    const o = hand * 6;
+    const tl = hand === active ? clamp(aimLat, range[0] * s, range[1] * s) : rest.c[1] * s;
+    const tz = hand === active ? clamp(aimH, G.handMinZ * s, maxZ) : rest.c[2] * s;
+    g.local[o] = approach(g.local[o], rest.c[0] * s, stepLen);
+    g.local[o + 1] = approach(g.local[o + 1], tl, stepLen);
+    g.local[o + 2] = approach(g.local[o + 2], tz, stepLen);
+    for (let j = 0; j < 3; j++) g.local[o + 3 + j] = approach(g.local[o + 3 + j], rest.e[j] * s, stepLen);
+  }
+
+  g.prevWorld.set(g.world);
+  writeWorld(g);
+}
+
+/** Eye position (world), written to out[0..2]: just ahead of the head center. */
+export function goalieEye(g: GoalieState, out: Float64Array | number[], o = 0): void {
+  const h = HEAD * 3;
+  out[o] = g.world[h] + g.fx * 0.15 * g.s;
+  out[o + 1] = g.world[h + 1] + g.fy * 0.15 * g.s;
+  out[o + 2] = g.world[h + 2] + 0.05 * g.s;
+}

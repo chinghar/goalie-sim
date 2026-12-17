@@ -1,0 +1,214 @@
+// All tuning values live here. Units: feet, seconds, mph where named.
+
+export const TICK_HZ = 240;
+export const DT = 1 / TICK_HZ;
+export const MPH_TO_FPS = 5280 / 3600;
+/** Aim inputs are integers in 1/256 ft so replays round-trip through JSON exactly. */
+export const AIM_UNITS_PER_FT = 256;
+
+export const RINK = {
+  halfLength: 100,
+  halfWidth: 42.5,
+  cornerRadius: 28,
+  goalLineX: 89,
+  goalLineHalfWidth: 1 / 12, // 2 in line
+  blueLineX: 25,
+  boardHeight: 3.5,
+  glassHeight: 8,
+} as const;
+
+export const NET = {
+  halfWidth: 3, // 6 ft opening
+  height: 4, // 4 ft opening
+  postRadius: 2.375 / 24, // 2 3/8 in pipe
+  depth: 40 / 12,
+  shelfDepth: 22 / 12,
+} as const;
+
+export const PUCK = {
+  radius: 1.5 / 12, // 3 in diameter
+  halfThickness: 0.5 / 12, // 1 in thick
+  weightOz: 6,
+} as const;
+
+export type ShotType = 'wrist' | 'snap' | 'slap' | 'backhand';
+export const SHOT_TYPES: readonly ShotType[] = ['wrist', 'snap', 'slap', 'backhand'];
+export type Difficulty = 'easy' | 'medium' | 'hard';
+export type PresetId = 'point' | 'slot' | 'breakaway';
+export type StanceId = 'standing' | 'crouch' | 'butterfly' | 'postL' | 'postR';
+
+export const PART_NAMES = ['padL', 'padR', 'torso', 'head', 'glove', 'blocker', 'blade', 'paddle'] as const;
+export type PartName = (typeof PART_NAMES)[number];
+export const PART_COUNT = PART_NAMES.length;
+export const HEAD = 3;
+export const GLOVE = 4;
+export const BLOCKER = 5;
+
+type V3 = readonly [number, number, number];
+/** One part in goalie-local coordinates: [forward, lateral (+ = goalie's right), height]. */
+export interface PartPose {
+  c: V3;
+  e: V3; // half extents
+}
+export type StancePose = Record<PartName, PartPose>;
+
+const p = (c: V3, e: V3): PartPose => ({ c, e });
+const PAD_UP: V3 = [0.35, 0.46, 1.3];
+const PAD_FLAT: V3 = [0.3, 1.3, 0.45];
+const HEAD_E: V3 = [0.35, 0.3, 0.42];
+const GLOVE_E: V3 = [0.3, 0.5, 0.55];
+const BLOCKER_E: V3 = [0.12, 0.35, 0.65];
+const BLADE_E: V3 = [0.15, 0.65, 0.13];
+
+/** Poses are for a goalie of REFERENCE_HEIGHT_FT and scale linearly with height. Catches left (glove on -lateral). */
+export const REFERENCE_HEIGHT_FT = 6 + 1 / 12;
+
+const postL: StancePose = {
+  padL: p([0.3, -1.0, 0.45], PAD_FLAT),
+  padR: p([0.3, 0.65, 0.9], [0.35, 0.46, 0.9]),
+  torso: p([0.1, -0.3, 2.9], [0.45, 0.85, 1.0]),
+  head: p([0.3, -0.3, 4.2], HEAD_E),
+  glove: p([1.5, -1.4, 3.0], GLOVE_E),
+  blocker: p([1.5, 1.2, 2.6], BLOCKER_E),
+  blade: p([1.1, 0.2, 0.13], BLADE_E),
+  paddle: p([1.05, 0.6, 0.8], [0.06, 0.15, 0.7]),
+};
+
+function mirrorBody(s: StancePose, glove: PartPose, blocker: PartPose): StancePose {
+  const m = (q: PartPose): PartPose => p([q.c[0], -q.c[1], q.c[2]], q.e);
+  return {
+    padL: m(s.padR),
+    padR: m(s.padL),
+    torso: m(s.torso),
+    head: m(s.head),
+    glove,
+    blocker,
+    blade: m(s.blade),
+    paddle: m(s.paddle),
+  };
+}
+
+export const STANCES: Record<StanceId, StancePose> = {
+  standing: {
+    padL: p([0.1, -0.5, 1.3], PAD_UP),
+    padR: p([0.1, 0.5, 1.3], PAD_UP),
+    torso: p([0, 0, 3.95], [0.45, 0.85, 1.15]),
+    head: p([0.05, 0, 5.55], HEAD_E),
+    glove: p([1.7, -1.1, 3.9], GLOVE_E),
+    blocker: p([1.7, 1.1, 3.6], BLOCKER_E),
+    blade: p([1.0, 0.15, 0.13], BLADE_E),
+    paddle: p([0.9, 0.6, 1.0], [0.06, 0.15, 0.85]),
+  },
+  crouch: {
+    padL: p([0.25, -0.75, 1.25], [0.35, 0.46, 1.25]),
+    padR: p([0.25, 0.75, 1.25], [0.35, 0.46, 1.25]),
+    torso: p([0.3, 0, 3.15], [0.5, 0.9, 0.95]),
+    head: p([0.5, 0, 4.45], HEAD_E),
+    glove: p([1.9, -1.2, 3.2], GLOVE_E),
+    blocker: p([1.9, 1.2, 2.9], BLOCKER_E),
+    blade: p([1.4, 0.1, 0.13], BLADE_E),
+    paddle: p([1.3, 0.55, 0.95], [0.06, 0.15, 0.8]),
+  },
+  butterfly: {
+    padL: p([0.45, -1.25, 0.45], PAD_FLAT),
+    padR: p([0.45, 1.25, 0.45], PAD_FLAT),
+    torso: p([0.15, 0, 2.6], [0.5, 0.9, 0.95]),
+    head: p([0.35, 0, 3.9], HEAD_E),
+    glove: p([1.6, -1.35, 2.4], GLOVE_E),
+    blocker: p([1.6, 1.35, 2.1], BLOCKER_E),
+    blade: p([1.2, 0, 0.13], BLADE_E),
+    paddle: p([1.15, 0.5, 0.7], [0.06, 0.15, 0.6]),
+  },
+  postL,
+  postR: mirrorBody(postL, p([1.5, -1.2, 2.6], GLOVE_E), p([1.5, 1.4, 3.0], BLOCKER_E)),
+};
+
+export const DEFAULT_CONFIG = {
+  physics: {
+    gravity: 32.174,
+    /** Quadratic drag: a = dragPerFt * |v| * v. From 0.5*rho*Cd*A/m with rho 1.22 kg/m^3, Cd 0.9, edge-on area. */
+    dragPerFt: 0.0019,
+    iceFriction: 0.05, // kinetic friction coefficient, puck on ice
+    frameRestitution: 0.5, // post and crossbar bounce
+    stopSpeed: 0.5, // ft/s; slower pucks count as stopped
+  },
+  goalie: {
+    heightFt: REFERENCE_HEIGHT_FT,
+    minHeightFt: 5.5,
+    maxHeightFt: 6 + 8 / 12,
+    startDepth: 3, // ft in front of the goal line
+    minDepth: 0.5,
+    maxDepth: 10,
+    maxAbsY: 5,
+    shuffleSpeed: 4.5,
+    shuffleAccel: 30,
+    tPushSpeed: 10,
+    tPushAccel: 45,
+    butterflySlideSpeed: 6,
+    butterflySlideAccel: 25,
+    depthSpeed: 4,
+    depthAccel: 25,
+    stopDecel: 35,
+    postMoveSpeed: 8,
+    postAnchorDepth: 0.7,
+    yawRate: 5, // rad/s
+    maxYaw: 1.2, // rad either side of square to center ice
+    dropSpeed: 7, // ft/s a body part moves into butterfly or post
+    recoverSpeed: 4, // ft/s a body part moves back to the ready stance
+    recoverDelay: 0.12, // s before recovery starts after a release
+    gloveSpeed: 14,
+    blockerSpeed: 11,
+    handDeadzone: 0.35, // |aim lateral| below this: both hands rest
+    gloveLatRange: [-2.6, 0.4] as const,
+    blockerLatRange: [-0.4, 2.4] as const,
+    handMinZ: 0.3,
+    handAboveHead: 0.6,
+    reactionAimThreshold: 0.08, // ft of aim movement that counts as a reaction
+  },
+  shooter: {
+    readySeconds: 1.0,
+    carryForward: 1.7, // puck ahead of the shooter's skates
+    carryLateral: 1.1, // puck to the forehand side
+  },
+  shots: {
+    wrist: { windup: 0.42, minMph: 55, maxMph: 80, stickStrength: 0.5 },
+    snap: { windup: 0.28, minMph: 65, maxMph: 90, stickStrength: 0.7 },
+    slap: { windup: 0.85, minMph: 80, maxMph: 105, stickStrength: 1.0 },
+    backhand: { windup: 0.38, minMph: 40, maxMph: 65, stickStrength: 0.4 },
+  } as Record<ShotType, { windup: number; minMph: number; maxMph: number; stickStrength: number }>,
+  difficulty: {
+    easy: { speedScale: 0.8, windupScale: 1.3, target: 'center', aimNoise: 0.15 },
+    medium: { speedScale: 1.0, windupScale: 1.0, target: 'uniform', aimNoise: 0.2 },
+    hard: { speedScale: 1.1, windupScale: 0.8, target: 'corners', aimNoise: 0.12 },
+  } as Record<Difficulty, { speedScale: number; windupScale: number; target: 'center' | 'uniform' | 'corners'; aimNoise: number }>,
+  presets: {
+    point: {
+      release: [64, 17], mirrorY: true, jitter: [3, 4],
+      approach: [-6, 0], approachJitterY: 0, approachSpeed: 6,
+      types: ['slap', 'wrist', 'snap'],
+    },
+    slot: {
+      release: [72, 0], mirrorY: false, jitter: [4, 7],
+      approach: [-12, 0], approachJitterY: 8, approachSpeed: 14,
+      types: ['wrist', 'snap', 'backhand'],
+    },
+    breakaway: {
+      release: [78, 0], mirrorY: false, jitter: [3, 5],
+      approach: [-38, 0], approachJitterY: 10, approachSpeed: 26,
+      types: ['wrist', 'snap', 'backhand'],
+    },
+  } as Record<PresetId, {
+    release: readonly [number, number]; mirrorY: boolean; jitter: readonly [number, number];
+    approach: readonly [number, number]; approachJitterY: number; approachSpeed: number;
+    types: readonly ShotType[];
+  }>,
+  timing: {
+    timeoutSeconds: 3, // after release with no result: miss
+    framePendingSeconds: 0.4, // after a post or crossbar hit, time allowed for it to still go in
+    holdSeconds: 1.0, // after the result, before the shot is done
+  },
+  minMph: 20,
+  maxMph: 120,
+};
+
+export type SimConfig = typeof DEFAULT_CONFIG;
