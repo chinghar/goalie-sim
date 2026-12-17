@@ -22,6 +22,7 @@ Checklist of every planned feature, grouped by milestone. Milestone 1 is built a
 - [x] Low, medium, and high graphics settings
 - [x] Input-lag calibration, with the offset applied to displayed reaction times
 - [x] Visual style: clean, cold arena lighting, high puck-to-ice contrast, minimal HUD that never covers the shooter or net
+- [x] Added at owner request: hold F to look down, so pads and stick are visible in first person
 
 ## Milestone 2: Training and Stats
 

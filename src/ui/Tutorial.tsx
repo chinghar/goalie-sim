@@ -11,7 +11,7 @@ const STEPS: { text: string; done: () => boolean }[] = [
   { text: 'A / D to shuffle side to side. Hold Shift for a faster T-push.', done: () => (session.keys & (KEY.LEFT | KEY.RIGHT)) !== 0 },
   { text: 'W / S to move out of the crease and back in.', done: () => (session.keys & (KEY.OUT | KEY.IN)) !== 0 },
   { text: 'Hold Space to drop into the butterfly. Release to recover.', done: () => (session.keys & KEY.BUTTERFLY) !== 0 },
-  { text: 'Hold Q or E to seal the left or right post. C switches standing and crouch.', done: () => (session.keys & (KEY.POST_L | KEY.POST_R)) !== 0 },
+  { text: 'Hold Q or E to seal the left or right post. C switches standing and crouch. Hold F to look down at your pads.', done: () => (session.keys & (KEY.POST_L | KEY.POST_R)) !== 0 },
   { text: 'R replays a shot, N starts the next one, Esc pauses. Get set: here comes a shot.', done: () => false },
 ];
 

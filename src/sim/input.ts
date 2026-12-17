@@ -11,6 +11,7 @@ export const KEY = {
   POST_L: 64,
   POST_R: 128,
   STAND: 256,
+  LOOK_DOWN: 512,
 } as const;
 
 export interface InputState {

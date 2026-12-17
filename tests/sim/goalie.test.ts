@@ -58,6 +58,15 @@ describe('goalie', () => {
     for (let t = 0; t < 24; t++) updateGoalie(g, { keys: 0, aimLat: 0, aimH: 0 }, true, 60, 0, DEFAULT_CONFIG, [], t);
     expect(headZ() - low).toBeLessThan(0.2); // 0.1 s after release: barely moved (recover delay)
   });
+  it('look-down is rate limited, capped, and returns when released', () => {
+    const g = settle(0);
+    updateGoalie(g, { keys: KEY.LOOK_DOWN, aimLat: 0, aimH: 0 }, true, 60, 0, DEFAULT_CONFIG, [], 0);
+    expect(g.look).toBeCloseTo(DEFAULT_CONFIG.goalie.lookDownRate / 240, 12);
+    const held = settle(KEY.LOOK_DOWN);
+    expect(held.look).toBe(DEFAULT_CONFIG.goalie.lookDownMax);
+    for (let t = 0; t < 240; t++) updateGoalie(held, { keys: 0, aimLat: 0, aimH: 0 }, true, 60, 0, DEFAULT_CONFIG, [], t);
+    expect(held.look).toBe(0);
+  });
   it('T-push is faster than a shuffle', () => {
     const run = (keys: number) => { const g = settle(keys, 6.083, 60); return g.y; };
     expect(run(KEY.RIGHT | KEY.TPUSH)).toBeGreaterThan(run(KEY.RIGHT) + 0.5);

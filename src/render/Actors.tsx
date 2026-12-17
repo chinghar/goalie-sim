@@ -1,7 +1,7 @@
 import { useFrame } from '@react-three/fiber';
 import { useMemo, useRef } from 'react';
 import * as THREE from 'three';
-import { DEFAULT_CONFIG, HEAD, PART_COUNT, PART_NAMES, PUCK, type PartName } from '../sim/config';
+import { DEFAULT_CONFIG, HEAD, PART_COUNT, TORSO, PART_NAMES, PUCK, type PartName } from '../sim/config';
 import { S_GOALIE, S_PARTS, S_PUCK, S_SHOOTER } from '../sim/snapshot';
 import { session } from '../ui/session';
 import { useStore } from '../ui/store';
@@ -18,8 +18,8 @@ const NAVY = new THREE.MeshStandardMaterial({ color: '#2f4d78', roughness: 0.7 }
 const TRIM_BOXES: Partial<Record<PartName, [number, number, number, number, number, number][]>> = {
   glove: [[-0.52, 0.1, 0, 0.04, 0.6, 0.8], [0, -0.42, 0, 1.06, 0.18, 1.06]],
   blocker: [[-0.52, 0, 0, 0.04, 0.75, 0.55], [0, -0.45, 0, 1.06, 0.12, 1.06]],
-  padL: [[0.51, 0.15, 0, 0.02, 0.06, 1.0], [0.51, -0.25, 0, 0.02, 0.06, 1.0]],
-  padR: [[0.51, 0.15, 0, 0.02, 0.06, 1.0], [0.51, -0.25, 0, 0.02, 0.06, 1.0]],
+  padL: [[0.51, 0.15, 0, 0.02, 0.06, 1.0], [0.51, -0.25, 0, 0.02, 0.06, 1.0], [0, 0.505, 0, 0.45, 0.02, 0.9]],
+  padR: [[0.51, 0.15, 0, 0.02, 0.06, 1.0], [0.51, -0.25, 0, 0.02, 0.06, 1.0], [0, 0.505, 0, 0.45, 0.02, 0.9]],
   head: [[0.51, 0, 0, 0.02, 0.5, 0.8]],
 };
 const PART_MAT: Record<PartName, THREE.Material> = {
@@ -41,7 +41,8 @@ export function Goalie() {
       toThree(v[o], v[o + 1], v[o + 2], m.position);
       m.rotation.y = yaw;
       m.scale.set(2 * v[o + 3], 2 * v[o + 5], 2 * v[o + 4]);
-      if (i === HEAD) m.visible = !firstPerson;
+      // In first person the head and torso are hidden, so looking down shows the pads.
+      if (i === HEAD || i === TORSO) m.visible = !firstPerson;
     }
   });
   return (

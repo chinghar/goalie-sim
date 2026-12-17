@@ -18,6 +18,8 @@ export interface GoalieState {
   wasDown: boolean;
   recoverTicks: number;
   pushing: boolean;
+  /** Extra head pitch down, radians (0 = looking at the play). */
+  look: number;
   /** Per part: local center (fwd, lat, z) then half extents (fwd, lat, z). */
   local: Float64Array;
   world: Float64Array; // per part: world center xyz, end of tick
@@ -33,7 +35,7 @@ export function createGoalie(cfg: SimConfig, heightFt: number): GoalieState {
   const g: GoalieState = {
     x: RINK.goalLineX - G.startDepth, y: 0, vx: 0, vy: 0, alpha: 0,
     fx: -1, fy: 0, rx: 0, ry: 1, s,
-    stance: 'crouch', wasDown: false, recoverTicks: 0, pushing: false,
+    stance: 'crouch', wasDown: false, recoverTicks: 0, pushing: false, look: 0,
     local: new Float64Array(PART_COUNT * 6),
     world: new Float64Array(PART_COUNT * 3),
     prevWorld: new Float64Array(PART_COUNT * 3),
@@ -120,6 +122,7 @@ export function updateGoalie(g: GoalieState, input: InputState, track: boolean, 
     if (track && dx < -0.5) alphaTarget = clamp(datan2(-dy, -dx), -G.maxYaw, G.maxYaw);
   }
   g.alpha = approach(g.alpha, alphaTarget, G.yawRate * DT);
+  g.look = approach(g.look, k & KEY.LOOK_DOWN ? G.lookDownMax : 0, G.lookDownRate * DT);
   const ca = dcos(g.alpha), sa = dsin(g.alpha);
   g.fx = -ca; g.fy = -sa; g.rx = -sa; g.ry = ca;
 

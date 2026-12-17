@@ -12,7 +12,7 @@ function randomLog(seed: number): InputFrame[] {
   for (let tick = 0; tick < 1200; tick += 1 + Math.floor(nextFloat(r) * 40)) {
     log.push({
       tick,
-      keys: Math.floor(nextFloat(r) * 512),
+      keys: Math.floor(nextFloat(r) * 1024),
       aimLat: Math.round((nextFloat(r) * 5 - 2.5) * AIM_UNITS_PER_FT),
       aimH: Math.round(nextFloat(r) * 5 * AIM_UNITS_PER_FT),
     });

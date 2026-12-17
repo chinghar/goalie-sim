@@ -85,7 +85,8 @@ class Session {
     const ex = this.eye[0] - g.x, ey = this.eye[1] - g.y;
     const eyeL = ex * g.rx + ey * g.ry;
     const eyeZ = this.eye[2];
-    const sp = Math.sin(FP_PITCH), cp = Math.cos(FP_PITCH);
+    const pitch = FP_PITCH + g.look;
+    const sp = Math.sin(pitch), cp = Math.cos(pitch);
     const ny = this.pointerY * TAN_HALF_V;
     const dirF = cp + ny * sp;
     const dirL = this.pointerX * TAN_HALF_V * this.aspect;

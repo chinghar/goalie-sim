@@ -40,6 +40,7 @@ export type StanceId = 'standing' | 'crouch' | 'butterfly' | 'postL' | 'postR';
 export const PART_NAMES = ['padL', 'padR', 'torso', 'head', 'glove', 'blocker', 'blade', 'paddle'] as const;
 export type PartName = (typeof PART_NAMES)[number];
 export const PART_COUNT = PART_NAMES.length;
+export const TORSO = 2;
 export const HEAD = 3;
 export const GLOVE = 4;
 export const BLOCKER = 5;
@@ -152,6 +153,8 @@ export const DEFAULT_CONFIG = {
     postMoveSpeed: 8,
     postAnchorDepth: 0.7,
     yawRate: 5, // rad/s
+    lookDownMax: 1.25, // rad of extra head pitch while looking down (F)
+    lookDownRate: 5, // rad/s
     maxYaw: 1.2, // rad either side of square to center ice
     dropSpeed: 7, // ft/s a body part moves into butterfly or post
     recoverSpeed: 4, // ft/s a body part moves back to the ready stance

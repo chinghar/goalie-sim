@@ -14,6 +14,15 @@ test('stance and replay camera screenshots', async ({ page }) => {
   await page.waitForTimeout(800);
   await page.screenshot({ path: dir + 'stance-standing.png' });
   await page.keyboard.press('c');
+  await page.keyboard.down('f');
+  await page.waitForTimeout(700);
+  await page.screenshot({ path: dir + 'look-down-crouch.png' });
+  await page.keyboard.down('Space');
+  await page.waitForTimeout(1000);
+  await page.screenshot({ path: dir + 'look-down-butterfly.png' });
+  await page.keyboard.up('Space');
+  await page.keyboard.up('f');
+  await page.waitForTimeout(800);
   for (const [key, name] of [['Space', 'butterfly'], ['q', 'post-left'], ['e', 'post-right']] as const) {
     await page.keyboard.down(key);
     await page.waitForTimeout(1200);

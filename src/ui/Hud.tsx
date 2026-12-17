@@ -34,7 +34,7 @@ export function Hud() {
       )}
       <div className={css.keys}>
         <b>Mouse</b> glove / blocker · <b>A D</b> shuffle · <b>Shift</b> T-push · <b>W S</b> out / in · <b>Space</b> butterfly ·{' '}
-        <b>Q E</b> post · <b>C</b> stand / crouch · <b>R</b> replay · <b>N</b> next · <b>Esc</b> pause
+        <b>Q E</b> post · <b>C</b> stand / crouch · <b>F</b> look down · <b>R</b> replay · <b>N</b> next · <b>Esc</b> pause
       </div>
     </>
   );

@@ -5,7 +5,7 @@ import { useStore, type CameraMode } from './store';
 
 const KEYMAP: Record<string, number> = {
   KeyA: KEY.LEFT, KeyD: KEY.RIGHT, KeyW: KEY.OUT, KeyS: KEY.IN,
-  ShiftLeft: KEY.TPUSH, ShiftRight: KEY.TPUSH, Space: KEY.BUTTERFLY, KeyQ: KEY.POST_L, KeyE: KEY.POST_R,
+  ShiftLeft: KEY.TPUSH, ShiftRight: KEY.TPUSH, Space: KEY.BUTTERFLY, KeyQ: KEY.POST_L, KeyE: KEY.POST_R, KeyF: KEY.LOOK_DOWN,
 };
 const CAMS: Record<string, CameraMode> = { Digit1: 'goalie', Digit2: 'shooter', Digit3: 'overhead' };
 

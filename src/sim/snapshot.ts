@@ -8,7 +8,8 @@ export const S_GOALIE = 3; // x y alpha
 export const S_PARTS = 6; // per part: world center xyz, half extents (fwd, lat, z)
 export const S_SHOOTER = S_PARTS + PART_COUNT * 6; // carry x, y, face cos, face sin, phase, progress, hand (+1 R, -1 L), shot type index
 export const S_EYE = S_SHOOTER + 8; // x y z
-export const S_SIZE = S_EYE + 3;
+export const S_LOOK = S_EYE + 3; // extra head pitch down, radians
+export const S_SIZE = S_LOOK + 1;
 
 /** Indices that hold discrete values and must not be blended. */
 export const S_DISCRETE = [S_SHOOTER + 4, S_SHOOTER + 6, S_SHOOTER + 7] as const;
@@ -42,4 +43,5 @@ export function writeSnapshot(sim: Sim, b: Float64Array): void {
   b[S_SHOOTER + 6] = sh.handedness === 'R' ? 1 : -1;
   b[S_SHOOTER + 7] = TYPE_CODE[sh.type];
   goalieEye(g, b, S_EYE);
+  b[S_LOOK] = g.look;
 }
