@@ -1,10 +1,11 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { finishRun, loadSeg, saveSeg, settleAbandoned, type Run, type SegRecord } from '../../src/ui/realgameRecords';
+import { clearSegCache, finishRun, loadSeg, saveSeg, settleAbandoned, type Run, type SegRecord } from '../../src/ui/realgameRecords';
 
 let store: Record<string, string> = {};
 let blocked = false;
 beforeEach(() => {
   store = {};
+  clearSegCache();
   blocked = false;
   (globalThis as { localStorage?: unknown }).localStorage = {
     getItem: (k: string) => store[k] ?? null,
@@ -21,6 +22,13 @@ describe('real game records', () => {
     expect(loadSeg('a|replay')).toEqual({ first: null, best: null, current: null, started: null });
     blocked = true;
     expect(() => saveSeg('a|replay', loadSeg('a|replay'))).not.toThrow();
+  });
+
+  it('blocked storage: a saved record loads back for this visit', () => {
+    blocked = true;
+    const r: SegRecord = { first: null, best: null, current: run(1), started: 1 };
+    saveSeg('b|live', r);
+    expect(loadSeg('b|live')).toEqual(r);
   });
 
   it('saves and loads a record', () => {

@@ -18,13 +18,20 @@ function loadAll(): Record<string, SegRecord> {
   }
 }
 
+/** Records saved this visit: the source of truth when storage is blocked or full. */
+const cache = new Map<string, SegRecord>();
+export const clearSegCache = (): void => cache.clear();
+
 /** Record for key `${segmentId}|${mode}`; corrupt or blocked storage gives an empty record. */
 export function loadSeg(key: string): SegRecord {
+  const c = cache.get(key);
+  if (c) return c;
   const r = loadAll()[key];
   return r && typeof r === 'object' ? { ...empty(), ...r } : empty();
 }
 
 export function saveSeg(key: string, r: SegRecord): void {
+  cache.set(key, r);
   try {
     const all = loadAll();
     all[key] = r;
