@@ -6,6 +6,7 @@ import { MAX_SKATERS, S_GOALIE, S_PARTS, S_PUCK, S_PUCK_TILT, S_SHOOTER, S_SKATE
 import { session } from '../ui/session';
 import { useStore } from '../ui/store';
 import { toThree } from './coords';
+import { gearGeometry } from './gear';
 
 const unitBox = new THREE.BoxGeometry(1, 1, 1);
 const PAD = new THREE.MeshStandardMaterial({ color: '#f3f5f8', roughness: 0.55 });
@@ -22,12 +23,15 @@ const TRIM_BOXES: Partial<Record<PartName, [number, number, number, number, numb
   padR: [[0.51, 0.15, 0, 0.02, 0.06, 1.0], [0.51, -0.25, 0, 0.02, 0.06, 1.0], [0, 0.505, 0, 0.45, 0.02, 0.9]],
   head: [[0.51, 0, 0, 0.02, 0.5, 0.8]],
 };
+/** Shaped gear carries its own vertex colors (Medium and High). */
+const GEAR_MAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55 });
 const PART_MAT: Record<PartName, THREE.Material> = {
   padL: PAD, padR: PAD, torso: JERSEY, head: MASK, glove: TRIM, blocker: PAD, blade: STICK, paddle: STICK,
 };
 
 /** Goalie parts as boxes, sized and placed from the sim snapshot. */
 export function Goalie() {
+  const shaped = useStore((s) => s.settings.quality) !== 'low';
   const refs = useRef<(THREE.Mesh | null)[]>(Array.from({ length: PART_COUNT }, () => null));
   useFrame(() => {
     const v = session.view;
@@ -48,8 +52,9 @@ export function Goalie() {
   return (
     <group>
       {PART_NAMES.map((n, i) => (
-        <mesh key={n} ref={(el) => { refs.current[i] = el; }} geometry={unitBox} material={PART_MAT[n]} castShadow>
-          {TRIM_BOXES[n]?.map(([x, y, z, sx, sy, sz], k) => (
+        <mesh key={n} ref={(el) => { refs.current[i] = el; }} geometry={shaped ? gearGeometry(n) : unitBox}
+          material={shaped ? GEAR_MAT : PART_MAT[n]} castShadow>
+          {!shaped && TRIM_BOXES[n]?.map(([x, y, z, sx, sy, sz], k) => (
             <mesh key={k} geometry={unitBox} material={NAVY} position={[x, y, z]} scale={[sx, sy, sz]} />
           ))}
         </mesh>
