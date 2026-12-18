@@ -68,7 +68,7 @@ function build(pieces: Piece[]): THREE.BufferGeometry {
 const { white: W, grey: G, dark: D, accent: A } = LOOK.gear;
 
 function pad(): Piece[] {
-  const ps: Piece[] = [box(0.6, 0.9, 0.9, 0, 0, 0, W, 0.18)];
+  const ps: Piece[] = [box(0.6, 1.095, 0.98, 0, 0.0475, -0.04, W, 0.18)];
   // Knee roll: a grey bulge across the front and back faces, with tall ridges either side of it.
   ps.push(capsule(0.2, 0.55, 0.38, 0.12, 0, G, 1, 1.4), capsule(0.2, 0.55, -0.38, 0.12, 0, G, 1, 1.4));
   for (const x of [0.36, -0.36]) for (const z of [-0.32, -0.11, 0.11, 0.32]) ps.push(box(0.14, 0.7, 0.1, x, -0.1, z, G, 0.04));

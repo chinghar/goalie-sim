@@ -85,7 +85,7 @@ Milestone 6 in `docs/FEATURES.md` is about fifteen independent projects. This is
 ### Players
 
 - Shooter and skaters become jointed figures built from capsules, spheres and lathe shapes: helmet, torso with jersey, hockey pants, legs with skates, arms with gloves, stick.
-- Jersey colors stay generic and as today (attacking team red, defenders navy); no numbers, names or logos.
+- Jersey colors stay generic and as today (attacking team red, defenders near-white #e9edf2, as today, on every tier); no numbers, names or logos.
 - Skating stride: legs and arms swing on a cycle whose phase advances by distance travelled, taken from the change in the player's snapshot position between frames (not from the wall clock), so the stride freezes when the sim or replay is paused and slows with slow motion. A position jump larger than a set threshold (scenario load, replay seek or restart) counts as zero distance. Standing players stand still. (Designer's call.)
 - Shooting motion: driven by the shooter's existing snapshot fields (phase, progress, handedness, shot type), keeping today's rule that the stick blade and puck meet at the sim's release point on the release frame.
 - Body sizes stay the same as today's boxes so screens, lanes and sightlines don't change.

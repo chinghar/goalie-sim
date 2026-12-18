@@ -116,7 +116,7 @@ Checking: the best run's input logs are saved, and `verifySegment` re-runs them 
 
 ## Broadcast look (Milestone 6, part 1)
 
-Quality paths: `settings.quality` picks the scene, and the Canvas remounts when it changes (`key={quality}`). Low keeps the original box scene (`LowStage` in `Scene.tsx`). Medium and High render `src/render/broadcast/BroadcastStage.tsx`. `LowStage` is also the Suspense fallback while that chunk loads. Pixel ratio per tier is in `LOOK.dpr`.
+Quality paths: `settings.quality` picks the scene, and the Canvas remounts when it changes (`key={quality}`). Low keeps the original box scene (`LowStage` in `Scene.tsx`). Medium and High render `src/render/broadcast/BroadcastStage.tsx`. `LowStage` is also the Suspense fallback while that chunk loads, and the fallback of a small error boundary if the chunk fails to load. The Canvas itself has `antialias: false` on every tier: Medium and High get MSAA from the composer. Pixel ratio per tier is in `LOOK.dpr`.
 
 Lazy chunk: `BroadcastStage` is loaded with `React.lazy`, so its code (arena, crowd, ice, finish and the three.js pieces only it uses) is a separate chunk. Low never requests it; an e2e test checks that no request URL contains `BroadcastStage`.
 
@@ -130,7 +130,7 @@ Gear fit rule: `gear.ts` builds each goalie gear part as a shaped mesh scaled to
 
 Stride rule: `figure.ts` builds jointed players, `stride.ts` advances a stride phase by distance travelled between snapshot positions. A position jump over `LOOK.strideJumpFt` counts as zero (a seek or restart is not skating). `legSwing(phase)` is a pure function of the phase, so legs freeze when the sim pauses. Arms follow the stick hands.
 
-Finish: `Finish.tsx` runs an `EffectComposer` with MSAA (`LOOK.msaa`), a colour grade in linear light, then `OutputPass`. Tone mapping is applied once, in `OutputPass`, and nowhere else.
+Finish: `Finish.tsx` runs an `EffectComposer` with MSAA (`LOOK.msaa`) on the scene target only (`renderTarget2` has none), a colour grade in linear light, then `OutputPass`. Tone mapping is applied once, in `OutputPass`, and nowhere else.
 
 Tuning: rendering values (colors, counts, grade, tone mapping, stride) live in `src/render/look.ts` (`LOOK`). Simulation tuning stays in `src/sim/config.ts`.
 

@@ -17,7 +17,7 @@ export function wearStrokes(): WearStroke[] {
       len: range(r, 1.5, long), angle: range(r, 0, Math.PI), alpha: range(r, 0.4, 1),
     });
   };
-  for (let i = 0; i < nc; i++) add(RINK.goalLineX - range(r, 0, 9), range(r, -8, 8), 5); // creases
+  for (let i = 0; i < nc; i++) add(RINK.goalLineX - range(r, 1, 9), range(r, -8, 8), 5); // creases
   for (let i = 0; i < ns; i++) add(range(r, 58, 86), range(r, -13, 13), 9); // slots
   for (let i = 0; i < nr; i++) {
     out.push({ x: range(r, -mx, mx), y: range(r, -my, my), len: range(r, 3, 14), angle: range(r, 0, Math.PI), alpha: range(r, 0.2, 0.6) });

@@ -7,7 +7,7 @@ import { LOOK } from '../look';
 import { SEAT_STRIDE, seatLayout } from './seats';
 
 const C = LOOK.crowd;
-const HEAD_Y = 2.2; // vertices above this height are the head (kept skin-coloured)
+const HEAD_Y = 2.25; // vertices at or above this height are the head (torso top is 2.2) (kept skin-coloured)
 
 /** Seated torso and head, origin on the tread, facing local +x, about 60 triangles. */
 function figureGeometry() {

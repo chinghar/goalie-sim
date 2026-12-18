@@ -1,5 +1,5 @@
 import { Canvas, useFrame } from '@react-three/fiber';
-import { lazy, Suspense } from 'react';
+import { Component, lazy, Suspense, type ReactNode } from 'react';
 import { session } from '../ui/session';
 import { useStore, type Quality } from '../ui/store';
 import { Goalie, Puck, Shooter, Skaters } from './Actors';
@@ -11,6 +11,13 @@ import { LOOK } from './look';
 import { Rink } from './Rink';
 
 const BroadcastStage = lazy(() => import('./broadcast/BroadcastStage'));
+
+/** Only guards the lazy broadcast chunk: a failed load falls back to the Low scene instead of unmounting the app. */
+class ChunkGuard extends Component<{ fallback: ReactNode; children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() { return { failed: true }; }
+  render() { return this.state.failed ? this.props.fallback : this.props.children; }
+}
 
 function Driver() {
   // Runs before the other frame callbacks: advance the sim, then everything reads session.view.
@@ -43,14 +50,16 @@ export function Scene() {
       key={quality}
       dpr={dpr}
       shadows={shadows}
-      gl={{ antialias: quality !== 'low', powerPreference: 'high-performance' }}
+      gl={{ antialias: false, powerPreference: 'high-performance' }}
       camera={{ fov: FP_FOV, near: 0.05, far: 600, position: [80, 5, 0] }}
     >
       <color attach="background" args={['#0a0f15']} />
       {quality === 'low' ? <LowStage quality={quality} /> : (
-        <Suspense fallback={<LowStage quality={quality} />}>
-          <BroadcastStage quality={quality} />
-        </Suspense>
+        <ChunkGuard fallback={<LowStage quality={quality} />}>
+          <Suspense fallback={<LowStage quality={quality} />}>
+            <BroadcastStage quality={quality} />
+          </Suspense>
+        </ChunkGuard>
       )}
       <Goalie />
       <Shooter />

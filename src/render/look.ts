@@ -21,14 +21,14 @@ export const LOOK = {
     endGlassHeight: 12, netHeight: 8, // glass behind the goals is taller, with netting above it
     roofHeight: 52, bankHeight: 48, bankXs: [-75, -50, -25, 0, 25, 50, 75], bankWidth: 4, bankLength: 74,
   },
-  // One row layout shared by the stand geometry and (later) crowd seats.
+  // One row layout shared by the stand geometry and crowd seats.
   stands: {
     rows: 16, rowRise: 1.5, rowDepth: 2.8, firstRowOffset: 5, firstRowHeight: 2.5,
     aisleEveryFt: 26, aisleWidthFt: 3.5, concourseDepth: 10, wallHeight: 16,
   },
   // Spectators: counts per quality tier, generic muted shirt colours, no team colours.
   crowd: {
-    medium: 3000, high: 8000, skin: '#c8a085', shade: 0.4, // material dimmer: the arena lights wash out far shirts
+    medium: 3000, high: 5000, skin: '#c8a085', shade: 0.65, // material dimmer: the arena lights wash out far shirts
     palette: ['#3a4856', '#5a3a3a', '#46583a', '#6a5e48', '#2f3848', '#6e6a62', '#4a3a5a', '#2a4038', '#6a4a2e', '#7a7f88'],
   },
   ice: {

@@ -14,7 +14,7 @@
 
 - No change to the simulation or the Simulation Spec: `src/sim` is not edited.
 - No outside 3D model, texture or image files; no new npm dependencies. Everything is generated in code, using `three` and its bundled `three/examples/jsm` modules.
-- No logos, team marks, numbers, names or text on boards, jerseys or scoreboard. Uniforms generic: attacking team red, defenders navy (as today).
+- No logos, team marks, numbers, names or text on boards, jerseys or scoreboard. Uniforms generic: attacking team red, defenders near-white #e9edf2 (as today, every tier).
 - Rendering code creates no new objects per frame inside `useFrame` (`npm run lint` checks it).
 - `src/render/coords.ts` stays the only sim-to-Three conversion. The renderer reads only `session.view`; derived animation never feeds back into the sim.
 - Low: today's rink, fog, lights and renderer settings, no tone mapping, no composer, no environment map.
