@@ -95,24 +95,37 @@ Decisions (no acceptance criteria were given, so these are the working definitio
 - [x] Admin tool to review and fix scenarios before publishing, with several weeks queued and offseason coverage: `scripts/shootouts.mjs` (local script: fetch, review, reprocess with `data/shootout-overrides.json`, schedule)
 - [x] Data notes: real responses were fetched and inspected before the design. Processed copies are committed in `src/shootout/data/`; the browser never calls the endpoint. Shootout goals have no usable tracking data.
 
-## Milestone 5: Real Game Scenarios
+## Milestone 5: Real Game Scenarios (built, client-only)
 
-- [ ] Segments of 15-60 seconds with real score, period, clock, and strength
-- [ ] Objectives: survive, allow no more than one goal, or beat the real result
-- [ ] Pre-scenario briefing and scorebug
-- [ ] Full sequences with zone entries, passes, screens, rebounds, and line changes
-- [ ] Filters by team, season, goalie, situation, and difficulty
-- [ ] Collections: overtime winners, Game 7s, penalty kills, famous saves
-- [ ] "Last night in the NHL" generated from new games
-- [ ] Goalie Gauntlet: every shot one goalie faced in a game
-- [ ] Replay mode: the play stays fixed and each shot is judged separately
-- [ ] Live mode: AI takes over after the first different outcome
-- [ ] Accuracy label on every scenario: Tracked, Reconstructed, or Simulated
-- [ ] Mix goals with saves and misses, so users cannot assume every shot scores
-- [ ] Scoring weighted by shot difficulty
-- [ ] Side-by-side comparison with the real play and a link to the official highlight
-- [ ] Automatic ranking of games by drama
-- [ ] Data notes: tracking appears to be available for goals only. Reconstruct motion for other events from play-by-play data and label it honestly.
+Owner's decisions (2026-12-17): client-only, like Milestone 4: no backend, database or login. A local script fetches and processes games, the processed JSON is committed, and the browser never calls the NHL endpoint. A curated set, not every game. Chain single-shot sim runs, with no Simulation Spec change.
+
+Decisions (builder's calls where the spec left them open):
+- Curated set (cut to 120 games by the owner's decision): the top 32 regular-season games from 2023-24 by drama and all 88 games of the 2024 playoffs. It holds 4 Game 7s, 45 overtime games, 6,681 segments and 10,547 faced shots (7.0% goals, 58.9% saves, 34.1% misses). The data is 4.6 MB on disk, within the 3-5 MB that was planned.
+- A segment is a chain of single-shot sim runs. Score, clock and strength carry between shots above the sim. The goalie resets between shots.
+- The default objective is always "Survive", so the default never hints at the real outcome. "Beat the real result" is shown without the real goal count.
+- Retries are unlimited. The first and best runs are kept. A run that is abandoned before the last shot is discarded.
+- Live mode compares outcomes as goal against no goal. After the first difference, generated shots follow at gaps drawn from the goalie's real shot gap in that game, within a window that runs to at least 60 s after the segment start (capped at the period end), and a goal ends the segment.
+- Blocked-shot events in the NHL feed belong to the shooting team. The series game number comes from the schedule endpoint. Segments never overlap, so one may be shorter than 15 s at a period end.
+- `realXg` is this simulator's estimate of shot difficulty. It is not real-world data.
+- Plain backhands do not deke. Only wrap-arounds, between-the-legs and cradle shots do.
+- Runs are kept in memory when browser storage is blocked. Input logs are stored for the best run only, and a full quota drops the oldest records.
+
+- [x] Segments of 15-60 seconds with real score, period, clock, and strength (a segment can be shorter at a period end)
+- [x] Objectives: survive, allow no more than one goal, or beat the real result
+- [x] Pre-scenario briefing and scorebug
+- [~] Full sequences with zone entries, passes, screens, rebounds, and line changes: the real shots, blocked shots and cut-ins are real. Approaches, screens and tips are generated from the shot's context (rebound, rush, faceoff, cycle). Passes and line changes are not in the data and are not shown.
+- [x] Filters by team, season, goalie, situation, and difficulty (the data covers one regular season and one playoff year)
+- [x] Collections: overtime winners, Game 7s, penalty kills, famous saves (the highest `realXg` saves in the data)
+- [~] "Last night in the NHL": the latest-games list is titled that way only when the newest fetched date is yesterday (UTC). It is as fresh as the last `fetch --date` and deploy.
+- [x] Goalie Gauntlet: every shot one goalie faced in a game, with a running save percentage in the scorebug
+- [x] Replay mode: the play stays fixed and each shot is judged separately
+- [x] Live mode: AI takes over after the first different outcome
+- [~] Accuracy label on every scenario: Reconstructed and Simulated are used. Tracked exists as a label, but nothing uses it, because the tracking endpoint (`wsr.nhle.com`) returns 403.
+- [x] Mix goals with saves and misses, so users cannot assume every shot scores
+- [x] Scoring weighted by shot difficulty
+- [x] Side-by-side comparison with the real play: goals link to nhl.com; saves and misses have no clip, and the result screen says so
+- [x] Automatic ranking of games by drama
+- [x] Data notes: tracking is not available (403), so every scenario is reconstructed from play-by-play and labeled so. Local script: `scripts/games.mjs` (fetch by season, playoffs or date, review, reprocess with `data/game-overrides.json`).
 
 ## Milestone 6: Platform and Expansion
 

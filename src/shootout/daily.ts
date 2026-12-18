@@ -36,7 +36,7 @@ export function hash(text: string): number {
   for (let i = 0; i < text.length; i++) { h ^= text.charCodeAt(i); h = Math.imul(h, 0x01000193); }
   return h >>> 0;
 }
-const unit = (text: string) => hash(text) / 4294967296;
+export const unit = (text: string) => hash(text) / 4294967296;
 
 export const utcDay = (ms: number): string => new Date(ms).toISOString().slice(0, 10);
 const dayMs = (day: string) => Date.parse(day + 'T00:00:00Z');
@@ -130,13 +130,13 @@ export function standing(s: Shootout, day: string, mine: readonly Outcome[]): St
 // ---------------------------------------------------------------------------------------------
 // The shot the player faces.
 
-const DEKE_TYPES = new Set(['backhand', 'between-legs', 'cradle', 'wrap-around']);
+export const DEKE_TYPES = new Set(['backhand', 'between-legs', 'cradle', 'wrap-around']);
 
 /** Seed for turn k of a day: the same for everyone. */
 export const turnSeed = (day: string, k: number): number => hash(`shootout#${day}#${k}`);
 
 /** Where a real miss went, as a target on the goal-line plane. Reasons are from the shooter's view: their left is the goalie's right (+y). */
-function missTarget(reason: string | null, side: number): { y: number; z: number } {
+export function missTarget(reason: string | null, side: number): { y: number; z: number } {
   const hw = NET.halfWidth;
   if (reason === 'hit-left-post') return { y: hw + 0.05, z: 0.8 };
   if (reason === 'hit-right-post') return { y: -(hw + 0.05), z: 0.8 };

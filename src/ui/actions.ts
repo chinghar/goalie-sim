@@ -7,6 +7,7 @@ import { validatePlay } from '../sim/play';
 import { PLAY_PRESETS } from '../sim/plays';
 import { bestChoice, isRoutine, pickScript, planShot, RECORDED, ROUTINE_LENGTH, utcDay, type ModeId, type SaveChoice } from './drills';
 import type { Shared } from './playEdit';
+import { activeRun, clearActiveRun, faceRealShot, loadSeg, recordKey } from './realgames';
 import { session } from './session';
 import { freshDrill, useStore } from './store';
 
@@ -93,6 +94,19 @@ export function nextShot(restart = false): void {
     st.set({ screen: 'shootout', shootout: null, panel: null });
     return;
   }
+  if (st.realGame) {
+    // Real Game Scenarios: the segment flows shot to shot; a finished run goes back to the screen.
+    const run = activeRun();
+    const rec = run && loadSeg(recordKey(run.seg, run.mode));
+    if (run && rec?.current) {
+      faceRealShot(run.game, run.seg, run.mode, rec.current.mine.length, run.objective);
+    } else {
+      session.paused = true;
+      session.onLiveResult = null;
+      st.set({ screen: 'realgames', panel: null });
+    }
+    return;
+  }
   const mode = st.settings.mode;
   let drill = st.drill;
   if (restart || drill.finished) drill = freshDrill();
@@ -126,7 +140,7 @@ const PLAY_MODES = new Set<ModeId>(['free', 'repeat', 'reading', 'pick']);
 /** Open the scenario creator (pauses any shot in progress). Starts from the 2-on-1 if there is no play yet. */
 export function openEditor(): void {
   const st = useStore.getState();
-  if (st.shootout) return;
+  if (st.shootout || st.realGame) return;
   session.paused = true;
   st.set({ screen: 'editor', panel: null, prompt: null, blackout: false, tutorialStep: null, play: st.play ?? structuredClone(PLAY_PRESETS.twoOnOne) });
 }
@@ -203,5 +217,6 @@ export function closePanels(): void {
 export function toMenu(): void {
   session.paused = true;
   session.onLiveResult = null;
-  useStore.getState().set({ screen: 'menu', panel: null, tutorialStep: null, prompt: null, blackout: false, shootout: null });
+  useStore.getState().set({ screen: 'menu', panel: null, tutorialStep: null, prompt: null, blackout: false, shootout: null, realGame: null });
+  clearActiveRun();
 }

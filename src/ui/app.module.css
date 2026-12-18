@@ -24,6 +24,10 @@
 /* HUD: corners only, never over the shooter or net. */
 .hudTop { position: absolute; left: 16px; top: 12px; display: flex; gap: 10px; align-items: center; padding: 3px 8px;
   border-radius: 6px; background: rgba(10, 16, 24, 0.6); font-size: 13px; color: #c5d4e3; pointer-events: none; }
+.scorebug { font-family: ui-monospace, Menlo, Consolas, monospace; font-variant-numeric: tabular-nums; color: #e8eef5; }
+.rgRow { display: block; width: 100%; text-align: left; margin-top: 4px; padding: 6px 10px; border-radius: 6px; border: 1px solid #22344a;
+  background: #0f1823; color: #dbe6f2; cursor: pointer; font-size: 13px; }
+.rgRow:hover { border-color: #3a9bf0; }
 .badge { padding: 2px 8px; border-radius: 10px; background: rgba(58, 155, 240, 0.85); color: #fff; font-weight: 600; }
 .replayBar { position: absolute; left: 16px; top: 44px; display: flex; gap: 6px; align-items: center; }
 .small { padding: 3px 8px; border-radius: 5px; border: 1px solid #44586d; background: rgba(10, 16, 24, 0.7);

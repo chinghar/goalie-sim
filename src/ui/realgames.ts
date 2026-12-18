@@ -1,0 +1,76 @@
+import { unlockAudio } from '../audio/sfx';
+import type { ShotResult } from '../sim/sim';
+import { shotScenario, shotSeed } from '../realgames/scenario';
+import { runScore, toOutcome, turns, type Mode, type Objective } from '../realgames/segment';
+import type { GameFile, IndexGame, Segment } from '../realgames/types';
+import { finishRun, loadSeg, saveSeg, settleAbandoned, type Run } from './realgameRecords';
+import { session } from './session';
+import { useStore } from './store';
+
+export * from './realgameRecords';
+
+export interface ActiveRun { game: GameFile; seg: Segment; mode: Mode; objective: Objective }
+let active: ActiveRun | null = null;
+/** The segment being played, or null outside Real Game Scenarios. */
+export const activeRun = (): ActiveRun | null => active;
+export const clearActiveRun = (): void => { active = null; };
+let last: Run | null = null;
+/** The run that just finished (it may be neither the first nor the best, so the record does not hold it). */
+export const lastRun = (): Run | null => last;
+export const recordKey = (seg: Segment, mode: Mode): string => `${seg.id}|${mode}`;
+
+let index: Promise<{ index: IndexGame[]; latest: string }> | null = null;
+/** The game list is loaded only when Real Game Scenarios opens. */
+export function loadIndex(): Promise<{ index: IndexGame[]; latest: string }> {
+  index ??= Promise.all([import('../realgames/data/index.json'), import('../realgames/data/latest.json')])
+    .then(([a, b]) => ({ index: a.default as unknown as IndexGame[], latest: (b.default as { date: string }).date }));
+  return index;
+}
+
+/** True when the result just shown ends the run (it may or may not be stored yet). */
+export function isLastTurn(result: ShotResult): boolean {
+  if (!active) return false;
+  const r = loadSeg(recordKey(active.seg, active.mode));
+  if (!r.current) return true;
+  const mine = r.started !== null ? [...r.current.mine, toOutcome(result.outcome)] : r.current.mine;
+  return turns(active.game, active.seg, active.mode, mine).done;
+}
+
+/** Face turn k of a segment. k = 0 starts a new run; an unfinished earlier run is discarded. */
+export function faceRealShot(game: GameFile, seg: Segment, mode: Mode, k: number, objective: Objective): void {
+  unlockAudio();
+  const st = useStore.getState();
+  const heightFt = st.settings.heightFt;
+  const key = recordKey(seg, mode);
+  active = { game, seg, mode, objective };
+  if (k === 0) last = null;
+  let r = loadSeg(key);
+  if (k === 0) {
+    r = settleAbandoned(r);
+    r = { ...r, current: { mine: [], logs: [], done: false, device: st.device, heightFt } };
+  }
+  if (!r.current) return;
+  // The height is fixed at turn 0 so a later replay of earlier shots uses the same height.
+  saveSeg(key, { ...r, started: k, current: { ...r.current, device: st.device } });
+  const { list } = turns(game, seg, mode, r.current.mine);
+  const turn = list[k];
+  if (!turn) return;
+  session.paused = false;
+  session.freezeAtRelease = false;
+  session.track.active = false;
+  session.script = null;
+  session.onFreeze = null;
+  session.onLiveResult = (result: ShotResult) => {
+    const c = loadSeg(key);
+    if (!c.current || c.started !== k) return;
+    const mine = [...c.current.mine, toOutcome(result.outcome)];
+    const run = { ...c.current, mine, logs: [...c.current.logs, [...(session.lastReplay?.inputs ?? [])]] };
+    const done = turns(game, seg, mode, mine).done;
+    if (done) last = { ...run, done: true };
+    if (done) saveSeg(key, finishRun(c, { ...run, done: true }, (m) => runScore(turns(game, seg, mode, m).list, m)));
+    else saveSeg(key, { ...c, current: run, started: null });
+  };
+  const hand = game.players[turn.shot.shooter]?.hand ?? null;
+  session.startShot(shotScenario(turn.shot, hand, turn.seedKey, r.current.heightFt), shotSeed(seg.id, k), null);
+  st.set({ screen: 'play', panel: null, realGame: { segmentId: seg.id, mode, k, objective }, prompt: null, guess: null, choice: null, blackout: false, trackPct: null, tutorialStep: null });
+}

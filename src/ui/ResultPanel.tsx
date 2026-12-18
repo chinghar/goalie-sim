@@ -3,6 +3,7 @@ import css from './app.module.css';
 import { describeSpot, NetDiagram } from './NetDiagram';
 import { DrillResult } from './DrillUI';
 import { Feedback } from './Feedback';
+import { isLastTurn } from './realgames';
 import { useStore } from './store';
 import { useTouchActive } from './TouchControls';
 
@@ -19,6 +20,7 @@ export function ResultPanel() {
   const replayActive = useStore((s) => s.replayActive);
   const replayResult = useStore((s) => s.replayResult);
   const shootout = useStore((s) => s.shootout);
+  const realGame = useStore((s) => s.realGame);
   const tutorial = useStore((s) => s.tutorialStep);
   const guess = useStore((s) => s.guess);
   const touch = useTouchActive();
@@ -58,7 +60,7 @@ export function ResultPanel() {
       )}
       <div className={css.btns}>
         <button type="button" className={css.secondary} onClick={replay}>Replay (R)</button>
-        <button type="button" className={css.secondary} onClick={() => nextShot()}>{shootout ? 'Back to shootout (N)' : 'Next (N)'}</button>
+        <button type="button" className={css.secondary} onClick={() => nextShot()}>{shootout ? 'Back to shootout (N)' : realGame ? (isLastTurn(result) ? 'See result (N)' : 'Next shot (N)') : 'Next (N)'}</button>
       </div>
     </div>
   );
