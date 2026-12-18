@@ -26,6 +26,11 @@ export const LOOK = {
     rows: 16, rowRise: 1.5, rowDepth: 2.8, firstRowOffset: 5, firstRowHeight: 2.5,
     aisleEveryFt: 26, aisleWidthFt: 3.5, concourseDepth: 10, wallHeight: 16,
   },
+  ice: {
+    roughness: 0.12, wearAlpha: 0.22, wearColor: '#7e8a96', wearPxPerFt: 8, // faint grey scuffs on white ice
+    creaseStrokes: 260, slotStrokes: 240, rinkStrokes: 160, // fixed pattern, heaviest at the nets
+    reflectorOpacity: 0.88, reflectorSize: 512, // ice layer opacity over the High reflection, reflection texture size
+  },
   light: { hemisphere: 0.8, key: 1.2, environment: 1.0, exposure: 0.8 },
   toneMapping: 'aces' as 'aces' | 'agx',
   strideJumpFt: 3, // a bigger position change between frames is a seek or restart, not skating

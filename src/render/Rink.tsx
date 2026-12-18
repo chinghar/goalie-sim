@@ -8,7 +8,7 @@ const RED = '#c8202f';
 const BLUE = '#1f4fa8';
 const CREASE = '#7cc0f0';
 
-function roundedRect(hl: number, hw: number, r: number, segs: number): THREE.Vector2[] {
+export function roundedRect(hl: number, hw: number, r: number, segs: number): THREE.Vector2[] {
   const pts: THREE.Vector2[] = [];
   const corners: [number, number, number][] = [
     [hl - r, hw - r, 0], [-(hl - r), hw - r, Math.PI / 2], [-(hl - r), -(hw - r), Math.PI], [hl - r, -(hw - r), (3 * Math.PI) / 2],
@@ -73,7 +73,7 @@ function crease(side: 1 | -1, grow: number): THREE.Shape {
   return s;
 }
 
-/** `arena` leaves the boards and glass to the broadcast arena. */
+/** `arena` leaves the boards, glass and ice surface to the broadcast stage. */
 export function Rink({ quality, arena = false }: { quality: Quality; arena?: boolean }) {
   const geo = useMemo(() => {
     const segs = quality === 'low' ? 8 : quality === 'medium' ? 16 : 28;
@@ -120,9 +120,11 @@ export function Rink({ quality, arena = false }: { quality: Quality; arena?: boo
   const lineMat = (color: string) => <meshStandardMaterial color={color} roughness={0.5} polygonOffset polygonOffsetFactor={-1} />;
   return (
     <group>
-      <mesh geometry={geo.ice} receiveShadow>
-        <meshStandardMaterial color={ICE} roughness={0.25} metalness={0} />
-      </mesh>
+      {!arena && (
+        <mesh geometry={geo.ice} receiveShadow>
+          <meshStandardMaterial color={ICE} roughness={0.25} metalness={0} />
+        </mesh>
+      )}
       {geo.red.map((g, i) => <mesh key={`r${i}`} geometry={g}>{lineMat(RED)}</mesh>)}
       {geo.blue.map((g, i) => <mesh key={`b${i}`} geometry={g}>{lineMat(BLUE)}</mesh>)}
       {geo.creaseRed.map((g, i) => <mesh key={`cr${i}`} geometry={g}>{lineMat(RED)}</mesh>)}
