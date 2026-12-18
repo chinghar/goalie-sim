@@ -14,6 +14,7 @@ import { Panels } from './Panels';
 import { ResultPanel } from './ResultPanel';
 import { session } from './session';
 import { useStore } from './store';
+import { RealGamesScreen } from './RealGamesScreen';
 import { ShootoutScreen } from './ShootoutScreen';
 import { Stats } from './StatsScreen';
 import { TouchControls } from './TouchControls';
@@ -55,6 +56,7 @@ export function App() {
       {screen === 'stats' && <Stats />}
       {screen === 'editor' && <Editor />}
       {screen === 'shootout' && <ShootoutScreen />}
+      {screen === 'realgames' && <RealGamesScreen />}
       {panel && <Panels />}
     </div>
   );
