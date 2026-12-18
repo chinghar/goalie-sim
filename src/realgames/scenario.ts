@@ -31,7 +31,7 @@ export function shotScenario(shot: ShotIn, hand: Hand, seedKey: string, goalieHe
   const x = clamp(shot.x, R.minX, R.maxX), y = clamp(shot.y, -R.maxY, R.maxY);
   const s = y >= 0 ? 1 : -1;
   const u = unit(seedKey);
-  const deke = DEKE_TYPES.has(shot.rawType ?? shot.type);
+  const deke = shot.rawType !== null && DEKE_TYPES.has(shot.rawType);
   // The skater's body; the puck rides about 1.7 ft ahead. A deke pulls the puck 3 ft across, so the body starts 3 ft wide.
   const bx = x - 1.7, by = deke ? y + s * 3 : y;
   const point = x < R.pointX;

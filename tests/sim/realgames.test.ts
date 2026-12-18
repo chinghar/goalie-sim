@@ -12,12 +12,19 @@ const SPOTS: [number, number][] = [[80, 3], [40, -4], [78, 30], [10, 20], [-40, 
 
 describe('real shot scenario', () => {
   it('every tag gives a valid play, even from the far end', () => {
-    for (const tag of TAGS) for (const [x, y] of SPOTS) for (const rawType of [null, 'backhand']) {
+    for (const tag of TAGS) for (const [x, y] of SPOTS) for (const rawType of [null, 'wrap-around']) {
       const sc = shotScenario(shot({ tag, x, y, rawType }), 'L', `k#${tag}#${x}`, 6);
       const v = validatePlay(JSON.parse(JSON.stringify(sc.play)));
-      expect(typeof v).toBe('object');
+      expect(typeof v).not.toBe('string'); // validatePlay returns the Play, or an error string
+      expect(v).toMatchObject({ carrier: 'S' });
       expect(sc.play!.events.filter((e) => e.kind === 'shot')).toHaveLength(1);
     }
+  });
+
+  it('only the odd shot types deke, not a plain backhand', () => {
+    const dekes = (o: Partial<RealShot>) => shotScenario(shot(o), 'L', 'a', 6).play!.events.filter((e) => e.kind === 'deke').length;
+    expect(dekes({ type: 'backhand', rawType: null })).toBe(0);
+    expect(dekes({ type: 'backhand', rawType: 'wrap-around' })).toBe(1);
   });
 
   it('release spot stays real', () => {
