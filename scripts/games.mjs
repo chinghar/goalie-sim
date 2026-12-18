@@ -130,15 +130,18 @@ export async function processGame(pbp, landing, playerLookup) {
   const lookups = new Map();
   const who = async (id) => { if (!lookups.has(id)) lookups.set(id, await playerLookup(id)); return lookups.get(id); };
   const byGoalie = new Map();
+  const players = {}; // each shooter once, by id
+  const r1 = (v) => Math.round(v * 10) / 10;
   for (const f of faced) {
     const { p, i, us, before, st } = f, d = p.details;
     const homeSign = p.homeTeamDefendingSide === 'right' ? 1 : -1;
     const { x, y } = rotate(d.xCoord, d.yCoord, us === 'home' ? homeSign : -homeSign);
     const result = FACED[p.typeDescKey];
     if (!byGoalie.has(d.goalieInNetId)) byGoalie.set(d.goalieInNetId, { goalie: await who(d.goalieInNetId), team: us, shots: [], events: [] });
+    players[f.shooterId] ??= await who(f.shooterId);
     byGoalie.get(d.goalieInNetId).shots.push({
-      t: timeOf(p), period: p.periodDescriptor.number, shooter: await who(f.shooterId), x, y,
-      type: SHOT[d.shotType] ?? 'wrist', rawType: d.shotType ?? null, result, missReason: result === 'miss' ? d.reason ?? null : null,
+      t: timeOf(p), period: p.periodDescriptor.number, shooter: f.shooterId, x: r1(x), y: r1(y),
+      type: SHOT[d.shotType] ?? 'wrist', rawType: (d.shotType ?? null) === (SHOT[d.shotType] ?? 'wrist') ? null : d.shotType ?? null, result, missReason: result === 'miss' ? d.reason ?? null : null,
       tag: tagShot(plays, i, d.eventOwnerTeamId), strength: st.strength, situation: st.situation, score: before,
       clip: result === 'goal' ? d.highlightClipSharingUrl ?? null : null,
     });
@@ -168,7 +171,7 @@ export async function processGame(pbp, landing, playerLookup) {
   const segments = goalies.flatMap((g) => buildSegments(g.shots, otLength).map((s, n) => ({ id: `${pbp.id}-${g.goalie.id}-${n}`, goalieId: g.goalie.id, ...s })));
   return {
     id: pbp.id, season: String(pbp.season), date: pbp.gameDate, playoff, seriesGame: landing?.seriesStatus?.gameNumberOfSeries ?? null, otLength,
-    home: teamInfo(pbp.homeTeam), away: teamInfo(pbp.awayTeam), goalies, segments, skipped,
+    home: teamInfo(pbp.homeTeam), away: teamInfo(pbp.awayTeam), goalies, players, segments, skipped,
   };
 }
 

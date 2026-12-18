@@ -37,7 +37,9 @@ describe('real game processing', () => {
 
   it('records score, clip, strength and event types', () => {
     const goal = home.shots.find((s) => s.result === 'goal')!;
-    expect(goal).toMatchObject({ clip: 'https://example.test/clip/goal-1', score: { us: 0, them: 0 }, type: 'backhand', shooter: { id: 804 } });
+    expect(goal).toMatchObject({ clip: 'https://example.test/clip/goal-1', score: { us: 0, them: 0 }, type: 'backhand', shooter: 804 });
+    expect(game.players[804]).toMatchObject({ id: 804, name: 'P804' });
+    expect(home.shots.filter((s) => s.rawType === 'wrist')).toEqual([]); // same as type: stored as null
     expect(home.shots.find((s) => s.rawType === 'tip-in')).toMatchObject({ type: 'wrist', score: { us: 0, them: 2 } });
     expect(home.shots.find((s) => s.strength === '5v4')!.situation).toBe('PP');
     expect(home.shots.find((s) => s.result === 'miss')!.missReason).toBe('wide-left');
@@ -144,7 +146,7 @@ describe('real game processing', () => {
 
   it('flags a goalie whose shots mostly come from the far end, but not a few long shots', () => {
     const shot = (x: number) => ({ t: 1, period: 1, x, y: 0, result: 'save' });
-    const mk = (xs: number[]) => ({ skipped: [], goalies: [{ goalie: { name: 'G' }, shots: xs.map(shot) }] });
+    const mk = (xs: number[]) => ({ skipped: [], goalies: [{ goalie: { name: 'G' }, shots: xs.map(shot) }] }) as unknown as Parameters<typeof problems>[0];
     expect(problems(mk([50, 60, 70, 80, 90, 80, 70, 60, 50, -90]))).toEqual([]);
     expect(problems(mk([-50, -60, -70, 80]))).toHaveLength(1);
   });

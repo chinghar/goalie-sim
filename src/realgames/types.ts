@@ -8,10 +8,10 @@ export type Accuracy = 'Tracked' | 'Reconstructed' | 'Simulated';
 export interface RealShot {
   t: number; // seconds since game start (periods 1-3 are 1200 s; OT length from game type)
   period: number;
-  shooter: RealPlayer;
+  shooter: number; // player id; the player is in GameFile.players (stored once per game, not per shot)
   x: number; y: number; // feet, rotated so the defended net is at x = +89
   type: ShotType; // mapped as SHOT in shootouts.mjs; unknown -> 'wrist'
-  rawType: string | null;
+  rawType: string | null; // NHL shotType, only when it differs from `type` (e.g. 'tip-in'); otherwise null
   result: 'goal' | 'save' | 'miss';
   missReason: string | null;
   tag: Tag;
@@ -26,7 +26,8 @@ export interface Segment { id: string; goalieId: number; start: number; end: num
 export interface GameFile {
   id: number; season: string; date: string; playoff: boolean; seriesGame: number | null; otLength: number; // 300 or 1200
   home: { abbrev: string; name: string }; away: { abbrev: string; name: string };
-  goalies: GoalieGame[]; segments: Segment[];
+  goalies: GoalieGame[]; players: Record<string, RealPlayer>; // the shooters, by id
+  segments: Segment[];
   skipped: string[]; // faced shots dropped for missing data, for `problems`
 }
 export interface SegSummary { id: string; goalieId: number; start: number; period: number; situation: Situation; goals: number; otWinner: boolean;
