@@ -9,11 +9,11 @@ import { LOOK } from '../look';
 
 const A = LOOK.arena;
 const S = LOOK.stands;
-type Pt = { x: number; z: number; nx: number; nz: number };
-type Seg = { a: Pt; b: Pt; gap: boolean; block: number; straight: boolean };
+export type Pt = { x: number; z: number; nx: number; nz: number };
+export type Seg = { a: Pt; b: Pt; gap: boolean; block: number; straight: boolean };
 
 /** Walk the rink outline (counter-clockwise), alternating block/gap pieces along the straights. */
-function ring(block: number, gap: number): Seg[] {
+export function ring(block: number, gap: number): Seg[] {
   const { halfLength: hl, halfWidth: hw, cornerRadius: r } = RINK;
   const c = hl - r, d = hw - r, N = 10;
   const centres = [[c, d], [-c, d], [-c, -d], [c, -d]];
@@ -109,8 +109,8 @@ export function nettingGeometry(): THREE.BufferGeometry {
 }
 
 /** Row top height for stand row i (0 = nearest the ice). */
-const rowTop = (i: number) => S.firstRowHeight + i * S.rowRise;
-const rowOffset = (i: number) => S.firstRowOffset + i * S.rowDepth;
+export const rowTop = (i: number) => S.firstRowHeight + i * S.rowRise;
+export const rowOffset = (i: number) => S.firstRowOffset + i * S.rowDepth;
 
 /** Tiered rows on all four sides, aisles, and the dark upper concourse and back wall. */
 export function standsGeometry(): THREE.BufferGeometry {

@@ -26,6 +26,11 @@ export const LOOK = {
     rows: 16, rowRise: 1.5, rowDepth: 2.8, firstRowOffset: 5, firstRowHeight: 2.5,
     aisleEveryFt: 26, aisleWidthFt: 3.5, concourseDepth: 10, wallHeight: 16,
   },
+  // Spectators: counts per quality tier, generic muted shirt colours, no team colours.
+  crowd: {
+    medium: 3000, high: 8000, skin: '#c8a085', shade: 0.4, // material dimmer: the arena lights wash out far shirts
+    palette: ['#3a4856', '#5a3a3a', '#46583a', '#6a5e48', '#2f3848', '#6e6a62', '#4a3a5a', '#2a4038', '#6a4a2e', '#7a7f88'],
+  },
   ice: {
     roughness: 0.12, wearAlpha: 0.22, wearColor: '#7e8a96', wearPxPerFt: 8, // faint grey scuffs on white ice
     creaseStrokes: 260, slotStrokes: 240, rinkStrokes: 160, // fixed pattern, heaviest at the nets

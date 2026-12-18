@@ -6,6 +6,7 @@ import { LOOK } from '../look';
 import { Rink } from '../Rink';
 import { boardsGeometry, glassGeometry, nettingGeometry, roofGeometry, standsGeometry } from './arena';
 import { arenaEnvironment } from './envmap';
+import { Crowd } from './Crowd';
 import { Ice } from './Ice';
 
 const TONE = { aces: THREE.ACESFilmicToneMapping, agx: THREE.AgXToneMapping } as const;
@@ -56,6 +57,7 @@ export default function BroadcastStage({ quality }: { quality: 'medium' | 'high'
       <hemisphereLight args={['#e3f1ff', '#4d5d6e', LOOK.light.hemisphere]} />
       <KeyLight shadows={quality === 'high'} intensity={LOOK.light.key} />
       <Ice quality={quality} />
+      <Crowd count={LOOK.crowd[quality]} />
       <Rink quality={quality} arena />
       {(['boards', 'stands', 'roof', 'glass', 'net'] as const).map((k) => (
         <mesh key={k} geometry={parts[k].g} material={parts[k].m} renderOrder={k === 'glass' || k === 'net' ? 2 : 0} />
