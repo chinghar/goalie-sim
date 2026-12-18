@@ -1,0 +1,96 @@
+import { describe, expect, it } from 'vitest';
+import fixture from '../fixtures/pbp-small.json';
+import { SHOT_TYPES } from '../../src/sim/config';
+import { RESULTS, TAGS } from '../../src/realgames/types';
+import { gameDrama, problems, processGame, rotate, strengthOf, summarize } from '../../scripts/games.mjs';
+
+const lookup = (id: number) => ({ id, name: `P${id}`, number: null, hand: 'R' as const });
+const game = await processGame(fixture, null, lookup);
+const home = game.goalies[0];
+
+describe('real game processing', () => {
+  it('rotate puts the defended net at +89 in both periods', () => {
+    expect(rotate(-80, 5, -1)).toEqual({ x: 80, y: -5 });
+    expect(home.shots.find((s) => s.result === 'goal')!.x).toBeGreaterThan(60);
+    expect(home.shots.find((s) => s.rawType === 'tip-in')!.x).toBeGreaterThan(60);
+  });
+
+  it("strengthOf reads situation codes from the defender's side", () => {
+    expect(strengthOf('1451', 'home')).toEqual({ strength: '5v4', situation: 'PP', ourGoalie: true });
+    expect(strengthOf('1451', 'away')).toMatchObject({ strength: '4v5', situation: 'PK', ourGoalie: true });
+    expect(strengthOf('1550', 'home').ourGoalie).toBe(false);
+    expect(strengthOf('1551', 'home').situation).toBe('EV');
+  });
+
+  it('tags rebound, faceoff, rush and cycle', () => {
+    expect(home.shots.slice(0, 4).map((s) => s.tag)).toEqual(['rush', 'rebound', 'faceoff', 'cycle']);
+  });
+
+  it('skips empty-net and location-less shots and lists them in problems', () => {
+    const all = game.goalies.flatMap((g) => g.shots);
+    expect(all).toHaveLength(16); // 18 away shot events minus the empty-net goal and the shot with no xCoord
+    expect(problems(game).some((p) => p.includes('no location'))).toBe(true);
+  });
+
+  it('records score, clip, strength and event types', () => {
+    const goal = home.shots.find((s) => s.result === 'goal')!;
+    expect(goal).toMatchObject({ clip: 'https://example.test/clip/goal-1', score: { us: 0, them: 0 }, type: 'backhand', shooter: { id: 804 } });
+    expect(home.shots.find((s) => s.rawType === 'tip-in')).toMatchObject({ type: 'wrist', score: { us: 0, them: 2 } });
+    expect(home.shots.find((s) => s.strength === '5v4')!.situation).toBe('PP');
+    expect(home.shots.find((s) => s.result === 'miss')!.missReason).toBe('wide-left');
+    expect(home.events.map((e) => e.kind)).toContain('blocked');
+    expect(home.events.map((e) => e.kind)).toContain('entry');
+  });
+
+  it('splits shots by goalie in net', () => {
+    expect(game.goalies).toHaveLength(2);
+    expect(game.goalies[1].goalie.id).toBe(222);
+    expect(game.goalies[1].shots.every((s) => s.t >= 1500)).toBe(true);
+    expect(home.shots.every((s) => s.t < 1500)).toBe(true);
+  });
+
+  it('segments are 15-60 s and never cross goalies', () => {
+    expect(game.segments.length).toBeGreaterThan(game.goalies.length);
+    for (const seg of game.segments) {
+      expect(seg.end - seg.start).toBeGreaterThanOrEqual(15);
+      expect(seg.end - seg.start).toBeLessThanOrEqual(60);
+      const g = game.goalies.find((x) => x.goalie.id === seg.goalieId)!;
+      expect(seg.id.startsWith(`${game.id}-${seg.goalieId}-`)).toBe(true);
+      expect(g.shots[seg.first].t).toBeGreaterThanOrEqual(seg.start);
+      expect(g.shots[seg.last].t).toBeLessThanOrEqual(seg.end);
+    }
+    // the 100 s cluster of six shots in period 3 is split in two
+    expect(game.segments.filter((s) => s.goalieId === 222 && game.goalies[1].shots[s.first].period === 3)).toHaveLength(2);
+  });
+
+  it('gameDrama counts lead changes, late goals, OT and Game 7', () => {
+    const goal = (team: number, period: number, timeInPeriod: string, periodType = 'REG') => ({ typeDescKey: 'goal', sortOrder: 0, periodDescriptor: { number: period, periodType }, timeInPeriod, details: { eventOwnerTeamId: team } });
+    const plays = [
+      goal(10, 1, '05:00'), // home leads
+      goal(8, 2, '05:00'), // tie
+      goal(8, 2, '10:00'), // lead change
+      goal(10, 3, '10:00'), // tie
+      goal(10, 3, '18:00'), // lead change, late
+      goal(8, 3, '19:30'), // tie, late
+      goal(10, 4, '02:00', 'OT'), // OT winner
+    ].map((p, i) => ({ ...p, sortOrder: i }));
+    // lead changes 2, ties 3, late goals 3 (two late in the 3rd plus the OT goal), OT 3, Game 7 5
+    expect(gameDrama({ homeTeam: { id: 10 }, awayTeam: { id: 8 }, plays }, 7)).toBe(2 * 2 + 3 + 2 * 3 + 3 + 5);
+    expect(gameDrama({ homeTeam: { id: 10 }, awayTeam: { id: 8 }, plays: plays.slice(0, 1) }, null)).toBe(0);
+  });
+
+  it('summarize keeps the real mix of results', () => {
+    const idx = summarize(game, 12);
+    expect(idx).toMatchObject({ id: game.id, drama: 12, game7: false, ot: false, home: { abbrev: 'HOM' } });
+    expect(idx.goalies.map((g) => g.shots)).toEqual(game.goalies.map((g) => g.shots.length));
+    for (const seg of idx.segments) {
+      const full = game.segments.find((s) => s.id === seg.id)!;
+      const gg = game.goalies.find((g) => g.goalie.id === full.goalieId)!;
+      const shots = gg.shots.slice(full.first, full.last + 1);
+      expect(seg.shots.map((s) => RESULTS[s[4]])).toEqual(shots.map((s) => s.result));
+      expect(seg.shots.map((s) => TAGS[s[3]])).toEqual(shots.map((s) => s.tag));
+      expect(seg.shots.map((s) => SHOT_TYPES[s[2]])).toEqual(shots.map((s) => s.type));
+      expect(seg.goals).toBe(shots.filter((s) => s.result === 'goal').length);
+    }
+  });
+});

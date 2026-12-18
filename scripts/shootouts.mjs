@@ -17,7 +17,7 @@ const OUT = join(ROOT, 'src/shootout/data');
 const OVERRIDES = join(ROOT, 'data/shootout-overrides.json');
 const MAX_GAMES = 300;
 
-const SHOT = { wrist: 'wrist', snap: 'snap', slap: 'slap', backhand: 'backhand', 'wrap-around': 'backhand', 'between-legs': 'backhand', cradle: 'backhand', poke: 'wrist', bat: 'wrist', 'tip-in': 'wrist', deflected: 'wrist' };
+export const SHOT = { wrist: 'wrist', snap: 'snap', slap: 'slap', backhand: 'backhand', 'wrap-around': 'backhand', 'between-legs': 'backhand', cradle: 'backhand', poke: 'wrist', bat: 'wrist', 'tip-in': 'wrist', deflected: 'wrist' };
 const RESULT = { goal: 'goal', 'shot-on-goal': 'save', 'missed-shot': 'miss', 'failed-shot-attempt': 'failed' };
 
 /** Shootout game ids of a regular season, from the weekly schedule. */
