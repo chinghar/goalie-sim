@@ -23,9 +23,7 @@ const cutsFor = (index: readonly IndexGame[]): [number, number] => {
   }
   return c;
 };
-// difficultyOf takes only a segment, so it uses the index last filtered.
-let current: readonly IndexGame[] = [];
-export function difficultyOf(seg: SegSummary, index: readonly IndexGame[] = current): 'easy' | 'medium' | 'hard' {
+export function difficultyOf(seg: SegSummary, index: readonly IndexGame[]): 'easy' | 'medium' | 'hard' {
   const [lo, hi] = cutsFor(index), v = xgOf(seg);
   return v < lo ? 'easy' : v < hi ? 'medium' : 'hard';
 }
@@ -33,7 +31,6 @@ export function difficultyOf(seg: SegSummary, index: readonly IndexGame[] = curr
 const ranked = (hits: (Hit & { key: number })[]): Hit[] => hits.sort((a, b) => b.key - a.key).map(({ game, seg }) => ({ game, seg }));
 
 export function filterSegments(index: readonly IndexGame[], f: Filters): Hit[] {
-  current = index;
   const out: (Hit & { key: number })[] = [];
   for (const game of index) {
     if (f.team && game.home.abbrev !== f.team && game.away.abbrev !== f.team) continue;

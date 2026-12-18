@@ -1,12 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { validatePlay } from '../../src/sim/play';
-import { createSim } from '../../src/sim/sim';
 import { missTarget } from '../../src/shootout/daily';
 import { realXg, shotScenario, shotSeed } from '../../src/realgames/scenario';
 import { TAGS, type GameFile, type IndexGame, type RealShot, type Segment } from '../../src/realgames/types';
 import { KEY, type InputFrame, type InputState } from '../../src/sim/input';
 import { recordInput } from '../../src/sim/replay';
-import { getResult, step } from '../../src/sim/sim';
+import { createSim, getResult, step } from '../../src/sim/sim';
 import { DEFAULT_CONFIG } from '../../src/sim/config';
 import {
   gauntlet, objectiveMet, realScore, runScore, toOutcome, turns, verifySegment, type Outcome,
@@ -145,21 +144,48 @@ describe('segment rules', () => {
     expect(realScore(list)).toBeCloseTo(x.reduce((a, b) => a + b, 0) - x[2]! - pen);
   });
 
-  it('verifySegment re-runs logs to the same outcomes', () => {
+  // Play a segment to its end with a scripted goalie; returns outcomes and logs. With `avoidGoals`, each turn tries
+  // several butterfly timings and keeps the first that does not concede (so live mode reaches the generated shots).
+  const playOut = (mode: 'replay' | 'live', avoidGoals = false, game = G) => {
     const mine: Outcome[] = [], logs: InputFrame[][] = [];
-    for (let i = 0; i < 3; i++) {
-      const turn = turns(G, SEG, 'replay', mine).list[mine.length]!;
-      const sim = createSim(shotScenario(turn.shot, 'R', turn.seedKey, 6), shotSeed(SEG.id, turn.k));
-      const log: InputFrame[] = [];
-      while (sim.phase !== 'done' && sim.tick < 240 * 15) {
-        const inp: InputState = { keys: i % 2 === 0 && sim.tick > sim.shot.releaseTick - 60 ? KEY.BUTTERFLY : 0, aimLat: 0, aimH: 0 };
-        recordInput(log, sim.tick, inp);
-        step(sim, inp);
+    for (;;) {
+      const { list, done } = turns(game, SEG, mode, mine);
+      if (done) return { mine, logs };
+      const turn = list[mine.length]!, i = mine.length;
+      let out: Outcome = 'goal', log: InputFrame[] = [];
+      for (const lead of avoidGoals ? [60, 20, 100, 160, 200, 0, 240] : [60]) {
+        const sim = createSim(shotScenario(turn.shot, 'R', turn.seedKey, 6), shotSeed(SEG.id, turn.k));
+        log = [];
+        while (sim.phase !== 'done' && sim.tick < 240 * 15) {
+          const press = avoidGoals || i % 2 === 0;
+          const inp: InputState = { keys: press && sim.tick > sim.shot.releaseTick - lead ? KEY.BUTTERFLY : 0, aimLat: 0, aimH: 0 };
+          recordInput(log, sim.tick, inp);
+          step(sim, inp);
+        }
+        out = toOutcome(getResult(sim)!.outcome);
+        if (out !== 'goal') break;
       }
-      mine.push(toOutcome(getResult(sim)!.outcome));
+      mine.push(out);
       logs.push(log);
     }
+  };
+
+  it('verifySegment re-runs logs to the same outcomes, and only for exactly complete logs', () => {
+    const { mine, logs } = playOut('replay');
+    expect(mine).toHaveLength(6);
+    expect(new Set(mine).size).toBeGreaterThan(1); // not all identical, so this is a real re-run
     expect(verifySegment(G, SEG, 'replay', logs, 6)).toEqual(mine);
+    expect(verifySegment(G, SEG, 'replay', logs.slice(0, 5), 6)).toBeNull();
+    expect(verifySegment(G, SEG, 'replay', [...logs, logs[0]!], 6)).toBeNull();
+  });
+
+  it('verifySegment in live mode follows the generated shots', () => {
+    // The real game's first shot is a goal; saving it makes the rest generated.
+    const G2: GameFile = { ...G, goalies: [{ ...G.goalies[0]!, shots: ['goal', ...RESULTS6.slice(1)].map((r, i) => rs(i, r as RealShot['result'])) }] };
+    const { mine, logs } = playOut('live', true, G2);
+    expect(mine.length).toBeGreaterThan(1);
+    expect(turns(G2, SEG, 'live', mine).list.some((t) => t.accuracy === 'Simulated')).toBe(true);
+    expect(verifySegment(G2, SEG, 'live', logs, 6)).toEqual(mine);
   });
 
   it('gauntlet holds every shot of one goalie in order', () => {

@@ -8,6 +8,7 @@ import { hash, toOutcome as shootoutOutcome } from '../shootout/daily';
 import { realXg, shotScenario, shotSeed } from './scenario';
 import type { Accuracy, GameFile, GoalieGame, RealShot, Segment } from './types';
 
+const REGULATION_S = 3600;
 export type Mode = 'replay' | 'live';
 export type Objective = 'survive' | 'maxOne' | 'beatReal';
 export type Outcome = 'goal' | 'save' | 'miss';
@@ -27,8 +28,8 @@ export function turns(game: GameFile, seg: Segment, mode: Mode, mine: readonly O
   const gg = goalieOf(game, seg.goalieId);
   const real = gg.shots.slice(seg.first, seg.last + 1);
   const R = DEFAULT_CONFIG.realGames;
-  const otPeriods = gg.shots.reduce((m, s) => Math.max(m, s.period - 3), 0);
-  const interval = (3600 + otPeriods * game.otLength) / gg.shots.length;
+  const otPeriods = game.goalies.reduce((m, g) => g.shots.reduce((n, s) => Math.max(n, s.period - 3), m), 0);
+  const interval = (REGULATION_S + otPeriods * game.otLength) / gg.shots.length;
   const list: Turn[] = [];
   let split = -1; // index of the first shot that differs from the real game (live mode)
   for (let k = 0; ; k++) {
@@ -42,8 +43,8 @@ export function turns(game: GameFile, seg: Segment, mode: Mode, mine: readonly O
       const base = pick(rng, gg.shots);
       const shot: RealShot = {
         ...base, t, tag: 'cycle', result: 'save', // result is a placeholder, never a target
-        x: clamp(base.x + range(rng, -R.liveJitterFt, R.liveJitterFt), 40, 86),
-        y: clamp(base.y + range(rng, -R.liveJitterFt, R.liveJitterFt), -20, 20),
+        x: clamp(base.x + range(rng, -R.liveJitterFt, R.liveJitterFt), R.liveMinX, R.liveMaxX),
+        y: clamp(base.y + range(rng, -R.liveJitterFt, R.liveJitterFt), -R.liveMaxY, R.liveMaxY),
       };
       turn = { k, t, shot, accuracy: 'Simulated', seedKey };
     } else return { list, done: true };
@@ -78,7 +79,7 @@ export function verifySegment(game: GameFile, seg: Segment, mode: Mode, logs: re
   const mine: Outcome[] = [];
   for (const log of logs) {
     const { list, done } = turns(game, seg, mode, mine);
-    if (done) break;
+    if (done) return null; // surplus log
     const turn = list[mine.length]!;
     const hand = game.players[turn.shot.shooter]?.hand ?? null;
     const { result } = runReplay({
@@ -87,7 +88,8 @@ export function verifySegment(game: GameFile, seg: Segment, mode: Mode, logs: re
     if (!result) return null;
     mine.push(toOutcome(result.outcome));
   }
-  return mine;
+  // Only logs that exactly complete the segment count: no missing turns, no surplus logs.
+  return turns(game, seg, mode, mine).done && mine.length === logs.length ? mine : null;
 }
 
 /** Every shot one goalie faced, in order (replay only). */

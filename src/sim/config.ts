@@ -339,6 +339,7 @@ export const DEFAULT_CONFIG = {
     screenChance: 0.35, tipChance: 0.15, // traffic on point shots
     goalPenalty: 0.5, // score: minus this per goal allowed
     liveJitterFt: 3, // live-mode generated spot jitter
+    liveMinX: 40, liveMaxX: 86, liveMaxY: 20, // ft: live-mode generated spots are clamped here
     minX: 30, maxX: 86, maxY: 38, // ft: release spots are clamped here (far-end shots become long point shots)
   },
 };
