@@ -14,7 +14,8 @@ import { join } from 'node:path';
 import { ROOT, args, get, isMain, player, readJSON, writeJSON } from './nhl.mjs';
 import { SHOT } from './shootouts.mjs';
 
-const OUT = join(ROOT, 'src/realgames/data');
+const DATA = join(ROOT, 'src/realgames/data');
+const OUT = DATA;
 const OVERRIDES = join(ROOT, 'data/game-overrides.json');
 const TOP_REGULAR = 200;
 
@@ -62,9 +63,12 @@ export function buildSegments(shots, otLength = 1200) {
   const segs = [];
   for (let i = 0; i < shots.length; i++) {
     const first = i;
-    const start = Math.max(shots[i].t - 5, periodStart(shots[i].period, otLength));
+    const pStart = periodStart(shots[i].period, otLength), pEnd = pStart + (shots[i].period <= 3 ? 1200 : otLength);
+    let start = Math.max(shots[i].t - 5, pStart, segs.at(-1)?.end ?? 0);
     while (i + 1 < shots.length && shots[i + 1].period === shots[i].period && shots[i + 1].t - shots[i].t <= 30 && shots[i + 1].t - start <= 60) i++;
-    segs.push({ start, end: Math.max(shots[i].t, start + 15), first, last: i });
+    const end = Math.min(Math.max(shots[i].t, start + 15), pEnd);
+    if (end - start < 15) start = Math.max(pStart, end - 15); // near the period end: start earlier instead
+    segs.push({ start, end, first, last: i });
   }
   return segs;
 }
@@ -118,6 +122,7 @@ export async function processGame(pbp, landing, playerLookup) {
     if (d.xCoord == null || d.yCoord == null) { skipped.push(`${label}: no location`); return; }
     if (!shooterId) { skipped.push(`${label}: no shooter`); return; }
     if (!d.goalieInNetId) { skipped.push(`${label}: no goalie in net`); return; }
+    if (p.homeTeamDefendingSide !== 'right' && p.homeTeamDefendingSide !== 'left') { skipped.push(`${label}: no defending side`); return; }
     faced.push({ p, i, us, before, st, shooterId });
   });
 
@@ -219,14 +224,15 @@ async function build(id) {
 const excluded = (id) => readJSON(OVERRIDES, {})[id]?.exclude;
 
 /** Writes game files and merges their records into the index (by id). */
-function save(built, latestDate) {
+export function save(built, latestDate, OUT = DATA) {
   const kept = built.filter((b) => !excluded(b.game.id));
   for (const b of kept) writeJSON(join(OUT, 'games'), `${b.game.id}.json`, b.game);
   const ids = new Set(kept.map((b) => b.game.id));
   const index = [...readJSON(join(OUT, 'index.json'), []).filter((g) => !ids.has(g.id) && !excluded(g.id)), ...kept.map((b) => summarize(b.game, b.drama))]
     .sort((a, b) => a.date.localeCompare(b.date) || a.id - b.id);
   writeJSON(OUT, 'index.json', index);
-  writeJSON(OUT, 'latest.json', { date: latestDate ?? index[index.length - 1]?.date ?? null });
+  // only a --date run moves latest.json; otherwise keep it, or start from the newest game
+  writeJSON(OUT, 'latest.json', { date: latestDate ?? readJSON(join(OUT, 'latest.json'), {}).date ?? index[index.length - 1]?.date ?? null });
   return index;
 }
 

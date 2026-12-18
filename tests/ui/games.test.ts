@@ -1,8 +1,11 @@
+import { mkdtempSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import fixture from '../fixtures/pbp-small.json';
 import { SHOT_TYPES } from '../../src/sim/config';
 import { RESULTS, TAGS } from '../../src/realgames/types';
-import { gameDrama, problems, processGame, rotate, strengthOf, summarize } from '../../scripts/games.mjs';
+import { buildSegments, gameDrama, problems, processGame, rotate, save, strengthOf, summarize } from '../../scripts/games.mjs';
 
 const lookup = (id: number) => ({ id, name: `P${id}`, number: null, hand: 'R' as const });
 const game = await processGame(fixture, null, lookup);
@@ -92,5 +95,50 @@ describe('real game processing', () => {
       expect(seg.shots.map((s) => SHOT_TYPES[s[2]])).toEqual(shots.map((s) => s.type));
       expect(seg.goals).toBe(shots.filter((s) => s.result === 'goal').length);
     }
+  });
+
+  const otPbp = (gameType: number, period: number) => ({
+    ...fixture, gameType,
+    plays: [{ eventId: 1, periodDescriptor: { number: period, periodType: 'OT' }, timeInPeriod: '01:30', situationCode: '1551', homeTeamDefendingSide: 'right', typeDescKey: 'goal', sortOrder: 1,
+      details: { xCoord: 80, yCoord: 0, zoneCode: 'O', shotType: 'wrist', scoringPlayerId: 804, goalieInNetId: 111, eventOwnerTeamId: 8 } }],
+  });
+
+  it('OT game time: regular season OT is 300 s, playoff OT 1200 s, and the OT goal marks otWinner', async () => {
+    const reg = await processGame(otPbp(2, 4), null, lookup);
+    expect(reg).toMatchObject({ otLength: 300, playoff: false });
+    expect(reg.goalies[0].shots[0].t).toBe(3600 + 90);
+    const po = await processGame(otPbp(3, 5), null, lookup);
+    expect(po).toMatchObject({ otLength: 1200, playoff: true });
+    expect(po.goalies[0].shots[0].t).toBe(3600 + 1200 + 90);
+    const idx = summarize(reg);
+    expect(idx.ot).toBe(true);
+    expect(idx.segments[0].otWinner).toBe(true);
+    expect(summarize(game).segments.some((s) => s.otWinner)).toBe(false);
+  });
+
+  it('segments stay inside the period, and never overlap after a split', () => {
+    const nearEnd = buildSegments([{ t: 1195, period: 1 }]);
+    expect(nearEnd[0]).toMatchObject({ start: 1185, end: 1200 });
+    const split = buildSegments([100, 130, 155, 158].map((t) => ({ t, period: 1 })));
+    expect(split).toHaveLength(2);
+    expect(split[1].start).toBeGreaterThanOrEqual(split[0].end);
+  });
+
+  it('skips shots with no homeTeamDefendingSide', async () => {
+    const plays = fixture.plays.map((p) => (p.timeInPeriod === '00:44' ? { ...p, homeTeamDefendingSide: undefined } : p));
+    const g = await processGame({ ...fixture, plays }, null, lookup);
+    expect(g.goalies.flatMap((x) => x.shots)).toHaveLength(15);
+    expect(problems(g).some((p) => p.includes('no defending side'))).toBe(true);
+  });
+
+  it('latest.json keeps its date unless a --date run sets it', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'games-'));
+    const built = [{ game, drama: 1 }];
+    const latest = () => JSON.parse(readFileSync(join(dir, 'latest.json'), 'utf8')).date;
+    save(built, undefined, dir);
+    expect(latest()).toBe('2024-01-15'); // none yet: newest game date
+    save(built, '2024-03-01', dir);
+    save(built, undefined, dir);
+    expect(latest()).toBe('2024-03-01');
   });
 });

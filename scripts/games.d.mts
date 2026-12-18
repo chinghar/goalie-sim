@@ -8,3 +8,4 @@ export function gameDrama(pbp: any, seriesGame: number | null): number;
 export function processGame(pbp: any, landing: any, playerLookup: (id: number) => RealPlayer | Promise<RealPlayer>): Promise<GameFile>;
 export function summarize(game: GameFile, drama?: number): IndexGame;
 export function problems(game: GameFile): string[];
+export function save(built: { game: GameFile; drama: number }[], latestDate?: string, out?: string): IndexGame[];
