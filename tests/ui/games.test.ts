@@ -23,6 +23,13 @@ describe('real game processing', () => {
     expect(strengthOf('1451', 'away')).toMatchObject({ strength: '4v5', situation: 'PK', ourGoalie: true });
     expect(strengthOf('1550', 'home').ourGoalie).toBe(false);
     expect(strengthOf('1551', 'home').situation).toBe('EV');
+    // Opposing goalie pulled: 5v6 is even strength, 4v6 is still a penalty kill, 6v5 for the pulling side's shots stays EV.
+    expect(strengthOf('0651', 'home')).toMatchObject({ strength: '5v6', situation: 'EV' });
+    expect(strengthOf('0641', 'home')).toMatchObject({ strength: '4v6', situation: 'PK' });
+    expect(strengthOf('1560', 'away')).toMatchObject({ strength: '5v6', situation: 'EV' });
+    // Penalty shot: 0 skaters v 1 is not a PK or PP.
+    expect(strengthOf('1011', 'home')).toMatchObject({ strength: '1v0', situation: 'EV' });
+    expect(strengthOf('1101', 'home')).toMatchObject({ strength: '0v1', situation: 'EV' });
   });
 
   it('tags rebound, faceoff, rush and cycle', () => {

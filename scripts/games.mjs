@@ -32,11 +32,17 @@ const sortedPlays = (pbp) => pbp.plays.filter((p) => p.periodDescriptor?.periodT
 /** Rotate rink coordinates so the defended net is at +x (sign +1 when it already is). */
 export const rotate = (x, y, defendingSideSign) => ({ x: x * defendingSideSign, y: y * defendingSideSign });
 
-/** situationCode digits: away goalie, away skaters, home skaters, home goalie. Strength has the defender's skaters first. */
+/**
+ * situationCode digits: away goalie, away skaters, home skaters, home goalie. Strength has the defender's skaters first.
+ * Situation compares skaters after taking off the extra attacker of a pulled opposing goalie; a penalty shot (a side
+ * with no skaters) is even. So 5v6 with the net empty is EV, 4v6 is still a PK, and 0v1 is not a PK.
+ */
 export function strengthOf(situationCode, defendingTeam) {
   const [aG, aS, hS, hG] = situationCode.split('').map(Number);
-  const [g, us, them] = defendingTeam === 'home' ? [hG, hS, aS] : [aG, aS, hS];
-  return { strength: `${us}v${them}`, situation: us > them ? 'PP' : us < them ? 'PK' : 'EV', ourGoalie: g === 1 };
+  const [g, us, them, oppG] = defendingTeam === 'home' ? [hG, hS, aS, aG] : [aG, aS, hS, hG];
+  const adj = them - (oppG === 0 ? 1 : 0);
+  const situation = us === 0 || them === 0 || us === adj ? 'EV' : us > adj ? 'PP' : 'PK';
+  return { strength: `${us}v${them}`, situation, ourGoalie: g === 1 };
 }
 
 /** Tag of the shot at plays[i] (plays in sort order, one period at a time) by the shooting team. */
