@@ -146,6 +146,7 @@ export async function processGame(pbp, landing, playerLookup) {
 
   // Events for each goalie: the one in net at that point (the last seen, else the first seen).
   const goalieAt = (side, i) => { const r = netRecs[side]; return (r.findLast((x) => x.i < i) ?? r[0])?.id; };
+  // blocked-shot's eventOwnerTeamId is the shooting team (checked on real games), so the shot was at `side`'s goalie when owner is the opponent.
   const prevZone = { home: null, away: null }; // the opposing team's view of the last zoned event
   plays.forEach((p, i) => {
     const d = p.details ?? {};
@@ -154,7 +155,7 @@ export async function processGame(pbp, landing, playerLookup) {
     for (const side of ['home', 'away']) {
       const opp = other(side);
       const oppZone = owner === opp ? d.zoneCode : flipZone(d.zoneCode);
-      const kind = p.typeDescKey === 'blocked-shot' && owner === side ? 'blocked'
+      const kind = p.typeDescKey === 'blocked-shot' && owner === opp ? 'blocked'
         : p.typeDescKey === 'faceoff' && oppZone === 'O' ? 'faceoff'
         : oppZone === 'O' && prevZone[side] === 'N' ? 'entry' : null;
       prevZone[side] = oppZone;

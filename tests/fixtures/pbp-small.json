@@ -252,10 +252,10 @@
    "typeDescKey": "blocked-shot",
    "sortOrder": 12,
    "details": {
-    "eventOwnerTeamId": 10,
+    "eventOwnerTeamId": 8,
     "xCoord": 60,
     "yCoord": 3,
-    "zoneCode": "D",
+    "zoneCode": "O",
     "blockingPlayerId": 901,
     "shootingPlayerId": 805,
     "reason": "blocked"
