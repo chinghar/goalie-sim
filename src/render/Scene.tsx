@@ -50,7 +50,8 @@ export function Scene() {
       key={quality}
       dpr={dpr}
       shadows={shadows}
-      gl={{ antialias: false, powerPreference: 'high-performance' }}
+      // MSAA on Low: 2 in lines a long way off are under a pixel and break into dashes without it. Medium and High get MSAA in Finish.
+      gl={{ antialias: quality === 'low', powerPreference: 'high-performance' }}
       camera={{ fov: FP_FOV, near: 0.05, far: 600, position: [80, 5, 0] }}
     >
       <color attach="background" args={['#0a0f15']} />

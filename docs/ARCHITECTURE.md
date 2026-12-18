@@ -116,7 +116,7 @@ Checking: the best run's input logs are saved, and `verifySegment` re-runs them 
 
 ## Broadcast look (Milestone 6, part 1)
 
-Quality paths: `settings.quality` picks the scene, and the Canvas remounts when it changes (`key={quality}`). Low keeps the original box scene (`LowStage` in `Scene.tsx`). Medium and High render `src/render/broadcast/BroadcastStage.tsx`. `LowStage` is also the Suspense fallback while that chunk loads, and the fallback of a small error boundary if the chunk fails to load. The Canvas itself has `antialias: false` on every tier: Medium and High get MSAA from the composer. Pixel ratio per tier is in `LOOK.dpr`.
+Quality paths: `settings.quality` picks the scene, and the Canvas remounts when it changes (`key={quality}`). Low keeps the original box scene (`LowStage` in `Scene.tsx`). Medium and High render `src/render/broadcast/BroadcastStage.tsx`. `LowStage` is also the Suspense fallback while that chunk loads, and the fallback of a small error boundary if the chunk fails to load. The Canvas has `antialias` on Low only, so thin far rink lines stay solid instead of breaking into dashes; Medium and High get MSAA from the composer. Pixel ratio per tier is in `LOOK.dpr`.
 
 Lazy chunk: `BroadcastStage` is loaded with `React.lazy`, so its code (arena, crowd, ice, finish and the three.js pieces only it uses) is a separate chunk. Low never requests it; an e2e test checks that no request URL contains `BroadcastStage`.
 
