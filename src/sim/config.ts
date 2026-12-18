@@ -331,6 +331,16 @@ export const DEFAULT_CONFIG = {
     motion: { clean: 0, wobble: 0.1, knuckle: 0.35 } as Record<PuckMotion, number>,
     oneTimer: 0.5,
   },
+  /** Real game scenarios (Milestone 5). */
+  realGames: {
+    speedMph: { wrist: 72, snap: 78, slap: 90, backhand: 55 } as Record<ShotType, number>, // typical speed for xg
+    reboundXg: 0.9, rushXg: 0.3, // logit bumps added to expectedGoal for real shots
+    pointX: 60, // sim ft: shots from x < pointX are point shots
+    screenChance: 0.35, tipChance: 0.15, // traffic on point shots
+    goalPenalty: 0.5, // score: minus this per goal allowed
+    liveJitterFt: 3, // live-mode generated spot jitter
+    minX: 30, maxX: 86, maxY: 38, // ft: release spots are clamped here (far-end shots become long point shots)
+  },
 };
 
 export type SimConfig = typeof DEFAULT_CONFIG;
