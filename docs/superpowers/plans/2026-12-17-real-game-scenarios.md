@@ -185,7 +185,7 @@ Processing rules (from the spec):
   - `id = ${gameId}-${goalieId}-${n}`.
 - **Game drama:** `2 × leadChanges + ties + 2 × goalsInLast5Min + (ot ? 3 : 0) + (seriesGame === 7 ? 5 : 0)`.
 - **Selection:**
-  - Every playoff game, plus the top 200 regular-season games by drama (ties broken by game id), plus every `--date` game.
+  - Every playoff game, plus the top 32 regular-season games by drama (ties broken by game id; the owner cut this from 200), plus every `--date` game.
   - Each run merges with the existing index by id.
 - **Commands:**
   - `fetch --season 20232024`: weekly schedule from `/schedule/{date}`, `gameType` 2.

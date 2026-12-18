@@ -77,7 +77,7 @@ Let the player stand in for a real NHL goalie during short stretches of real gam
   - `latest.json` names the newest fetched date.
 - **Scope of the data (owner's decision, 2026-12-17): a curated set**, about 3-5 MB in total:
   - Every 2024 playoff game.
-  - The top ~200 games of the 2023-24 regular season by game drama.
+  - The top 32 games (cut from ~200 by the owner) of the 2023-24 regular season by game drama.
   - The games each `fetch --date` run adds.
   - The selection step lives in the script. The regular-season fetch still has to read every game's play-by-play to rank drama, using the cache.
   - Playoff series and game numbers come from `/gamecenter/{id}/landing` or the playoff bracket endpoint, so Game 7s can be identified.

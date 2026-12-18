@@ -100,7 +100,7 @@ Decisions (no acceptance criteria were given, so these are the working definitio
 Owner's decisions (2026-12-17): client-only, like Milestone 4: no backend, database or login. A local script fetches and processes games, the processed JSON is committed, and the browser never calls the NHL endpoint. A curated set, not every game. Chain single-shot sim runs, with no Simulation Spec change.
 
 Decisions (builder's calls where the spec left them open):
-- Curated set: 288 games, being 200 regular-season games from 2023-24 chosen by drama and all 88 games of the 2024 playoffs. It holds 4 Game 7s, 161 overtime games, 16,093 segments and 25,554 faced shots (7.6% goals, 60.4% saves, 32.1% misses). The raw data is about 11 MB (about 1.3 MB gzipped), over the 3-5 MB that was planned. The owner should be told.
+- Curated set (cut to 120 games by the owner's decision): the top 32 regular-season games from 2023-24 by drama and all 88 games of the 2024 playoffs. It holds 4 Game 7s, 45 overtime games, 6,681 segments and 10,547 faced shots (7.0% goals, 58.9% saves, 34.1% misses). The data is 4.6 MB on disk, within the 3-5 MB that was planned.
 - A segment is a chain of single-shot sim runs. Score, clock and strength carry between shots above the sim. The goalie resets between shots.
 - The default objective is always "Survive", so the default never hints at the real outcome. "Beat the real result" is shown without the real goal count.
 - Retries are unlimited. The first and best runs are kept. A run that is abandoned before the last shot is discarded.

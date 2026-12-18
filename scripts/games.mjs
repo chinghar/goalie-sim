@@ -16,7 +16,8 @@ import { SHOT } from './shootouts.mjs';
 
 const OUT = join(ROOT, 'src/realgames/data');
 const OVERRIDES = join(ROOT, 'data/game-overrides.json');
-const TOP_REGULAR = 200;
+const TOP_REGULAR = 32; // regular-season games kept per curated season (all playoff games are kept)
+const CURATED_SEASON = '20232024'; // reprocess trims this season's regular games to the top TOP_REGULAR by drama; --date games are never trimmed
 
 // Same orders as SHOT_TYPES (src/sim/config.ts), TAGS and RESULTS (src/realgames/types.ts); a test checks them.
 const SHOT_TYPES = ['wrist', 'snap', 'slap', 'backhand'];
@@ -299,9 +300,14 @@ async function main() {
     console.log(`${flagged} games flagged. Exclude with data/game-overrides.json, then run reprocess.`);
   } else if (cmd === 'reprocess') {
     const index = readJSON(join(OUT, 'index.json'), []);
+    const reg = index.filter((g) => g.season === CURATED_SEASON && !g.playoff).sort((a, b) => b.drama - a.drama || a.id - b.id);
+    const drop = new Set(reg.slice(TOP_REGULAR).map((g) => g.id));
+    for (const id of drop) rmSync(join(OUT, 'games', `${id}.json`), { force: true });
+    const keep = index.filter((g) => !drop.has(g.id));
+    writeJSON(OUT, 'index.json', keep);
     const built = [];
-    for (const g of index) built.push(await build(g.id));
-    for (const g of index) if (excluded(g.id)) rmSync(join(OUT, 'games', `${g.id}.json`), { force: true });
+    for (const g of keep) built.push(await build(g.id));
+    for (const g of keep) if (excluded(g.id)) rmSync(join(OUT, 'games', `${g.id}.json`), { force: true });
     console.log(`reprocessed ${save(built).length} games`);
   } else {
     console.log('usage: node scripts/games.mjs fetch --season 20232024 | --playoffs 20232024 | --date YYYY-MM-DD, or review, or reprocess');
