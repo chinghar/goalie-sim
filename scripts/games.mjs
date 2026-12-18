@@ -14,8 +14,7 @@ import { join } from 'node:path';
 import { ROOT, args, get, isMain, player, readJSON, writeJSON } from './nhl.mjs';
 import { SHOT } from './shootouts.mjs';
 
-const DATA = join(ROOT, 'src/realgames/data');
-const OUT = DATA;
+const OUT = join(ROOT, 'src/realgames/data');
 const OVERRIDES = join(ROOT, 'data/game-overrides.json');
 const TOP_REGULAR = 200;
 
@@ -64,10 +63,12 @@ export function buildSegments(shots, otLength = 1200) {
   for (let i = 0; i < shots.length; i++) {
     const first = i;
     const pStart = periodStart(shots[i].period, otLength), pEnd = pStart + (shots[i].period <= 3 ? 1200 : otLength);
-    let start = Math.max(shots[i].t - 5, pStart, segs.at(-1)?.end ?? 0);
+    const floor = Math.max(pStart, segs.at(-1)?.end ?? 0);
+    let start = Math.max(shots[i].t - 5, floor);
     while (i + 1 < shots.length && shots[i + 1].period === shots[i].period && shots[i + 1].t - shots[i].t <= 30 && shots[i + 1].t - start <= 60) i++;
     const end = Math.min(Math.max(shots[i].t, start + 15), pEnd);
-    if (end - start < 15) start = Math.max(pStart, end - 15); // near the period end: start earlier instead
+    // Near the period end start earlier, but never before the previous segment's end: no overlap beats the 15 s minimum.
+    if (end - start < 15) start = Math.max(floor, end - 15);
     segs.push({ start, end, first, last: i });
   }
   return segs;
@@ -224,15 +225,15 @@ async function build(id) {
 const excluded = (id) => readJSON(OVERRIDES, {})[id]?.exclude;
 
 /** Writes game files and merges their records into the index (by id). */
-export function save(built, latestDate, OUT = DATA) {
+export function save(built, latestDate, dir = OUT) {
   const kept = built.filter((b) => !excluded(b.game.id));
-  for (const b of kept) writeJSON(join(OUT, 'games'), `${b.game.id}.json`, b.game);
+  for (const b of kept) writeJSON(join(dir, 'games'), `${b.game.id}.json`, b.game);
   const ids = new Set(kept.map((b) => b.game.id));
-  const index = [...readJSON(join(OUT, 'index.json'), []).filter((g) => !ids.has(g.id) && !excluded(g.id)), ...kept.map((b) => summarize(b.game, b.drama))]
+  const index = [...readJSON(join(dir, 'index.json'), []).filter((g) => !ids.has(g.id) && !excluded(g.id)), ...kept.map((b) => summarize(b.game, b.drama))]
     .sort((a, b) => a.date.localeCompare(b.date) || a.id - b.id);
-  writeJSON(OUT, 'index.json', index);
+  writeJSON(dir, 'index.json', index);
   // only a --date run moves latest.json; otherwise keep it, or start from the newest game
-  writeJSON(OUT, 'latest.json', { date: latestDate ?? readJSON(join(OUT, 'latest.json'), {}).date ?? index[index.length - 1]?.date ?? null });
+  writeJSON(dir, 'latest.json', { date: latestDate ?? readJSON(join(dir, 'latest.json'), {}).date ?? index[index.length - 1]?.date ?? null });
   return index;
 }
 

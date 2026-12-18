@@ -124,6 +124,17 @@ describe('real game processing', () => {
     expect(split[1].start).toBeGreaterThanOrEqual(split[0].end);
   });
 
+  it('segments near a period end never overlap and stay within 60 s', () => {
+    const segs = buildSegments([1140, 1150, 1170, 1194, 1199].map((t) => ({ t, period: 1 })));
+    expect(segs).toHaveLength(2);
+    for (const [i, s] of segs.entries()) {
+      expect(s.end - s.start).toBeLessThanOrEqual(60);
+      expect(s.end).toBeLessThanOrEqual(1200);
+      if (i) expect(s.start).toBeGreaterThanOrEqual(segs[i - 1].end);
+    }
+    expect(segs[1]).toMatchObject({ start: 1194, end: 1200 }); // short, because no overlap wins
+  });
+
   it('skips shots with no homeTeamDefendingSide', async () => {
     const plays = fixture.plays.map((p) => (p.timeInPeriod === '00:44' ? { ...p, homeTeamDefendingSide: undefined } : p));
     const g = await processGame({ ...fixture, plays }, null, lookup);
