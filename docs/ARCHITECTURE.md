@@ -95,3 +95,19 @@ Rules (`src/shootout/daily.ts`): turn k alternates teams, starting with whoever 
 Checking: each faced shot's input log is saved with its result. `verifyShootout(shootout, day, logs, heightFt)` re-runs every log with `runReplay` and rescores the shootout. Nothing runs it on a server yet (client-only by the owner's decision).
 
 UI: `src/ui/ShootoutScreen.tsx` loads the data on open (separate chunks). `src/ui/shootout.ts` keeps the player's record per day in localStorage (`goalie-sim-shootout`). A turn is marked started before the shot; a record still marked started on the next visit (reload, or leaving mid-shot) is settled as a goal. "Next" after a shootout shot returns to the shootout screen. Practice replays a faced turn with the same seed and records nothing.
+
+## Real Game Scenarios (Milestone 5)
+
+Data flow: `scripts/games.mjs` (local Node; shared cache, rate limit and handedness lookup in `scripts/nhl.mjs`) reads play-by-play and the schedule, applies `data/game-overrides.json`, and writes `src/realgames/data/`: `index.json` (browse metadata, loaded at startup), `games/<id>.json` (one game's shots, loaded with dynamic `import()` when a segment opens) and `latest.json` (newest fetched date). `fetch --season`, `--playoffs` and `--date` pick the games, `review` lists problems and `reprocess` re-applies the overrides. `src/realgames/` (no browser APIs) turns that data into scenarios and segment turns, and `src/ui/RealGamesScreen.tsx` runs them through the normal session, one `startShot` per turn. `src/ui/realgames.ts` loads the data and `src/ui/realgameRecords.ts` keeps runs in localStorage (`goalie-sim-realgames`), in memory when storage is blocked.
+
+Modules: `types` (data shapes), `scenario` (`realXg`, `shotScenario`), `segment` (turns, objectives, `verifySegment`), `browse` (filters, collections, difficulty, titles) and `scorebug`.
+
+Seed: each shot has seed `hash('real#<segmentId>#<k>')`, so it plays the same every time.
+
+Scenario: the real release spot, shot type and result are kept. Approaches come from the context tag (rebound, rush, faceoff, cycle). Point shots may get a screen or tip, at a rate in `config.ts`. Only wrap-arounds, between-the-legs and cradle shots deke.
+
+Live mode: shots play as in replay until the player's outcome differs from the real one, compared as goal against no goal (a real miss and a save both count as no goal). After that, shots are generated from the seed at the goalie's real shot rate in that game, up to the segment's real end. Locations and types come from that team's real shots. A goal ends the segment. Generated turns are labeled Simulated, and the scorebug keeps the last real score.
+
+`realXg` is this simulator's estimate (the sim's `expectedGoal` plus rebound and rush bumps from `config.ts`), not real-world data. It drives difficulty, famous saves and scoring: the sum of `realXg` of saves, minus a penalty per goal.
+
+Checking: each run's input logs are saved, and `verifySegment` re-runs them with `runReplay` and returns the outcomes.
