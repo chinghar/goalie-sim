@@ -10,7 +10,7 @@ import { armGeometry, torsoGeometry } from './figure';
 import { gearGeometry, lyingPadGeometry } from './gear';
 import { LOOK } from './look';
 import { applyPose, makeRig, type Rig } from './rig';
-import { motionFrom, newMotion, newPose, skatePose } from './skate';
+import { jumped, motionFrom, newMotion, newPose, newSkateSmooth, skatePose, smoothMotion, type Motion, type SkateSmooth } from './skate';
 import { newStride, stepStride } from './stride';
 
 const unitBox = new THREE.BoxGeometry(1, 1, 1);
@@ -111,6 +111,17 @@ function aimArm(rig: Rig, k: 0 | 1, hand: THREE.Vector3, dir: THREE.Vector3, max
   arm.scale.y = Math.min(max, Math.max(LOOK.skate.armStretchMin, len / ARM_REACH));
 }
 /** Shooter body point in one snapshot: puck carry point minus the carry offset. Right of facing (fc, fs) is (fs, -fc). */
+// Last sim and tick seen by one player's smoothing: the pose eases per elapsed sim tick, never per frame.
+type Clock = { sim: unknown; tick: number };
+const newClock = (): Clock => ({ sim: null, tick: 0 });
+function smoothTicks(k: Clock, s: SkateSmooth, raw: Motion, jump: boolean, out: Motion): void {
+  const sim = session.sim, tick = sim ? sim.tick : 0;
+  // A new sim (restart, replay), a tick going back or a position jump snaps to the raw motion.
+  if (sim !== k.sim || tick < k.tick || jump) s.has = false;
+  smoothMotion(s, raw, tick - k.tick, out);
+  k.sim = sim; k.tick = tick;
+}
+
 function shooterBody(b: Float64Array, axis: 0 | 1): number {
   const fc = b[S_SHOOTER + 2], fs = b[S_SHOOTER + 3], hand = b[S_SHOOTER + 6];
   const ps = b[S_SHOOTER + 7] === 3 ? -hand : hand;
@@ -133,7 +144,7 @@ export function Shooter() {
   const shaped = useStore((s) => s.settings.quality) !== 'low';
   const stride = useMemo(() => newStride(), []);
   // The rig is built only on Medium and High; Low draws box players.
-  const skate = useMemo(() => (shaped ? { rig: makeRig(LOOK.figure.attack, FIG_MAT, 'shooter'), motion: newMotion(), pose: newPose() } : null), [shaped]);
+  const skate = useMemo(() => (shaped ? { rig: makeRig(LOOK.figure.attack, FIG_MAT, 'shooter'), motion: newMotion(), raw: newMotion(), smooth: newSkateSmooth(), clock: newClock(), pose: newPose() } : null), [shaped]);
   const tmp = useMemo(() => ({ hand: new THREE.Vector3(), dir: new THREE.Vector3(), down: new THREE.Vector3() }), []);
 
   // Stick rest pose for each (hand side, puck side): direction from the hands to the puck.
@@ -189,8 +200,9 @@ export function Shooter() {
     // Skating pose from the last two sim ticks; the rig torso adds the windup twist. Sticks stay on the torso group.
     const { rig, motion, pose } = skate;
     const p = session.prev, c = session.cur;
-    motionFrom(shooterBody(p, 0), shooterBody(p, 1), p[S_SHOOTER + 2], p[S_SHOOTER + 3],
-      shooterBody(c, 0), shooterBody(c, 1), c[S_SHOOTER + 2], c[S_SHOOTER + 3], motion);
+    const x0 = shooterBody(p, 0), y0 = shooterBody(p, 1), x1 = shooterBody(c, 0), y1 = shooterBody(c, 1);
+    motionFrom(x0, y0, p[S_SHOOTER + 2], p[S_SHOOTER + 3], x1, y1, c[S_SHOOTER + 2], c[S_SHOOTER + 3], skate.raw);
+    smoothTicks(skate.clock, skate.smooth, skate.raw, jumped(x0, y0, x1, y1), motion);
     skatePose(stepStride(stride, bx, by), motion, pose);
     pose.twist += torso.current.rotation.y;
     applyPose(rig, pose);
@@ -278,6 +290,7 @@ function Skater({ slot }: { slot: number }) {
   // The rig is built only on Medium and High; Low draws box players.
   const walk = useMemo(() => ({
     stride: newStride(), role: 0, rig: shaped ? makeRig(LOOK.figure.attack, FIG_MAT, 'skater') : null, motion: newMotion(), pose: newPose(),
+    raw: newMotion(), smooth: newSkateSmooth(), clock: newClock(),
   }), [shaped]);
   const figs = useMemo(() => ({
     attack: { torso: torsoGeometry(LOOK.figure.attack), arm: armGeometry(LOOK.figure.attack) },
@@ -294,7 +307,7 @@ function Skater({ slot }: { slot: number }) {
     if (!g || !st || !bl || !j) return;
     const on = role !== 0;
     g.visible = on; st.visible = on; bl.visible = on;
-    if (!on) return;
+    if (!on) { walk.smooth.has = false; return; } // a slot filled later starts from its own motion
     const fc = v[o + 2], fs = v[o + 3];
     toThree(v[o], v[o + 1], 0, g.position);
     g.rotation.y = Math.atan2(fs, fc);
@@ -308,7 +321,8 @@ function Skater({ slot }: { slot: number }) {
       }
       // Skating pose from the last two sim ticks; phase advances with distance travelled.
       const p = session.prev, c = session.cur;
-      motionFrom(p[o], p[o + 1], p[o + 2], p[o + 3], c[o], c[o + 1], c[o + 2], c[o + 3], walk.motion);
+      motionFrom(p[o], p[o + 1], p[o + 2], p[o + 3], c[o], c[o + 1], c[o + 2], c[o + 3], walk.raw);
+      smoothTicks(walk.clock, walk.smooth, walk.raw, jumped(p[o], p[o + 1], c[o], c[o + 1]), walk.motion);
       skatePose(stepStride(walk.stride, v[o], v[o + 1]), walk.motion, walk.pose);
       applyPose(rig, walk.pose);
     } else j.material = role === 4 ? DEFENDER : SH.jersey;

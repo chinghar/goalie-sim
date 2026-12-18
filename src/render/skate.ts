@@ -12,6 +12,9 @@ export const newMotion = (): Motion => ({ speed: 0, travel: 0, turn: 0 });
 const newLeg = (): LegPose => ({ flex: 0, abduct: 0, twist: 0, knee: 0, ankle: 0 });
 export const newPose = (): Pose => ({ shift: 0, lean: 0, roll: 0, twist: 0, legL: newLeg(), legR: newLeg() });
 
+/** A position change over LOOK.strideJumpFt in one tick is a seek, restart or reused slot, not skating. */
+export const jumped = (x0: number, y0: number, x1: number, y1: number): boolean => Math.hypot(x1 - x0, y1 - y0) > LOOK.strideJumpFt;
+
 /** Velocity and turn rate from the previous and current sim tick (snapshot 0 and 1). No allocation. */
 export function motionFrom(
   x0: number, y0: number, fc0: number, fs0: number,
@@ -20,9 +23,33 @@ export function motionFrom(
   const dx = x1 - x0, dy = y1 - y0;
   const d = Math.hypot(dx, dy);
   const noFacing0 = fc0 === 0 && fs0 === 0, noFacing1 = fc1 === 0 && fs1 === 0;
-  out.speed = d > LOOK.strideJumpFt ? 0 : d / DT;
+  out.speed = jumped(x0, y0, x1, y1) ? 0 : d / DT;
   out.travel = out.speed < 1e-6 || noFacing1 ? 0 : Math.atan2(-dx * fs1 + dy * fc1, dx * fc1 + dy * fs1);
   out.turn = noFacing0 || noFacing1 ? 0 : Math.atan2(fc0 * fs1 - fs0 * fc1, fc0 * fc1 + fs0 * fs1) / DT;
+  return out;
+}
+
+/** Smoothed motion per player. has = false snaps to the next raw motion (first frame, restart, reused slot). */
+export type SkateSmooth = { has: boolean; speed: number; travel: number; turn: number };
+export const newSkateSmooth = (): SkateSmooth => ({ has: false, speed: 0, travel: 0, turn: 0 });
+
+/** Moves s toward raw by `ticks` elapsed sim ticks (closed form, so 4 ticks at once equals 4 single ticks); writes s to out.
+ * Driven by sim ticks only, so a pause or a hold (ticks = 0) freezes it and replays repeat. */
+export function smoothMotion(s: SkateSmooth, raw: Motion, ticks: number, out: Motion): Motion {
+  const K = LOOK.skate;
+  if (!s.has) {
+    s.has = true; s.speed = raw.speed; s.travel = raw.travel; s.turn = raw.turn;
+  } else if (ticks > 0) {
+    const a = 1 - Math.exp((-ticks * DT) / K.smoothTau), b = 1 - Math.exp((-ticks * DT) / K.turnTau);
+    s.speed += (raw.speed - s.speed) * a;
+    // A stopped player has no travel direction (motionFrom gives 0): keep the last one instead of swinging to forward.
+    let d = raw.speed < 1e-6 ? 0 : raw.travel - s.travel; // shortest way round
+    d -= 2 * Math.PI * Math.round(d / (2 * Math.PI));
+    s.travel += d * a;
+    s.travel -= 2 * Math.PI * Math.round(s.travel / (2 * Math.PI));
+    s.turn += (raw.turn - s.turn) * b;
+  }
+  out.speed = s.speed; out.travel = s.travel; out.turn = s.turn;
   return out;
 }
 
@@ -56,12 +83,14 @@ export function skatePose(phase: number, m: Motion, out: Pose): Pose {
   const amp = Math.min(1, m.speed / K.topSpeed);
   const s = Math.sin(phase);
   const wB = smooth(K.backFrom, K.backFull, Math.abs(m.travel));
-  const wX = smooth(K.crossoverTurn, K.crossoverFull, Math.abs(m.turn));
+  // Lean and crossovers only while striding forward: a slow pivot or a stopped player stays upright.
+  const wTurn = wSr * (1 - wB);
+  const wX = wTurn * smooth(K.crossoverTurn, K.crossoverFull, Math.abs(m.turn));
   leg(out.legL, Math.max(0, s), wSt, wGl, wSr, amp, wB, m.turn < 0 ? wX : 0);
   leg(out.legR, Math.max(0, -s), wSt, wGl, wSr, amp, wB, m.turn > 0 ? wX : 0);
   out.shift = wSr * K.shiftFt * amp * s;
   out.twist = -wSr * K.twistRad * amp * s;
   out.lean = (K.leanStand + (K.leanTop - K.leanStand) * amp) * (1 - wB) + K.backLean * wB;
-  out.roll = -Math.max(-K.rollMax, Math.min(K.rollMax, K.rollPerSpeedTurn * m.speed * m.turn));
+  out.roll = -wTurn * Math.max(-K.rollMax, Math.min(K.rollMax, K.rollPerSpeedTurn * m.speed * m.turn));
   return out;
 }
