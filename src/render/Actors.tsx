@@ -103,12 +103,12 @@ const FIG_MAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 
 const DOWN = new THREE.Vector3(0, -1, 0);
 const ARM_REACH = 1.42; // shoulder-to-glove length
 /** Point one arm of a rig from its shoulder at a hand point given in the rig torso's local frame; stretch clamped. */
-function aimArm(rig: Rig, k: 0 | 1, hand: THREE.Vector3, dir: THREE.Vector3): void {
+function aimArm(rig: Rig, k: 0 | 1, hand: THREE.Vector3, dir: THREE.Vector3, max: number): void {
   const arm = k === 0 ? rig.armL : rig.armR;
   dir.subVectors(hand, k === 0 ? rig.shoulderL : rig.shoulderR);
   const len = dir.length();
   arm.quaternion.setFromUnitVectors(DOWN, dir.divideScalar(len));
-  arm.scale.y = Math.min(LOOK.skate.armStretchMax, Math.max(LOOK.skate.armStretchMin, len / ARM_REACH));
+  arm.scale.y = Math.min(max, Math.max(LOOK.skate.armStretchMin, len / ARM_REACH));
 }
 /** Shooter body point in one snapshot: puck carry point minus the carry offset. Right of facing (fc, fs) is (fs, -fc). */
 function shooterBody(b: Float64Array, axis: 0 | 1): number {
@@ -132,7 +132,8 @@ export function Shooter() {
   const legR = useRef<THREE.Mesh>(null);
   const shaped = useStore((s) => s.settings.quality) !== 'low';
   const stride = useMemo(() => newStride(), []);
-  const skate = useMemo(() => ({ rig: makeRig(LOOK.figure.attack, FIG_MAT, 'shooter'), motion: newMotion(), pose: newPose() }), []);
+  // The rig is built only on Medium and High; Low draws box players.
+  const skate = useMemo(() => (shaped ? { rig: makeRig(LOOK.figure.attack, FIG_MAT, 'shooter'), motion: newMotion(), pose: newPose() } : null), [shaped]);
   const tmp = useMemo(() => ({ hand: new THREE.Vector3(), dir: new THREE.Vector3(), down: new THREE.Vector3() }), []);
 
   // Stick rest pose for each (hand side, puck side): direction from the hands to the puck.
@@ -177,7 +178,7 @@ export function Shooter() {
     swing.current.rotation.set(0, ps * dragMax * w + ps * 0.6 * follow, liftMax * w + (type === 2 ? 1.2 : 0.9) * follow);
     torso.current.rotation.y = -ps * 0.35 * w + ps * 0.3 * follow;
 
-    if (!shaped) {
+    if (!skate) {
       // Low: legs swing while skating in (a one-timer shooter stands and waits for the pass).
       if (!legL.current || !legR.current) return;
       const swingLeg = phase === 1 && v[S_SHOOTER + 8] === 1 ? Math.sin(prog * 14) * 0.35 : 0;
@@ -201,7 +202,7 @@ export function Shooter() {
       if ((k === 0 ? -1 : 1) !== hand) tmp.hand.addScaledVector(tmp.down.set(0, -1, 0).applyQuaternion(r.q), 1);
       tmp.hand.applyQuaternion(swing.current.quaternion).add(swing.current.position);
       rig.torso.worldToLocal(torso.current.localToWorld(tmp.hand));
-      aimArm(rig, k === 0 ? 0 : 1, tmp.hand, tmp.dir);
+      aimArm(rig, k === 0 ? 0 : 1, tmp.hand, tmp.dir, LOOK.skate.shooterArmStretchMax);
     }
   });
 
@@ -222,7 +223,7 @@ export function Shooter() {
   if (shaped) {
     return (
       <group ref={root}>
-        <primitive object={skate.rig.root} />
+        {skate && <primitive object={skate.rig.root} />}
         <group ref={torso}>{sticks}</group>
       </group>
     );
@@ -274,9 +275,10 @@ function Skater({ slot }: { slot: number }) {
   const stick = useRef<THREE.Mesh>(null);
   const blade = useRef<THREE.Mesh>(null);
   const shaped = useStore((s) => s.settings.quality) !== 'low';
+  // The rig is built only on Medium and High; Low draws box players.
   const walk = useMemo(() => ({
-    stride: newStride(), role: 0, rig: makeRig(LOOK.figure.attack, FIG_MAT, 'skater'), motion: newMotion(), pose: newPose(),
-  }), []);
+    stride: newStride(), role: 0, rig: shaped ? makeRig(LOOK.figure.attack, FIG_MAT, 'skater') : null, motion: newMotion(), pose: newPose(),
+  }), [shaped]);
   const figs = useMemo(() => ({
     attack: { torso: torsoGeometry(LOOK.figure.attack), arm: armGeometry(LOOK.figure.attack) },
     defend: { torso: torsoGeometry(LOOK.figure.defend), arm: armGeometry(LOOK.figure.defend) },
@@ -288,7 +290,7 @@ function Skater({ slot }: { slot: number }) {
     const v = session.view;
     const o = S_SKATERS + slot * SKATER_FIELDS;
     const role = v[o + 4];
-    const g = root.current, st = stick.current, bl = blade.current, j = shaped ? walk.rig.torsoMesh : jersey.current;
+    const g = root.current, st = stick.current, bl = blade.current, j = walk.rig ? walk.rig.torsoMesh : jersey.current;
     if (!g || !st || !bl || !j) return;
     const on = role !== 0;
     g.visible = on; st.visible = on; bl.visible = on;
@@ -297,7 +299,7 @@ function Skater({ slot }: { slot: number }) {
     toThree(v[o], v[o + 1], 0, g.position);
     g.rotation.y = Math.atan2(fs, fc);
     const rig = walk.rig;
-    if (shaped) {
+    if (rig) {
       if (walk.role !== role) { // swap geometry only when the role changes
         walk.role = role;
         const set = role === 4 ? figs.defend : figs.attack;
@@ -312,10 +314,10 @@ function Skater({ slot }: { slot: number }) {
     } else j.material = role === 4 ? DEFENDER : SH.jersey;
     // Stick: from the hands (in front of the chest) to the blade point.
     toThree(v[o] + fc * 0.7, v[o + 1] + fs * 0.7, 3.0, tmp.hands);
-    if (shaped) { // both arms reach the hands point
+    if (rig) { // both arms reach the hands point
       rig.torso.worldToLocal(tmp.local.copy(tmp.hands));
-      aimArm(rig, 0, tmp.local, tmp.dir);
-      aimArm(rig, 1, tmp.local, tmp.dir);
+      aimArm(rig, 0, tmp.local, tmp.dir, LOOK.skate.armStretchMax);
+      aimArm(rig, 1, tmp.local, tmp.dir, LOOK.skate.armStretchMax);
     }
     toThree(v[o + 6], v[o + 7], v[o + 8], tmp.tip);
     tmp.dir.subVectors(tmp.tip, tmp.hands);
@@ -330,7 +332,7 @@ function Skater({ slot }: { slot: number }) {
     <>
       {shaped ? (
         <group ref={root}>
-          <primitive object={walk.rig.root} />
+          {walk.rig && <primitive object={walk.rig.root} />}
         </group>
       ) : (
       <group ref={root}>

@@ -48,6 +48,18 @@ describe('rig', () => {
     }
   });
 
+  it('weight-leg blade stays on the ice at every speed', () => {
+    const rig = makeRig('#c33', mat, 'skater');
+    for (const speed of [4, 8, 10, 14, 20, 28]) {
+      for (let i = 0; i < 64; i++) {
+        const pose = stride(speed, (i / 64) * Math.PI * 2);
+        applyPose(rig, pose);
+        const yl = at(rig, rig.legL.blade).y, yr = at(rig, rig.legR.blade).y;
+        expect(pose.legL.abduct > pose.legR.abduct ? yr : yl).toBeLessThanOrEqual(0.03);
+      }
+    }
+  });
+
   it('the push goes out to its own side', () => {
     const rig = makeRig('#c33', mat, 'skater');
     applyPose(rig, stride(20, Math.PI / 2));

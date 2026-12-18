@@ -75,6 +75,18 @@ test('skating screenshots: medium', async ({ page }) => {
   await page.screenshot({ path: dir + 'skating-medium-replay-1.png' });
   await page.waitForTimeout(600);
   await page.screenshot({ path: dir + 'skating-medium-replay-2.png' });
+
+  // Other skaters (Skater path): the power play template, attackers and defenders skating in.
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Main menu' }).click();
+  await page.getByRole('button', { name: 'Scenario creator' }).click();
+  await page.getByLabel('Template').selectOption('preset:powerPlay');
+  await page.getByRole('button', { name: /Play it/ }).click();
+  await page.mouse.move(720, 450);
+  await page.waitForTimeout(900);
+  await page.screenshot({ path: dir + 'skating-medium-skaters-1.png' });
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: dir + 'skating-medium-skaters-2.png' });
   expect(errors).toEqual([]);
 });
 

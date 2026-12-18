@@ -34,11 +34,14 @@ const smooth = (a: number, b: number, v: number): number => {
 /** u: how far this leg is into its push (0..1). Weights blend stand, glide and stride; all continuous in speed. */
 function leg(o: LegPose, u: number, wSt: number, wGl: number, wSr: number, amp: number): void {
   const K = LOOK.skate;
-  o.flex = wSt * K.standFlex + wGl * K.glideFlex + wSr * (K.strideFlex - K.pushBack * amp * u);
+  // The leg straightens and swings back later than it spreads out (e grows as the square of the push), so a pushing
+  // leg never reaches lower than the weight leg and the weight skate stays on the ice at every speed.
+  const e = amp * u * amp * u;
+  o.flex = wSt * K.standFlex + wGl * K.glideFlex + wSr * (K.strideFlex - K.pushBack * e);
   o.abduct = wSt * K.standAbduct + wGl * K.glideAbduct + wSr * K.pushAbduct * amp * u;
   o.twist = 0;
-  o.knee = wSt * K.standKnee + wGl * K.glideKnee + wSr * (K.strideKnee * (1 - u) + K.pushKnee * u);
-  o.ankle = wSt * K.standAnkle + wGl * K.glideAnkle + wSr * (K.strideAnkle * (1 - u) + K.pushAnkle * u);
+  o.knee = wSt * K.standKnee + wGl * K.glideKnee + wSr * (K.strideKnee * (1 - e) + K.pushKnee * e);
+  o.ankle = wSt * K.standAnkle + wGl * K.glideAnkle + wSr * (K.strideAnkle * (1 - e) + K.pushAnkle * e);
 }
 
 /** Pose from stride phase and motion alone: no state, no clock. One cycle is a left push then a right push. */

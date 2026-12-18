@@ -54,5 +54,6 @@ export const LOOK = {
     leanStand: 0.25, leanTop: 0.7, // torso forward pitch
     shiftFt: 0.25, twistRad: 0.15, // pelvis shift toward the weight leg, shoulder counter-rotation
     armStretchMin: 0.75, armStretchMax: 1.3, // arm length scale range when reaching for the stick hands
+    shooterArmStretchMax: 1.6, // the shooter's gloves reach the stick through every windup and follow-through (needs 1.57)
   },
 } as const;
