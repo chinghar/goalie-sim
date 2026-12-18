@@ -9,11 +9,14 @@
 | `src/ui` | React menus, HUD, result panel, settings, tutorial, keyboard/mouse input, the session runner, Zustand store | `src/sim`, `src/render`, `src/audio` |
 | `src/audio` | Web Audio synthesis of stick, puck, post and skate sounds | nothing from the app |
 | `tests/sim` | Vitest tests of `src/sim` (Node, no browser) | `src/sim` |
+| `tests/ui` | Vitest tests of the pure stats functions in `src/ui/stats.ts` | `src/sim`, `src/ui/stats.ts` |
 | `tests/e2e` | Playwright smoke tests against the built site | the page only |
 
 `npm run lint` (`scripts/lint.mjs`) enforces the `src/sim` import and API bans; it then runs oxlint (`.oxlintrc.json`) for general correctness and React hooks rules.
 
 Zustand holds UI state only (screen, settings, last result). Per-frame state lives in the session object, never in React state.
+
+Shot history: each live shot's result and analysis (`src/sim/analysis.ts`: net coverage at release, suggested position, first read, late flag, goal reason) becomes a `ShotRecord` saved in localStorage (`src/ui/history.ts`, at most 5,000). `src/ui/stats.ts` builds save percentages, expected goals and session trends from them; export is a JSON or CSV download.
 
 ## Coordinate system
 

@@ -1,7 +1,7 @@
 import { useFrame, useThree } from '@react-three/fiber';
 import { useMemo } from 'react';
 import * as THREE from 'three';
-import { DEFAULT_CONFIG, NET, RINK } from '../sim/config';
+import { DEFAULT_CONFIG, NET, PUCK, RINK } from '../sim/config';
 import { S_EYE, S_GOALIE, S_LOOK, S_SHOOTER } from '../sim/snapshot';
 import { session } from '../ui/session';
 import { useStore } from '../ui/store';
@@ -27,7 +27,11 @@ export function CameraRig() {
       camera.rotation.set(-(FP_PITCH + v[S_LOOK]), Math.PI + v[S_GOALIE + 2] - Math.PI / 2, 0);
       return;
     }
-    if (mode === 'shooter') {
+    if (mode === 'puck') {
+      // From the release point, at puck height: the net as the shooter's puck sees it.
+      toThree(v[S_SHOOTER], v[S_SHOOTER + 1], PUCK.halfThickness * 4, camera.position);
+      toThree(RINK.goalLineX, 0, NET.height / 2, look);
+    } else if (mode === 'shooter') {
       const fc = v[S_SHOOTER + 2], fs = v[S_SHOOTER + 3];
       // Behind and to the side away from the puck, so the shooter's body doesn't block the net.
       const ps = v[S_SHOOTER + 7] === 3 ? -v[S_SHOOTER + 6] : v[S_SHOOTER + 6];

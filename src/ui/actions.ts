@@ -37,7 +37,7 @@ export function nextShot(newDrill = false): void {
     seed = drillSeed;
   }
   session.paused = false;
-  session.startShot(scenario, seed);
+  session.startShot(scenario, seed, st.settings.mode);
   st.set({ screen: 'play', panel: null, shotCount: st.shotCount + 1 });
 }
 

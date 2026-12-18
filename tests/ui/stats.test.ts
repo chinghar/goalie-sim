@@ -1,0 +1,61 @@
+import { describe, expect, it } from 'vitest';
+import { analyzeShot } from '../../src/sim/analysis';
+import { runReplay } from '../../src/sim/replay';
+import { distanceBand, groupBy, makeRecord, sessions, sideOf, summarize, toCSV, zoneOf, type ShotRecord } from '../../src/ui/stats';
+import { scenario } from '../sim/helpers';
+
+function rec(over: Partial<ShotRecord>): ShotRecord {
+  const sc = scenario();
+  const { sim, result } = runReplay({ version: 1, seed: 1, scenario: sc, inputs: [] });
+  const base = makeRecord({ t: 1000, session: 'a', mode: 'free', seed: 1, scenario: sc, result: result!, analysis: analyzeShot(sim)!, lagMs: 0, timeScale: 1 });
+  return { ...base, ...over };
+}
+
+describe('stats', () => {
+  it('zones split the opening into a 3x3 grid; off-net is null', () => {
+    expect(zoneOf(-2, 0.5)).toBe(0); // low glove side
+    expect(zoneOf(0, 2)).toBe(4); // middle center
+    expect(zoneOf(2, 3.5)).toBe(8); // high blocker side
+    expect(zoneOf(3.5, 1)).toBeNull();
+    expect(zoneOf(0, 4.2)).toBeNull();
+    expect(zoneOf(null, 1)).toBeNull();
+    expect(sideOf(-1.5)).toBe('glove');
+    expect(sideOf(0.2)).toBe('center');
+    expect(distanceBand(10)).toBe('close');
+    expect(distanceBand(25)).toBe('mid');
+    expect(distanceBand(45)).toBe('far');
+  });
+
+  it('save % counts shots on net only; GSAx is expected goals minus goals', () => {
+    const rs = [
+      rec({ outcome: 'save', xg: 0.2 }), rec({ outcome: 'save', xg: 0.1 }), rec({ outcome: 'goal', xg: 0.3 }),
+      rec({ outcome: 'miss', xg: 0.05 }), rec({ outcome: 'post', xg: 0.15 }),
+    ];
+    const s = summarize(rs);
+    expect(s.shots).toBe(5);
+    expect(s.onNet).toBe(3);
+    expect(s.svPct).toBeCloseTo(2 / 3, 9);
+    expect(s.gsax).toBeCloseTo(0.8 - 1, 9);
+  });
+
+  it('reaction averages use full-speed shots only', () => {
+    const s = summarize([rec({ reactionMs: 200, timeScale: 1 }), rec({ reactionMs: 600, timeScale: 0.5 }), rec({ reactionMs: null })]);
+    expect(s.reactionMs).toBe(200);
+  });
+
+  it('groups and sessions', () => {
+    const rs = [rec({ shotType: 'slap', session: 'x', t: 5 }), rec({ shotType: 'wrist', session: 'y', t: 1 }), rec({ shotType: 'slap', session: 'x', t: 7 })];
+    expect(groupBy(rs, (r) => r.shotType).get('slap')!.shots).toBe(2);
+    const ss = sessions(rs);
+    expect(ss.map((s) => s.id)).toEqual(['y', 'x']);
+    expect(ss[1].start).toBe(5);
+  });
+
+  it('CSV has a header and one line per shot, with quoting', () => {
+    const csv = toCSV([rec({ mode: 'a,b' }), rec({})]);
+    const lines = csv.trim().split('\n');
+    expect(lines).toHaveLength(3);
+    expect(lines[0].startsWith('t,session,mode')).toBe(true);
+    expect(lines[1]).toContain('"a,b"');
+  });
+});

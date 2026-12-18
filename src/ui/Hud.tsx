@@ -4,10 +4,11 @@ import { PRESET_LABEL, SPEEDS, Segmented } from './Segmented';
 import { useStore, type CameraMode } from './store';
 import { useState } from 'react';
 
-const CAMS = [['goalie', '1 Goalie'], ['shooter', '2 Shooter'], ['overhead', '3 Overhead']] as const satisfies readonly (readonly [CameraMode, string])[];
+const CAMS = [['goalie', '1 Goalie'], ['shooter', '2 Shooter'], ['overhead', '3 Overhead'], ['puck', "4 Puck's eye"]] as const satisfies readonly (readonly [CameraMode, string])[];
 
 export function Hud() {
   const settings = useStore((s) => s.settings);
+  const setSettings = useStore((s) => s.setSettings);
   const shotCount = useStore((s) => s.shotCount);
   const replayActive = useStore((s) => s.replayActive);
   const camera = useStore((s) => s.camera);
@@ -30,6 +31,9 @@ export function Hud() {
           <Segmented small value={camera} options={CAMS} onChange={(c) => set({ camera: c })} />
           <span style={{ width: 8 }} />
           <Segmented small value={replaySpeed} options={SPEEDS} onChange={(v) => { session.replaySpeed = v; setReplaySpeed(v); }} />
+          <span style={{ width: 8 }} />
+          <button type="button" className={settings.showAnalysis ? css.smallOn : css.small} aria-pressed={settings.showAnalysis}
+            onClick={() => setSettings({ showAnalysis: !settings.showAnalysis })}>Angle lines</button>
         </div>
       )}
       <div className={css.keys}>

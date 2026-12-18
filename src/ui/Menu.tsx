@@ -39,6 +39,7 @@ export function Menu() {
         <button type="button" className={css.link} onClick={() => set({ panel: 'setup' })}>Shot setup</button>
         <button type="button" className={css.link} onClick={() => set({ panel: 'settings' })}>Settings</button>
         <button type="button" className={css.link} onClick={() => set({ screen: 'calibrate' })}>Calibrate input lag</button>
+        <button type="button" className={css.link} onClick={() => set({ screen: 'stats' })}>Stats and history</button>
       </div>
     </div>
   );

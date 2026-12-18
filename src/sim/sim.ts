@@ -70,6 +70,8 @@ export interface Sim {
   redirected: boolean;
   input: InputState;
   releaseInput: InputState;
+  /** Input at the first reaction (the goalie's first move after release). */
+  reactionInput: InputState;
   reactionTick: number;
   /** Fractional tick at which the puck center first crossed the goal line, or -1; and where. */
   lineCrossTick: number;
@@ -103,6 +105,7 @@ export function createSim(scenario: Scenario, seed: number, opts: SimOptions = {
     caught: false, reboundSpeed: 0, redirected: false,
     input: { keys: 0, aimLat: 0, aimH: 0 },
     releaseInput: { keys: 0, aimLat: 0, aimH: 0 },
+    reactionInput: { keys: 0, aimLat: 0, aimH: 0 },
     reactionTick: -1, lineCrossTick: -1, crossY: 0, crossZ: 0, events: [],
     frame: [
       makeCapsule(gx, -hw - pr, 0, gx, -hw - pr, top, pr),
@@ -156,7 +159,10 @@ export function step(sim: Sim, input: InputState): void {
   } else if (t > shot.releaseTick && sim.reactionTick < 0) {
     const thr = cfg.goalie.reactionAimThreshold * 256;
     const ri = sim.releaseInput;
-    if (input.keys !== ri.keys || Math.abs(input.aimLat - ri.aimLat) + Math.abs(input.aimH - ri.aimH) > thr) sim.reactionTick = t;
+    if (input.keys !== ri.keys || Math.abs(input.aimLat - ri.aimLat) + Math.abs(input.aimH - ri.aimH) > thr) {
+      sim.reactionTick = t;
+      sim.reactionInput.keys = input.keys; sim.reactionInput.aimLat = input.aimLat; sim.reactionInput.aimH = input.aimH;
+    }
   }
 
   const approachEnd = shot.readyTicks + shot.approachTicks;

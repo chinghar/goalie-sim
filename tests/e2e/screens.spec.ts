@@ -69,5 +69,8 @@ test('traffic and one-timer screenshots', async ({ page }) => {
     await page.keyboard.press('2');
     await page.waitForTimeout(400);
     await page.screenshot({ path: dir + `traffic-${traffic}-shooter.png` });
+    await page.keyboard.press('4');
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: dir + `traffic-${traffic}-puckeye.png` });
   }
 });

@@ -10,6 +10,7 @@ import { Panels } from './Panels';
 import { ResultPanel } from './ResultPanel';
 import { session } from './session';
 import { useStore } from './store';
+import { Stats } from './StatsScreen';
 import { Tutorial } from './Tutorial';
 
 export function App() {
@@ -34,6 +35,7 @@ export function App() {
         </>
       )}
       {screen === 'calibrate' && <Calibration />}
+      {screen === 'stats' && <Stats />}
       {panel && <Panels />}
     </div>
   );

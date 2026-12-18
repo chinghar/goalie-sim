@@ -1,6 +1,7 @@
 import { replay, nextShot } from './actions';
 import css from './app.module.css';
 import { describeSpot, NetDiagram } from './NetDiagram';
+import { Feedback } from './Feedback';
 import { useStore } from './store';
 
 const LABEL = { save: 'SAVE', goal: 'GOAL', post: 'POST', crossbar: 'CROSSBAR', miss: 'MISS' } as const;
@@ -43,6 +44,7 @@ export function ResultPanel() {
         First reaction: <span data-testid="reaction">{reaction}</span>
         {lagMs > 0 && result.reactionTicks !== null && <span className={css.note}> (−{lagMs} ms input lag)</span>}
       </p>
+      <Feedback />
       {replayActive && (
         <p className={css.meta} data-testid="replay-outcome">
           Replay: {replayResult ? LABEL[replayResult.outcome] : '…'}

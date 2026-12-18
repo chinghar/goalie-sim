@@ -5,6 +5,7 @@ import { RINK } from '../sim/config';
 import { session } from '../ui/session';
 import { useStore } from '../ui/store';
 import { Goalie, Puck, Shooter, Skaters } from './Actors';
+import { AnalysisOverlay } from './AnalysisOverlay';
 import { CameraRig } from './CameraRig';
 import { FP_FOV } from './coords';
 import { Rink } from './Rink';
@@ -57,6 +58,7 @@ export function Scene() {
       <Shooter />
       <Skaters />
       <Puck />
+      <AnalysisOverlay />
       <CameraRig />
       <Driver />
     </Canvas>

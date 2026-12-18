@@ -1,0 +1,164 @@
+import { useState } from 'react';
+import { NET } from '../sim/config';
+import css from './app.module.css';
+import { clearHistory, download, loadHistory } from './history';
+import {
+  DISTANCE_LABEL, distanceBand, groupBy, sessions, sideOf, summarize, toCSV, ZONE_COLS, ZONE_ROWS, zoneOf,
+  type ShotRecord, type Summary,
+} from './stats';
+import { useStore } from './store';
+
+const pct = (v: number | null) => (v === null ? '–' : v.toFixed(3).replace(/^0/, ''));
+const num = (v: number | null, d = 0) => (v === null ? '–' : v.toFixed(d));
+const signed = (v: number) => (v >= 0 ? '+' : '') + v.toFixed(2);
+
+const TYPE_LABEL = { wrist: 'Wrist', snap: 'Snap', slap: 'Slap', backhand: 'Backhand' } as const;
+const SIDE_LABEL = { glove: 'Glove side', center: 'Center', blocker: 'Blocker side' } as const;
+
+/** Save percentage (shots on net) next to its count, for one group of shots. */
+function Row({ label, s }: { label: string; s: Summary }) {
+  return (
+    <tr>
+      <td>{label}</td>
+      <td>{pct(s.svPct)}</td>
+      <td>{s.saves}/{s.onNet}</td>
+      <td>{signed(s.gsax)}</td>
+    </tr>
+  );
+}
+
+function Table<K extends string | number>({ title, groups, label }: { title: string; groups: Map<K, Summary>; label: (k: K) => string }) {
+  return (
+    <div className={css.statBlock}>
+      <h3>{title}</h3>
+      <table className={css.table}>
+        <thead><tr><th /><th>SV%</th><th>Saves</th><th>GSAx</th></tr></thead>
+        <tbody>{[...groups].map(([k, s]) => <Row key={String(k)} label={label(k)} s={s} />)}</tbody>
+      </table>
+    </div>
+  );
+}
+
+/** Save percentage in each of the nine net zones, over the net seen from behind the goalie. */
+function ZoneMap({ rs }: { rs: readonly ShotRecord[] }) {
+  const z = groupBy(rs, (r) => (r.outcome === 'save' || r.outcome === 'goal' ? zoneOf(r.netY, r.netZ) : null));
+  const W = 300, H = (W * NET.height) / (NET.halfWidth * 2);
+  return (
+    <div className={css.statBlock}>
+      <h3>Save % by net zone</h3>
+      <svg width={W} height={H} role="img" aria-label="Save percentage by net zone" data-testid="zone-map">
+        {[0, 1, 2].map((row) => [0, 1, 2].map((col) => {
+          const s = z.get(row * 3 + col);
+          const sv = s?.svPct ?? null;
+          // Red (weak) to green (strong); grey with no shots.
+          const fill = sv === null ? '#1c2a3a' : `hsl(${Math.round(sv * 130)}, 55%, 32%)`;
+          const x = (col * W) / 3, y = H - ((row + 1) * H) / 3;
+          return (
+            <g key={row * 3 + col}>
+              <rect x={x} y={y} width={W / 3 - 2} height={H / 3 - 2} fill={fill} />
+              <text x={x + W / 6} y={y + H / 6} fill="#fff" fontSize={14} textAnchor="middle">{pct(sv)}</text>
+              <text x={x + W / 6} y={y + H / 6 + 15} fill="#b9c8d8" fontSize={11} textAnchor="middle">{s ? `${s.saves}/${s.onNet}` : '0'}</text>
+            </g>
+          );
+        }))}
+      </svg>
+      <div className={css.zoneAxis}><span>{ZONE_COLS[0]}</span><span>{ZONE_COLS[2]}</span></div>
+      <p className={css.note}>Rows: {ZONE_ROWS.join(', ')} (bottom to top).</p>
+    </div>
+  );
+}
+
+/** A small line chart of one value per session. */
+function Spark({ title, values, fmt, testId }: { title: string; values: (number | null)[]; fmt: (v: number) => string; testId?: string }) {
+  const pts = values.map((v, i) => [i, v] as const).filter((p): p is readonly [number, number] => p[1] !== null);
+  const W = 220, H = 48;
+  const lo = Math.min(...pts.map((p) => p[1])), hi = Math.max(...pts.map((p) => p[1]));
+  const X = (i: number) => (values.length > 1 ? (i / (values.length - 1)) * (W - 8) + 4 : W / 2);
+  const Y = (v: number) => (hi > lo ? H - 6 - ((v - lo) / (hi - lo)) * (H - 12) : H / 2);
+  const last = pts.length > 0 ? pts[pts.length - 1][1] : null;
+  return (
+    <div className={css.spark} data-testid={testId}>
+      <span className={css.label}>{title}</span>
+      <svg width={W} height={H} role="img" aria-label={`${title} by session`}>
+        <rect width={W} height={H} fill="#0f1823" />
+        {pts.length > 1 && <polyline fill="none" stroke="#3a9bf0" strokeWidth={2} points={pts.map(([i, v]) => `${X(i)},${Y(v)}`).join(' ')} />}
+        {pts.map(([i, v]) => <circle key={i} cx={X(i)} cy={Y(v)} r={2.5} fill="#e8f4ff" />)}
+      </svg>
+      <span className={css.sparkValue}>{last === null ? 'no data' : `latest ${fmt(last)}`}</span>
+    </div>
+  );
+}
+
+export function Stats() {
+  const set = useStore((s) => s.set);
+  const [rs, setRs] = useState<readonly ShotRecord[]>(() => [...loadHistory()]);
+  const all = summarize(rs);
+  const sess = sessions(rs).slice(-20);
+  const [confirm, setConfirm] = useState(false);
+  const stamp = () => new Date().toISOString().slice(0, 10);
+  return (
+    <div className={css.stats} data-testid="stats">
+      <div className={css.statsHead}>
+        <h2>Stats and history</h2>
+        <button type="button" className={css.seg} onClick={() => set({ screen: 'menu' })}>Back</button>
+      </div>
+      {rs.length === 0 ? (
+        <p className={css.meta}>No shots yet. Face some shots and they show up here.</p>
+      ) : (
+        <>
+          <div className={css.cards}>
+            <div><b data-testid="stat-shots">{all.shots}</b><span>shots</span></div>
+            <div><b data-testid="stat-svpct">{pct(all.svPct)}</b><span>save % ({all.saves}/{all.onNet} on net)</span></div>
+            <div><b>{signed(all.gsax)}</b><span>goals saved above expected</span></div>
+            <div><b>{num(all.reactionMs)}</b><span>ms avg first reaction</span></div>
+            <div><b>{num(all.anticipation)}</b><span>avg anticipation (0–100)</span></div>
+            <div><b>{all.readPct === null ? '–' : `${Math.round(all.readPct * 100)}%`}</b><span>first reads correct</span></div>
+          </div>
+          <p className={css.note}>
+            Expected goals come from this simulator's own model of distance, angle, shot type and traffic. They are an estimate for
+            comparing your sessions here, not real-world data. Anticipation scores how close you were to the suggested angle and depth
+            when the shot was released.
+          </p>
+          <div className={css.statGrid}>
+            <ZoneMap rs={rs} />
+            <Table title="By shot type" groups={groupBy(rs, (r) => r.shotType)} label={(k) => TYPE_LABEL[k]} />
+            <Table title="By distance" groups={groupBy(rs, (r) => distanceBand(r.distanceFt))} label={(k) => DISTANCE_LABEL[k]} />
+            <Table title="Screened" groups={groupBy(rs, (r) => (r.traffic === 'screen' ? 'Screened' : 'Clear view'))} label={(k) => k} />
+            <Table title="By side" groups={groupBy(rs, (r) => sideOf(r.netY))} label={(k) => SIDE_LABEL[k]} />
+          </div>
+          <h3>Trends by session (last {sess.length})</h3>
+          <div className={css.sparks}>
+            <Spark title="Save %" values={sess.map((s) => s.svPct)} fmt={(v) => pct(v)} testId="trend-svpct" />
+            <Spark title="First reaction (ms)" values={sess.map((s) => s.reactionMs)} fmt={(v) => v.toFixed(0)} />
+            <Spark title="Anticipation" values={sess.map((s) => s.anticipation)} fmt={(v) => v.toFixed(0)} />
+            <Spark title="Goals saved above expected" values={sess.map((s) => s.gsax)} fmt={signed} />
+          </div>
+          <h3>Sessions</h3>
+          <table className={css.table}>
+            <thead><tr><th>Started</th><th>Shots</th><th>SV%</th><th>GSAx</th><th>Reaction</th></tr></thead>
+            <tbody>
+              {[...sess].reverse().map((s) => (
+                <tr key={s.id}>
+                  <td>{new Date(s.start).toLocaleString()}</td>
+                  <td>{s.shots}</td>
+                  <td>{pct(s.svPct)}</td>
+                  <td>{signed(s.gsax)}</td>
+                  <td>{num(s.reactionMs)} ms</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </>
+      )}
+      <div className={css.btns}>
+        <button type="button" className={css.secondary} disabled={rs.length === 0} onClick={() => download(`goalie-sim-${stamp()}.json`, JSON.stringify(rs, null, 1), 'application/json')}>Export JSON</button>
+        <button type="button" className={css.secondary} disabled={rs.length === 0} onClick={() => download(`goalie-sim-${stamp()}.csv`, toCSV(rs), 'text/csv')}>Export CSV</button>
+        {!confirm ? (
+          <button type="button" className={css.secondary} disabled={rs.length === 0} onClick={() => setConfirm(true)}>Clear history</button>
+        ) : (
+          <button type="button" className={css.danger} onClick={() => { clearHistory(); setConfirm(false); setRs([]); }}>Delete all {rs.length} shots</button>
+        )}
+      </div>
+    </div>
+  );
+}

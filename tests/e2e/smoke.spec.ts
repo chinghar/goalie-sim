@@ -93,3 +93,34 @@ test('repeat drill replays the identical shot on N', async ({ page }) => {
   expect(await meta.textContent()).toBe(first);
   expect(await page.getByText(/^Location:/).textContent()).toBe(firstSpot);
 });
+
+test('shots are saved to history; stats show them and export CSV', async ({ page }) => {
+  const errors = collectErrors(page);
+  await page.goto('/');
+  await page.evaluate(() => localStorage.removeItem('goalie-sim-history'));
+  await page.reload();
+  await page.getByRole('button', { name: 'Face a shot' }).click();
+  await expect(page.getByTestId('outcome')).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByTestId('feedback')).toContainText('Net covered at release');
+  await page.waitForTimeout(1300);
+  await page.keyboard.press('n');
+  await expect(page.getByTestId('outcome')).toBeVisible({ timeout: 20_000 });
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Main menu' }).click();
+  await page.getByRole('button', { name: 'Stats and history' }).click();
+  await expect(page.getByTestId('stats')).toBeVisible();
+  await expect(page.getByTestId('stat-shots')).toHaveText('2');
+  await expect(page.getByTestId('zone-map')).toBeVisible();
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Export CSV' }).click();
+  const file = await download;
+  expect(file.suggestedFilename()).toMatch(/^goalie-sim-\d{4}-\d{2}-\d{2}\.csv$/);
+  // History survives a reload.
+  await page.reload();
+  await page.getByRole('button', { name: 'Stats and history' }).click();
+  await expect(page.getByTestId('stat-shots')).toHaveText('2');
+  await page.getByRole('button', { name: 'Clear history' }).click();
+  await page.getByRole('button', { name: /Delete all 2 shots/ }).click();
+  await expect(page.getByText(/No shots yet/)).toBeVisible();
+  expect(errors).toEqual([]);
+});

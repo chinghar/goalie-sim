@@ -65,3 +65,28 @@
   background: rgba(6, 10, 15, 0.94); text-align: center; }
 .pulse { width: 120px; height: 120px; margin: 30px; border-radius: 50%; background: #1c2a3a; }
 .pulseOn { composes: pulse; background: #e8f4ff; }
+
+/* Stats screen: full panel over a dimmed scene. */
+.stats { position: absolute; inset: 24px; overflow: auto; padding: 22px 26px; border-radius: 10px;
+  background: rgba(8, 13, 20, 0.96); border: 1px solid rgba(160, 200, 240, 0.2); }
+.stats h2 { margin: 0; font-size: 22px; }
+.stats h3 { margin: 18px 0 8px; font-size: 14px; color: #cfdbe8; text-transform: uppercase; letter-spacing: 0.06em; }
+.statsHead { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.statsHead .seg { flex: 0 0 auto; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; margin-top: 14px; }
+.cards div { padding: 10px 12px; border-radius: 8px; background: #0f1823; border: 1px solid #22344a; }
+.cards b { display: block; font-size: 24px; color: #fff; }
+.cards span { font-size: 12px; color: #8aa0b8; }
+.statGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 6px 24px; }
+.statBlock { min-width: 0; }
+.table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.table th { text-align: left; color: #8aa0b8; font-weight: 500; padding: 4px 6px; border-bottom: 1px solid #22344a; }
+.table td { padding: 4px 6px; border-bottom: 1px solid #16212e; color: #dbe6f2; }
+.zoneAxis { display: flex; justify-content: space-between; width: 300px; font-size: 11px; color: #8aa0b8; }
+.sparks { display: flex; flex-wrap: wrap; gap: 16px; }
+.spark { display: flex; flex-direction: column; gap: 4px; }
+.sparkValue { font-size: 12px; color: #b9c8d8; }
+.danger { width: 100%; margin-top: 8px; padding: 10px; border-radius: 8px; border: 1px solid #ff6b6b;
+  background: rgba(255, 107, 107, 0.15); color: #ffd6d6; cursor: pointer; }
+.feedback { margin: 6px 0 8px; padding: 8px 10px; border-radius: 6px; background: #0f1823; border-left: 3px solid #3a9bf0;
+  font-size: 13px; color: #dbe6f2; }

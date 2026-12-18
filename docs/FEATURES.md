@@ -35,13 +35,13 @@ Decisions (no acceptance criteria were given, so these are the working definitio
 - The daily challenge seed comes from the UTC date, so it is the same for everyone on that day, with no server.
 
 
-- [ ] Save percentage by net zone, shot type, distance, screen, and side
-- [ ] Reaction and anticipation trends, goals saved above expected, session history, data export
+- [x] Save percentage by net zone, shot type, distance, screen, and side
+- [x] Reaction and anticipation trends, goals saved above expected, session history, data export
 - [ ] Shot-reading drill: view freezes or blacks out at release and the user predicts the location
 - [ ] Angle and depth drill, puck tracking through traffic
 - [ ] Adaptive difficulty targeting weak spots, warm-up routines, daily challenges
-- [ ] Puck's-eye view, angle lines, net coverage percentage, suggested position comparison
-- [ ] Feedback separating late reactions, bad reads, and bad positioning
+- [x] Puck's-eye view, angle lines, net coverage percentage, suggested position comparison
+- [x] Feedback separating late reactions, bad reads, and bad positioning
 - [x] One-timers, spin, wobbling and knuckling pucks, deflections, tips, screens, equipment-based rebounds, board and ice bounces
 - [ ] Simple "pick the save" mode for beginners
 - [ ] Gamepad and touch controls

@@ -1,11 +1,14 @@
 import { playEvent } from '../audio/sfx';
+import { analyzeShot, type Analysis } from '../sim/analysis';
 import { AIM_PLANE_DIST, FP_FOV, FP_PITCH } from '../render/coords';
 import { AIM_UNITS_PER_FT, DT, TICK_HZ } from '../sim/config';
 import { goalieEye } from '../sim/goalie';
 import { KEY, type InputFrame, type InputState } from '../sim/input';
 import { createCursor, inputAt, recordInput, type InputCursor, type Replay } from '../sim/replay';
 import type { Scenario } from '../sim/scenario';
-import { createSim, getResult, step, type Sim } from '../sim/sim';
+import { createSim, getResult, step, type ShotResult, type Sim } from '../sim/sim';
+import { addRecord, sessionFor } from './history';
+import { makeRecord } from './stats';
 import { S_DISCRETE, S_GOALIE, S_SIZE, writeSnapshot } from '../sim/snapshot';
 import { useStore } from './store';
 
@@ -25,6 +28,10 @@ class Session {
   pointerMoved = false;
   aspect = 1.6;
   replaySpeed: 1 | 0.5 | 0.25 = 1;
+  /** Label saved with each live shot in the history (mode or drill); null to not record (tutorial). */
+  recordAs: string | null = null;
+  /** Called once per live shot when its result is known. */
+  onLiveResult: ((result: ShotResult, analysis: Analysis | null) => void) | null = null;
   prev = new Float64Array(S_SIZE);
   cur = new Float64Array(S_SIZE);
   view = new Float64Array(S_SIZE);
@@ -43,13 +50,14 @@ class Session {
     this.reset();
   }
 
-  startShot(scenario: Scenario, seed: number): void {
+  startShot(scenario: Scenario, seed: number, recordAs: string | null = null): void {
+    this.recordAs = recordAs;
     this.sim = createSim(scenario, seed);
     this.mode = 'live';
     this.log = [];
     this.lastReplay = { version: 1, seed: this.sim.seed, scenario, inputs: this.log };
     this.reset();
-    useStore.getState().set({ result: null, replayActive: false, replayResult: null, camera: 'goalie' });
+    useStore.getState().set({ result: null, analysis: null, replayActive: false, replayResult: null, camera: 'goalie' });
   }
 
   startReplay(): boolean {
@@ -123,7 +131,7 @@ class Session {
       if (sim.outcome && !this.notified) {
         this.notified = true;
         const st = useStore.getState();
-        if (this.mode === 'live') st.set({ result: getResult(sim), resultScale: st.settings.timeScale as 1 | 0.5 | 0.25 });
+        if (this.mode === 'live') this.liveResult(sim);
         else st.set({ replayResult: getResult(sim) });
       }
     }
@@ -132,6 +140,22 @@ class Session {
     for (let i = 0; i < S_SIZE; i++) v[i] = p[i] + (c[i] - p[i]) * a;
     for (let k = 0; k < S_DISCRETE.length; k++) v[S_DISCRETE[k]] = c[S_DISCRETE[k]];
     v[S_GOALIE + 2] = p[S_GOALIE + 2] + (c[S_GOALIE + 2] - p[S_GOALIE + 2]) * a;
+  }
+
+  private liveResult(sim: Sim): void {
+    const st = useStore.getState();
+    const result = getResult(sim)!;
+    const analysis = analyzeShot(sim);
+    const timeScale = st.settings.timeScale;
+    st.set({ result, analysis, resultScale: timeScale });
+    if (analysis && this.recordAs !== null) {
+      const t = Date.now();
+      addRecord(makeRecord({
+        t, session: sessionFor(t), mode: this.recordAs, seed: sim.seed, scenario: sim.scenario, result, analysis,
+        lagMs: st.settings.lagMs, timeScale,
+      }));
+    }
+    this.onLiveResult?.(result, analysis);
   }
 
   get phase(): Sim['phase'] | null {

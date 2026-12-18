@@ -1,10 +1,11 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { DEFAULT_CONFIG, type Difficulty, type PresetId, type PuckMotion, type ShotType, type Traffic } from '../sim/config';
+import type { Analysis } from '../sim/analysis';
 import type { ShotResult } from '../sim/sim';
 
 export type Quality = 'low' | 'medium' | 'high';
-export type CameraMode = 'goalie' | 'shooter' | 'overhead';
+export type CameraMode = 'goalie' | 'shooter' | 'overhead' | 'puck';
 export type TimeScale = 1 | 0.5 | 0.25;
 
 export interface Settings {
@@ -15,6 +16,8 @@ export interface Settings {
   preset: PresetId;
   mode: 'free' | 'repeat';
   lagMs: number;
+  /** Show angle lines and positions on the ice in replays. */
+  showAnalysis: boolean;
 }
 
 export interface ShotSetup {
@@ -32,9 +35,10 @@ export type Panel = null | 'pause' | 'settings' | 'setup';
 interface UIState {
   settings: Settings;
   setup: ShotSetup;
-  screen: 'menu' | 'play' | 'calibrate';
+  screen: 'menu' | 'play' | 'calibrate' | 'stats';
   panel: Panel;
   result: ShotResult | null;
+  analysis: Analysis | null;
   /** Slow-motion scale in effect when the result was played. */
   resultScale: TimeScale;
   replayActive: boolean;
@@ -58,11 +62,13 @@ export const useStore = create<UIState>()(
         preset: 'slot',
         mode: 'free',
         lagMs: 0,
+        showAnalysis: true,
       },
       setup: { shotType: 'auto', speedMph: null, release: null, target: null, handedness: 'auto', traffic: 'auto', puckMotion: 'auto' },
       screen: 'menu',
       panel: null,
       result: null,
+      analysis: null,
       resultScale: 1,
       replayActive: false,
       replayResult: null,

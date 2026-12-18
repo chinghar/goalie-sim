@@ -27,18 +27,19 @@ npm run dev        # Vite dev server
 npm run build      # typecheck + production build to dist/
 npm run typecheck  # tsc --noEmit
 npm run lint       # scripts/lint.mjs (sim purity, per-frame allocation) + oxlint (.oxlintrc.json)
-npm test           # Vitest simulation tests
+npm test           # Vitest: tests/sim and tests/ui
 npm run e2e        # Playwright smoke tests (builds and serves dist/)
 ```
 
 ## Layout
 
 ```
-src/sim/     simulation: math, rng, config, shapes, puck, goalie, shooter, scenario, sim, replay
+src/sim/     simulation: math, rng, config, shapes, puck, goalie, shot, scenario, sim, replay, analysis
 src/render/  Three.js scene (react-three-fiber), coords.ts holds the only sim->Three conversion
 src/ui/      React app, menus, HUD, input, session runner, Zustand store, CSS modules
 src/audio/   Web Audio synthesized sounds
-tests/sim/   Vitest
+tests/sim/   Vitest (simulation)
+tests/ui/    Vitest (stats, no browser)
 tests/e2e/   Playwright
 docs/        FEATURES.md, ARCHITECTURE.md
 ```

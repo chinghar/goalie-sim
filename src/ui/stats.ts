@@ -1,0 +1,168 @@
+// Shot records and the numbers built from them. Pure functions: no storage, no React.
+
+import type { Analysis, Read, Reason } from '../sim/analysis';
+import { NET, type Difficulty, type PresetId, type PuckMotion, type ShotType, type Traffic } from '../sim/config';
+import type { Scenario } from '../sim/scenario';
+import type { Outcome, ShotResult } from '../sim/sim';
+
+/** One shot faced, as kept in the browser's history. */
+export interface ShotRecord {
+  /** Milliseconds since 1970 when the shot finished. */
+  t: number;
+  session: string;
+  /** Mode or drill the shot came from. */
+  mode: string;
+  preset: PresetId;
+  difficulty: Difficulty;
+  seed: number;
+  scenario: Scenario;
+  outcome: Outcome;
+  shotType: ShotType;
+  traffic: Traffic;
+  puckMotion: PuckMotion;
+  oneTimer: boolean;
+  speedMph: number;
+  distanceFt: number;
+  angleDeg: number;
+  netY: number | null;
+  netZ: number | null;
+  xg: number;
+  /** First reaction in ms (sim time, input lag removed), or null if none. */
+  reactionMs: number | null;
+  /** Game speed when played (1, 0.5, 0.25). Reaction trends use full-speed shots only. */
+  timeScale: number;
+  coverage: number;
+  angleErr: number;
+  depthErr: number;
+  anticipation: number;
+  read: Read;
+  late: boolean;
+  reason: Reason | null;
+  rebound: boolean;
+}
+
+export function makeRecord(o: {
+  t: number; session: string; mode: string; seed: number; scenario: Scenario; result: ShotResult; analysis: Analysis; lagMs: number; timeScale: number;
+}): ShotRecord {
+  const r = o.result, a = o.analysis;
+  const reactionMs = r.reactionTicks === null ? null : Math.max(0, Math.round((r.reactionTicks / 240) * 1000 - o.lagMs * o.timeScale));
+  return {
+    t: o.t, session: o.session, mode: o.mode, preset: o.scenario.preset, difficulty: o.scenario.difficulty, seed: o.seed, scenario: o.scenario,
+    outcome: r.outcome, shotType: r.shotType, traffic: r.traffic, puckMotion: r.puckMotion, oneTimer: r.oneTimer,
+    speedMph: r.speedMph, distanceFt: r.distanceFt, angleDeg: r.angleDeg, netY: r.netY, netZ: r.netZ, xg: r.xg,
+    reactionMs, timeScale: o.timeScale, coverage: a.coverage, angleErr: a.positioning.angleErr, depthErr: a.positioning.depthErr,
+    anticipation: a.anticipation, read: a.read, late: a.late, reason: a.reason, rebound: r.rebound,
+  };
+}
+
+// Net zones seen from behind the goalie: columns glove side / center / blocker side, rows low / middle / high.
+export const ZONE_COLS = ['Glove side', 'Center', 'Blocker side'] as const;
+export const ZONE_ROWS = ['Low', 'Middle', 'High'] as const;
+const COL_EDGE = 1; // ft from center
+const ROW_EDGES = [1.2, 2.6] as const; // ft above the ice
+
+/** Zone index row * 3 + col, or null if the shot was not headed inside the opening. */
+export function zoneOf(y: number | null, z: number | null): number | null {
+  if (y === null || z === null || Math.abs(y) >= NET.halfWidth || z >= NET.height || z < 0) return null;
+  const col = y < -COL_EDGE ? 0 : y > COL_EDGE ? 2 : 1;
+  const row = z < ROW_EDGES[0] ? 0 : z < ROW_EDGES[1] ? 1 : 2;
+  return row * 3 + col;
+}
+
+export type Side = 'glove' | 'blocker' | 'center';
+export function sideOf(y: number | null): Side | null {
+  if (y === null) return null;
+  return y < -COL_EDGE ? 'glove' : y > COL_EDGE ? 'blocker' : 'center';
+}
+
+export type DistanceBand = 'close' | 'mid' | 'far';
+export const DISTANCE_LABEL: Record<DistanceBand, string> = { close: 'Under 15 ft', mid: '15 to 30 ft', far: 'Over 30 ft' };
+export function distanceBand(ft: number): DistanceBand {
+  return ft < 15 ? 'close' : ft <= 30 ? 'mid' : 'far';
+}
+
+export const onNet = (r: ShotRecord): boolean => r.outcome === 'save' || r.outcome === 'goal';
+
+export interface Summary {
+  shots: number;
+  onNet: number;
+  saves: number;
+  goals: number;
+  /** Saves / shots on net, or null with no shots on net. */
+  svPct: number | null;
+  xg: number;
+  /** Goals saved above expected: expected goals minus goals allowed. */
+  gsax: number;
+  /** Mean first-reaction ms over full-speed shots that had one, or null. */
+  reactionMs: number | null;
+  anticipation: number | null;
+  readPct: number | null;
+}
+
+export function summarize(rs: readonly ShotRecord[]): Summary {
+  let on = 0, saves = 0, goals = 0, xg = 0, rSum = 0, rN = 0, aSum = 0, readOk = 0, readN = 0;
+  for (const r of rs) {
+    if (r.outcome === 'save') { saves++; on++; }
+    else if (r.outcome === 'goal') { goals++; on++; }
+    xg += r.xg;
+    if (r.reactionMs !== null && r.timeScale === 1) { rSum += r.reactionMs; rN++; }
+    aSum += r.anticipation;
+    if (r.read !== 'none') { readN++; if (r.read === 'correct') readOk++; }
+  }
+  return {
+    shots: rs.length, onNet: on, saves, goals,
+    svPct: on > 0 ? saves / on : null,
+    xg, gsax: xg - goals,
+    reactionMs: rN > 0 ? rSum / rN : null,
+    anticipation: rs.length > 0 ? aSum / rs.length : null,
+    readPct: readN > 0 ? readOk / readN : null,
+  };
+}
+
+/** Summaries keyed by `key(record)`; records with a null key are left out. Keys keep first-seen order. */
+export function groupBy<K extends string | number>(rs: readonly ShotRecord[], key: (r: ShotRecord) => K | null): Map<K, Summary> {
+  const groups = new Map<K, ShotRecord[]>();
+  for (const r of rs) {
+    const k = key(r);
+    if (k === null) continue;
+    const g = groups.get(k);
+    if (g) g.push(r); else groups.set(k, [r]);
+  }
+  const out = new Map<K, Summary>();
+  for (const [k, g] of groups) out.set(k, summarize(g));
+  return out;
+}
+
+export interface SessionSummary extends Summary {
+  id: string;
+  start: number;
+}
+
+/** Sessions in time order, oldest first. */
+export function sessions(rs: readonly ShotRecord[]): SessionSummary[] {
+  const by = new Map<string, ShotRecord[]>();
+  for (const r of rs) {
+    const g = by.get(r.session);
+    if (g) g.push(r); else by.set(r.session, [r]);
+  }
+  return [...by.entries()]
+    .map(([id, g]) => ({ id, start: Math.min(...g.map((r) => r.t)), ...summarize(g) }))
+    .sort((a, b) => a.start - b.start);
+}
+
+const CSV_FIELDS = [
+  't', 'session', 'mode', 'preset', 'difficulty', 'seed', 'outcome', 'shotType', 'traffic', 'puckMotion', 'oneTimer', 'speedMph',
+  'distanceFt', 'angleDeg', 'netY', 'netZ', 'xg', 'reactionMs', 'timeScale', 'coverage', 'angleErr', 'depthErr', 'anticipation',
+  'read', 'late', 'reason', 'rebound',
+] as const satisfies readonly (keyof ShotRecord)[];
+
+export function toCSV(rs: readonly ShotRecord[]): string {
+  const cell = (v: unknown): string => {
+    if (v === null || v === undefined) return '';
+    const s = typeof v === 'number' ? String(Math.round(v * 1000) / 1000) : String(v);
+    return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  };
+  const lines = [CSV_FIELDS.join(',')];
+  for (const r of rs) lines.push(CSV_FIELDS.map((f) => (f === 't' ? new Date(r.t).toISOString() : cell(r[f]))).join(','));
+  return lines.join('\n') + '\n';
+}

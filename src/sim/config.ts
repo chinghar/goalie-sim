@@ -273,6 +273,21 @@ export const DEFAULT_CONFIG = {
   },
   minMph: 20,
   maxMph: 120,
+  /** Shot analysis: coverage grid, suggested position and feedback thresholds. */
+  analysis: {
+    gridY: 24, // coverage samples across the opening
+    gridZ: 16, // and up
+    /** Suggested depth (ft out from the goal line, along the line to the puck) = clamp(depthBase + depthPerFt * distance). */
+    depthBase: 1.0,
+    depthPerFt: 0.1,
+    depthMin: 1.5,
+    depthMax: 4.5,
+    angleTolerance: 0.6, // ft off the puck-to-net-center line before positioning counts as off
+    depthTolerance: 1.5, // ft of depth error before positioning counts as off
+    lateFraction: 0.55, // first move later than this fraction of the flight time counts as late
+    centerBand: 0.9, // |y| ft from the goalie's center that counts as "at the body"
+    lowZ: 1.0, // ft: shots below this are low
+  },
   /** Expected-goal model (this simulator's estimate, not real-world data): logistic in these terms. */
   xg: {
     base: 0.2,
