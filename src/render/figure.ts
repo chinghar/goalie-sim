@@ -18,7 +18,7 @@ const helmet = (): Piece[] => [ball(0.42, 0, 0, 0, F.helmet), box(0.08, 0.42, 0.
 const leg = (): Piece[] => [
   capsule(0.22, 0.76, 0, -0.7, 0, F.pants),
   capsule(0.18, 0.64, 0, -1.7, 0, F.pants),
-  box(0.9, 0.4, 0.35, 0.15, -2.35, 0, F.glove, 0.08),
+  box(0.9, 0.4, 0.35, 0.15, -2.35, 0, F.skate, 0.08),
   box(1.0, 0.1, 0.06, 0.1, -2.55, 0, F.steel),
 ];
 /** Pivot at the shoulder, hanging down, ending in a glove. */

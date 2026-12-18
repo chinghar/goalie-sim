@@ -9,7 +9,7 @@ import { toThree } from './coords';
 import { armGeometry, helmetGeometry, legGeometry, torsoGeometry } from './figure';
 import { gearGeometry, lyingPadGeometry } from './gear';
 import { LOOK } from './look';
-import { newStride, stepStride } from './stride';
+import { legSwing, newStride, stepStride } from './stride';
 
 const unitBox = new THREE.BoxGeometry(1, 1, 1);
 const PAD = new THREE.MeshStandardMaterial({ color: '#f3f5f8', roughness: 0.55 });
@@ -102,9 +102,10 @@ const DOWN = new THREE.Vector3(0, -1, 0);
 /** Static arm pose: pivot at the shoulder, hanging toward the hands (a fixed point in the torso frame). */
 function armQuats(shoulderX: number, shoulderY: number, handX: number, handY: number) {
   return [-1, 1].map((side) => new THREE.Quaternion().setFromUnitVectors(
-    DOWN, new THREE.Vector3(handX - shoulderX, handY - shoulderY, side * -0.47).normalize()));
+    DOWN, new THREE.Vector3(handX - shoulderX, handY - shoulderY, -side * ARM_Z).normalize()));
 }
-const STRIDE_SWING = 0.5;
+const ARM_Z = 0.62, ARM_REACH = 1.42; // shoulder offset from the spine, shoulder-to-glove length
+const ARM_SCALE = Math.hypot(0.53, 1.3, ARM_Z) / ARM_REACH; // skater shoulder to stick hands
 const HANDS_FWD = 0.7, HANDS_UP = 3.0, HANDS_LAT = 0.45;
 const { carryForward, carryLateral } = DEFAULT_CONFIG.shooter;
 
@@ -121,7 +122,9 @@ export function Shooter() {
   const legR = useRef<THREE.Mesh>(null);
   const shaped = useStore((s) => s.settings.quality) !== 'low';
   const stride = useMemo(() => newStride(), []);
-  const arms = useMemo(() => armQuats(0.3, 4.25, HANDS_FWD, HANDS_UP), []);
+  const armL = useRef<THREE.Mesh>(null);
+  const armR = useRef<THREE.Mesh>(null);
+  const tmp = useMemo(() => ({ hand: new THREE.Vector3(), dir: new THREE.Vector3(), down: new THREE.Vector3() }), []);
 
   // Stick rest pose for each (hand side, puck side): direction from the hands to the puck.
   const rest = useMemo(() => {
@@ -170,9 +173,24 @@ export function Shooter() {
 
     // Stride while skating in (a one-timer shooter stands and waits for the pass).
     const skating = phase === 1 && v[S_SHOOTER + 8] === 1;
-    const swingLeg = shaped ? (skating ? Math.sin(cycle) * STRIDE_SWING : 0) : (skating ? Math.sin(prog * 14) * 0.35 : 0);
+    const swingLeg = shaped ? (skating ? legSwing(cycle) : 0) : (skating ? Math.sin(prog * 14) * 0.35 : 0);
     legL.current.rotation.z = swingLeg;
     legR.current.rotation.z = -swingLeg;
+
+    // Arms reach the stick's hand points (top hand at the grip, lower hand 1 ft down the shaft).
+    if (shaped && armL.current && armR.current) {
+      for (let k = 0; k < 2; k++) {
+        const side = k === 0 ? -1 : 1;
+        const arm = k === 0 ? armL.current : armR.current;
+        tmp.hand.set(0, 0, hand * HANDS_LAT);
+        if (side !== hand) tmp.hand.addScaledVector(tmp.down.set(0, -1, 0).applyQuaternion(r.q), 1);
+        tmp.hand.applyQuaternion(swing.current.quaternion).add(swing.current.position);
+        tmp.dir.set(tmp.hand.x - 0.3, tmp.hand.y - 4.25, tmp.hand.z - side * ARM_Z);
+        const len = tmp.dir.length();
+        arm.quaternion.setFromUnitVectors(DOWN, tmp.dir.divideScalar(len));
+        arm.scale.y = len / ARM_REACH;
+      }
+    }
   });
 
   const sticks = (
@@ -198,8 +216,8 @@ export function Shooter() {
         <group ref={torso}>
           <mesh position={[0.1, 3.55, 0]} rotation-z={-0.25} geometry={torsoGeometry(red)} material={FIG_MAT} castShadow />
           <mesh position={[0.4, 4.85, 0]} geometry={helmetGeometry()} material={FIG_MAT} castShadow />
-          <mesh position={[0.3, 4.25, -0.62]} quaternion={arms[0]} geometry={armGeometry(red)} material={FIG_MAT} castShadow />
-          <mesh position={[0.3, 4.25, 0.62]} quaternion={arms[1]} geometry={armGeometry(red)} material={FIG_MAT} castShadow />
+          <mesh ref={armL} position={[0.3, 4.25, -ARM_Z]} geometry={armGeometry(red)} material={FIG_MAT} castShadow />
+          <mesh ref={armR} position={[0.3, 4.25, ARM_Z]} geometry={armGeometry(red)} material={FIG_MAT} castShadow />
           {sticks}
         </group>
       </group>
@@ -256,8 +274,12 @@ function Skater({ slot }: { slot: number }) {
   const armL = useRef<THREE.Mesh>(null);
   const armR = useRef<THREE.Mesh>(null);
   const shaped = useStore((s) => s.settings.quality) !== 'low';
-  const walk = useMemo(() => ({ stride: newStride(), last: 0 }), []);
-  const arms = useMemo(() => armQuats(0.17, 4.3, 0.7, 3.0), []);
+  const walk = useMemo(() => ({ stride: newStride(), role: 0 }), []);
+  const figs = useMemo(() => ({
+    attack: { torso: torsoGeometry(LOOK.figure.attack), arm: armGeometry(LOOK.figure.attack) },
+    defend: { torso: torsoGeometry(LOOK.figure.defend), arm: armGeometry(LOOK.figure.defend) },
+  }), []);
+  const armAim = useMemo(() => armQuats(0.17, 4.3, 0.7, 3.0), []);
   const tmp = useMemo(() => ({ hands: new THREE.Vector3(), tip: new THREE.Vector3(), dir: new THREE.Vector3() }), []);
   useFrame(() => {
     const v = session.view;
@@ -272,13 +294,15 @@ function Skater({ slot }: { slot: number }) {
     toThree(v[o], v[o + 1], 0, g.position);
     g.rotation.y = Math.atan2(fs, fc);
     if (shaped && legL.current && legR.current && armL.current && armR.current) {
-      const colour = role === 4 ? LOOK.figure.defend : LOOK.figure.attack;
-      j.geometry = torsoGeometry(colour);
-      armL.current.geometry = armR.current.geometry = armGeometry(colour);
+      if (walk.role !== role) { // swap geometry only when the role changes
+        walk.role = role;
+        const set = role === 4 ? figs.defend : figs.attack;
+        j.geometry = set.torso;
+        armL.current.geometry = armR.current.geometry = set.arm;
+      }
       // Legs swing with distance travelled and rest when the skater is not moving.
       const cycle = stepStride(walk.stride, v[o], v[o + 1]);
-      const swingLeg = cycle !== walk.last ? Math.sin(cycle) * STRIDE_SWING : 0;
-      walk.last = cycle;
+      const swingLeg = legSwing(cycle);
       legL.current.rotation.z = swingLeg;
       legR.current.rotation.z = -swingLeg;
     } else j.material = role === 4 ? DEFENDER : SH.jersey;
@@ -301,8 +325,8 @@ function Skater({ slot }: { slot: number }) {
           <mesh ref={legR} position={[0, 2.6, 0.35]} geometry={legGeometry()} material={FIG_MAT} castShadow />
           <mesh ref={jersey} position={[0.05, 3.55, 0]} rotation-z={-0.15} geometry={torsoGeometry(LOOK.figure.attack)} material={FIG_MAT} castShadow />
           <mesh position={[0.2, 4.85, 0]} geometry={helmetGeometry()} material={FIG_MAT} castShadow />
-          <mesh ref={armL} position={[0.17, 4.3, -0.62]} quaternion={arms[0]} geometry={armGeometry(LOOK.figure.attack)} material={FIG_MAT} castShadow />
-          <mesh ref={armR} position={[0.17, 4.3, 0.62]} quaternion={arms[1]} geometry={armGeometry(LOOK.figure.attack)} material={FIG_MAT} castShadow />
+          <mesh ref={armL} position={[0.17, 4.3, -ARM_Z]} quaternion={armAim[0]} scale={[1, ARM_SCALE, 1]} geometry={armGeometry(LOOK.figure.attack)} material={FIG_MAT} castShadow />
+          <mesh ref={armR} position={[0.17, 4.3, ARM_Z]} quaternion={armAim[1]} scale={[1, ARM_SCALE, 1]} geometry={armGeometry(LOOK.figure.attack)} material={FIG_MAT} castShadow />
         </group>
       ) : (
       <group ref={root}>
