@@ -32,15 +32,17 @@ const smooth = (a: number, b: number, v: number): number => {
 };
 
 /** u: how far this leg is into its push (0..1). Weights blend stand, glide and stride; all continuous in speed. */
-function leg(o: LegPose, u: number, wSt: number, wGl: number, wSr: number, amp: number): void {
+function leg(o: LegPose, u: number, wSt: number, wGl: number, wSr: number, amp: number, wB: number, cross: number): void {
   const K = LOOK.skate;
   // The leg straightens and swings back later than it spreads out (e grows as the square of the push), so a pushing
   // leg never reaches lower than the weight leg and the weight skate stays on the ice at every speed.
   const e = amp * u * amp * u;
   o.flex = wSt * K.standFlex + wGl * K.glideFlex + wSr * (K.strideFlex - K.pushBack * e);
-  o.abduct = wSt * K.standAbduct + wGl * K.glideAbduct + wSr * K.pushAbduct * amp * u;
-  o.twist = 0;
-  o.knee = wSt * K.standKnee + wGl * K.glideKnee + wSr * (K.strideKnee * (1 - e) + K.pushKnee * e);
+  o.abduct = wSt * K.standAbduct + wGl * K.glideAbduct + wSr * K.pushAbduct * amp * u * (1 - cross * (1 - K.crossPushKeep));
+  // Backward the push is a C: heel out (twist < 0) with the knees bent. cross pulls the recovering outside leg inside the midline.
+  o.abduct -= wSr * cross * K.crossAbduct * amp * (1 - u);
+  o.twist = -wB * wSr * K.backTwist * amp * u;
+  o.knee = wSt * K.standKnee + wGl * K.glideKnee + wSr * (K.strideKnee * (1 - e) + K.pushKnee * e + wB * K.backKnee);
   o.ankle = wSt * K.standAnkle + wGl * K.glideAnkle + wSr * (K.strideAnkle * (1 - e) + K.pushAnkle * e);
 }
 
@@ -52,11 +54,13 @@ export function skatePose(phase: number, m: Motion, out: Pose): Pose {
   const wGl = Math.max(0, 1 - wSt - wSr);
   const amp = Math.min(1, m.speed / K.topSpeed);
   const s = Math.sin(phase);
-  leg(out.legL, Math.max(0, s), wSt, wGl, wSr, amp);
-  leg(out.legR, Math.max(0, -s), wSt, wGl, wSr, amp);
+  const wB = smooth(K.backFrom, K.backFull, Math.abs(m.travel));
+  const wX = smooth(K.crossoverTurn, K.crossoverFull, Math.abs(m.turn));
+  leg(out.legL, Math.max(0, s), wSt, wGl, wSr, amp, wB, m.turn < 0 ? wX : 0);
+  leg(out.legR, Math.max(0, -s), wSt, wGl, wSr, amp, wB, m.turn > 0 ? wX : 0);
   out.shift = wSr * K.shiftFt * amp * s;
   out.twist = -wSr * K.twistRad * amp * s;
-  out.lean = K.leanStand + (K.leanTop - K.leanStand) * amp;
-  out.roll = 0;
+  out.lean = (K.leanStand + (K.leanTop - K.leanStand) * amp) * (1 - wB) + K.backLean * wB;
+  out.roll = -Math.max(-K.rollMax, Math.min(K.rollMax, K.rollPerSpeedTurn * m.speed * m.turn));
   return out;
 }

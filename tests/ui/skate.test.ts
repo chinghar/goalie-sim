@@ -81,3 +81,51 @@ describe('skatePose', () => {
     }
   });
 });
+
+describe('turns, crossovers and backward skating', () => {
+  const sweep = (f: (ph: number) => void) => { for (let i = 0; i < 64; i++) f((i / 64) * TAU); };
+  it('leans into a turn, within rollMax', () => {
+    expect(pose(0, 20, 0, 1.5).roll).toBeLessThan(0);
+    expect(pose(0, 20, 0, -1.5).roll).toBeGreaterThan(0);
+    expect(Math.abs(pose(0, 40, 0, 3).roll)).toBeLessThanOrEqual(LOOK.skate.rollMax + 1e-9);
+  });
+  it('crosses the outside leg over only above the crossover turn', () => {
+    const above = LOOK.skate.crossoverFull + 0.1;
+    let minR = 0;
+    sweep((ph) => { minR = Math.min(minR, pose(ph, 20, 0, above).legR.abduct); });
+    expect(minR).toBeLessThan(0);
+    let minL = 0;
+    sweep((ph) => { minL = Math.min(minL, pose(ph, 20, 0, -above).legL.abduct); });
+    expect(minL).toBeLessThan(0);
+    sweep((ph) => {
+      expect(pose(ph, 20, 0, LOOK.skate.crossoverTurn).legR.abduct).toBeGreaterThanOrEqual(0);
+      expect(pose(ph, 20, 0, 0).legR.abduct).toBeGreaterThanOrEqual(0);
+    });
+  });
+  it('skates backward upright with heel-out C-pushes', () => {
+    let cPush = false;
+    sweep((ph) => {
+      const p = pose(ph, 12, Math.PI);
+      expect(p.lean).toBeLessThanOrEqual(LOOK.skate.backLean + 1e-9);
+      for (const l of [p.legL, p.legR]) if (l.twist < 0 && l.abduct > 0) cPush = true;
+    });
+    expect(cPush).toBe(true);
+    sweep((ph) => {
+      const p = pose(ph, 12, 0);
+      expect(Math.min(p.legL.twist, p.legR.twist)).toBeGreaterThanOrEqual(0);
+    });
+  });
+  it('changes smoothly with travel and turn', () => {
+    const diff = (a: Pose, b: Pose) => {
+      let d = Math.max(Math.abs(a.shift - b.shift), Math.abs(a.lean - b.lean), Math.abs(a.roll - b.roll), Math.abs(a.twist - b.twist));
+      for (const side of ['legL', 'legR'] as const) for (const k of legKeys) d = Math.max(d, Math.abs(a[side][k] - b[side][k]));
+      return d;
+    };
+    for (const ph of [0.7, Math.PI / 2, 4]) {
+      for (let i = 1; i <= 200; i++) {
+        expect(diff(pose(ph, 12, ((i - 1) / 200) * Math.PI), pose(ph, 12, (i / 200) * Math.PI))).toBeLessThanOrEqual(0.06);
+        expect(diff(pose(ph, 20, 0, -3 + ((i - 1) * 6) / 200), pose(ph, 20, 0, -3 + (i * 6) / 200))).toBeLessThanOrEqual(0.06);
+      }
+    }
+  });
+});

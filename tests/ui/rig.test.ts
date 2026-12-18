@@ -60,6 +60,20 @@ describe('rig', () => {
     }
   });
 
+  it('lower blade stays on the ice backward and in a crossover turn', () => {
+    const rig = makeRig('#c33', mat, 'skater');
+    for (const [speed, travel, turn] of [[12, Math.PI, 0], [20, Math.PI, 0], [20, 0, 2.5], [20, 0, -2.5]]) {
+      for (let i = 0; i < 64; i++) {
+        const pose = skatePose((i / 64) * Math.PI * 2, { speed, travel, turn }, newPose());
+        applyPose(rig, pose);
+        const yl = at(rig, rig.legL.blade).y, yr = at(rig, rig.legR.blade).y;
+        expect(Math.min(yl, yr)).toBeCloseTo(0, 6);
+        // a leaning pelvis lifts the outside hip by hipWidth * sin(roll)
+        expect(Math.max(yl, yr)).toBeLessThanOrEqual(0.35 + 0.7 * Math.sin(Math.abs(pose.roll)) + 1e-6);
+      }
+    }
+  });
+
   it('the push goes out to its own side', () => {
     const rig = makeRig('#c33', mat, 'skater');
     applyPose(rig, stride(20, Math.PI / 2));
