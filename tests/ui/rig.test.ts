@@ -61,7 +61,23 @@ describe('rig', () => {
     const pose = stride(20, 1);
     applyPose(rig, pose);
     const a = rig.legL.blade.matrixWorld.toArray();
+    applyPose(rig, stride(5, 2));
     applyPose(rig, pose);
     expect(rig.legL.blade.matrixWorld.toArray()).toEqual(a);
+  });
+
+  it('positive roll puts the right side down', () => {
+    const rig = makeRig('#c33', mat, 'skater');
+    const pose = newPose(); pose.roll = 0.2;
+    applyPose(rig, pose);
+    expect(at(rig, rig.legR.hip).y).toBeLessThan(at(rig, rig.legL.hip).y - 0.1);
+  });
+
+  it('positive leg twist turns each toe outward', () => {
+    const rig = makeRig('#c33', mat, 'skater');
+    const pose = newPose(); pose.legL.twist = 0.5; pose.legR.twist = 0.5;
+    applyPose(rig, pose);
+    expect(at(rig, rig.legL.blade).z - at(rig, rig.legL.hip).z).toBeLessThan(-0.01);
+    expect(at(rig, rig.legR.blade).z - at(rig, rig.legR.hip).z).toBeGreaterThan(0.01);
   });
 });

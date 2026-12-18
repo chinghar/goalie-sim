@@ -61,7 +61,7 @@ function bladeY(leg: Leg): number {
 }
 
 function setLeg(leg: Leg, o: LegPose, side: -1 | 1): void {
-  leg.hip.rotation.set(side * -o.abduct, o.twist, o.flex);
+  leg.hip.rotation.set(side * -o.abduct, side * -o.twist, o.flex);
   leg.knee.rotation.z = -o.knee;
   leg.ankle.rotation.z = o.ankle;
 }
@@ -70,7 +70,7 @@ export function applyPose(rig: Rig, pose: Pose): void {
   setLeg(rig.legL, pose.legL, -1);
   setLeg(rig.legR, pose.legR, 1);
   rig.pelvis.position.set(0, 0, pose.shift);
-  rig.pelvis.rotation.x = -pose.roll;
+  rig.pelvis.rotation.x = pose.roll;
   rig.torso.rotation.set(0, pose.twist, -pose.lean);
   rig.root.updateWorldMatrix(true, false);
   inv.copy(rig.root.matrixWorld).invert();
