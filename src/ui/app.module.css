@@ -90,3 +90,14 @@
   background: rgba(255, 107, 107, 0.15); color: #ffd6d6; cursor: pointer; }
 .feedback { margin: 6px 0 8px; padding: 8px 10px; border-radius: 6px; background: #0f1823; border-left: 3px solid #3a9bf0;
   font-size: 13px; color: #dbe6f2; }
+
+/* Drills */
+.blackout { position: absolute; inset: 0; background: #000; }
+/* Bottom center: the frozen shooter and the net stay in view. */
+.prompt { position: absolute; left: 50%; bottom: 56px; transform: translateX(-50%); padding: 14px 18px; border-radius: 10px;
+  background: rgba(10, 16, 24, 0.92); border: 1px solid #3a9bf0; }
+.prompt h3 { margin: 0 0 4px; font-size: 18px; }
+.choices { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0 8px; }
+.summary { position: absolute; left: 50%; top: 40%; transform: translate(-50%, -50%); width: 340px; padding: 20px; border-radius: 10px;
+  background: rgba(10, 16, 24, 0.95); border: 1px solid rgba(160, 200, 240, 0.25); }
+.summary h2 { margin: 0 0 6px; }

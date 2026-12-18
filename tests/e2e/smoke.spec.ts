@@ -80,7 +80,7 @@ test('input-lag calibration measures an offset and applies it', async ({ page })
 
 test('repeat drill replays the identical shot on N', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Repeat drill' }).click();
+  await page.getByLabel('Mode', { exact: true }).selectOption('repeat');
   await page.getByRole('button', { name: 'Face a shot' }).click();
   const meta = page.getByTestId('result').locator('p').nth(1);
   await expect(page.getByTestId('outcome')).toBeVisible({ timeout: 20_000 });

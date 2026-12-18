@@ -74,3 +74,15 @@ test('traffic and one-timer screenshots', async ({ page }) => {
     await page.screenshot({ path: dir + `traffic-${traffic}-puckeye.png` });
   }
 });
+
+test('drill prompt screenshots', async ({ page }) => {
+  for (const mode of ['reading', 'pick'] as const) {
+    await page.goto('/');
+    await page.getByLabel('Mode', { exact: true }).selectOption(mode);
+    if (mode === 'reading') await page.screenshot({ path: dir + 'menu-modes.png' });
+    await page.getByRole('button', { name: 'Face a shot' }).click();
+    await page.mouse.move(720, 450);
+    await expect(page.getByTestId(mode === 'reading' ? 'read-prompt' : 'pick-prompt')).toBeVisible({ timeout: 20_000 });
+    await page.screenshot({ path: dir + `drill-${mode}-prompt.png` });
+  }
+});

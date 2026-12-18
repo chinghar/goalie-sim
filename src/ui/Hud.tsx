@@ -3,6 +3,7 @@ import css from './app.module.css';
 import { PRESET_LABEL, SPEEDS, Segmented } from './Segmented';
 import { useStore, type CameraMode } from './store';
 import { useState } from 'react';
+import { useDrillStatus } from './DrillUI';
 
 const CAMS = [['goalie', '1 Goalie'], ['shooter', '2 Shooter'], ['overhead', '3 Overhead'], ['puck', "4 Puck's eye"]] as const satisfies readonly (readonly [CameraMode, string])[];
 
@@ -15,7 +16,7 @@ export function Hud() {
   const set = useStore((s) => s.set);
   const tutorial = useStore((s) => s.tutorialStep);
   const [replaySpeed, setReplaySpeed] = useState(session.replaySpeed);
-  const mode = settings.mode === 'free' ? 'Free play' : 'Repeat drill';
+  const mode = useDrillStatus();
   return (
     <>
       <div className={css.hudTop}>

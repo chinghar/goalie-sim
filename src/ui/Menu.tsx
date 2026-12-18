@@ -1,6 +1,7 @@
 import { nextShot, startTutorial } from './actions';
 import css from './app.module.css';
-import { DIFFS, MODES, PRESETS, Segmented } from './Segmented';
+import { ModeSelect } from './DrillUI';
+import { DIFFS, PRESETS, Segmented } from './Segmented';
 import { session } from './session';
 import { useStore } from './store';
 import { currentScenario } from './actions';
@@ -17,16 +18,13 @@ export function Menu() {
     <div className={css.menu}>
       <h1 className={css.title}>Goalie Sim</h1>
       <p className={css.sub}>Face shots in first person from the crease. No signup.</p>
-      <button type="button" className={css.primary} onClick={() => nextShot()}>
+      <button type="button" className={css.primary} onClick={() => nextShot(true)}>
         Face a shot
       </button>
       <button type="button" className={css.secondary} onClick={startTutorial}>
         Controls tutorial (under 60 s)
       </button>
-      <div className={css.row}>
-        <span className={css.label}>Mode</span>
-        <Segmented value={settings.mode} options={MODES} onChange={(mode) => change({ mode })} />
-      </div>
+      <ModeSelect />
       <div className={css.row}>
         <span className={css.label}>Shot</span>
         <Segmented value={settings.preset} options={PRESETS} onChange={(preset) => change({ preset })} />

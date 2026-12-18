@@ -1,6 +1,7 @@
 import { replay, nextShot } from './actions';
 import css from './app.module.css';
 import { describeSpot, NetDiagram } from './NetDiagram';
+import { DrillResult } from './DrillUI';
 import { Feedback } from './Feedback';
 import { useStore } from './store';
 
@@ -17,6 +18,7 @@ export function ResultPanel() {
   const replayActive = useStore((s) => s.replayActive);
   const replayResult = useStore((s) => s.replayResult);
   const tutorial = useStore((s) => s.tutorialStep);
+  const guess = useStore((s) => s.guess);
   if (!result || tutorial !== null) return null;
   let reaction = 'No reaction';
   if (result.reactionTicks !== null) {
@@ -31,7 +33,8 @@ export function ResultPanel() {
           result.traffic !== 'none' && (result.traffic === 'screen' || result.redirected) ? TRAFFIC[result.traffic] : '', MOTION[result.puckMotion]]
           .filter(Boolean).join(' · ')}
       </p>
-      <NetDiagram y={result.netY} z={result.netZ} width={238} />
+      <NetDiagram y={result.netY} z={result.netZ} width={238} guess={guess} />
+      <DrillResult />
       <p className={css.meta}>
         Location: {result.netY !== null && result.netZ !== null ? describeSpot(result.netY, result.netZ) : 'short of the net'}
         <br />

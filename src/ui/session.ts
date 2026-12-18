@@ -13,6 +13,7 @@ import { S_DISCRETE, S_GOALIE, S_SIZE, writeSnapshot } from '../sim/snapshot';
 import { useStore } from './store';
 
 const TAN_HALF_V = Math.tan((FP_FOV * Math.PI) / 360);
+const TRACK_COS = Math.cos((6 * Math.PI) / 180);
 
 /** Runs the sim at 240 Hz against real time, records input, and plays replays. Not React state. */
 class Session {
@@ -32,6 +33,16 @@ class Session {
   recordAs: string | null = null;
   /** Called once per live shot when its result is known. */
   onLiveResult: ((result: ShotResult, analysis: Analysis | null) => void) | null = null;
+  /** Hold the live sim just after the release tick (shot-reading and pick-the-save drills). */
+  freezeAtRelease = false;
+  /** True while held at release: the sim does not advance. */
+  held = false;
+  onFreeze: (() => void) | null = null;
+  /** Replaces player input for a live tick (pick-the-save autopilot and chosen save). Writes into `out`. */
+  script: ((sim: Sim, out: InputState) => void) | null = null;
+  /** Puck tracking: ticks the aim stayed on the puck, out of ticks counted. */
+  track = { active: false, on: 0, total: 0 };
+  private aimDir = new Float64Array(3);
   prev = new Float64Array(S_SIZE);
   cur = new Float64Array(S_SIZE);
   view = new Float64Array(S_SIZE);
@@ -52,6 +63,9 @@ class Session {
 
   startShot(scenario: Scenario, seed: number, recordAs: string | null = null): void {
     this.recordAs = recordAs;
+    this.held = false;
+    this.track.on = 0;
+    this.track.total = 0;
     this.sim = createSim(scenario, seed);
     this.mode = 'live';
     this.log = [];
@@ -104,6 +118,11 @@ class Session {
     inp.keys = this.keys | (this.stand ? KEY.STAND : 0);
     inp.aimLat = this.pointerMoved ? Math.round((eyeL + dirL * t) * AIM_UNITS_PER_FT) : 0;
     inp.aimH = this.pointerMoved ? Math.round(Math.max(0, eyeZ + dirU * t) * AIM_UNITS_PER_FT) : 0;
+    // World direction of the aim ray, for puck tracking.
+    this.aimDir[0] = g.fx * dirF + g.rx * dirL;
+    this.aimDir[1] = g.fy * dirF + g.ry * dirL;
+    this.aimDir[2] = dirU;
+    if (this.script) this.script(sim, inp);
     return inp;
   }
 
@@ -115,7 +134,7 @@ class Session {
     this.acc += Math.min(realDt, 0.1) * scale;
     while (this.acc >= DT) {
       this.acc -= DT;
-      if (sim.phase === 'done') { this.acc = 0; break; }
+      if (sim.phase === 'done' || this.held) { this.acc = 0; break; }
       let inp: InputState;
       if (this.mode === 'live') {
         inp = this.liveInput(sim);
@@ -124,6 +143,14 @@ class Session {
       this.prev.set(this.cur);
       step(sim, inp);
       writeSnapshot(sim, this.cur);
+      if (this.mode === 'live') {
+        if (this.track.active && sim.tick > sim.shot.readyTicks && !sim.outcome) this.trackTick(sim);
+        if (this.freezeAtRelease && sim.tick === sim.shot.releaseTick + 1) {
+          this.held = true;
+          this.acc = 0;
+          this.onFreeze?.();
+        }
+      }
       for (; this.eventIdx < sim.events.length; this.eventIdx++) {
         const e = sim.events[this.eventIdx];
         playEvent(e.kind, e.strength);
@@ -140,6 +167,23 @@ class Session {
     for (let i = 0; i < S_SIZE; i++) v[i] = p[i] + (c[i] - p[i]) * a;
     for (let k = 0; k < S_DISCRETE.length; k++) v[S_DISCRETE[k]] = c[S_DISCRETE[k]];
     v[S_GOALIE + 2] = p[S_GOALIE + 2] + (c[S_GOALIE + 2] - p[S_GOALIE + 2]) * a;
+  }
+
+  /** Count one tick of puck tracking: is the aim ray within 6 degrees of the puck? */
+  private trackTick(sim: Sim): void {
+    if (!this.pointerMoved) { this.track.total++; return; }
+    goalieEye(sim.goalie, this.eye);
+    const px = sim.puck.x - this.eye[0], py = sim.puck.y - this.eye[1], pz = sim.puck.z - this.eye[2];
+    const a = this.aimDir;
+    const dot = px * a[0] + py * a[1] + pz * a[2];
+    const n = Math.sqrt((px * px + py * py + pz * pz) * (a[0] * a[0] + a[1] * a[1] + a[2] * a[2]));
+    this.track.total++;
+    if (n > 0 && dot / n > TRACK_COS) this.track.on++;
+  }
+
+  /** Let a held shot continue. */
+  release(): void {
+    this.held = false;
   }
 
   private liveResult(sim: Sim): void {

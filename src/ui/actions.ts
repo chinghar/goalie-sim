@@ -1,7 +1,11 @@
 import { makeScenario, type Scenario } from '../sim/scenario';
+import type { Analysis } from '../sim/analysis';
+import type { ShotResult } from '../sim/sim';
+import { DEFAULT_CONFIG } from '../sim/config';
 import { unlockAudio } from '../audio/sfx';
+import { bestChoice, isRoutine, pickScript, planShot, RECORDED, ROUTINE_LENGTH, utcDay, type SaveChoice } from './drills';
 import { session } from './session';
-import { useStore } from './store';
+import { freshDrill, useStore } from './store';
 
 let drillSeed: number | null = null;
 let drillKey = '';
@@ -25,30 +29,112 @@ export function currentScenario(): Scenario {
   };
 }
 
-/** Start the next shot: a new seed in free play, the same shot in the repeat drill. */
-export function nextShot(newDrill = false): void {
+const A = DEFAULT_CONFIG.analysis;
+const suggestedDepth = (dist: number): number => Math.min(A.depthMax, Math.max(A.depthMin, A.depthBase + A.depthPerFt * dist));
+
+const DAILY_KEY = 'goalie-sim-daily';
+/** Best daily-challenge saves for a UTC day, or null. */
+export function dailyBest(day: string): number | null {
+  try {
+    const v = (JSON.parse(localStorage.getItem(DAILY_KEY) ?? '{}') as Record<string, number>)[day];
+    return typeof v === 'number' ? v : null;
+  } catch {
+    return null;
+  }
+}
+function saveDailyBest(day: string, saves: number): void {
+  try {
+    const all = JSON.parse(localStorage.getItem(DAILY_KEY) ?? '{}') as Record<string, number>;
+    if (!(all[day] >= saves)) all[day] = saves;
+    localStorage.setItem(DAILY_KEY, JSON.stringify(all));
+  } catch {
+    // Storage blocked: the score shows for this visit only.
+  }
+}
+
+/** Update the drill run when a live shot's result is known. */
+function onResult(result: ShotResult, analysis: Analysis | null): void {
+  const st = useStore.getState();
+  const mode = st.settings.mode;
+  const d = { ...st.drill, scores: [...st.drill.scores] };
+  d.i++;
+  if (result.outcome === 'save' || result.outcome === 'goal') d.onNet++;
+  if (result.outcome === 'save') d.saves++;
+  let trackPct: number | null = null;
+  if (mode === 'angle' && analysis) d.scores.push(analysis.anticipation);
+  if (mode === 'tracking') {
+    trackPct = session.track.total > 0 ? (100 * session.track.on) / session.track.total : 0;
+    d.scores.push(trackPct);
+  }
+  if (mode === 'pick') d.scores.push(st.choice !== null && st.choice === bestChoice(result.netY, result.netZ) ? 1 : 0);
+  if (isRoutine(mode) && d.i >= ROUTINE_LENGTH) {
+    d.finished = true;
+    if (mode === 'daily') {
+      const day = utcDay(Date.now());
+      saveDailyBest(day, d.saves);
+      d.best = dailyBest(day);
+    }
+  }
+  st.set({ drill: d, blackout: false, trackPct });
+}
+
+/** Start the next shot of the current mode. `restart` begins a new run (from the menu); a finished routine also restarts. */
+export function nextShot(restart = false): void {
   unlockAudio();
   const st = useStore.getState();
-  const scenario = currentScenario();
-  let seed = randomSeed();
-  if (st.settings.mode === 'repeat') {
-    const key = JSON.stringify(scenario);
-    if (drillSeed === null || newDrill || key !== drillKey) { drillSeed = seed; drillKey = key; }
+  const mode = st.settings.mode;
+  let drill = st.drill;
+  if (restart || drill.finished) drill = freshDrill();
+  const plan = planShot(mode, currentScenario(), drill.i, Date.now());
+  if (!plan) return;
+  let seed = plan.seed ?? randomSeed();
+  if (mode === 'repeat') {
+    const key = JSON.stringify(plan.scenario);
+    if (drillSeed === null || restart || key !== drillKey) { drillSeed = seed; drillKey = key; }
     seed = drillSeed;
   }
   session.paused = false;
-  session.startShot(scenario, seed, st.settings.mode);
-  st.set({ screen: 'play', panel: null, shotCount: st.shotCount + 1 });
+  session.freezeAtRelease = mode === 'reading' || mode === 'pick';
+  session.track.active = mode === 'tracking';
+  session.script = mode === 'pick' ? pickScript(() => useStore.getState().choice, suggestedDepth) : null;
+  session.onFreeze = () => {
+    const s = useStore.getState();
+    s.set({ prompt: mode === 'reading' ? 'read' : 'pick', blackout: mode === 'reading' && s.settings.readingStyle === 'blackout' });
+  };
+  session.onLiveResult = onResult;
+  session.startShot(plan.scenario, seed, RECORDED.has(mode) ? mode : null);
+  st.set({ screen: 'play', panel: null, shotCount: st.shotCount + 1, drill, prompt: null, guess: null, choice: null, blackout: false, trackPct: null });
+}
+
+/** Shot reading: the guess on the net. Scores the error against where the puck actually crosses, then lets the shot play. */
+export function submitGuess(y: number, z: number): void {
+  const st = useStore.getState();
+  const p = session.sim?.shot.predicted ?? null;
+  const err = p ? Math.hypot(p.y - y, p.z - z) : null;
+  const drill = { ...st.drill, scores: err === null ? st.drill.scores : [...st.drill.scores, err] };
+  st.set({ guess: { y, z, err }, prompt: null, drill });
+  session.release();
+}
+
+/** Pick the save: the chosen save plays from here. */
+export function submitChoice(c: SaveChoice): void {
+  useStore.getState().set({ choice: c, prompt: null });
+  session.release();
 }
 
 export function startTutorial(): void {
   unlockAudio();
   session.paused = false;
-  session.startShot({ ...currentScenario(), preset: 'slot', readySeconds: 600 }, 1);
-  useStore.getState().set({ screen: 'play', panel: null, tutorialStep: 0 });
+  session.freezeAtRelease = false;
+  session.script = null;
+  session.track.active = false;
+  session.onLiveResult = null;
+  session.startShot({ ...currentScenario(), preset: 'slot', traffic: 'none', puckMotion: 'clean', readySeconds: 600 }, 1);
+  useStore.getState().set({ screen: 'play', panel: null, tutorialStep: 0, prompt: null, blackout: false });
 }
 
 export function replay(): void {
+  if (useStore.getState().prompt) return;
   if (session.startReplay()) useStore.getState().set({ panel: null });
 }
 
@@ -67,5 +153,5 @@ export function closePanels(): void {
 
 export function toMenu(): void {
   session.paused = true;
-  useStore.getState().set({ screen: 'menu', panel: null, tutorialStep: null });
+  useStore.getState().set({ screen: 'menu', panel: null, tutorialStep: null, prompt: null, blackout: false });
 }

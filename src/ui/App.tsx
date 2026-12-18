@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { Scene } from '../render/Scene';
 import { currentScenario } from './actions';
 import { Calibration } from './Calibration';
+import { DrillPrompt, DrillSummary } from './DrillUI';
 import css from './app.module.css';
 import { Hud } from './Hud';
 import { attachInput } from './input';
@@ -29,8 +30,10 @@ export function App() {
       {screen === 'menu' && !panel && <Menu />}
       {screen === 'play' && (
         <>
+          <DrillPrompt />
           <Hud />
           <ResultPanel />
+          <DrillSummary />
           <Tutorial />
         </>
       )}

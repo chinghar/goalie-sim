@@ -3,6 +3,7 @@ import { persist } from 'zustand/middleware';
 import { DEFAULT_CONFIG, type Difficulty, type PresetId, type PuckMotion, type ShotType, type Traffic } from '../sim/config';
 import type { Analysis } from '../sim/analysis';
 import type { ShotResult } from '../sim/sim';
+import type { ModeId, SaveChoice } from './drills';
 
 export type Quality = 'low' | 'medium' | 'high';
 export type CameraMode = 'goalie' | 'shooter' | 'overhead' | 'puck';
@@ -14,7 +15,9 @@ export interface Settings {
   timeScale: TimeScale;
   difficulty: Difficulty;
   preset: PresetId;
-  mode: 'free' | 'repeat';
+  mode: ModeId;
+  /** Shot-reading drill: the view freezes at release, or goes black. */
+  readingStyle: 'freeze' | 'blackout';
   lagMs: number;
   /** Show angle lines and positions on the ice in replays. */
   showAnalysis: boolean;
@@ -32,6 +35,18 @@ export interface ShotSetup {
 
 export type Panel = null | 'pause' | 'settings' | 'setup';
 
+/** Progress through the current mode or drill run. `scores` are per shot: read error (ft), anticipation, tracking %, or 1/0 for a best pick. */
+export interface DrillState {
+  i: number;
+  saves: number;
+  onNet: number;
+  scores: number[];
+  finished: boolean;
+  /** Daily challenge: today's best saves, set when the run finishes. */
+  best: number | null;
+}
+export const freshDrill = (): DrillState => ({ i: 0, saves: 0, onNet: 0, scores: [], finished: false, best: null });
+
 interface UIState {
   settings: Settings;
   setup: ShotSetup;
@@ -46,6 +61,16 @@ interface UIState {
   camera: CameraMode;
   shotCount: number;
   tutorialStep: number | null;
+  drill: DrillState;
+  /** Open drill prompt at the release: read the shot, or pick the save. */
+  prompt: null | 'read' | 'pick';
+  /** Shot-reading guess on the net (y across, z up) and its error in ft. */
+  guess: { y: number; z: number; err: number | null } | null;
+  choice: SaveChoice | null;
+  /** Shot-reading (blackout style): the view is black from the release until the result. */
+  blackout: boolean;
+  /** Puck-tracking share for the last shot, 0..100. */
+  trackPct: number | null;
   setSettings: (p: Partial<Settings>) => void;
   setSetup: (p: Partial<ShotSetup>) => void;
   set: (p: Partial<UIState>) => void;
@@ -61,6 +86,7 @@ export const useStore = create<UIState>()(
         difficulty: 'medium',
         preset: 'slot',
         mode: 'free',
+        readingStyle: 'freeze',
         lagMs: 0,
         showAnalysis: true,
       },
@@ -75,6 +101,12 @@ export const useStore = create<UIState>()(
       camera: 'goalie',
       shotCount: 0,
       tutorialStep: null,
+      drill: freshDrill(),
+      prompt: null,
+      guess: null,
+      choice: null,
+      blackout: false,
+      trackPct: null,
       setSettings: (p) => set((s) => ({ settings: { ...s.settings, ...p } })),
       setSetup: (p) => set((s) => ({ setup: { ...s.setup, ...p } })),
       set: (p) => set(p),
