@@ -30,14 +30,23 @@ export function loadSeg(key: string): SegRecord {
   return r && typeof r === 'object' ? { ...empty(), ...r } : empty();
 }
 
+/** Keys sit in the blob oldest-save first (a save moves its key to the end); a full quota drops the older half and retries once. */
 export function saveSeg(key: string, r: SegRecord): void {
   cache.set(key, r);
+  const all = loadAll();
+  delete all[key];
+  all[key] = r;
+  const write = (): void => localStorage.setItem(KEY, JSON.stringify(all));
   try {
-    const all = loadAll();
-    all[key] = r;
-    localStorage.setItem(KEY, JSON.stringify(all));
+    write();
   } catch {
-    // Storage blocked: the run lasts for this visit only.
+    try {
+      const old = Object.keys(all).filter((k) => k !== key);
+      for (const k of old.slice(0, Math.max(1, Math.ceil(old.length / 2)))) delete all[k];
+      write();
+    } catch {
+      // Storage blocked: the run lasts for this visit only.
+    }
   }
 }
 
@@ -46,10 +55,10 @@ export function settleAbandoned(r: SegRecord): SegRecord {
   return r.started === null ? r : { ...r, current: null, started: null };
 }
 
-/** Closes the current run: it is the first if none, the best if it scores higher. */
+/** Closes the current run: it is the first if none, the best if it scores higher. Only the best keeps its input logs. */
 export function finishRun(r: SegRecord, run: Run, score: (m: Outcome[]) => number): SegRecord {
   return {
-    first: r.first ?? run,
+    first: r.first ?? { ...run, logs: [] },
     best: !r.best || score(run.mine) > score(r.best.mine) ? run : r.best,
     current: null,
     started: null,

@@ -8,7 +8,7 @@ import { useDrillStatus } from './DrillUI';
 import { PAD_HINTS } from './gamepad';
 import { useTouchActive } from './TouchControls';
 import { scorebugText } from '../realgames/scorebug';
-import { activeRun, loadSeg, recordKey } from './realgames';
+import { activeRun, lastRun, loadSeg, recordKey } from './realgames';
 
 const CAMS = [['goalie', '1 Goalie'], ['shooter', '2 Shooter'], ['overhead', '3 Overhead'], ['puck', "4 Puck's eye"]] as const satisfies readonly (readonly [CameraMode, string])[];
 
@@ -33,7 +33,7 @@ export function Hud() {
         <span>
           {/* Re-read each shot (shotCount changes): the running scenario may be a play. */}
           {realGame && run ? (
-            <span className={css.scorebug} data-testid="scorebug">{scorebugText(run.game, run.seg, run.mode, realGame.k, loadSeg(recordKey(run.seg, run.mode)).current?.mine ?? [])}</span>
+            <span className={css.scorebug} data-testid="scorebug">{scorebugText(run.game, run.seg, run.mode, realGame.k, (loadSeg(recordKey(run.seg, run.mode)).current ?? lastRun())?.mine ?? [])}</span>
           ) : shootout ? `Daily Shootout${shootout.practice ? ' · practice (not recorded)' : ' · one attempt'}` : (
             <>
               {mode} · {session.sim?.scenario.play?.name ?? PRESET_LABEL[settings.preset]} · {settings.difficulty[0].toUpperCase() + settings.difficulty.slice(1)}

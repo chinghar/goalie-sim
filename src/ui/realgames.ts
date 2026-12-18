@@ -57,7 +57,8 @@ export function faceRealShot(game: GameFile, seg: Segment, mode: Mode, k: number
     r = { ...r, current: { mine: [], logs: [], done: false, device: st.device, heightFt } };
   }
   if (!r.current) return;
-  saveSeg(key, { ...r, started: k, current: { ...r.current, device: st.device, heightFt } });
+  // The height is fixed at turn 0 so a later replay of earlier shots uses the same height.
+  saveSeg(key, { ...r, started: k, current: { ...r.current, device: st.device } });
   const { list } = turns(game, seg, mode, r.current.mine);
   const turn = list[k];
   if (!turn) return;
@@ -77,6 +78,6 @@ export function faceRealShot(game: GameFile, seg: Segment, mode: Mode, k: number
     else saveSeg(key, { ...c, current: run, started: null });
   };
   const hand = game.players[turn.shot.shooter]?.hand ?? null;
-  session.startShot(shotScenario(turn.shot, hand, turn.seedKey, heightFt), shotSeed(seg.id, k), null);
+  session.startShot(shotScenario(turn.shot, hand, turn.seedKey, r.current.heightFt), shotSeed(seg.id, k), null);
   st.set({ screen: 'play', panel: null, realGame: { segmentId: seg.id, mode, k, objective }, prompt: null, guess: null, choice: null, blackout: false, trackPct: null, tutorialStep: null });
 }

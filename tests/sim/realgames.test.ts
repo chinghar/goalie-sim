@@ -283,6 +283,13 @@ describe('scorebug', () => {
     // Real them before turn 2 is 2; the player saved it, so turn 3 stays at 2 (not the copied shot's score).
     expect(scorebugText(GS, SEG, 'live', 3, mine)).toBe(`BBB 2 – 1 AAA · 1st ${clockLeft(sim.t, 1, 300)} · 6v5 · Simulated · Shot 4/6`);
   });
+  it('gauntlet shows running save percentage, not other segments', () => {
+    const GA = gauntlet(GS, 9);
+    expect(scorebugText(GS, GA, 'replay', 0, [])).toMatch(/ · Sv% —$/);
+    expect(scorebugText(GS, GA, 'replay', 3, ['save', 'save', 'goal'])).toMatch(/ · Sv% \.667$/);
+    expect(scorebugText(GS, GA, 'replay', 4, ['save', 'save', 'goal', 'miss'])).toMatch(/ · Sv% \.667$/);
+    expect(scorebugText(GS, SEG, 'replay', 3, ['save', 'save', 'goal'])).not.toContain('Sv%');
+  });
   it('simulated turn in a later period uses its own period', () => {
     const mine: Outcome[] = ['save', 'save', 'save'];
     const G2: GameFile = { ...GS, goalies: [{ ...GS.goalies[0]!, shots: shots.map((s) => ({ ...s, t: s.t + 1000 })) }] };

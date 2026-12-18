@@ -24,5 +24,8 @@ export function scorebugText(game: GameFile, seg: Segment, mode: Mode, k: number
   const [h, a] = home ? [us, them] : [them, us];
   const period = turn.accuracy === 'Reconstructed' ? turn.shot.period : periodAt(turn.t, game.otLength);
   const n = Math.max(seg.last - seg.first + 1, k + 1);
-  return `${game.away.abbrev} ${a} – ${h} ${game.home.abbrev} · ${periodLabel(period, game.playoff)} ${clockLeft(turn.t, period, game.otLength)} · ${ref.strength} · ${turn.accuracy} · Shot ${k + 1}/${n}`;
+  // Goalie Gauntlet: running save percentage (misses are not shots on goal).
+  const faced = mine.slice(0, k).filter((o) => o !== 'miss'), saves = faced.filter((o) => o === 'save').length;
+  const sv = seg.id.endsWith('-all') ? ` · Sv% ${faced.length ? (saves / faced.length).toFixed(3).replace(/^0/, '') : '—'}` : '';
+  return `${game.away.abbrev} ${a} – ${h} ${game.home.abbrev} · ${periodLabel(period, game.playoff)} ${clockLeft(turn.t, period, game.otLength)} · ${ref.strength} · ${turn.accuracy} · Shot ${k + 1}/${n}${sv}`;
 }
