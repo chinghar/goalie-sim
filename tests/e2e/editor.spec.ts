@@ -84,3 +84,29 @@ test('scenario creator: add a defender with a job, remix, save and reload', asyn
   await expect(page.getByLabel('Play name')).toHaveValue('New play (remix)');
   await expect(page.getByRole('alert')).toHaveCount(0);
 });
+
+test('scenario creator: describe a play in words, import shot locations and face them', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Scenario creator' }).click();
+  await page.getByLabel('Describe a play').fill('one-timer from the left circle, slap shot, screened');
+  await page.getByRole('button', { name: 'Build' }).click();
+  await expect(page.getByRole('status')).toContainText('one-timer');
+  await expect(page.getByLabel('Play name')).toHaveValue('One-timer');
+  await page.screenshot({ path: dir + 'editor-described.png' });
+  await page.getByLabel('Describe a play').fill('asdf qwerty');
+  await page.getByRole('button', { name: 'Build' }).click();
+  await expect(page.getByRole('status')).toContainText("Couldn't find");
+
+  await page.getByLabel('Import shots').setInputFiles({
+    name: 'shots.csv', mimeType: 'text/csv',
+    buffer: Buffer.from('x,y,type,mph\n70,-12,wrist,75\n-64,15,slap,\n200,0,,\n'),
+  });
+  await expect(page.getByRole('status')).toContainText('Imported 2 shots (1 row skipped)');
+  await page.screenshot({ path: dir + 'editor-describe-import.png' });
+  await page.getByRole('button', { name: 'Face them' }).click();
+  await expect(page.getByText(/Imported shots 1\/2/)).toBeVisible();
+  await expect(page.getByTestId('outcome')).toBeVisible({ timeout: 20_000 });
+  await page.waitForTimeout(1300);
+  await page.keyboard.press('n');
+  await expect(page.getByText(/Imported shots 2\/2/)).toBeVisible();
+});

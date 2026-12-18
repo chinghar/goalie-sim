@@ -39,6 +39,10 @@ export function useDrillStatus(): string {
   if (mode === 'reading') return avg === null ? label : `${label} · avg miss ${avg.toFixed(1)} ft (${d.scores.length})`;
   if (mode === 'angle') return avg === null ? label : `${label} · avg ${Math.round(avg)}/100 (${d.scores.length})`;
   if (mode === 'tracking') return avg === null ? label : `${label} · avg ${Math.round(avg)}% on the puck (${d.scores.length})`;
+  if (mode === 'imported') {
+    const n = useStore.getState().imported.length;
+    return n ? `${label} ${(d.i % n) + 1}/${n} · ${d.saves} saves` : label;
+  }
   if (mode === 'pick') return d.scores.length === 0 ? label : `${label} · ${d.scores.filter((x) => x === 1).length}/${d.scores.length} best picks · ${d.saves} saves`;
   return label;
 }

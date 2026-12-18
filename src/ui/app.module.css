@@ -149,3 +149,7 @@
 .evRow { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 6px; font-size: 13px; }
 .evKind { width: 40px; color: #cfdbe8; font-weight: 600; }
 .notice { margin-top: 12px; padding: 8px 10px; border-radius: 6px; background: rgba(255, 120, 120, 0.12); color: #ffb3b3; font-size: 13px; }
+.editText { flex: 1; min-width: 0; padding: 6px 8px; background: #0f1823; color: #e8eef5; border: 1px solid #33465a; border-radius: 6px; }
+.hiddenFile { position: absolute; width: 1px; height: 1px; opacity: 0; }
+label.small { position: relative; display: inline-block; cursor: pointer; }
+label.small:focus-within { outline: 2px solid #3a9bf0; }

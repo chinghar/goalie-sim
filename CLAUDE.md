@@ -4,7 +4,7 @@ First-person hockey goalie simulator in the browser. See `docs/FEATURES.md` (all
 
 ## Current milestone
 
-Milestone 3: Scenario Creator (approved 2026-12-17). Milestones 1 and 2 are built. Do not start Milestone 4 or later without the owner's approval.
+Milestone 3: Scenario Creator (approved 2026-12-17) is built, awaiting the owner's review. Milestones 1 and 2 are built. Do not start Milestone 4 or later without the owner's approval.
 
 ## Critical rules
 

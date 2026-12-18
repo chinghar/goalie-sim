@@ -1,8 +1,9 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import { DEFAULT_CONFIG, type Difficulty, type PresetId, type PuckMotion, type ShotType, type Traffic } from '../sim/config';
+import { DEFAULT_CONFIG, SHOT_TYPES, type Difficulty, type PresetId, type PuckMotion, type ShotType, type Traffic } from '../sim/config';
 import type { Analysis } from '../sim/analysis';
 import { validatePlay, type Play } from '../sim/play';
+import type { ImportedShot } from './importShots';
 import type { ShotResult } from '../sim/sim';
 import type { ModeId, SaveChoice } from './drills';
 
@@ -82,6 +83,8 @@ interface UIState {
   seedOnce: number | null;
   /** A one-line message for the player (e.g. a broken share link), or null. */
   notice: string | null;
+  /** Shots from imported shot-location data (the Imported shots mode). */
+  imported: ImportedShot[];
   setSettings: (p: Partial<Settings>) => void;
   setSetup: (p: Partial<ShotSetup>) => void;
   set: (p: Partial<UIState>) => void;
@@ -123,6 +126,7 @@ export const useStore = create<UIState>()(
       play: null,
       seedOnce: null,
       notice: null,
+      imported: [],
       setSettings: (p) => set((s) => ({ settings: { ...s.settings, ...p } })),
       setSetup: (p) => set((s) => ({ setup: { ...s.setup, ...p } })),
       set: (p) => set(p),
@@ -130,13 +134,18 @@ export const useStore = create<UIState>()(
     {
       name: 'goalie-sim',
       version: 1,
-      partialize: (s) => ({ settings: s.settings, setup: s.setup, play: s.play }),
+      partialize: (s) => ({ settings: s.settings, setup: s.setup, play: s.play, imported: s.imported }),
       // Saved state from an older version may lack newer fields: keep the defaults for those.
       merge: (saved, cur) => {
         const p = (saved ?? {}) as Partial<UIState>;
         // A saved play is checked like any other play data.
         const play = p.play ? validatePlay(p.play) : null;
-        return { ...cur, settings: { ...cur.settings, ...p.settings }, setup: { ...cur.setup, ...p.setup }, play: typeof play === 'string' ? null : play };
+        const ok = (v: unknown, lo: number, hi: number) => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi;
+        const imported = Array.isArray(p.imported)
+          ? p.imported.filter((s) => s && ok(s.x, 0, 88) && ok(s.y, -42, 42)).slice(0, 500)
+            .map((s) => ({ x: s.x, y: s.y, type: SHOT_TYPES.includes(s.type as ShotType) ? s.type : null, mph: ok(s.mph, 20, 120) ? s.mph : null }))
+          : [];
+        return { ...cur, settings: { ...cur.settings, ...p.settings }, setup: { ...cur.setup, ...p.setup }, play: typeof play === 'string' ? null : play, imported };
       },
     },
   ),

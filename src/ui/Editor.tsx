@@ -3,7 +3,9 @@ import { DEFAULT_CONFIG, NET, RINK, TICK_HZ } from '../sim/config';
 import { compilePlay, DEFENDER_JOBS, TENDENCIES, validatePlay, type CompiledPlay, type DefenderJob, type Play, type PlayEvent, type Tendency } from '../sim/play';
 import { PLAY_PRESET_IDS, PLAY_PRESETS } from '../sim/plays';
 import { createRng } from '../sim/rng';
-import { playFromEditor, toMenu } from './actions';
+import { nextShot, playFromEditor, toMenu } from './actions';
+import { parseShots } from './importShots';
+import { parsePlayText } from './textPlay';
 import css from './app.module.css';
 import { addSkater, blankPlay, deleteSaved, encodeShare, loadSaved, mirrorPlay, remixPlay, removeSkater, savePlay } from './playEdit';
 import { useStore } from './store';
@@ -204,6 +206,8 @@ export function Editor() {
   const [msg, setMsg] = useState<string | null>(null);
   const [link, setLink] = useState<string | null>(null);
   const [saved, setSaved] = useState(() => loadSaved());
+  const [text, setText] = useState('');
+  const imported = useStore((s) => s.imported.length);
 
   const checked = useMemo(() => validatePlay(play), [play]);
   const cp = useMemo(() => (typeof checked === 'string' ? null : compilePlay(DEFAULT_CONFIG, checked, createRng(seed), null)), [checked, seed]);
@@ -330,6 +334,50 @@ export function Editor() {
           {saved.some((s) => s.name === play.name) && <button type="button" className={css.small} onClick={() => { deleteSaved(play.name); setSaved(loadSaved()); }}>Delete saved</button>}
           <button type="button" className={css.small} onClick={toMenu}>Menu</button>
         </div>
+
+        <h3>Describe a play</h3>
+        <form
+          className={css.btnRow}
+          onSubmit={(e) => {
+            e.preventDefault();
+            const r = parsePlayText(text);
+            if (typeof r === 'string') { setMsg(r); return; }
+            useStore.getState().setSetup({ shotType: r.shot.shotType ?? 'auto', speedMph: r.shot.speedMph, target: r.shot.target, puckMotion: r.shot.puckMotion ?? 'auto' });
+            replace(r.play);
+            setSel(null); setScrub(0);
+            setMsg(`Built: ${r.understood.join(', ')}.`);
+          }}
+        >
+          <input className={css.editText} value={text} onChange={(e) => setText(e.target.value)} maxLength={200} aria-label="Describe a play" placeholder="e.g. 2-on-1, snap shot glove high" />
+          <button type="submit" className={css.small}>Build</button>
+        </form>
+        <p className={css.note}>Keywords, not full language: play names (2-on-1, power play, cross-ice, wraparound, scramble, shootout), places (slot, point, left/right circle), shot types, targets (glove high, five-hole…), mph, one-timer, deke, fake, screen, blocked, knuckle. Left and right are the shooter's.</p>
+
+        <h3>Import shot locations</h3>
+        <label className={css.small}>
+          Import shots (CSV or JSON)
+          <input
+            type="file" accept=".csv,.json,text/csv,application/json" aria-label="Import shots" className={css.hiddenFile}
+            onChange={async (e) => {
+              const f = e.target.files?.[0];
+              e.target.value = '';
+              if (!f) return;
+              if (f.size > 1_000_000) { setMsg('That file is larger than 1 MB.'); return; }
+              const r = parseShots(await f.text());
+              if (typeof r === 'string') { setMsg(`Couldn't import: ${r}.`); return; }
+              set({ imported: r.shots });
+              setMsg(`Imported ${r.shots.length} shot${r.shots.length === 1 ? '' : 's'}${r.skipped ? ` (${r.skipped} row${r.skipped === 1 ? '' : 's'} skipped)` : ''}.`);
+            }}
+          />
+        </label>
+        {imported > 0 && (
+          <div className={css.btnRow}>
+            <span className={css.note}>{imported} imported shots.</span>
+            <button type="button" className={css.small} onClick={() => { useStore.getState().setSettings({ mode: 'imported' }); nextShot(true); }}>Face them</button>
+            <button type="button" className={css.small} onClick={() => set({ imported: [] })}>Clear</button>
+          </div>
+        )}
+        <p className={css.note}>Columns: x, y (feet from center ice; either end), optional type (wrist, snap, slap, backhand) and mph. Each shot is taken from its spot by a shooter skating in. Video clips can't be read.</p>
 
         <h3>Skaters</h3>
         <div className={css.btnRow}>

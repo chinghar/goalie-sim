@@ -89,8 +89,11 @@ export function nextShot(restart = false): void {
   const mode = st.settings.mode;
   let drill = st.drill;
   if (restart || drill.finished) drill = freshDrill();
-  const plan = planShot(mode, currentScenario(), drill.i, Date.now());
-  if (!plan) return;
+  const plan = planShot(mode, currentScenario(), drill.i, Date.now(), st.imported);
+  if (!plan) {
+    if (mode === 'imported') st.set({ notice: 'No imported shots yet. Open the Scenario creator and use Import shots.' });
+    return;
+  }
   let seed = plan.seed ?? st.seedOnce ?? randomSeed();
   if (mode === 'repeat') {
     const key = JSON.stringify(plan.scenario);

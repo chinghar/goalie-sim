@@ -6,9 +6,10 @@ import { KEY, type InputState } from '../sim/input';
 import type { Scenario } from '../sim/scenario';
 import type { Sim } from '../sim/sim';
 import { loadHistory } from './history';
+import { importedScenario, type ImportedShot } from './importShots';
 import { groupBy, summarize, zoneOf } from './stats';
 
-export type ModeId = 'free' | 'repeat' | 'warmup' | 'daily' | 'adaptive' | 'reading' | 'angle' | 'tracking' | 'pick';
+export type ModeId = 'free' | 'repeat' | 'warmup' | 'daily' | 'adaptive' | 'reading' | 'angle' | 'tracking' | 'pick' | 'imported';
 
 export const MODE_INFO: Record<ModeId, { label: string; desc: string }> = {
   free: { label: 'Free play', desc: 'A new shot every time, from the preset and shot setup.' },
@@ -20,11 +21,12 @@ export const MODE_INFO: Record<ModeId, { label: string; desc: string }> = {
   angle: { label: 'Angle and depth', desc: 'Shots from all over the zone. Scored on how close you were to the suggested angle and depth at release.' },
   tracking: { label: 'Tracking through traffic', desc: 'A screen in front on every shot. Keep the cursor on the puck; scored on the share of time it stays there.' },
   pick: { label: 'Pick the save', desc: 'For beginners: the goalie moves into position on its own. At the release, pick the save and watch it play out.' },
+  imported: { label: 'Imported shots', desc: 'Shots from the spots in your imported shot-location data, in order. Import a CSV or JSON file in the Scenario creator.' },
 };
-export const MODE_ORDER: readonly ModeId[] = ['free', 'repeat', 'warmup', 'daily', 'adaptive', 'reading', 'angle', 'tracking', 'pick'];
+export const MODE_ORDER: readonly ModeId[] = ['free', 'repeat', 'warmup', 'daily', 'adaptive', 'reading', 'angle', 'tracking', 'pick', 'imported'];
 
 /** Modes whose shots go into the save-percentage history. Reading and pick-the-save have their own scores. */
-export const RECORDED: ReadonlySet<ModeId> = new Set(['free', 'repeat', 'warmup', 'daily', 'adaptive', 'angle', 'tracking']);
+export const RECORDED: ReadonlySet<ModeId> = new Set(['free', 'repeat', 'warmup', 'daily', 'adaptive', 'angle', 'tracking', 'imported']);
 
 export const ROUTINE_LENGTH = 10;
 export const isRoutine = (m: ModeId): boolean => m === 'warmup' || m === 'daily';
@@ -101,8 +103,10 @@ export function adaptive(base: Scenario): Scenario {
 }
 
 /** The next shot for a mode, or null when a routine is finished. `i` is the shot's index in the routine. Seed null = random. */
-export function planShot(mode: ModeId, base: Scenario, i: number, now: number): { scenario: Scenario; seed: number | null } | null {
+export function planShot(mode: ModeId, base: Scenario, i: number, now: number, imported: readonly ImportedShot[] = []): { scenario: Scenario; seed: number | null } | null {
   switch (mode) {
+    case 'imported':
+      return imported.length ? { scenario: importedScenario(base, imported[i % imported.length]!), seed: null } : null;
     case 'warmup': {
       if (i >= WARMUP.length) return null;
       const t = WARMUP[i];

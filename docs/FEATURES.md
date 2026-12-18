@@ -1,6 +1,6 @@
 # Features
 
-Checklist of every planned feature, grouped by milestone. Milestone 1 is built. Milestone 2 is built (approved by the owner on 2026-12-17). Milestone 3 is in progress (approved 2026-12-17); later milestones are not started.
+Checklist of every planned feature, grouped by milestone. Milestone 1 is built. Milestone 2 is built (approved by the owner on 2026-12-17). Milestone 3 is built (approved 2026-12-17); later milestones are not started.
 
 ## Milestone 1: Core Simulator (built)
 
@@ -46,7 +46,7 @@ Decisions (no acceptance criteria were given, so these are the working definitio
 - [x] Simple "pick the save" mode for beginners
 - [x] Gamepad and touch controls
 
-## Milestone 3: Scenario Creator (in progress)
+## Milestone 3: Scenario Creator (built)
 
 Build order: (A) scripted plays in the simulation (skater paths, passes, pass-or-shoot, dekes, fakes, defenders, rebounds, shooter skill and tendencies, the six presets), (B) the top-down editor, timeline, randomization, templates, remix, instant switch and share links, (C) text-to-scenario and import of shot-location data.
 
@@ -66,8 +66,8 @@ Decisions (no acceptance criteria were given, so these are the working definitio
 - [x] Dekes, fakes, pass-or-shoot decisions
 - [x] Defenders who block shots, screen, or take away lanes
 - [x] Shooter tendencies and skill levels
-- [ ] Text-to-scenario
-- [ ] Scenario recreation from game clips or shot-location data
+- [x] Text-to-scenario (keyword parser in the browser)
+- [x] Scenario recreation from game clips or shot-location data (shot-location data only: CSV or JSON import; game clips are not read)
 
 ## Milestone 4: Daily Shootout
 
