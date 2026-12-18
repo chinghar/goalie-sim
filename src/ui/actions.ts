@@ -3,7 +3,10 @@ import type { Analysis } from '../sim/analysis';
 import type { ShotResult } from '../sim/sim';
 import { DEFAULT_CONFIG } from '../sim/config';
 import { unlockAudio } from '../audio/sfx';
-import { bestChoice, isRoutine, pickScript, planShot, RECORDED, ROUTINE_LENGTH, utcDay, type SaveChoice } from './drills';
+import { validatePlay } from '../sim/play';
+import { PLAY_PRESETS } from '../sim/plays';
+import { bestChoice, isRoutine, pickScript, planShot, RECORDED, ROUTINE_LENGTH, utcDay, type ModeId, type SaveChoice } from './drills';
+import type { Shared } from './playEdit';
 import { session } from './session';
 import { freshDrill, useStore } from './store';
 
@@ -88,7 +91,7 @@ export function nextShot(restart = false): void {
   if (restart || drill.finished) drill = freshDrill();
   const plan = planShot(mode, currentScenario(), drill.i, Date.now());
   if (!plan) return;
-  let seed = plan.seed ?? randomSeed();
+  let seed = plan.seed ?? st.seedOnce ?? randomSeed();
   if (mode === 'repeat') {
     const key = JSON.stringify(plan.scenario);
     if (drillSeed === null || restart || key !== drillKey) { drillSeed = seed; drillKey = key; }
@@ -104,7 +107,41 @@ export function nextShot(restart = false): void {
   };
   session.onLiveResult = onResult;
   session.startShot(plan.scenario, seed, RECORDED.has(mode) ? mode : null);
-  st.set({ screen: 'play', panel: null, shotCount: st.shotCount + 1, drill, prompt: null, guess: null, choice: null, blackout: false, trackPct: null });
+  st.set({ screen: 'play', panel: null, shotCount: st.shotCount + 1, drill, prompt: null, guess: null, choice: null, blackout: false, trackPct: null, seedOnce: null });
+}
+
+/** Modes that use the play as it is; the others build their own shots. */
+const PLAY_MODES = new Set<ModeId>(['free', 'repeat', 'reading', 'pick']);
+
+/** Open the scenario creator (pauses any shot in progress). Starts from the 2-on-1 if there is no play yet. */
+export function openEditor(): void {
+  const st = useStore.getState();
+  session.paused = true;
+  st.set({ screen: 'editor', panel: null, prompt: null, blackout: false, tutorialStep: null, play: st.play ?? structuredClone(PLAY_PRESETS.twoOnOne) });
+}
+
+/** Leave the editor and face the play. Returns an error message if the play is invalid. */
+export function playFromEditor(): string | null {
+  const st = useStore.getState();
+  const v = st.play ? validatePlay(st.play) : 'no play';
+  if (typeof v === 'string') return v;
+  if (!PLAY_MODES.has(st.settings.mode)) st.setSettings({ mode: 'free' });
+  st.set({ play: v });
+  nextShot(true);
+  return null;
+}
+
+/** Open a shared play in the editor, with its shot fields and seed. */
+export function applyShare(s: Shared): void {
+  const st = useStore.getState();
+  st.setSetup({
+    shotType: s.shot.shotType ?? 'auto',
+    speedMph: s.shot.speedMph,
+    target: s.shot.target,
+    puckMotion: s.shot.puckMotion ?? 'auto',
+  });
+  st.set({ play: s.play, seedOnce: s.seed, notice: null });
+  openEditor();
 }
 
 /** Shot reading: the guess on the net. Scores the error against where the puck actually crosses, then lets the shot play. */
@@ -130,7 +167,7 @@ export function startTutorial(): void {
   session.script = null;
   session.track.active = false;
   session.onLiveResult = null;
-  session.startShot({ ...currentScenario(), preset: 'slot', traffic: 'none', puckMotion: 'clean', readySeconds: 600 }, 1);
+  session.startShot({ ...currentScenario(), preset: 'slot', traffic: 'none', puckMotion: 'clean', readySeconds: 600, play: null }, 1);
   useStore.getState().set({ screen: 'play', panel: null, tutorialStep: 0, prompt: null, blackout: false });
 }
 

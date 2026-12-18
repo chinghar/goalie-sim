@@ -117,3 +117,35 @@
 .touchBtn { min-width: 76px; min-height: 48px; padding: 6px 10px; border-radius: 10px; border: 1px solid rgba(160, 200, 240, 0.4);
   background: rgba(10, 16, 24, 0.6); color: #e8eef5; font-size: 14px; touch-action: none; user-select: none; }
 .touchBtn:active { background: rgba(58, 155, 240, 0.7); }
+
+/* Scenario creator: top-down map and timeline on the left, settings on the right. */
+.editor { position: absolute; inset: 0; display: grid; grid-template-columns: 1fr 380px; gap: 16px; padding: 16px;
+  background: #0b121b; overflow: hidden; }
+.editMain { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: auto; }
+.editTop { display: flex; gap: 8px; margin-bottom: 8px; }
+.editName { flex: 1; padding: 6px 8px; font-size: 16px; background: #0f1823; color: #e8eef5; border: 1px solid #33465a; border-radius: 6px; }
+.editTop select, .editSide select, .evRow select { padding: 5px; background: #0f1823; color: #e8eef5; border: 1px solid #33465a; border-radius: 6px; }
+.editMap { width: 100%; max-height: 62vh; background: #1a2532; border-radius: 8px; touch-action: none; user-select: none; }
+.timeline { margin-top: 10px; }
+.tlBar { position: relative; height: 34px; background: #16212d; border: 1px solid #33465a; border-radius: 6px; cursor: pointer; touch-action: none; }
+.tlScrub { position: absolute; top: 0; bottom: 0; width: 2px; background: #3a9bf0; pointer-events: none; }
+.tlEvent, .tlShot { position: absolute; top: 5px; width: 22px; height: 22px; margin-left: -11px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 600; cursor: ew-resize; }
+.tlEvent { background: #2c3e52; color: #e8eef5; border: 1px solid #5a7390; }
+.tlShot { background: #e0a400; color: #1b2633; }
+.tlScale { display: flex; justify-content: space-between; font-size: 11px; color: #8aa0b8; }
+.editScrub { width: 100%; margin-top: 4px; }
+.editError { color: #ff8a8a; font-size: 13px; margin: 6px 0 0; }
+.editLink { width: 100%; margin-top: 6px; padding: 6px; background: #0f1823; color: #cfdbe8; border: 1px solid #33465a; border-radius: 6px; font-size: 12px; }
+.editSide { overflow: auto; padding: 4px 6px 24px 0; }
+.editSide h3 { margin: 18px 0 6px; font-size: 13px; color: #cfdbe8; text-transform: uppercase; letter-spacing: 0.06em; }
+.editSection { margin-top: 8px; padding: 8px; border: 1px solid #26364a; border-radius: 8px; }
+.btnRow { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; align-items: center; }
+.chip, .chipOn { padding: 5px 10px; border-radius: 14px; border: 1px solid #3a4a5c; background: transparent; color: #e8eef5; cursor: pointer; }
+.chipOn { background: #3a9bf0; border-color: #3a9bf0; }
+.wpTable { width: 100%; margin-top: 6px; border-collapse: collapse; font-size: 12px; }
+.wpTable th { text-align: left; color: #8aa0b8; font-weight: 500; }
+.wpTable input, .evRow input { width: 64px; padding: 4px; background: #0f1823; color: #e8eef5; border: 1px solid #33465a; border-radius: 4px; }
+.evRow { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 6px; font-size: 13px; }
+.evKind { width: 40px; color: #cfdbe8; font-weight: 600; }
+.notice { margin-top: 12px; padding: 8px 10px; border-radius: 6px; background: rgba(255, 120, 120, 0.12); color: #ffb3b3; font-size: 13px; }

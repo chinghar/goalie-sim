@@ -53,7 +53,7 @@ export const freshDrill = (): DrillState => ({ i: 0, saves: 0, onNet: 0, scores:
 interface UIState {
   settings: Settings;
   setup: ShotSetup;
-  screen: 'menu' | 'play' | 'calibrate' | 'stats';
+  screen: 'menu' | 'play' | 'calibrate' | 'stats' | 'editor';
   panel: Panel;
   result: ShotResult | null;
   analysis: Analysis | null;
@@ -78,6 +78,10 @@ interface UIState {
   trackPct: number | null;
   /** Scripted play used for the next shots (Milestone 3), or null for the preset shooter. */
   play: Play | null;
+  /** Seed for the next shot only (from a share link), or null. */
+  seedOnce: number | null;
+  /** A one-line message for the player (e.g. a broken share link), or null. */
+  notice: string | null;
   setSettings: (p: Partial<Settings>) => void;
   setSetup: (p: Partial<ShotSetup>) => void;
   set: (p: Partial<UIState>) => void;
@@ -117,6 +121,8 @@ export const useStore = create<UIState>()(
       blackout: false,
       trackPct: null,
       play: null,
+      seedOnce: null,
+      notice: null,
       setSettings: (p) => set((s) => ({ settings: { ...s.settings, ...p } })),
       setSetup: (p) => set((s) => ({ setup: { ...s.setup, ...p } })),
       set: (p) => set(p),

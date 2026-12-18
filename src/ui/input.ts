@@ -1,5 +1,5 @@
 import { KEY } from '../sim/input';
-import { nextShot, replay, togglePause } from './actions';
+import { nextShot, openEditor, replay, togglePause } from './actions';
 import { session } from './session';
 import { useStore, type CameraMode } from './store';
 
@@ -19,6 +19,8 @@ export function attachInput(target: HTMLElement): () => void {
     const st = useStore.getState();
     if (st.screen !== 'play') return;
     if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
+    // Tab: back to the scenario creator while facing a play.
+    if (e.code === 'Tab' && session.sim?.scenario.play && !st.prompt) { e.preventDefault(); openEditor(); return; }
     const bit = KEYMAP[e.code];
     if (bit) { session.keys |= bit; e.preventDefault(); return; }
     if (e.repeat) return;

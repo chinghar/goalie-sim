@@ -74,3 +74,9 @@ Keyboard and mouse, gamepad and touch all write to the same input word and aim. 
 - Passes slide at a fixed speed to where the receiver's stick will be; a shot taken while a pass is still sliding (or right after it arrives) is a one-timer.
 - At the release, the compiled release point, shot type and target feed the same launch as preset shots. Skaters hold still while the puck flies; the ones that aren't the shooter are collision capsules. Rebound shooters (`rebound: true`) skate to a loose puck after a save that isn't a catch, and shoot it at the open side. With them, a save stays open for `play.scrambleSeconds`.
 - Built-in plays are in `src/sim/plays.ts`. Scenarios without a play resolve exactly as in Milestone 2.
+
+## Scenario creator (Milestone 3)
+
+`src/ui/Editor.tsx` edits the play in the store (`play`, saved in localStorage with the settings and validated when loaded). The map is an SVG in sim feet (svg y = -sim y, so the goalie's right is up). It shows each skater's authored waypoints and, from `compilePlay` with a preview seed, where every skater and the puck actually go, including defender jobs and the release point. Events sit on a timeline and can be dragged in time. "Play it" (Ctrl+Enter) starts shots from the play; Tab in the goalie view returns to the editor with the shot paused.
+
+`src/ui/playEdit.ts` holds the pure helpers: share links (`#s=` + base64url JSON of `{v: 1, play, shot, seed}`; the link is read once on load, validated like any other play data, then removed from the address bar), mirror, remix, adding and removing skaters, and plays saved on the device (`goalie-sim-plays`, at most 50).

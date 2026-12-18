@@ -3,6 +3,7 @@ import css from './app.module.css';
 import { PRESET_LABEL, SPEEDS, Segmented } from './Segmented';
 import { useStore, type CameraMode } from './store';
 import { useState } from 'react';
+import { openEditor } from './actions';
 import { useDrillStatus } from './DrillUI';
 import { PAD_HINTS } from './gamepad';
 import { useTouchActive } from './TouchControls';
@@ -31,6 +32,9 @@ export function Hud() {
         </span>
         {settings.timeScale !== 1 && !replayActive && <span className={css.badge}>{settings.timeScale}x</span>}
         {replayActive && <span className={css.badge} data-testid="replay-badge">REPLAY</span>}
+        {session.sim?.scenario.play && tutorial === null && (
+          <button type="button" className={css.small} onClick={openEditor} style={{ pointerEvents: 'auto' }}>Edit play (Tab)</button>
+        )}
       </div>
       {replayActive && (
         <div className={css.replayBar}>

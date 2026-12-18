@@ -57,11 +57,11 @@ Decisions (no acceptance criteria were given, so these are the working definitio
 - "Recreation from game clips" is limited to imported shot-location data (CSV or JSON of positions, shot types and speeds). Reading video is not built: it needs a server or new dependencies.
 - Share links put the whole scenario in the URL hash. Nothing is stored on a server.
 
-- [ ] Top-down rink editor: drag players, draw skating and passing paths, place the shot
-- [ ] Instant switch between editor and goalie view
-- [ ] Save and share by link, with the scenario encoded in the URL
-- [ ] Timeline for passes, screens, and releases
-- [ ] Randomization ranges, templates, remixing
+- [x] Top-down rink editor: drag players, draw skating and passing paths, place the shot
+- [x] Instant switch between editor and goalie view
+- [x] Save and share by link, with the scenario encoded in the URL
+- [x] Timeline for passes, screens, and releases
+- [x] Randomization ranges, templates, remixing
 - [x] 2-on-1, power play, cross-ice pass, wraparound, net-front scramble, and shootout presets
 - [x] Dekes, fakes, pass-or-shoot decisions
 - [x] Defenders who block shots, screen, or take away lanes

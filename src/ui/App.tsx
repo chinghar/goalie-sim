@@ -1,6 +1,8 @@
 import { useEffect, useRef } from 'react';
 import { Scene } from '../render/Scene';
-import { currentScenario } from './actions';
+import { applyShare, currentScenario } from './actions';
+import { Editor } from './Editor';
+import { decodeShare } from './playEdit';
 import { Calibration } from './Calibration';
 import { DrillPrompt, DrillSummary } from './DrillUI';
 import css from './app.module.css';
@@ -23,6 +25,13 @@ export function App() {
   useEffect(() => attachInput(wrap.current!), []);
   useEffect(() => attachGamepad(), []);
   useEffect(() => {
+    // A shared play in the URL opens in the editor; the hash is then cleared so a reload keeps local edits.
+    const shared = decodeShare(location.hash);
+    if (shared) {
+      history.replaceState(null, '', location.pathname + location.search);
+      if (typeof shared === 'string') useStore.getState().set({ notice: `Couldn't open the shared play: ${shared}.` });
+      else applyShare(shared);
+    }
     if (!session.sim) session.preview(currentScenario());
   }, []);
   return (
@@ -43,6 +52,7 @@ export function App() {
       )}
       {screen === 'calibrate' && <Calibration />}
       {screen === 'stats' && <Stats />}
+      {screen === 'editor' && <Editor />}
       {panel && <Panels />}
     </div>
   );

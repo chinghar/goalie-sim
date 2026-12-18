@@ -1,4 +1,4 @@
-import { nextShot, startTutorial } from './actions';
+import { nextShot, openEditor, startTutorial } from './actions';
 import css from './app.module.css';
 import { ModeSelect } from './DrillUI';
 import { DIFFS, PRESETS, Segmented } from './Segmented';
@@ -10,6 +10,7 @@ export function Menu() {
   const settings = useStore((s) => s.settings);
   const setSettings = useStore((s) => s.setSettings);
   const set = useStore((s) => s.set);
+  const notice = useStore((s) => s.notice);
   const change = (p: Parameters<typeof setSettings>[0]) => {
     setSettings(p);
     session.preview(currentScenario());
@@ -23,6 +24,9 @@ export function Menu() {
       </button>
       <button type="button" className={css.secondary} onClick={startTutorial}>
         Controls tutorial (under 60 s)
+      </button>
+      <button type="button" className={css.secondary} onClick={openEditor}>
+        Scenario creator
       </button>
       <ModeSelect />
       <div className={css.row}>
@@ -39,6 +43,7 @@ export function Menu() {
         <button type="button" className={css.link} onClick={() => set({ screen: 'calibrate' })}>Calibrate input lag</button>
         <button type="button" className={css.link} onClick={() => set({ screen: 'stats' })}>Stats and history</button>
       </div>
+      {notice && <p className={css.notice} role="alert">{notice}</p>}
     </div>
   );
 }
