@@ -104,11 +104,11 @@ Decisions (builder's calls where the spec left them open):
 - A segment is a chain of single-shot sim runs. Score, clock and strength carry between shots above the sim. The goalie resets between shots.
 - The default objective is always "Survive", so the default never hints at the real outcome. "Beat the real result" is shown without the real goal count.
 - Retries are unlimited. The first and best runs are kept. A run that is abandoned before the last shot is discarded.
-- Live mode compares outcomes as goal against no goal. After the first difference, generated shots arrive at the goalie's real shot rate in that game, up to the segment's real end, and a goal ends the segment.
+- Live mode compares outcomes as goal against no goal. After the first difference, generated shots follow at gaps drawn from the goalie's real shot gap in that game, within a window that runs to at least 60 s after the segment start (capped at the period end), and a goal ends the segment.
 - Blocked-shot events in the NHL feed belong to the shooting team. The series game number comes from the schedule endpoint. Segments never overlap, so one may be shorter than 15 s at a period end.
 - `realXg` is this simulator's estimate of shot difficulty. It is not real-world data.
 - Plain backhands do not deke. Only wrap-arounds, between-the-legs and cradle shots do.
-- Runs are kept in memory when browser storage is blocked.
+- Runs are kept in memory when browser storage is blocked. Input logs are stored for the best run only, and a full quota drops the oldest records.
 
 - [x] Segments of 15-60 seconds with real score, period, clock, and strength (a segment can be shorter at a period end)
 - [x] Objectives: survive, allow no more than one goal, or beat the real result
@@ -117,7 +117,7 @@ Decisions (builder's calls where the spec left them open):
 - [x] Filters by team, season, goalie, situation, and difficulty (the data covers one regular season and one playoff year)
 - [x] Collections: overtime winners, Game 7s, penalty kills, famous saves (the highest `realXg` saves in the data)
 - [~] "Last night in the NHL": the latest-games list is titled that way only when the newest fetched date is yesterday (UTC). It is as fresh as the last `fetch --date` and deploy.
-- [x] Goalie Gauntlet: every shot one goalie faced in a game
+- [x] Goalie Gauntlet: every shot one goalie faced in a game, with a running save percentage in the scorebug
 - [x] Replay mode: the play stays fixed and each shot is judged separately
 - [x] Live mode: AI takes over after the first different outcome
 - [~] Accuracy label on every scenario: Reconstructed and Simulated are used. Tracked exists as a label, but nothing uses it, because the tracking endpoint (`wsr.nhle.com`) returns 403.

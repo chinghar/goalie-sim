@@ -16,14 +16,20 @@ const SIM_BANNED = [
   /\bDate\b/, /\bperformance\b/, /\bwindow\b/, /\bdocument\b/, /\bnavigator\b/, /\blocalStorage\b/,
   /\brequestAnimationFrame\b/, /\bAudioContext\b/, /\bsetTimeout\b/, /\bsetInterval\b/, /\*\*/,
 ];
-for (const file of walk('src/sim')) {
-  const src = stripComments(readFileSync(file, 'utf8'));
-  for (const m of src.matchAll(/(?:import|export)[^;]*?from\s+['"]([^'"]+)['"]/g)) {
-    if (!m[1].startsWith('./')) errors.push(`${file}:${lineOf(src, m.index)} sim may only import other sim files, found '${m[1]}'`);
+// src/realgames and src/shootout (CLAUDE.md Layout: no browser APIs) get the same checks; their data .json files are not scanned.
+for (const dir of ['src/sim', 'src/realgames', 'src/shootout']) {
+  const sim = dir === 'src/sim';
+  // Outside sim, Date arithmetic on a given time is fine (the clock is passed in); reading the clock is not.
+  const banned = sim ? SIM_BANNED : SIM_BANNED.map((re) => (re.source === '\\bDate\\b' ? /\bDate\.now\b/ : re));
+  for (const file of walk(dir)) {
+    const src = stripComments(readFileSync(file, 'utf8'));
+    for (const m of src.matchAll(/(?:import|export)[^;]*?from\s+['"]([^'"]+)['"]/g)) {
+      if (!m[1].startsWith('./') && (sim || !m[1].startsWith('../'))) errors.push(`${file}:${lineOf(src, m.index)} ${dir} may only import relative project files, found '${m[1]}'`);
+    }
+    src.split('\n').forEach((line, i) => {
+      for (const re of banned) if (re.test(line)) errors.push(`${file}:${i + 1} banned in ${dir}: ${re}`);
+    });
   }
-  src.split('\n').forEach((line, i) => {
-    for (const re of SIM_BANNED) if (re.test(line)) errors.push(`${file}:${i + 1} banned in sim: ${re}`);
-  });
 }
 
 // 2. No allocation inside useFrame callbacks in the render loop.
