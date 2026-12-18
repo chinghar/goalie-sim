@@ -245,8 +245,9 @@ export function save(built, latestDate, dir = OUT) {
   const index = [...readJSON(join(dir, 'index.json'), []).filter((g) => !ids.has(g.id) && !excluded(g.id)), ...kept.map((b) => summarize(b.game, b.drama))]
     .sort((a, b) => a.date.localeCompare(b.date) || a.id - b.id);
   writeJSON(dir, 'index.json', index);
-  // only a --date run moves latest.json; otherwise keep it, or start from the newest game
-  writeJSON(dir, 'latest.json', { date: latestDate ?? readJSON(join(dir, 'latest.json'), {}).date ?? index[index.length - 1]?.date ?? null });
+  // a --date run sets it; any other run moves it forward to the newest game date, never back
+  const dates = [readJSON(join(dir, 'latest.json'), {}).date, index[index.length - 1]?.date].filter(Boolean);
+  writeJSON(dir, 'latest.json', { date: latestDate ?? dates.sort().at(-1) ?? null });
   return index;
 }
 
@@ -291,12 +292,11 @@ async function main() {
     }
     console.log(`${flagged} games flagged. Exclude with data/game-overrides.json, then run reprocess.`);
   } else if (cmd === 'reprocess') {
-    const latest = readJSON(join(OUT, 'latest.json'), {}).date;
     const index = readJSON(join(OUT, 'index.json'), []);
     const built = [];
     for (const g of index) built.push(await build(g.id));
     for (const g of index) if (excluded(g.id)) rmSync(join(OUT, 'games', `${g.id}.json`), { force: true });
-    console.log(`reprocessed ${save(built, latest).length} games`);
+    console.log(`reprocessed ${save(built).length} games`);
   } else {
     console.log('usage: node scripts/games.mjs fetch --season 20232024 | --playoffs 20232024 | --date YYYY-MM-DD, or review, or reprocess');
   }

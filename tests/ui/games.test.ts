@@ -151,14 +151,18 @@ describe('real game processing', () => {
     expect(problems(mk([-50, -60, -70, 80]))).toHaveLength(1);
   });
 
-  it('latest.json keeps its date unless a --date run sets it', () => {
+  it('latest.json: a --date run sets it; other runs only move it forward', () => {
     const dir = mkdtempSync(join(tmpdir(), 'games-'));
-    const built = [{ game, drama: 1 }];
+    const built = [{ game, drama: 1 }]; // game date 2024-01-15
     const latest = () => JSON.parse(readFileSync(join(dir, 'latest.json'), 'utf8')).date;
     save(built, undefined, dir);
     expect(latest()).toBe('2024-01-15'); // none yet: newest game date
     save(built, '2024-03-01', dir);
     save(built, undefined, dir);
-    expect(latest()).toBe('2024-03-01');
+    expect(latest()).toBe('2024-03-01'); // a later date is kept
+    save(built, '2024-01-10', dir);
+    expect(latest()).toBe('2024-01-10'); // --date sets it, even backwards
+    save([{ game: { ...game, id: 99, date: '2024-02-01' }, drama: 1 }], undefined, dir);
+    expect(latest()).toBe('2024-02-01'); // a newer game in the index moves it forward
   });
 });
