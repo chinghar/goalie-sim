@@ -21,6 +21,8 @@ export interface Settings {
   lagMs: number;
   /** Show angle lines and positions on the ice in replays. */
   showAnalysis: boolean;
+  /** On-screen touch controls: shown on touch screens (auto), always, or never. */
+  touchControls: 'auto' | 'on' | 'off';
 }
 
 export interface ShotSetup {
@@ -60,6 +62,8 @@ interface UIState {
   replayResult: ShotResult | null;
   camera: CameraMode;
   shotCount: number;
+  /** Last input device used: picks the control hints shown. */
+  device: 'keyboard' | 'gamepad' | 'touch';
   tutorialStep: number | null;
   drill: DrillState;
   /** Open drill prompt at the release: read the shot, or pick the save. */
@@ -89,6 +93,7 @@ export const useStore = create<UIState>()(
         readingStyle: 'freeze',
         lagMs: 0,
         showAnalysis: true,
+        touchControls: 'auto',
       },
       setup: { shotType: 'auto', speedMph: null, release: null, target: null, handedness: 'auto', traffic: 'auto', puckMotion: 'auto' },
       screen: 'menu',
@@ -100,6 +105,7 @@ export const useStore = create<UIState>()(
       replayResult: null,
       camera: 'goalie',
       shotCount: 0,
+      device: 'keyboard',
       tutorialStep: null,
       drill: freshDrill(),
       prompt: null,

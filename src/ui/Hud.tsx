@@ -4,6 +4,8 @@ import { PRESET_LABEL, SPEEDS, Segmented } from './Segmented';
 import { useStore, type CameraMode } from './store';
 import { useState } from 'react';
 import { useDrillStatus } from './DrillUI';
+import { PAD_HINTS } from './gamepad';
+import { useTouchActive } from './TouchControls';
 
 const CAMS = [['goalie', '1 Goalie'], ['shooter', '2 Shooter'], ['overhead', '3 Overhead'], ['puck', "4 Puck's eye"]] as const satisfies readonly (readonly [CameraMode, string])[];
 
@@ -15,6 +17,8 @@ export function Hud() {
   const camera = useStore((s) => s.camera);
   const set = useStore((s) => s.set);
   const tutorial = useStore((s) => s.tutorialStep);
+  const device = useStore((s) => s.device);
+  const touch = useTouchActive();
   const [replaySpeed, setReplaySpeed] = useState(session.replaySpeed);
   const mode = useDrillStatus();
   return (
@@ -37,10 +41,16 @@ export function Hud() {
             onClick={() => setSettings({ showAnalysis: !settings.showAnalysis })}>Angle lines</button>
         </div>
       )}
-      <div className={css.keys}>
+      {device === 'gamepad' && !touch && (
+        <div className={css.keys} data-testid="pad-hints">
+          {PAD_HINTS.map(([b, what], i) => <span key={b}>{i > 0 && ' · '}<b>{b}</b> {what}</span>)}
+        </div>
+      )}
+      {touch && <div className={css.touchHint}>Drag on the view to move the glove and blocker</div>}
+      {device !== 'gamepad' && !touch && <div className={css.keys}>
         <b>Mouse</b> glove / blocker · <b>A D</b> shuffle · <b>Shift</b> T-push · <b>W S</b> out / in · <b>Space</b> butterfly ·{' '}
         <b>Q E</b> post · <b>C</b> stand / crouch · <b>F</b> look down · <b>R</b> replay · <b>N</b> next · <b>Esc</b> pause
-      </div>
+      </div>}
     </>
   );
 }

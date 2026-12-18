@@ -71,5 +71,5 @@ describe('swept collision', () => {
     }
     expect(passThroughs).toBe(0);
     expect(outcomes.save ?? 0).toBeGreaterThan(950);
-  });
+  }, 30_000); // 1,000 full sims; can pass 5 s when the suite runs in parallel
 });

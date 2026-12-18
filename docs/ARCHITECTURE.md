@@ -6,7 +6,7 @@
 |---|---|---|
 | `src/sim` | Rules, physics, goalie and shooter models, scenarios, replays, tuning config | Only other `src/sim` files. No React, Three.js, DOM, `Math.random`, `Date.now`, or built-in trig. |
 | `src/render` | Three.js scene via @react-three/fiber: rink, net, goalie, shooter, puck, cameras | `src/sim` (read-only), `src/ui/session` |
-| `src/ui` | React menus, HUD, result panel, settings, tutorial, keyboard/mouse input, the session runner, Zustand store | `src/sim`, `src/render`, `src/audio` |
+| `src/ui` | React menus, HUD, result panel, settings, tutorial, keyboard/mouse, gamepad and touch input, the session runner, Zustand store | `src/sim`, `src/render`, `src/audio` |
 | `src/audio` | Web Audio synthesis of stick, puck, post and skate sounds | nothing from the app |
 | `tests/sim` | Vitest tests of `src/sim` (Node, no browser) | `src/sim` |
 | `tests/ui` | Vitest tests of the pure stats functions in `src/ui/stats.ts` | `src/sim`, `src/ui/stats.ts` |
@@ -61,3 +61,7 @@ interface InputFrame {
 ```
 
 An input stays active until the next frame. Aim is quantized to integers so a replay round-trips through JSON exactly. `runReplay(replay)` re-runs the simulation and returns the result; instant replay plays the same log back through the live renderer. Goalie height is part of the scenario, because it changes the goalie's geometry.
+
+## Input devices
+
+Keyboard and mouse, gamepad and touch all write to the same input word and aim. The session combines them each tick: `keys | padKeys | touchKeys | stand`. The sim sees only the resulting input frames, so replays don't depend on the device. `src/ui/gamepad.ts` polls the Gamepad API (standard mapping) once per animation frame: left stick moves, right stick aims (absolute), triggers do T-push and butterfly, bumpers hug the posts. `src/ui/TouchControls.tsx` shows a move stick and action buttons when the touch setting is "on", or when it is "auto" and the device has a coarse pointer; dragging on the view aims. The HUD shows hints for the device used last.

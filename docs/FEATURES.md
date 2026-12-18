@@ -1,6 +1,6 @@
 # Features
 
-Checklist of every planned feature, grouped by milestone. Milestone 1 is built. Milestone 2 is in progress (approved by the owner on 2026-12-17); later milestones are not started.
+Checklist of every planned feature, grouped by milestone. Milestone 1 is built. Milestone 2 is built (approved by the owner on 2026-12-17); later milestones are not started.
 
 ## Milestone 1: Core Simulator (built)
 
@@ -24,7 +24,7 @@ Checklist of every planned feature, grouped by milestone. Milestone 1 is built. 
 - [x] Visual style: clean, cold arena lighting, high puck-to-ice contrast, minimal HUD that never covers the shooter or net
 - [x] Added at owner request: hold F to look down, so pads and stick are visible in first person
 
-## Milestone 2: Training and Stats (in progress)
+## Milestone 2: Training and Stats (built)
 
 Build order: (A) shot variety and puck physics, (B) stats and history, (C) replay analysis and feedback, (D) drills and modes, (E) gamepad and touch.
 
@@ -44,7 +44,7 @@ Decisions (no acceptance criteria were given, so these are the working definitio
 - [x] Feedback separating late reactions, bad reads, and bad positioning
 - [x] One-timers, spin, wobbling and knuckling pucks, deflections, tips, screens, equipment-based rebounds, board and ice bounces
 - [x] Simple "pick the save" mode for beginners
-- [ ] Gamepad and touch controls
+- [x] Gamepad and touch controls
 
 ## Milestone 3: Scenario Creator
 

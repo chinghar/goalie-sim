@@ -4,6 +4,7 @@ import { describeSpot, NetDiagram } from './NetDiagram';
 import { DrillResult } from './DrillUI';
 import { Feedback } from './Feedback';
 import { useStore } from './store';
+import { useTouchActive } from './TouchControls';
 
 const LABEL = { save: 'SAVE', goal: 'GOAL', post: 'POST', crossbar: 'CROSSBAR', miss: 'MISS' } as const;
 const TYPE = { wrist: 'Wrist shot', snap: 'Snap shot', slap: 'Slap shot', backhand: 'Backhand' } as const;
@@ -19,6 +20,7 @@ export function ResultPanel() {
   const replayResult = useStore((s) => s.replayResult);
   const tutorial = useStore((s) => s.tutorialStep);
   const guess = useStore((s) => s.guess);
+  const touch = useTouchActive();
   if (!result || tutorial !== null) return null;
   let reaction = 'No reaction';
   if (result.reactionTicks !== null) {
@@ -26,7 +28,7 @@ export function ResultPanel() {
     reaction = `${Math.max(0, Math.round(ms))} ms${scale !== 1 ? ` (sim time, ${scale}x)` : ''}`;
   }
   return (
-    <div className={css.result} data-testid="result">
+    <div className={touch ? css.resultTop : css.result} data-testid="result">
       <p className={`${css.outcome} ${css[result.outcome]}`} data-testid="outcome">{LABEL[result.outcome]}</p>
       <p className={css.meta}>
         {[result.oneTimer ? 'One-timer' : '', TYPE[result.shotType], `${Math.round(result.speedMph)} mph`, `${result.handedness === 'L' ? 'left' : 'right'}-handed`,

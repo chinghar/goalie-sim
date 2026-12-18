@@ -69,6 +69,11 @@ function SettingsPanel() {
       </div>
       <ModeSelect />
       <div className={css.row}>
+        <span className={css.label}>Touch controls</span>
+        <Segmented value={s.touchControls} options={[['auto', 'Auto'], ['on', 'On'], ['off', 'Off']] as const} onChange={(touchControls) => setSettings({ touchControls })} />
+      </div>
+      <p className={css.note}>Gamepads work when connected (press any button). Left stick moves, right stick aims, RT or A drops to the butterfly.</p>
+      <div className={css.row}>
         <span className={css.label}>Input lag offset: {s.lagMs} ms</span>
         <button type="button" className={css.seg} onClick={() => set({ screen: 'calibrate', panel: null })}>Calibrate</button>
         <button type="button" className={css.seg} onClick={() => setSettings({ lagMs: 0 })}>Reset</button>

@@ -11,7 +11,11 @@ const CAMS: Record<string, CameraMode> = { Digit1: 'goalie', Digit2: 'shooter', 
 
 /** Keyboard and pointer listeners. Returns a cleanup function. */
 export function attachInput(target: HTMLElement): () => void {
+  const setDevice = (d: 'keyboard' | 'touch') => {
+    if (useStore.getState().device !== d) useStore.getState().set({ device: d });
+  };
   const down = (e: KeyboardEvent) => {
+    setDevice('keyboard');
     const st = useStore.getState();
     if (st.screen !== 'play') return;
     if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
@@ -31,6 +35,8 @@ export function attachInput(target: HTMLElement): () => void {
   };
   const blur = () => { session.keys = 0; };
   const move = (e: PointerEvent) => {
+    // Touch aims only while a finger drags on the view (the touch controls stop their own events).
+    setDevice(e.pointerType === 'touch' ? 'touch' : 'keyboard');
     const r = target.getBoundingClientRect();
     session.pointerX = ((e.clientX - r.left) / r.width) * 2 - 1;
     session.pointerY = -(((e.clientY - r.top) / r.height) * 2 - 1);
@@ -41,7 +47,9 @@ export function attachInput(target: HTMLElement): () => void {
   window.addEventListener('keyup', up);
   window.addEventListener('blur', blur);
   target.addEventListener('pointermove', move);
+  target.addEventListener('pointerdown', move);
   return () => {
+    target.removeEventListener('pointerdown', move);
     window.removeEventListener('keydown', down);
     window.removeEventListener('keyup', up);
     window.removeEventListener('blur', blur);

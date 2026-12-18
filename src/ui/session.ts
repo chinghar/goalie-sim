@@ -21,8 +21,10 @@ class Session {
   mode: 'idle' | 'live' | 'replay' = 'idle';
   lastReplay: Replay | null = null;
   paused = false;
-  /** Held movement keys (KEY bits), from the keyboard. */
+  /** Held action bits (KEY), from the keyboard, a gamepad and the touch controls. */
   keys = 0;
+  padKeys = 0;
+  touchKeys = 0;
   stand = false;
   pointerX = 0;
   pointerY = 0;
@@ -115,7 +117,7 @@ class Session {
     const dirU = -sp + ny * cp;
     const t = AIM_PLANE_DIST / Math.max(0.2, dirF);
     const inp = this.input;
-    inp.keys = this.keys | (this.stand ? KEY.STAND : 0);
+    inp.keys = this.keys | this.padKeys | this.touchKeys | (this.stand ? KEY.STAND : 0);
     inp.aimLat = this.pointerMoved ? Math.round((eyeL + dirL * t) * AIM_UNITS_PER_FT) : 0;
     inp.aimH = this.pointerMoved ? Math.round(Math.max(0, eyeZ + dirU * t) * AIM_UNITS_PER_FT) : 0;
     // World direction of the aim ray, for puck tracking.
