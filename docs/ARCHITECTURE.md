@@ -11,7 +11,7 @@
 | `tests/sim` | Vitest tests of `src/sim` (Node, no browser) | `src/sim` |
 | `tests/e2e` | Playwright smoke tests against the built site | the page only |
 
-`npm run lint` (`scripts/lint.mjs`) enforces the `src/sim` import and API bans.
+`npm run lint` (`scripts/lint.mjs`) enforces the `src/sim` import and API bans; it then runs oxlint (`.oxlintrc.json`) for general correctness and React hooks rules.
 
 Zustand holds UI state only (screen, settings, last result). Per-frame state lives in the session object, never in React state.
 

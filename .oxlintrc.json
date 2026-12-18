@@ -1,0 +1,12 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "react", "unicorn", "oxc"],
+  "categories": { "correctness": "error" },
+  "rules": {
+    "react/rules-of-hooks": "error",
+    "react/exhaustive-deps": "warn",
+    // react-three-fiber mutates three.js objects (camera, meshes) in useFrame by design.
+    "react/immutability": "off"
+  },
+  "ignorePatterns": ["dist", "test-results", "playwright-report"]
+}

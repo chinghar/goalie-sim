@@ -28,7 +28,7 @@ const PART_MAT: Record<PartName, THREE.Material> = {
 
 /** Goalie parts as boxes, sized and placed from the sim snapshot. */
 export function Goalie() {
-  const refs = useRef<(THREE.Mesh | null)[]>(new Array(PART_COUNT).fill(null));
+  const refs = useRef<(THREE.Mesh | null)[]>(Array.from({ length: PART_COUNT }, () => null));
   useFrame(() => {
     const v = session.view;
     const yaw = Math.PI + v[S_GOALIE + 2];

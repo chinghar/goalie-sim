@@ -26,7 +26,7 @@ Milestone 1: Core Simulator. Do not start Milestone 2 or later without the owner
 npm run dev        # Vite dev server
 npm run build      # typecheck + production build to dist/
 npm run typecheck  # tsc --noEmit
-npm run lint       # scripts/lint.mjs: sim purity + per-frame allocation rules
+npm run lint       # scripts/lint.mjs (sim purity, per-frame allocation) + oxlint (.oxlintrc.json)
 npm test           # Vitest simulation tests
 npm run e2e        # Playwright smoke tests (builds and serves dist/)
 ```
