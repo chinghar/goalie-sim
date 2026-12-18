@@ -7,6 +7,7 @@ import { Rink } from '../Rink';
 import { boardsGeometry, glassGeometry, nettingGeometry, roofGeometry, standsGeometry } from './arena';
 import { arenaEnvironment } from './envmap';
 import { Crowd } from './Crowd';
+import { Finish } from './Finish';
 import { Ice } from './Ice';
 
 const TONE = { aces: THREE.ACESFilmicToneMapping, agx: THREE.AgXToneMapping } as const;
@@ -62,6 +63,7 @@ export default function BroadcastStage({ quality }: { quality: 'medium' | 'high'
       {(['boards', 'stands', 'roof', 'glass', 'net'] as const).map((k) => (
         <mesh key={k} geometry={parts[k].g} material={parts[k].m} renderOrder={k === 'glass' || k === 'net' ? 2 : 0} />
       ))}
+      <Finish />
     </>
   );
 }

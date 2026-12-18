@@ -37,6 +37,9 @@ export const LOOK = {
     reflectorOpacity: 0.88, reflectorSize: 512, // ice layer opacity over the High reflection, reflection texture size
   },
   light: { hemisphere: 0.8, key: 1.2, environment: 1.0, exposure: 0.8 },
+  msaa: 4, // samples on the composer target (Medium and High)
+  // Colour grade in linear light before tone mapping: slightly cool whites, gentle contrast, faint vignette.
+  grade: { whites: [0.97, 0.99, 1.03], contrast: 1.06, saturation: 1.08, vignette: 0.18 },
   toneMapping: 'aces' as 'aces' | 'agx',
   strideJumpFt: 3, // a bigger position change between frames is a seek or restart, not skating
   strideSwingRad: 0.5, // leg swing at the hip
