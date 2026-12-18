@@ -14,13 +14,6 @@ const torso = (jersey: string): Piece[] => [
   box(0.75, 0.55, 1.05, 0, -0.8, 0, F.pants, 0.2),
 ];
 const helmet = (): Piece[] => [ball(0.42, 0, 0, 0, F.helmet), box(0.08, 0.42, 0.5, 0.38, -0.1, 0, F.visor)];
-/** Pivot at the hip, 2.6 ft long down to the skate blade. */
-const leg = (): Piece[] => [
-  capsule(0.22, 0.76, 0, -0.7, 0, F.pants),
-  capsule(0.18, 0.64, 0, -1.7, 0, F.pants),
-  box(0.9, 0.4, 0.35, 0.15, -2.35, 0, F.skate, 0.08),
-  box(1.0, 0.1, 0.06, 0.1, -2.55, 0, F.steel),
-];
 /** Pivot at the hip, 1.25 ft down to the knee. */
 const thigh = (): Piece[] => [capsule(0.22, 0.76, 0, -0.7, 0, F.pants)];
 /** Pivot at the knee, down to the ankle joint 0.95 ft below it. */
@@ -42,7 +35,6 @@ const once = (key: string, f: () => Piece[]) => {
 export const torsoGeometry = (jersey: string) => once('torso' + jersey, () => torso(jersey));
 export const armGeometry = (jersey: string) => once('arm' + jersey, () => arm(jersey));
 export const helmetGeometry = () => once('helmet', helmet);
-export const legGeometry = () => once('leg', leg);
 export const thighGeometry = () => once('thigh', thigh);
 export const shinGeometry = () => once('shin', shin);
 export const footGeometry = () => once('foot', foot);

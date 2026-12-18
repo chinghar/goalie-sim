@@ -13,6 +13,3 @@ export function stepStride(s: Stride, x: number, y: number): number {
   s.x = x; s.y = y; s.has = true;
   return s.phase;
 }
-
-/** Leg angle at the hip for a stride phase. Depends on phase only, so it holds still when the phase holds still. */
-export const legSwing = (phase: number): number => Math.sin(phase) * LOOK.strideSwingRad;

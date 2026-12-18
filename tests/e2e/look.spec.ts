@@ -50,6 +50,34 @@ for (const quality of QUALITIES) {
   });
 }
 
+// Skating motion (stage 1): skaters mid-stride in a real game, first person then a replay camera.
+test('skating screenshots: medium', async ({ page }) => {
+  test.setTimeout(180_000);
+  const errors = collectErrors(page);
+  await setQuality(page, 'medium');
+  await page.getByRole('button', { name: 'Real games' }).click();
+  await page.getByRole('button', { name: 'Collections' }).click();
+  await page.getByRole('button', { name: 'Penalty kills' }).click();
+  await page.getByTestId('realgame-row').first().click();
+  await page.getByRole('button', { name: 'Start', exact: true }).click();
+  await page.mouse.move(720, 450);
+  let last = 0;
+  for (const [i, at] of [500, 900, 1300].entries()) {
+    await page.waitForTimeout(at - last);
+    last = at;
+    await page.screenshot({ path: dir + `skating-medium-fp-${i + 1}.png` });
+  }
+  await expect(page.getByTestId('outcome')).toBeVisible({ timeout: 25_000 });
+  await page.waitForTimeout(1300); // replay opens once the sim is done, a moment after the outcome shows
+  await page.keyboard.press('r');
+  await page.keyboard.press('3');
+  await page.waitForTimeout(600);
+  await page.screenshot({ path: dir + 'skating-medium-replay-1.png' });
+  await page.waitForTimeout(600);
+  await page.screenshot({ path: dir + 'skating-medium-replay-2.png' });
+  expect(errors).toEqual([]);
+});
+
 test('Low never requests the broadcast chunk', async ({ page }) => {
   const urls: string[] = [];
   page.on('request', (r) => urls.push(r.url()));

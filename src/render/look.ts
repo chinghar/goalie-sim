@@ -42,17 +42,17 @@ export const LOOK = {
   grade: { whites: [0.97, 0.99, 1.03], contrast: 1.06, saturation: 1.08, vignette: 0.18 },
   toneMapping: 'aces' as 'aces' | 'agx',
   strideJumpFt: 3, // a bigger position change between frames is a seek or restart, not skating
-  strideSwingRad: 0.5, // leg swing at the hip
   strideLengthFt: 6, // distance for one full leg cycle
   // Skating pose (src/render/skate.ts). Angles in radians, speeds in ft/s. Starting values, tuned against screenshots.
   skate: {
     standBelow: 0.5, glideFrom: 2, strideFrom: 6, strideFull: 10, // speed bands: full stand below standBelow, glide from glideFrom, stride from strideFrom, full by strideFull
-    topSpeed: 25, // stride amplitude and lean stop growing here
-    standKnee: 0.5, standFlex: 0.15, standAbduct: 0.12, standAnkle: 0.3,
-    glideKnee: 0.7, glideFlex: 0.25, glideAbduct: 0.1, glideAnkle: 0.4,
-    strideKnee: 1.0, pushKnee: 0.3, // knee bend of the weight leg and of the pushing leg
-    pushAbduct: 0.5, pushBack: 0.6, strideFlex: 0.2, strideAnkle: 0.45, pushAnkle: 0.15,
+    topSpeed: 16, // stride amplitude and lean stop growing here
+    standKnee: 1.0, standFlex: 0.5, standAbduct: 0.12, standAnkle: 0.45,
+    glideKnee: 1.15, glideFlex: 0.55, glideAbduct: 0.12, glideAnkle: 0.55,
+    strideKnee: 1.25, pushKnee: 0.55, // knee bend of the weight leg and of the pushing leg
+    pushAbduct: 0.7, pushBack: 0.4, strideFlex: 0.6, strideAnkle: 0.6, pushAnkle: 0.2,
     leanStand: 0.25, leanTop: 0.7, // torso forward pitch
     shiftFt: 0.25, twistRad: 0.15, // pelvis shift toward the weight leg, shoulder counter-rotation
+    armStretchMin: 0.75, armStretchMax: 1.3, // arm length scale range when reaching for the stick hands
   },
 } as const;
