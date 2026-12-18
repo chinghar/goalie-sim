@@ -1,8 +1,7 @@
 import { unlockAudio } from '../audio/sfx';
 import type { ShotResult } from '../sim/sim';
 import { shotScenario, shotSeed } from '../realgames/scenario';
-import { clockLeft, periodLabel } from '../realgames/browse';
-import { runScore, toOutcome, turns, type Mode, type Objective, type Outcome } from '../realgames/segment';
+import { runScore, toOutcome, turns, type Mode, type Objective } from '../realgames/segment';
 import type { GameFile, IndexGame, Segment } from '../realgames/types';
 import { finishRun, loadSeg, saveSeg, settleAbandoned, type Run } from './realgameRecords';
 import { session } from './session';
@@ -80,19 +79,4 @@ export function faceRealShot(game: GameFile, seg: Segment, mode: Mode, k: number
   const hand = game.players[turn.shot.shooter]?.hand ?? null;
   session.startShot(shotScenario(turn.shot, hand, turn.seedKey, heightFt), shotSeed(seg.id, k), null);
   st.set({ screen: 'play', panel: null, realGame: { segmentId: seg.id, mode, k, objective }, prompt: null, guess: null, choice: null, blackout: false, trackPct: null, tutorialStep: null });
-}
-
-/** Scorebug text for turn k: the real score before the shot, with the player's goals in place of the real ones so far. */
-export function scorebugText(run: ActiveRun, k: number, mine: readonly Outcome[]): string {
-  const { list } = turns(run.game, run.seg, run.mode, mine);
-  const turn = list[k];
-  if (!turn) return '';
-  const { game, seg } = run;
-  const home = game.goalies.find((g) => g.goalie.id === seg.goalieId)?.team === 'home';
-  const mineGoals = mine.slice(0, k).filter((o) => o === 'goal').length;
-  const realGoals = list.slice(0, k).filter((t) => t.shot.result === 'goal').length;
-  const us = turn.shot.score.us, them = Math.max(0, turn.shot.score.them + mineGoals - realGoals);
-  const [h, a] = home ? [us, them] : [them, us];
-  const n = Math.max(seg.last - seg.first + 1, k + 1);
-  return `${game.away.abbrev} ${a} – ${h} ${game.home.abbrev} · ${periodLabel(turn.shot.period, game.playoff)} ${clockLeft(turn.t, turn.shot.period, game.otLength)} · ${turn.shot.strength} · ${turn.accuracy} · Shot ${k + 1}/${n}`;
 }

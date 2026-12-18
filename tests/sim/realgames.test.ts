@@ -10,6 +10,7 @@ import { DEFAULT_CONFIG } from '../../src/sim/config';
 import {
   gauntlet, objectiveMet, realScore, runScore, toOutcome, turns, verifySegment, type Outcome,
 } from '../../src/realgames/segment';
+import { scorebugText } from '../../src/realgames/scorebug';
 import { clockLeft, collection, difficultyOf, filterSegments, latestTitle, periodLabel } from '../../src/realgames/browse';
 
 const shot = (o: Partial<RealShot> = {}) => ({
@@ -246,5 +247,30 @@ describe('browse', () => {
     expect(clockLeft(3600 + 100, 4, 300)).toBe('03:20');
     expect(clockLeft(3600 + 100, 4, 1200)).toBe('18:20');
     expect(clockLeft(1300, 2, 300)).toBe('18:20');
+  });
+});
+
+describe('scorebug', () => {
+  // Real shots carry different scores, periods and strengths, so a copied one would show.
+  const shots = RESULTS6.map((r, i) => ({ ...rs(i, r), score: { us: 1, them: i }, strength: i === 0 ? '4v5' : '6v5', period: i < 3 ? 1 : 2 }));
+  const GS: GameFile = { ...G, goalies: [{ ...G.goalies[0]!, shots }] };
+  it('real turn: real score, home goalie is "us"', () => {
+    expect(scorebugText(GS, SEG, 'live', 1, ['save'])).toBe('BBB 1 – 1 AAA · 1st 16:40 · 6v5 · Reconstructed · Shot 2/6');
+  });
+  it('live after divergence: score and strength carry from the last real turn, clock from the turn itself', () => {
+    // Save on the real goal (turn 2): turn 3 is Simulated at t = 300 + 600 = 900 s (1st period t < 1200).
+    const mine: Outcome[] = ['save', 'save', 'save'];
+    const sim = turns(GS, SEG, 'live', mine).list[3]!;
+    expect(sim.accuracy).toBe('Simulated');
+    // Real them before turn 2 is 2; the player saved it, so turn 3 stays at 2 (not the copied shot's score).
+    expect(scorebugText(GS, SEG, 'live', 3, mine)).toBe(`BBB 2 – 1 AAA · 1st ${clockLeft(sim.t, 1, 300)} · 6v5 · Simulated · Shot 4/6`);
+  });
+  it('simulated turn in a later period uses its own period', () => {
+    const mine: Outcome[] = ['save', 'save', 'save'];
+    const G2: GameFile = { ...GS, goalies: [{ ...GS.goalies[0]!, shots: shots.map((s) => ({ ...s, t: s.t + 1000 })) }] };
+    const S2: Segment = { ...SEG, start: 1100, end: 3000, first: 0, last: 5 };
+    const sim = turns(G2, S2, 'live', mine).list[3]!;
+    expect(sim.t).toBeGreaterThanOrEqual(1200);
+    expect(scorebugText(G2, S2, 'live', 3, mine)).toContain(`2nd ${clockLeft(sim.t, 2, 300)}`);
   });
 });
