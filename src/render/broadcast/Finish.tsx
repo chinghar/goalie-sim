@@ -38,9 +38,9 @@ export function Finish() {
   const dpr = useThree((s) => s.viewport.dpr);
 
   const composer = useMemo(() => {
-    const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: LOOK.msaa });
+    const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 0 });
     const c = new EffectComposer(gl, target);
-    c.renderTarget2.samples = 0; // the scene renders into renderTarget1 (keeps MSAA); the grade output needs none
+    c.renderTarget2.samples = LOOK.msaa; // RenderPass draws the scene into readBuffer = renderTarget2, so that target gets MSAA; the grade output target needs none
     c.addPass(new RenderPass(scene, camera));
     c.addPass(new ShaderPass(GradeShader));
     c.addPass(new OutputPass());

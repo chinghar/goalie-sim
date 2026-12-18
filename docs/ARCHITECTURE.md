@@ -130,7 +130,7 @@ Gear fit rule: `gear.ts` builds each goalie gear part as a shaped mesh scaled to
 
 Stride rule: `figure.ts` builds jointed players, `stride.ts` advances a stride phase by distance travelled between snapshot positions. A position jump over `LOOK.strideJumpFt` counts as zero (a seek or restart is not skating). `legSwing(phase)` is a pure function of the phase, so legs freeze when the sim pauses. Arms follow the stick hands.
 
-Finish: `Finish.tsx` runs an `EffectComposer` with MSAA (`LOOK.msaa`) on the scene target only (`renderTarget2` has none), a colour grade in linear light, then `OutputPass`. Tone mapping is applied once, in `OutputPass`, and nowhere else.
+Finish: `Finish.tsx` runs an `EffectComposer` with MSAA (`LOOK.msaa`) on the scene target only (`renderTarget2`, the composer's readBuffer; the grade output target has none), a colour grade in linear light, then `OutputPass`. Tone mapping is applied once, in `OutputPass`, and nowhere else.
 
 Tuning: rendering values (colors, counts, grade, tone mapping, stride) live in `src/render/look.ts` (`LOOK`). Simulation tuning stays in `src/sim/config.ts`.
 
