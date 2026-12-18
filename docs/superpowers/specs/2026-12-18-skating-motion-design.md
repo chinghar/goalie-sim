@@ -50,7 +50,7 @@ Part A's spec listed "lifelike human models from outside files" as part B. The o
 - No camera changes. The stick and puck are drawn from the sim as today, so lean cannot move them; the body may pass in front of them as a real player's would.
 - Sim paths: preset shots place other skaters standing still; scripted plays and real games move them along compiled per-tick tracks (`src/sim/play.ts`). Attackers face their heading; defenders skate to spots while facing the puck, so sideways and backward travel happen in real plays. Tracks are continuous per tick; slot reassignment or a restart shows as a position jump.
 - Replays only run forward. There is no seek or rewind. Restart sets `prev` equal to `cur`, so the pose may change once on restart, as the player position already does. (Designer's call.)
-- Per-player state (stride phase, smoothing, blend) must give the same pose for the same sim tick on two runs of the same replay, whatever the render frame rate. Stride phase should advance from the per-tick snapshots (`cur` vs `prev`) rather than the blended `view`, then be interpolated for display. (Designer's call.)
+- Per-player state (stride phase, smoothing, blend) must give the same pose for the same sim tick on two runs of the same replay, whatever the render frame rate. Stride phase stays driven by `stepStride` on `session.view`, as today; the pose is a stateless function of phase and motion (no blend state, no clock), and glide is chosen by a speed band, not deceleration. (Plan ruling.)
 
 ## Approaches considered
 

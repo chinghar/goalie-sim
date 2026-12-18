@@ -1,0 +1,59 @@
+import { DT } from '../sim/config';
+import { LOOK } from './look';
+
+/** Skater motion read from two sim snapshots. travel: 0 forward, + to the player's left. turn: + turning left. */
+export type Motion = { speed: number; travel: number; turn: number };
+/** flex: hip forward(+)/back; abduct: leg out to its own side; twist: toe out; knee: bend; ankle: shin lean over the skate. */
+export type LegPose = { flex: number; abduct: number; twist: number; knee: number; ankle: number };
+/** shift: pelvis offset ft, + right; lean: torso pitch; roll: side lean, + right side down; twist: torso yaw, + left. */
+export type Pose = { shift: number; lean: number; roll: number; twist: number; legL: LegPose; legR: LegPose };
+
+export const newMotion = (): Motion => ({ speed: 0, travel: 0, turn: 0 });
+const newLeg = (): LegPose => ({ flex: 0, abduct: 0, twist: 0, knee: 0, ankle: 0 });
+export const newPose = (): Pose => ({ shift: 0, lean: 0, roll: 0, twist: 0, legL: newLeg(), legR: newLeg() });
+
+/** Velocity and turn rate from the previous and current sim tick (snapshot 0 and 1). No allocation. */
+export function motionFrom(
+  x0: number, y0: number, fc0: number, fs0: number,
+  x1: number, y1: number, fc1: number, fs1: number, out: Motion,
+): Motion {
+  const dx = x1 - x0, dy = y1 - y0;
+  const d = Math.hypot(dx, dy);
+  const noFacing0 = fc0 === 0 && fs0 === 0, noFacing1 = fc1 === 0 && fs1 === 0;
+  out.speed = d > LOOK.strideJumpFt ? 0 : d / DT;
+  out.travel = out.speed < 1e-6 || noFacing1 ? 0 : Math.atan2(-dx * fs1 + dy * fc1, dx * fc1 + dy * fs1);
+  out.turn = noFacing0 || noFacing1 ? 0 : Math.atan2(fc0 * fs1 - fs0 * fc1, fc0 * fc1 + fs0 * fs1) / DT;
+  return out;
+}
+
+const smooth = (a: number, b: number, v: number): number => {
+  const t = v <= a ? 0 : v >= b ? 1 : (v - a) / (b - a);
+  return t * t * (3 - 2 * t);
+};
+
+/** u: how far this leg is into its push (0..1). Weights blend stand, glide and stride; all continuous in speed. */
+function leg(o: LegPose, u: number, wSt: number, wGl: number, wSr: number, amp: number): void {
+  const K = LOOK.skate;
+  o.flex = wSt * K.standFlex + wGl * K.glideFlex + wSr * (K.strideFlex - K.pushBack * amp * u);
+  o.abduct = wSt * K.standAbduct + wGl * K.glideAbduct + wSr * K.pushAbduct * amp * u;
+  o.twist = 0;
+  o.knee = wSt * K.standKnee + wGl * K.glideKnee + wSr * (K.strideKnee * (1 - u) + K.pushKnee * u);
+  o.ankle = wSt * K.standAnkle + wGl * K.glideAnkle + wSr * (K.strideAnkle * (1 - u) + K.pushAnkle * u);
+}
+
+/** Pose from stride phase and motion alone: no state, no clock. One cycle is a left push then a right push. */
+export function skatePose(phase: number, m: Motion, out: Pose): Pose {
+  const K = LOOK.skate;
+  const wSt = 1 - smooth(K.standBelow, K.glideFrom, m.speed);
+  const wSr = smooth(K.strideFrom, K.strideFull, m.speed);
+  const wGl = Math.max(0, 1 - wSt - wSr);
+  const amp = Math.min(1, m.speed / K.topSpeed);
+  const s = Math.sin(phase);
+  leg(out.legL, Math.max(0, s), wSt, wGl, wSr, amp);
+  leg(out.legR, Math.max(0, -s), wSt, wGl, wSr, amp);
+  out.shift = wSr * K.shiftFt * amp * s;
+  out.twist = -wSr * K.twistRad * amp * s;
+  out.lean = K.leanStand + (K.leanTop - K.leanStand) * amp;
+  out.roll = 0;
+  return out;
+}
