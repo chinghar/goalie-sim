@@ -6,7 +6,10 @@ import { MAX_SKATERS, S_GOALIE, S_PARTS, S_PUCK, S_PUCK_TILT, S_SHOOTER, S_SKATE
 import { session } from '../ui/session';
 import { useStore } from '../ui/store';
 import { toThree } from './coords';
+import { armGeometry, helmetGeometry, legGeometry, torsoGeometry } from './figure';
 import { gearGeometry, lyingPadGeometry } from './gear';
+import { LOOK } from './look';
+import { newStride, stepStride } from './stride';
 
 const unitBox = new THREE.BoxGeometry(1, 1, 1);
 const PAD = new THREE.MeshStandardMaterial({ color: '#f3f5f8', roughness: 0.55 });
@@ -94,6 +97,14 @@ const SH = {
   stick: new THREE.MeshStandardMaterial({ color: '#d8c49a', roughness: 0.6 }),
   tape: new THREE.MeshStandardMaterial({ color: '#f5f5f5', roughness: 0.6 }),
 };
+const FIG_MAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 });
+const DOWN = new THREE.Vector3(0, -1, 0);
+/** Static arm pose: pivot at the shoulder, hanging toward the hands (a fixed point in the torso frame). */
+function armQuats(shoulderX: number, shoulderY: number, handX: number, handY: number) {
+  return [-1, 1].map((side) => new THREE.Quaternion().setFromUnitVectors(
+    DOWN, new THREE.Vector3(handX - shoulderX, handY - shoulderY, side * -0.47).normalize()));
+}
+const STRIDE_SWING = 0.5;
 const HANDS_FWD = 0.7, HANDS_UP = 3.0, HANDS_LAT = 0.45;
 const { carryForward, carryLateral } = DEFAULT_CONFIG.shooter;
 
@@ -108,6 +119,9 @@ export function Shooter() {
   const blade = useRef<THREE.Mesh>(null);
   const legL = useRef<THREE.Mesh>(null);
   const legR = useRef<THREE.Mesh>(null);
+  const shaped = useStore((s) => s.settings.quality) !== 'low';
+  const stride = useMemo(() => newStride(), []);
+  const arms = useMemo(() => armQuats(0.3, 4.25, HANDS_FWD, HANDS_UP), []);
 
   // Stick rest pose for each (hand side, puck side): direction from the hands to the puck.
   const rest = useMemo(() => {
@@ -133,6 +147,7 @@ export function Shooter() {
     // Body: puck carry point minus the carry offset. Right of facing (fc, fs) is (fs, -fc).
     const bx = v[S_SHOOTER] - fc * carryForward - fs * ps * carryLateral;
     const by = v[S_SHOOTER + 1] + fc * ps * carryLateral;
+    const cycle = stepStride(stride, bx, by);
     toThree(bx, by, 0, g.position);
     g.rotation.y = Math.atan2(fs, fc);
 
@@ -154,11 +169,42 @@ export function Shooter() {
     torso.current.rotation.y = -ps * 0.35 * w + ps * 0.3 * follow;
 
     // Stride while skating in (a one-timer shooter stands and waits for the pass).
-    const stride = phase === 1 && v[S_SHOOTER + 8] === 1 ? Math.sin(prog * 14) * 0.35 : 0;
-    legL.current.rotation.z = stride;
-    legR.current.rotation.z = -stride;
+    const skating = phase === 1 && v[S_SHOOTER + 8] === 1;
+    const swingLeg = shaped ? (skating ? Math.sin(cycle) * STRIDE_SWING : 0) : (skating ? Math.sin(prog * 14) * 0.35 : 0);
+    legL.current.rotation.z = swingLeg;
+    legR.current.rotation.z = -swingLeg;
   });
 
+  const sticks = (
+    <group ref={swing} position={[HANDS_FWD, HANDS_UP, 0]}>
+      <group ref={aim}>
+        <mesh ref={shaft} castShadow>
+          <boxGeometry args={[0.1, 1, 0.07]} />
+          <primitive object={SH.stick} attach="material" />
+        </mesh>
+        <mesh ref={blade} castShadow>
+          <boxGeometry args={[0.95, 0.25, 0.06]} />
+          <primitive object={SH.tape} attach="material" />
+        </mesh>
+      </group>
+    </group>
+  );
+  if (shaped) {
+    const red = LOOK.figure.attack;
+    return (
+      <group ref={root}>
+        <mesh ref={legL} position={[0, 2.6, -0.35]} geometry={legGeometry()} material={FIG_MAT} castShadow />
+        <mesh ref={legR} position={[0, 2.6, 0.35]} geometry={legGeometry()} material={FIG_MAT} castShadow />
+        <group ref={torso}>
+          <mesh position={[0.1, 3.55, 0]} rotation-z={-0.25} geometry={torsoGeometry(red)} material={FIG_MAT} castShadow />
+          <mesh position={[0.4, 4.85, 0]} geometry={helmetGeometry()} material={FIG_MAT} castShadow />
+          <mesh position={[0.3, 4.25, -0.62]} quaternion={arms[0]} geometry={armGeometry(red)} material={FIG_MAT} castShadow />
+          <mesh position={[0.3, 4.25, 0.62]} quaternion={arms[1]} geometry={armGeometry(red)} material={FIG_MAT} castShadow />
+          {sticks}
+        </group>
+      </group>
+    );
+  }
   return (
     <group ref={root}>
       <mesh ref={legL} position={[0, 1.3, -0.35]} castShadow>
@@ -190,18 +236,7 @@ export function Shooter() {
           <boxGeometry args={[0.3, 1.4, 0.3]} />
           <primitive object={SH.jersey} attach="material" />
         </mesh>
-        <group ref={swing} position={[HANDS_FWD, HANDS_UP, 0]}>
-          <group ref={aim}>
-            <mesh ref={shaft} castShadow>
-              <boxGeometry args={[0.1, 1, 0.07]} />
-              <primitive object={SH.stick} attach="material" />
-            </mesh>
-            <mesh ref={blade} castShadow>
-              <boxGeometry args={[0.95, 0.25, 0.06]} />
-              <primitive object={SH.tape} attach="material" />
-            </mesh>
-          </group>
-        </group>
+        {sticks}
       </group>
     </group>
   );
@@ -216,6 +251,13 @@ function Skater({ slot }: { slot: number }) {
   const jersey = useRef<THREE.Mesh>(null);
   const stick = useRef<THREE.Mesh>(null);
   const blade = useRef<THREE.Mesh>(null);
+  const legL = useRef<THREE.Mesh>(null);
+  const legR = useRef<THREE.Mesh>(null);
+  const armL = useRef<THREE.Mesh>(null);
+  const armR = useRef<THREE.Mesh>(null);
+  const shaped = useStore((s) => s.settings.quality) !== 'low';
+  const walk = useMemo(() => ({ stride: newStride(), last: 0 }), []);
+  const arms = useMemo(() => armQuats(0.17, 4.3, 0.7, 3.0), []);
   const tmp = useMemo(() => ({ hands: new THREE.Vector3(), tip: new THREE.Vector3(), dir: new THREE.Vector3() }), []);
   useFrame(() => {
     const v = session.view;
@@ -229,7 +271,17 @@ function Skater({ slot }: { slot: number }) {
     const fc = v[o + 2], fs = v[o + 3];
     toThree(v[o], v[o + 1], 0, g.position);
     g.rotation.y = Math.atan2(fs, fc);
-    j.material = role === 4 ? DEFENDER : SH.jersey;
+    if (shaped && legL.current && legR.current && armL.current && armR.current) {
+      const colour = role === 4 ? LOOK.figure.defend : LOOK.figure.attack;
+      j.geometry = torsoGeometry(colour);
+      armL.current.geometry = armR.current.geometry = armGeometry(colour);
+      // Legs swing with distance travelled and rest when the skater is not moving.
+      const cycle = stepStride(walk.stride, v[o], v[o + 1]);
+      const swingLeg = cycle !== walk.last ? Math.sin(cycle) * STRIDE_SWING : 0;
+      walk.last = cycle;
+      legL.current.rotation.z = swingLeg;
+      legR.current.rotation.z = -swingLeg;
+    } else j.material = role === 4 ? DEFENDER : SH.jersey;
     // Stick: from the hands (in front of the chest) to the blade point.
     toThree(v[o] + fc * 0.7, v[o + 1] + fs * 0.7, 3.0, tmp.hands);
     toThree(v[o + 6], v[o + 7], v[o + 8], tmp.tip);
@@ -243,23 +295,34 @@ function Skater({ slot }: { slot: number }) {
   });
   return (
     <>
+      {shaped ? (
+        <group ref={root}>
+          <mesh ref={legL} position={[0, 2.6, -0.35]} geometry={legGeometry()} material={FIG_MAT} castShadow />
+          <mesh ref={legR} position={[0, 2.6, 0.35]} geometry={legGeometry()} material={FIG_MAT} castShadow />
+          <mesh ref={jersey} position={[0.05, 3.55, 0]} rotation-z={-0.15} geometry={torsoGeometry(LOOK.figure.attack)} material={FIG_MAT} castShadow />
+          <mesh position={[0.2, 4.85, 0]} geometry={helmetGeometry()} material={FIG_MAT} castShadow />
+          <mesh ref={armL} position={[0.17, 4.3, -0.62]} quaternion={arms[0]} geometry={armGeometry(LOOK.figure.attack)} material={FIG_MAT} castShadow />
+          <mesh ref={armR} position={[0.17, 4.3, 0.62]} quaternion={arms[1]} geometry={armGeometry(LOOK.figure.attack)} material={FIG_MAT} castShadow />
+        </group>
+      ) : (
       <group ref={root}>
-        <mesh position={[0, 1.3, -0.35]} castShadow>
-          <boxGeometry args={[0.45, 2.6, 0.4]} />
-          <primitive object={SH.pants} attach="material" />
-        </mesh>
-        <mesh position={[0, 1.3, 0.35]} castShadow>
-          <boxGeometry args={[0.45, 2.6, 0.4]} />
-          <primitive object={SH.pants} attach="material" />
-        </mesh>
-        <mesh ref={jersey} position={[0.05, 3.55, 0]} rotation-z={-0.15} castShadow material={SH.jersey}>
-          <boxGeometry args={[0.85, 1.9, 1.45]} />
-        </mesh>
-        <mesh position={[0.2, 4.85, 0]} castShadow>
-          <sphereGeometry args={[0.42, 16, 12]} />
-          <primitive object={SH.helmet} attach="material" />
-        </mesh>
-      </group>
+          <mesh position={[0, 1.3, -0.35]} castShadow>
+            <boxGeometry args={[0.45, 2.6, 0.4]} />
+            <primitive object={SH.pants} attach="material" />
+          </mesh>
+          <mesh position={[0, 1.3, 0.35]} castShadow>
+            <boxGeometry args={[0.45, 2.6, 0.4]} />
+            <primitive object={SH.pants} attach="material" />
+          </mesh>
+          <mesh ref={jersey} position={[0.05, 3.55, 0]} rotation-z={-0.15} castShadow material={SH.jersey}>
+            <boxGeometry args={[0.85, 1.9, 1.45]} />
+          </mesh>
+          <mesh position={[0.2, 4.85, 0]} castShadow>
+            <sphereGeometry args={[0.42, 16, 12]} />
+            <primitive object={SH.helmet} attach="material" />
+          </mesh>
+        </group>
+      )}
       <mesh ref={stick} castShadow>
         <boxGeometry args={[0.1, 1, 0.07]} />
         <primitive object={SH.stick} attach="material" />

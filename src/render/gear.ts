@@ -6,19 +6,19 @@ import { LOOK } from './look';
 // Shaped goalie gear, one geometry per part, each fitted to the unit box (-0.5..0.5).
 // Local X forward, Y up, Z to the goalie's right. No DOM or WebGL APIs: runs in Node tests.
 
-type Piece = { g: THREE.BufferGeometry; color: string };
+export type Piece = { g: THREE.BufferGeometry; color: string };
 const M = new THREE.Matrix4();
 const place = (g: THREE.BufferGeometry, x = 0, y = 0, z = 0, sx = 1, sy = 1, sz = 1) => {
   g.applyMatrix4(M.makeScale(sx, sy, sz).setPosition(x, y, z));
   return g;
 };
-const box = (w: number, h: number, d: number, x: number, y: number, z: number, color: string, round = 0): Piece => ({
+export const box = (w: number, h: number, d: number, x: number, y: number, z: number, color: string, round = 0): Piece => ({
   g: place(round ? roundedBox(w, h, d, round) : new THREE.BoxGeometry(w, h, d), x, y, z), color,
 });
-const capsule = (r: number, len: number, x: number, y: number, z: number, color: string, sx = 1, sz = 1): Piece => ({
+export const capsule = (r: number, len: number, x: number, y: number, z: number, color: string, sx = 1, sz = 1): Piece => ({
   g: place(new THREE.CapsuleGeometry(r, len, 4, 10), x, y, z, sx, 1, sz), color,
 });
-const ball = (r: number, x: number, y: number, z: number, color: string, sx = 1, sy = 1, sz = 1): Piece => ({
+export const ball = (r: number, x: number, y: number, z: number, color: string, sx = 1, sy = 1, sz = 1): Piece => ({
   g: place(new THREE.SphereGeometry(r, 12, 8), x, y, z, sx, sy, sz), color,
 });
 function roundedBox(w: number, h: number, d: number, r: number) {
@@ -38,8 +38,8 @@ function roundedBox(w: number, h: number, d: number, r: number) {
   return g;
 }
 
-/** Merge colored pieces and fit the result to the unit box. */
-function build(pieces: Piece[]): THREE.BufferGeometry {
+/** Merge colored pieces into one vertex-colored geometry, keeping their own coordinates. */
+export function merge(pieces: Piece[]): THREE.BufferGeometry {
   const geos = pieces.map(({ g, color }) => {
     const n = g.index ? g.toNonIndexed() : g;
     n.deleteAttribute('uv');
@@ -49,7 +49,12 @@ function build(pieces: Piece[]): THREE.BufferGeometry {
     n.setAttribute('color', new THREE.BufferAttribute(arr, 3));
     return n;
   });
-  const out = mergeGeometries(geos, false);
+  return mergeGeometries(geos, false);
+}
+
+/** Merge colored pieces and fit the result to the unit box. */
+function build(pieces: Piece[]): THREE.BufferGeometry {
+  const out = merge(pieces);
   out.computeBoundingBox();
   const b = out.boundingBox!;
   const size = b.getSize(new THREE.Vector3());
