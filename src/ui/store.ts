@@ -5,6 +5,7 @@ import type { Analysis } from '../sim/analysis';
 import { validatePlay, type Play } from '../sim/play';
 import type { ImportedShot } from './importShots';
 import type { ShotResult } from '../sim/sim';
+import type { Mode, Objective } from '../realgames/segment';
 import type { ModeId, SaveChoice } from './drills';
 
 export type Quality = 'low' | 'medium' | 'high';
@@ -54,7 +55,7 @@ export const freshDrill = (): DrillState => ({ i: 0, saves: 0, onNet: 0, scores:
 interface UIState {
   settings: Settings;
   setup: ShotSetup;
-  screen: 'menu' | 'play' | 'calibrate' | 'stats' | 'editor' | 'shootout';
+  screen: 'menu' | 'play' | 'calibrate' | 'stats' | 'editor' | 'shootout' | 'realgames';
   panel: Panel;
   result: ShotResult | null;
   analysis: Analysis | null;
@@ -87,6 +88,8 @@ interface UIState {
   imported: ImportedShot[];
   /** The Daily Shootout shot being faced (practice shots are not recorded), or null outside the shootout. */
   shootout: { day: string; k: number; practice: boolean } | null;
+  /** The Real Game Scenarios shot being faced (or the run just finished), or null outside it. */
+  realGame: { segmentId: string; mode: Mode; k: number; objective: Objective } | null;
   setSettings: (p: Partial<Settings>) => void;
   setSetup: (p: Partial<ShotSetup>) => void;
   set: (p: Partial<UIState>) => void;
@@ -130,6 +133,7 @@ export const useStore = create<UIState>()(
       notice: null,
       imported: [],
       shootout: null,
+      realGame: null,
       setSettings: (p) => set((s) => ({ settings: { ...s.settings, ...p } })),
       setSetup: (p) => set((s) => ({ setup: { ...s.setup, ...p } })),
       set: (p) => set(p),
