@@ -64,16 +64,23 @@ const { white: W, grey: G, dark: D, accent: A } = LOOK.gear;
 
 function pad(): Piece[] {
   const ps: Piece[] = [box(0.6, 0.9, 0.9, 0, 0, 0, W, 0.18)];
-  // Knee roll, raised front ridges, boot cap and top cuff.
-  ps.push(capsule(0.2, 0.3, 0.3, 0.15, 0, G, 1, 2.2));
-  for (const z of [-0.28, -0.1, 0.1, 0.28]) ps.push(box(0.06, 0.8, 0.07, 0.31, -0.02, z, G));
-  ps.push(box(0.64, 0.12, 0.92, 0, -0.5, 0, A, 0.04), box(0.3, 0.06, 0.5, 0, 0.48, 0, A, 0.02));
+  // Knee roll: a grey bulge across the front and back faces, with tall ridges either side of it.
+  ps.push(capsule(0.2, 0.55, 0.38, 0.12, 0, G, 1, 1.4), capsule(0.2, 0.55, -0.38, 0.12, 0, G, 1, 1.4));
+  for (const x of [0.36, -0.36]) for (const z of [-0.32, -0.11, 0.11, 0.32]) ps.push(box(0.14, 0.7, 0.1, x, -0.1, z, G, 0.04));
+  // Side-seam bands (face the sky when the pad lies flat), and a small accent boot strip.
+  for (const y of [-0.3, 0, 0.3]) ps.push(box(0.5, 0.08, 0.14, 0, y, -0.46, G));
+  ps.push(box(0.5, 0.06, 0.3, 0, -0.47, 0, A));
   return ps;
 }
+/** The same pad lying on its side (butterfly): length along the lateral axis, face still toward +X. */
+function lyingPad(): Piece[] {
+  const r = new THREE.Matrix4().makeRotationX(Math.PI / 2);
+  return pad().map(({ g, color }) => ({ g: g.applyMatrix4(r), color }));
+}
 const glove = (): Piece[] => [
-  box(0.4, 0.8, 0.9, 0, 0.1, 0, G, 0.12), // catching face
-  ball(0.35, -0.02, 0.1, 0, W, 0.5, 1.2, 1.2), // pocket
-  box(0.5, 0.35, 0.8, 0.05, -0.4, 0, A, 0.08), // cuff
+  box(0.3, 0.8, 0.9, 0, 0.1, 0, G, 0.1), // thin catching face
+  ball(0.35, 0, 0.1, 0, W, 1.3, 1.2, 1.2), // pocket, proud of both faces
+  box(0.5, 0.3, 0.8, 0.05, -0.4, 0, A, 0.08), // cuff
   capsule(0.1, 0.5, 0.2, 0.15, 0.4, W, 1, 1),
 ];
 const blocker = (): Piece[] => [
@@ -97,14 +104,18 @@ const torso = (): Piece[] => [
 function head(): Piece[] {
   const ps: Piece[] = [ball(0.5, -0.02, 0.05, 0, W, 0.9, 1, 0.9), box(0.1, 0.5, 0.2, 0, 0.4, 0, A)];
   // Cage bars across the face (front = +X).
-  for (const y of [-0.15, 0.05, 0.25]) ps.push(box(0.05, 0.05, 0.85, 0.48, y, 0, D));
-  for (const z of [-0.3, 0, 0.3]) ps.push(box(0.05, 0.7, 0.05, 0.5, 0.05, z, D));
+  for (const y of [-0.15, 0.05, 0.25]) ps.push(box(0.1, 0.09, 0.9, 0.52, y, 0, D));
+  for (const z of [-0.3, 0, 0.3]) ps.push(box(0.1, 0.75, 0.09, 0.54, 0.05, z, D));
   return ps;
 }
 
 const BUILDERS: Record<PartName, () => Piece[]> = {
   padL: pad, padR: pad, torso, head, glove, blocker, blade, paddle,
 };
+
+let lying: THREE.BufferGeometry | undefined;
+/** Pad geometry for a pad lying flat (butterfly), built once. */
+export const lyingPadGeometry = () => (lying ??= build(lyingPad()));
 
 const cache = new Map<PartName, THREE.BufferGeometry>();
 /** Geometry for one goalie part, fitted to the unit box and built once. */

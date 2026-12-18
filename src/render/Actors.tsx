@@ -6,7 +6,7 @@ import { MAX_SKATERS, S_GOALIE, S_PARTS, S_PUCK, S_PUCK_TILT, S_SHOOTER, S_SKATE
 import { session } from '../ui/session';
 import { useStore } from '../ui/store';
 import { toThree } from './coords';
-import { gearGeometry } from './gear';
+import { gearGeometry, lyingPadGeometry } from './gear';
 
 const unitBox = new THREE.BoxGeometry(1, 1, 1);
 const PAD = new THREE.MeshStandardMaterial({ color: '#f3f5f8', roughness: 0.55 });
@@ -30,6 +30,9 @@ const PART_MAT: Record<PartName, THREE.Material> = {
 };
 
 /** Goalie parts as boxes, sized and placed from the sim snapshot. */
+const padUpright = gearGeometry('padL');
+const padLying = lyingPadGeometry();
+
 export function Goalie() {
   const shaped = useStore((s) => s.settings.quality) !== 'low';
   const refs = useRef<(THREE.Mesh | null)[]>(Array.from({ length: PART_COUNT }, () => null));
@@ -37,6 +40,7 @@ export function Goalie() {
     const v = session.view;
     const yaw = Math.PI + v[S_GOALIE + 2];
     const st = useStore.getState();
+    const shapedNow = st.settings.quality !== 'low';
     const firstPerson = !st.replayActive || st.camera === 'goalie';
     for (let i = 0; i < PART_COUNT; i++) {
       const m = refs.current[i];
@@ -45,6 +49,8 @@ export function Goalie() {
       toThree(v[o], v[o + 1], v[o + 2], m.position);
       m.rotation.y = yaw;
       m.scale.set(2 * v[o + 3], 2 * v[o + 5], 2 * v[o + 4]);
+      // Pads swap to the lying variant when the lateral half extent exceeds the vertical (butterfly).
+      if (shapedNow && i < 2) m.geometry = v[o + 4] > v[o + 5] ? padLying : padUpright;
       // In first person the head and torso are hidden, so looking down shows the pads.
       if (i === HEAD || i === TORSO) m.visible = !firstPerson;
     }
