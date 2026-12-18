@@ -338,6 +338,7 @@ export const DEFAULT_CONFIG = {
     pointX: 60, // sim ft: shots from x < pointX are point shots
     screenChance: 0.35, tipChance: 0.15, // traffic on point shots
     goalPenalty: 0.5, // score: minus this per goal allowed
+    liveWindowS: 60, liveMinGapS: 2, // live mode: the segment window runs to at least start + liveWindowS (capped at period end); min gap between generated shots
     liveJitterFt: 3, // live-mode generated spot jitter
     liveMinX: 40, liveMaxX: 86, liveMaxY: 20, // ft: live-mode generated spots are clamped here
     minX: 30, maxX: 86, maxY: 38, // ft: release spots are clamped here (far-end shots become long point shots)

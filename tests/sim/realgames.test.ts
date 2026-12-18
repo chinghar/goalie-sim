@@ -117,14 +117,32 @@ describe('segment rules', () => {
     const a = turns(G, SEG, 'live', mine), b = turns(G, SEG, 'live', mine);
     expect(a).toEqual(b);
     expect(a.list[3]!.accuracy).toBe('Simulated');
-    expect(a.list[3]!.t).toBeCloseTo(300 + 3600 / 6);
+    const mean = 3600 / 6;
+    expect(a.list[3]!.t).toBeGreaterThanOrEqual(300 + DEFAULT_CONFIG.realGames.liveMinGapS);
+    expect(a.list[3]!.t).toBeLessThanOrEqual(300 + 2 * mean);
     const all = turns(G, SEG, 'live', Array(40).fill('save') as Outcome[]);
     expect(all.done).toBe(true);
     for (const t of all.list.slice(3)) { expect(t.t).toBeLessThanOrEqual(SEG.end); expect(t.accuracy).toBe('Simulated'); }
-    expect(all.list.length).toBe(4); // t = 300 + 600 fits, 1500 does not
+    all.list.slice(3).forEach((t, i) => expect(t.t).toBeGreaterThan(all.list[2 + i]!.t));
     // A goal on a generated shot ends the list.
     expect(turns(G, SEG, 'live', ['save', 'save', 'save', 'goal']).list).toHaveLength(4);
     expect(turns(G, SEG, 'live', ['save', 'save', 'save', 'goal']).done).toBe(true);
+  });
+
+  it('live mode: a realistic short segment (one shot, 15 s) sometimes gets Simulated turns, deterministically', () => {
+    // 20 shots over a 60-minute game (mean gap 180 s); the segment is the one real goal, 15 s long.
+    const shots = Array.from({ length: 20 }, (_, i) => ({ ...rs(i, i === 5 ? 'goal' : 'save'), t: 100 + i * 150 }));
+    const sims = (n: number) => {
+      const game: GameFile = { ...G, id: n, goalies: [{ ...G.goalies[0]!, shots }] };
+      const seg: Segment = { id: `${n}-0`, goalieId: 9, start: shots[5]!.t - 15, end: shots[5]!.t, first: 5, last: 5 };
+      const r = turns(game, seg, 'live', ['save']);
+      expect(turns(game, seg, 'live', ['save'])).toEqual(r);
+      expect(r.list.every((t) => t.t <= seg.start + 60 || t.accuracy === 'Reconstructed')).toBe(true);
+      return r.list.filter((t) => t.accuracy === 'Simulated').length;
+    };
+    const counts = Array.from({ length: 60 }, (_, i) => sims(i + 1));
+    expect(counts.some((c) => c > 0)).toBe(true);
+    expect(counts.some((c) => c === 0)).toBe(true);
   });
 
   it('objectives', () => {

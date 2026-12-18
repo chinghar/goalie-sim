@@ -31,15 +31,19 @@ export function turns(game: GameFile, seg: Segment, mode: Mode, mine: readonly O
   const otPeriods = game.goalies.reduce((m, g) => g.shots.reduce((n, s) => Math.max(n, s.period - 3), m), 0);
   const interval = (REGULATION_S + otPeriods * game.otLength) / gg.shots.length;
   const list: Turn[] = [];
+  let liveEnd = seg.end; // live mode: set at the split to the window end
   let split = -1; // index of the first shot that differs from the real game (live mode)
   for (let k = 0; ; k++) {
     let turn: Turn;
     if (split < 0 && k < real.length) {
       turn = { k, t: real[k]!.t, shot: real[k]!, accuracy: 'Reconstructed', seedKey: `${seg.id}#${k}` };
     } else if (split >= 0) {
-      const t = list[split]!.t + interval * (k - split);
-      if (t > seg.end) return { list, done: true };
-      const seedKey = `${seg.id}#${k}`, rng = createRng(hash(seedKey));
+      const seedKey = `${seg.id}#${k}`;
+      // Gap from the previous turn: uniform in [0, 2 x the goalie's real mean gap], from this turn's own seed.
+      const gap = Math.max(R.liveMinGapS, range(createRng(hash(`${seedKey}#gap`)), 0, 2 * interval));
+      const t = list[k - 1]!.t + gap;
+      if (t > liveEnd) return { list, done: true };
+      const rng = createRng(hash(seedKey));
       const base = pick(rng, gg.shots);
       const shot: RealShot = {
         ...base, t, tag: 'cycle', result: 'save', // result is a placeholder, never a target
@@ -56,6 +60,9 @@ export function turns(game: GameFile, seg: Segment, mode: Mode, mine: readonly O
     if (goal !== (turn.shot.result === 'goal')) {
       if (goal) return { list, done: true };
       split = k;
+      const t = turn.t;
+      const periodEnd = t < REGULATION_S ? (Math.floor(t / 1200) + 1) * 1200 : REGULATION_S + (Math.floor((t - REGULATION_S) / game.otLength) + 1) * game.otLength;
+      liveEnd = Math.min(periodEnd, Math.max(seg.end, seg.start + R.liveWindowS));
     }
   }
 }
