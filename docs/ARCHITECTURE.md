@@ -65,3 +65,12 @@ An input stays active until the next frame. Aim is quantized to integers so a re
 ## Input devices
 
 Keyboard and mouse, gamepad and touch all write to the same input word and aim. The session combines them each tick: `keys | padKeys | touchKeys | stand`. The sim sees only the resulting input frames, so replays don't depend on the device. `src/ui/gamepad.ts` polls the Gamepad API (standard mapping) once per animation frame: left stick moves, right stick aims (absolute), triggers do T-push and butterfly, bumpers hug the posts. `src/ui/TouchControls.tsx` shows a move stick and action buttons when the touch setting is "on", or when it is "auto" and the device has a coarse pointer; dragging on the view aims. The HUD shows hints for the device used last.
+
+## Scripted plays (Milestone 3)
+
+`scenario.play` (optional) describes a play: skaters with timed waypoints (`team` att or def), events (pass, deke, fake, and one shot that can be a pass-or-shoot choice), the shooter's skill (1–5) and tendency, and randomization ranges. `src/sim/play.ts` validates untrusted play data (share links, imports, saved state) and compiles a play once per shot, from the seed, into per-tick tracks up to the release: every skater's position and facing, the puck, and who holds it. Draw order is fixed: per skater (hand, waypoint jitter), per event (time, chance), then shot type, block jitter, and the shot draws in `shot.ts`.
+
+- Attackers follow their paths. Defenders follow theirs, or do a job: `lane` skates to the passing lane (a covered lane cuts the pass chance), `block` skates to a spot on the shot line, `netFront` stands beside the shot line in front of the crease.
+- Passes slide at a fixed speed to where the receiver's stick will be; a shot taken while a pass is still sliding (or right after it arrives) is a one-timer.
+- At the release, the compiled release point, shot type and target feed the same launch as preset shots. Skaters hold still while the puck flies; the ones that aren't the shooter are collision capsules. Rebound shooters (`rebound: true`) skate to a loose puck after a save that isn't a catch, and shoot it at the open side. With them, a save stays open for `play.scrambleSeconds`.
+- Built-in plays are in `src/sim/plays.ts`. Scenarios without a play resolve exactly as in Milestone 2.

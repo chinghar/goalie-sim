@@ -1,4 +1,5 @@
 import { DEFAULT_CONFIG, SHOT_TYPES, type ShotType } from '../sim/config';
+import { PLAY_PRESET_IDS, PLAY_PRESETS } from '../sim/plays';
 import { closePanels, currentScenario, nextShot, toMenu } from './actions';
 import css from './app.module.css';
 import { NetDiagram } from './NetDiagram';
@@ -92,9 +93,29 @@ function SetupPanel() {
   const screen = useStore((s) => s.screen);
   const type = setup.shotType === 'auto' ? null : DEFAULT_CONFIG.shots[setup.shotType];
   const relDefault = DEFAULT_CONFIG.presets[preset].release;
+  const play = useStore((s) => s.play);
+  const set = useStore((s) => s.set);
+  const playId = play ? PLAY_PRESET_IDS.find((id) => PLAY_PRESETS[id].name === play.name) ?? 'custom' : 'none';
   return (
     <div className={css.panel} data-testid="setup">
       <h2>Shot setup</h2>
+      <div className={css.field}>
+        <span className={css.label}>Play</span>
+        <select
+          value={playId}
+          aria-label="Play"
+          onChange={(e) => {
+            const id = e.target.value as (typeof PLAY_PRESET_IDS)[number] | 'none' | 'custom';
+            if (id === 'custom') return;
+            set({ play: id === 'none' ? null : structuredClone(PLAY_PRESETS[id]) });
+          }}
+        >
+          <option value="none">None (single shooter)</option>
+          {PLAY_PRESET_IDS.map((id) => <option key={id} value={id}>{PLAY_PRESETS[id].name}</option>)}
+          {playId === 'custom' && <option value="custom">{play!.name} (custom)</option>}
+        </select>
+      </div>
+      {play && <p className={css.note}>The play places the shooters. Shot type, speed, target and puck below still apply; preset and traffic don't.</p>}
       <div className={css.row}>
         <span className={css.label}>Preset</span>
         <Segmented value={preset} options={PRESETS} onChange={(p) => setSettings({ preset: p })} />

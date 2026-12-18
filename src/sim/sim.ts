@@ -41,6 +41,8 @@ export interface ShotResult {
   redirected: boolean;
   /** Flight time from release to the goal line with no goalie, seconds, or null. */
   flightSeconds: number | null;
+  /** Shots taken off rebounds in a scramble. */
+  reboundShots: number;
 }
 
 export interface SimOptions {
@@ -83,6 +85,13 @@ export interface Sim {
   blade: Capsule | null;
   /** Goalie at the release tick: position, yaw and part boxes (for coverage and positioning analysis). */
   atRelease: { x: number; y: number; alpha: number; boxes: Box[] } | null;
+  /** Scripted play: each skater's x, y, face cos, face sin this tick (null without a play). */
+  playPos: Float64Array | null;
+  /** Rebound shooters (skater indices) and whether each has shot. */
+  rebounders: number[];
+  reboundShot: Uint8Array;
+  /** Shots taken off rebounds. */
+  reboundShots: number;
 }
 
 export function createSim(scenario: Scenario, seed: number, opts: SimOptions = {}): Sim {
@@ -91,9 +100,18 @@ export function createSim(scenario: Scenario, seed: number, opts: SimOptions = {
   const shot = resolveShot(cfg, scenario, rng);
   const gx = RINK.goalLineX, hw = NET.halfWidth, pr = NET.postRadius, top = NET.height + pr;
   const T = cfg.traffic;
-  const bodies = shot.skaters
-    .filter((k) => k.role !== 'passer')
-    .map((k) => makeCapsule(k.x, k.y, T.bodyRadius, k.x, k.y, T.bodyHeight - T.bodyRadius, T.bodyRadius));
+  const body = (x: number, y: number) => makeCapsule(x, y, T.bodyRadius, x, y, T.bodyHeight - T.bodyRadius, T.bodyRadius);
+  const bodies = shot.skaters.filter((k) => k.role !== 'passer').map((k) => body(k.x, k.y));
+  const cp = shot.play;
+  const rebounders: number[] = [];
+  if (cp) {
+    // Skaters hold still while the puck flies, so their bodies are fixed at the release.
+    const o = cp.releaseTick * cp.n * 4;
+    for (let i = 0; i < cp.n; i++) {
+      if (cp.rebound[i]) rebounders.push(i);
+      else if (i !== cp.shooter) bodies.push(body(cp.track[o + i * 4]!, cp.track[o + i * 4 + 1]!));
+    }
+  }
   const b = shot.blade;
   const hl = T.bladeHalfLength;
   return {
@@ -115,6 +133,10 @@ export function createSim(scenario: Scenario, seed: number, opts: SimOptions = {
     bodies,
     blade: b ? makeCapsule(b.x - b.ux * hl, b.y - b.uy * hl, b.z, b.x + b.ux * hl, b.y + b.uy * hl, b.z, T.bladeRadius) : null,
     atRelease: null,
+    playPos: cp ? cp.track.slice(0, cp.n * 4) : null,
+    rebounders,
+    reboundShot: new Uint8Array(rebounders.length),
+    reboundShots: 0,
   };
 }
 
@@ -142,6 +164,46 @@ function carry(sim: Sim, t: number): void {
   pk.x = shot.start.x + (shot.release.x - shot.start.x) * f;
   pk.y = shot.start.y + (shot.release.y - shot.start.y) * f;
   pk.z = PUCK_REST_Z;
+}
+
+/** Scripted play before the release: puck and skaters from the compiled tracks. */
+function playTick(sim: Sim, t: number): void {
+  const cp = sim.shot.play!, pk = sim.puck, pos = sim.playPos!;
+  const tt = t < cp.releaseTick ? t : cp.releaseTick;
+  pk.x = cp.puck[tt * 2]!; pk.y = cp.puck[tt * 2 + 1]!; pk.z = PUCK_REST_Z;
+  const o = tt * cp.n * 4;
+  for (let k = 0; k < cp.n * 4; k++) pos[k] = cp.track[o + k]!;
+  for (const p of cp.passes) if (p.tick === t) sim.events.push({ tick: t, kind: 'stick', strength: 0.35 });
+}
+
+/** After a save that is not a catch, rebound shooters skate to the loose puck and shoot it at the open side. */
+function scramble(sim: Sim, t: number): void {
+  if (sim.contactPart < 0 || sim.caught || sim.outcome) return;
+  const cfg = sim.cfg, P = cfg.play, pk = sim.puck, pos = sim.playPos!;
+  const speed = Math.sqrt(pk.vx * pk.vx + pk.vy * pk.vy + pk.vz * pk.vz);
+  for (let r = 0; r < sim.rebounders.length; r++) {
+    if (sim.reboundShot[r]) continue;
+    const o = sim.rebounders[r]! * 4;
+    const dx = pk.x - pos[o]!, dy = pk.y - pos[o + 1]!;
+    const d = Math.sqrt(dx * dx + dy * dy);
+    if (d > 1e-6) {
+      const stepLen = Math.min(d, P.rebounderSpeed * DT);
+      pos[o] += (dx / d) * stepLen; pos[o + 1] += (dy / d) * stepLen;
+      pos[o + 2] = dx / d; pos[o + 3] = dy / d;
+    }
+    if (d < P.reach && pk.z < 0.6 && speed < P.reboundMaxPuckMph * MPH_TO_FPS && pk.x < RINK.goalLineX - 0.5) {
+      // Shoot low at the side the goalie is not on.
+      const ty = sim.goalie.y > 0 ? -(NET.halfWidth - 0.5) : NET.halfWidth - 0.5;
+      redirectVelocity(cfg, pk.x, pk.y, PUCK_REST_Z, P.reboundShotMph * MPH_TO_FPS, ty, 0.35, vel);
+      pk.z = PUCK_REST_Z;
+      launchPuck(pk, vel[0]!, vel[1]!, vel[2]!);
+      sim.reboundShot[r] = 1;
+      sim.reboundShots++;
+      sim.pendingTick = t; // the scramble window restarts with the new shot
+      sim.events.push({ tick: t, kind: 'stick', strength: 0.6 });
+      return;
+    }
+  }
 }
 
 /** Advance exactly one tick (1/240 s) with the given input. */
@@ -173,11 +235,13 @@ export function step(sim: Sim, input: InputState): void {
       if (t === shot.readyTicks && !shot.oneTimer) sim.events.push({ tick: t, kind: 'skate', strength: 0.4 });
     } else sim.phase = 'windup';
     if (shot.oneTimer && t === shot.releaseTick - shot.passTicks) sim.events.push({ tick: t, kind: 'stick', strength: 0.35 });
-    carry(sim, t);
+    if (shot.play) playTick(sim, t);
+    else carry(sim, t);
     sim.tick++;
     return;
   }
   if (t === shot.releaseTick) {
+    if (shot.play) playTick(sim, t);
     pk.x = shot.release.x; pk.y = shot.release.y; pk.z = PUCK_REST_Z;
     launchPuck(pk, shot.launch.vx, shot.launch.vy, shot.launch.vz, shot.spin, shot.wob.amp, shot.wob.w, shot.wob.p, cfg.puckMotion.vertFrac);
     sim.phase = 'flight';
@@ -186,7 +250,10 @@ export function step(sim: Sim, input: InputState): void {
     sim.atRelease = { x: g.x, y: g.y, alpha: g.alpha, boxes: g.boxes.map((b) => ({ ...b })) };
   }
 
-  if (!sim.caught) flightTick(sim, t);
+  if (!sim.caught) {
+    flightTick(sim, t);
+    if (sim.rebounders.length) scramble(sim, t);
+  }
   else {
     // Caught: the puck rides in the glove.
     const g = sim.goalie;
@@ -201,8 +268,11 @@ export function step(sim: Sim, input: InputState): void {
     const rel = t - shot.releaseTick;
     const sp2 = pk.vx * pk.vx + pk.vy * pk.vy + pk.vz * pk.vz;
     const stop = cfg.physics.stopSpeed;
-    if (sim.firstContact && t - sim.pendingTick > cfg.timing.framePendingSeconds * TICK_HZ) resolve(sim, sim.firstContact, t);
-    else if ((pk.onIce && sp2 < stop * stop) || rel > cfg.timing.timeoutSeconds * TICK_HZ) resolve(sim, sim.firstContact ?? 'miss', t);
+    // With rebound shooters, a save stays open for the scramble.
+    const scrambling = sim.rebounders.length > 0 && sim.firstContact === 'save' && !sim.caught;
+    const pending = (scrambling ? cfg.play.scrambleSeconds : cfg.timing.framePendingSeconds) * TICK_HZ;
+    if (sim.firstContact && t - sim.pendingTick > pending) resolve(sim, sim.firstContact, t);
+    else if (!scrambling && ((pk.onIce && sp2 < stop * stop) || rel > cfg.timing.timeoutSeconds * TICK_HZ)) resolve(sim, sim.firstContact ?? 'miss', t);
   }
   if (sim.phase === 'resolved' && t - sim.resolvedTick >= cfg.timing.holdSeconds * TICK_HZ) sim.phase = 'done';
   sim.tick++;
@@ -399,5 +469,6 @@ export function getResult(sim: Sim): ShotResult | null {
     reboundMph: sim.reboundSpeed / MPH_TO_FPS,
     redirected: sim.redirected,
     flightSeconds: s.predicted ? ghostSeconds(sim) : null,
+    reboundShots: sim.reboundShots,
   };
 }

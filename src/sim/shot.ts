@@ -1,5 +1,6 @@
 import { DT, MPH_TO_FPS, NET, PUCK, RINK, TICK_HZ, type PuckMotion, type ShotType, type SimConfig, type Traffic } from './config';
 import { clamp, datan2, dcos, dexp, dsin, PI, TWO_PI } from './math';
+import { compilePlay, screened, type CompiledPlay, type Tendency } from './play';
 import { integratePuck, launchPuck, makePuck, PUCK_REST_Z, type Puck } from './puck';
 import { nextFloat, pick, range, type Rng } from './rng';
 import type { Scenario } from './scenario';
@@ -51,6 +52,8 @@ export interface ResolvedShot {
   angleDeg: number;
   /** This simulator's expected-goal estimate for the shot (0..1). */
   xg: number;
+  /** The compiled play, for scripted scenarios; null for presets. */
+  play: CompiledPlay | null;
 }
 
 /** Fly a puck alone until its center crosses x = goal line. Returns y, z and time (s), or null. */
@@ -154,7 +157,85 @@ export function expectedGoal(cfg: SimConfig, s: { distanceFt: number; angleDeg: 
   return 1 / (1 + dexp(-clamp(logit, -6, 6)));
 }
 
+/** A target in the shooter's favorite area. Glove side is the goalie's left (-y). */
+function tendencyTarget(tend: Tendency, a: number, b: number, c: number, releaseY: number): { y: number; z: number } {
+  const hw = NET.halfWidth;
+  const side = c < 0.5 ? -1 : 1;
+  switch (tend) {
+    case 'gloveHigh': return { y: -(hw - 0.35 - a * 0.8), z: 2.8 + b * 0.9 };
+    case 'blockerHigh': return { y: hw - 0.35 - a * 0.8, z: 2.8 + b * 0.9 };
+    case 'low': return { y: side * (hw - 0.35 - a * 1.0), z: 0.15 + b * 0.45 };
+    case 'fiveHole': return { y: (a * 2 - 1) * 0.3, z: 0.1 + b * 0.35 };
+    case 'farSide': {
+      const far = releaseY > 0.5 ? -1 : releaseY < -0.5 ? 1 : side;
+      return { y: far * (hw - 0.35 - a * 0.9), z: 0.2 + b * 3.3 };
+    }
+    default: return { y: (a * 2 - 1) * (hw - 0.3), z: 0.2 + b * (NET.height - 0.5) };
+  }
+}
+
+/** A scripted play: the compiled play decides who shoots, from where and when; the shooter's profile picks the shot. */
+function resolvePlayShot(cfg: SimConfig, sc: Scenario, rng: Rng): ResolvedShot {
+  const play = sc.play!;
+  const cp = compilePlay(cfg, play, rng, sc.shotType);
+  // Shot draws, after the play's.
+  const rSpeedU = nextFloat(rng);
+  const ta = nextFloat(rng), tb = nextFloat(rng), tc = nextFloat(rng);
+  const nY = nextFloat(rng) * 2 - 1, nZ = nextFloat(rng) * 2 - 1;
+  const rMotionU = nextFloat(rng), rWobP = nextFloat(rng);
+
+  const skill = cfg.play.skill[clamp(play.shooter.skill, 1, 5) - 1]!;
+  const type = cp.type;
+  const t = cfg.shots[type];
+  const handedness = sc.handedness ?? cp.hands[cp.shooter]!;
+  const speedMph = clamp(sc.speedMph ?? (t.minMph + (t.maxMph - t.minMph) * rSpeedU) * skill.speedScale, cfg.minMph, cfg.maxMph);
+  const release = cp.release;
+  const aim = tendencyTarget(play.shooter.tendency, ta, tb, tc, release.y);
+  const target = sc.target ?? { y: aim.y + nY * skill.aimNoise, z: Math.max(0.1, aim.z + nZ * skill.aimNoise) };
+  const mc = cfg.traffic.motionChance[sc.difficulty];
+  const puckMotion: PuckMotion = sc.puckMotion ?? (rMotionU < mc[0] ? 'wobble' : rMotionU < mc[0] + mc[1] ? 'knuckle' : 'clean');
+  const forehand = type === 'backhand' ? -1 : 1;
+  const spin = (handedness === 'R' ? -1 : 1) * forehand * cfg.spin[type];
+  const motion = cfg.puckMotion[puckMotion];
+  const wob = { amp: motion.amp, w: motion.w, p: rWobP * TWO_PI };
+  const releaseTick = cp.releaseTick;
+  const windupTicks = Math.min(releaseTick, Math.round(t.windup * skill.windupScale * TICK_HZ));
+  const gx = RINK.goalLineX;
+  const fc = face(release.x, release.y, gx, 0);
+  const launch = solveLaunch(cfg, release.x, release.y, target.y, target.z, speedMph * MPH_TO_FPS, spin);
+  const pk = makePuck(release.x, release.y);
+  launchPuck(pk, launch.vx, launch.vy, launch.vz, spin, wob.amp, wob.w, wob.p, cfg.puckMotion.vertFrac);
+  const cross = ghostFly(cfg, pk);
+  const traffic: Traffic = screened(cfg, cp) ? 'screen' : 'none';
+  const ddx = gx - release.x, ddy = release.y < 0 ? -release.y : release.y;
+  const distanceFt = Math.sqrt(ddx * ddx + ddy * ddy);
+  const angleDeg = (datan2(ddy, ddx < 0.01 ? 0.01 : ddx) * 180) / PI;
+  const oneTimer = cp.oneTimer;
+  return {
+    type, handedness, speedMph,
+    start: { x: cp.puck[0]!, y: cp.puck[1]! },
+    release: { x: release.x, y: release.y },
+    target: { y: target.y, z: target.z },
+    faceCos: fc.c, faceSin: fc.s,
+    launch, spin, puckMotion, wob, traffic, oneTimer,
+    passTicks: 0,
+    skaters: [],
+    blade: null,
+    redirect: null,
+    readyTicks: 0,
+    approachTicks: releaseTick - windupTicks,
+    windupTicks,
+    releaseTick,
+    predicted: cross ? { y: cross.y, z: cross.z } : null,
+    distanceFt,
+    angleDeg,
+    xg: expectedGoal(cfg, { distanceFt, angleDeg, speedMph, type, traffic, puckMotion, oneTimer }),
+    play: cp,
+  };
+}
+
 export function resolveShot(cfg: SimConfig, sc: Scenario, rng: Rng): ResolvedShot {
+  if (sc.play) return resolvePlayShot(cfg, sc, rng);
   const preset = cfg.presets[sc.preset];
   const diff = cfg.difficulty[sc.difficulty];
   const T = cfg.traffic;
@@ -305,5 +386,6 @@ export function resolveShot(cfg: SimConfig, sc: Scenario, rng: Rng): ResolvedSho
     distanceFt,
     angleDeg,
     xg,
+    play: null,
   };
 }

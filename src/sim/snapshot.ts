@@ -17,7 +17,7 @@ export const S_PUCK_TILT = S_LOOK + 1; // wobble tilt about two horizontal axes,
  * animation 0..1, then the stick blade's x, y, z.
  */
 export const S_SKATERS = S_PUCK_TILT + 2;
-export const MAX_SKATERS = 2;
+export const MAX_SKATERS = 9; // a play has up to 10 skaters; one is the shooter
 export const SKATER_FIELDS = 9;
 export const S_SIZE = S_SKATERS + MAX_SKATERS * SKATER_FIELDS;
 
@@ -33,6 +33,7 @@ const ROLE_CODE = { screen: 1, tip: 2, passer: 3, defender: 4 } as const;
 const FOLLOW_TICKS = 120;
 const TILT_MAX = 0.5;
 const KNUCKLE_AMP = DEFAULT_CONFIG.puckMotion.knuckle.amp;
+const { carryForward: CF, carryLateral: CL } = DEFAULT_CONFIG.shooter;
 
 export function writeSnapshot(sim: Sim, b: Float64Array): void {
   const pk = sim.puck, g = sim.goalie, sh = sim.shot;
@@ -60,6 +61,7 @@ export function writeSnapshot(sim: Sim, b: Float64Array): void {
   b[S_SHOOTER + 6] = sh.handedness === 'R' ? 1 : -1;
   b[S_SHOOTER + 7] = TYPE_CODE[sh.type];
   b[S_SHOOTER + 8] = sh.oneTimer ? 0 : 1;
+  if (sh.play) writePlay(sim, b, t, phase);
   goalieEye(g, b, S_EYE);
   b[S_LOOK] = g.look;
   // A wobbling puck rocks about two horizontal axes, in step with its swerve.
@@ -71,6 +73,7 @@ export function writeSnapshot(sim: Sim, b: Float64Array): void {
     b[S_PUCK_TILT] = 0;
     b[S_PUCK_TILT + 1] = 0;
   }
+  if (sh.play) return;
   for (let i = 0; i < MAX_SKATERS; i++) {
     const o = S_SKATERS + i * SKATER_FIELDS;
     const k = i < sh.skaters.length ? sh.skaters[i] : null;
@@ -89,4 +92,48 @@ export function writeSnapshot(sim: Sim, b: Float64Array): void {
       b[o + 6] = k.x + k.faceCos * 1.8; b[o + 7] = k.y + k.faceSin * 1.8; b[o + 8] = 0.05;
     }
   }
+}
+
+/** Scripted play: the shooter from its track (with fake windups), the other skaters in the slots. */
+function writePlay(sim: Sim, b: Float64Array, t: number, phase: number): void {
+  const sh = sim.shot, cp = sh.play!, pos = sim.playPos!;
+  const tt = t < cp.releaseTick ? t : cp.releaseTick;
+  const i = cp.shooter, o = i * 4;
+  const fc = pos[o + 2]!, fs = pos[o + 3]!;
+  const hand = sh.handedness === 'R' ? 1 : -1;
+  const ps = sh.type === 'backhand' ? -hand : hand;
+  // The renderer places the body from the carry point, so write the carry point of the body's track.
+  b[S_SHOOTER] = pos[o]! + fc * CF + fs * ps * CL;
+  b[S_SHOOTER + 1] = pos[o + 1]! - fc * ps * CL;
+  b[S_SHOOTER + 2] = fc; b[S_SHOOTER + 3] = fs;
+  const p = tt > 0 ? ((tt - 1) * cp.n + i) * 4 : o;
+  const dx = cp.track[(tt * cp.n + i) * 4]! - cp.track[p]!, dy = cp.track[(tt * cp.n + i) * 4 + 1]! - cp.track[p + 1]!;
+  b[S_SHOOTER + 8] = phase < 3 && (dx * dx + dy * dy) / (DT * DT) > 4 ? 1 : 0;
+  for (const f of cp.fakes) {
+    if (t >= f.t0 && t < f.t1) {
+      const u = (t - f.t0) / (f.t1 - f.t0);
+      b[S_SHOOTER + 4] = 2;
+      b[S_SHOOTER + 5] = 0.6 * (u < 0.5 ? u * 2 : (1 - u) * 2);
+    }
+  }
+  let slot = 0;
+  for (let k = 0; k < cp.n && slot < MAX_SKATERS; k++) {
+    if (k === i) continue;
+    const s = S_SKATERS + slot++ * SKATER_FIELDS, q = k * 4;
+    const x = pos[q]!, y = pos[q + 1]!, c = pos[q + 2]!, sn = pos[q + 3]!;
+    b[s] = x; b[s + 1] = y; b[s + 2] = c; b[s + 3] = sn;
+    b[s + 4] = cp.teams[k] === 'def' ? ROLE_CODE.defender : ROLE_CODE.passer;
+    let anim = 0, pt = -1;
+    for (const ps2 of cp.passes) if (ps2.who === k && t - ps2.tick > -30 && t - ps2.tick < 30) pt = ps2.tick;
+    if (pt >= 0) anim = (t - pt + 30) / 60;
+    b[s + 5] = anim;
+    if (pt >= 0) {
+      b[s + 6] = cp.puck[pt * 2]!; b[s + 7] = cp.puck[pt * 2 + 1]!; b[s + 8] = 0.05 + 1.5 * anim * anim;
+    } else if (phase < 3 && cp.holder[tt] === k) {
+      b[s + 6] = sim.puck.x; b[s + 7] = sim.puck.y; b[s + 8] = 0.05;
+    } else {
+      b[s + 6] = x + c * 1.8; b[s + 7] = y + sn * 1.8; b[s + 8] = 0.05;
+    }
+  }
+  for (; slot < MAX_SKATERS; slot++) b[S_SKATERS + slot * SKATER_FIELDS + 4] = 0;
 }

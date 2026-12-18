@@ -25,7 +25,8 @@ export function Hud() {
     <>
       <div className={css.hudTop}>
         <span>
-          {mode} · {PRESET_LABEL[settings.preset]} · {settings.difficulty[0].toUpperCase() + settings.difficulty.slice(1)}
+          {/* Re-read each shot (shotCount changes): the running scenario may be a play. */}
+          {mode} · {session.sim?.scenario.play?.name ?? PRESET_LABEL[settings.preset]} · {settings.difficulty[0].toUpperCase() + settings.difficulty.slice(1)}
           {tutorial === null && ` · Shot ${shotCount}`}
         </span>
         {settings.timeScale !== 1 && !replayActive && <span className={css.badge}>{settings.timeScale}x</span>}

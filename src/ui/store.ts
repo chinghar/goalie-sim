@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { DEFAULT_CONFIG, type Difficulty, type PresetId, type PuckMotion, type ShotType, type Traffic } from '../sim/config';
 import type { Analysis } from '../sim/analysis';
+import { validatePlay, type Play } from '../sim/play';
 import type { ShotResult } from '../sim/sim';
 import type { ModeId, SaveChoice } from './drills';
 
@@ -75,6 +76,8 @@ interface UIState {
   blackout: boolean;
   /** Puck-tracking share for the last shot, 0..100. */
   trackPct: number | null;
+  /** Scripted play used for the next shots (Milestone 3), or null for the preset shooter. */
+  play: Play | null;
   setSettings: (p: Partial<Settings>) => void;
   setSetup: (p: Partial<ShotSetup>) => void;
   set: (p: Partial<UIState>) => void;
@@ -113,6 +116,7 @@ export const useStore = create<UIState>()(
       choice: null,
       blackout: false,
       trackPct: null,
+      play: null,
       setSettings: (p) => set((s) => ({ settings: { ...s.settings, ...p } })),
       setSetup: (p) => set((s) => ({ setup: { ...s.setup, ...p } })),
       set: (p) => set(p),
@@ -120,11 +124,13 @@ export const useStore = create<UIState>()(
     {
       name: 'goalie-sim',
       version: 1,
-      partialize: (s) => ({ settings: s.settings, setup: s.setup }),
+      partialize: (s) => ({ settings: s.settings, setup: s.setup, play: s.play }),
       // Saved state from an older version may lack newer fields: keep the defaults for those.
       merge: (saved, cur) => {
         const p = (saved ?? {}) as Partial<UIState>;
-        return { ...cur, settings: { ...cur.settings, ...p.settings }, setup: { ...cur.setup, ...p.setup } };
+        // A saved play is checked like any other play data.
+        const play = p.play ? validatePlay(p.play) : null;
+        return { ...cur, settings: { ...cur.settings, ...p.settings }, setup: { ...cur.setup, ...p.setup }, play: typeof play === 'string' ? null : play };
       },
     },
   ),

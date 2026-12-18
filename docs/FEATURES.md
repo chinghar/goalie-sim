@@ -1,6 +1,6 @@
 # Features
 
-Checklist of every planned feature, grouped by milestone. Milestone 1 is built. Milestone 2 is built (approved by the owner on 2026-12-17); later milestones are not started.
+Checklist of every planned feature, grouped by milestone. Milestone 1 is built. Milestone 2 is built (approved by the owner on 2026-12-17). Milestone 3 is in progress (approved 2026-12-17); later milestones are not started.
 
 ## Milestone 1: Core Simulator (built)
 
@@ -46,17 +46,26 @@ Decisions (no acceptance criteria were given, so these are the working definitio
 - [x] Simple "pick the save" mode for beginners
 - [x] Gamepad and touch controls
 
-## Milestone 3: Scenario Creator
+## Milestone 3: Scenario Creator (in progress)
+
+Build order: (A) scripted plays in the simulation (skater paths, passes, pass-or-shoot, dekes, fakes, defenders, rebounds, shooter skill and tendencies, the six presets), (B) the top-down editor, timeline, randomization, templates, remix, instant switch and share links, (C) text-to-scenario and import of shot-location data.
+
+Decisions (no acceptance criteria were given, so these are the working definitions):
+- A play is optional data on the scenario. Scenarios without one behave exactly as in Milestone 2, so old replays still match.
+- Skaters move along scripted paths. Defenders either follow a path or do a job: block the shot, cover the passing lane, or stand in front of the net. Skaters hold still while the puck is in flight, except rebound shooters, who go to the puck.
+- Text-to-scenario is a keyword parser in the browser (no language model, no server). It understands the preset names, shot types, locations, targets and a few modifiers.
+- "Recreation from game clips" is limited to imported shot-location data (CSV or JSON of positions, shot types and speeds). Reading video is not built: it needs a server or new dependencies.
+- Share links put the whole scenario in the URL hash. Nothing is stored on a server.
 
 - [ ] Top-down rink editor: drag players, draw skating and passing paths, place the shot
 - [ ] Instant switch between editor and goalie view
 - [ ] Save and share by link, with the scenario encoded in the URL
 - [ ] Timeline for passes, screens, and releases
 - [ ] Randomization ranges, templates, remixing
-- [ ] 2-on-1, power play, cross-ice pass, wraparound, net-front scramble, and shootout presets
-- [ ] Dekes, fakes, pass-or-shoot decisions
-- [ ] Defenders who block shots, screen, or take away lanes
-- [ ] Shooter tendencies and skill levels
+- [x] 2-on-1, power play, cross-ice pass, wraparound, net-front scramble, and shootout presets
+- [x] Dekes, fakes, pass-or-shoot decisions
+- [x] Defenders who block shots, screen, or take away lanes
+- [x] Shooter tendencies and skill levels
 - [ ] Text-to-scenario
 - [ ] Scenario recreation from game clips or shot-location data
 

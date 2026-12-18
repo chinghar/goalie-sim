@@ -106,20 +106,20 @@ export function planShot(mode: ModeId, base: Scenario, i: number, now: number): 
     case 'warmup': {
       if (i >= WARMUP.length) return null;
       const t = WARMUP[i];
-      return { scenario: { ...base, preset: t.preset, difficulty: t.difficulty, shotType: t.shotType, target: targetFor(t.target), speedMph: null, release: null, traffic: 'none', puckMotion: null }, seed: null };
+      return { scenario: { ...base, preset: t.preset, difficulty: t.difficulty, shotType: t.shotType, target: targetFor(t.target), speedMph: null, release: null, traffic: 'none', puckMotion: null, play: null }, seed: null };
     }
     case 'daily': {
       if (i >= ROUTINE_LENGTH) return null;
       // The same for everyone today: fixed presets, seeds from the date. Goalie height stays the player's own.
-      const scenario: Scenario = { ...base, preset: DAILY_PRESETS[i], difficulty: 'medium', shotType: null, speedMph: null, release: null, target: null, handedness: null, traffic: null, puckMotion: null };
+      const scenario: Scenario = { ...base, preset: DAILY_PRESETS[i], difficulty: 'medium', shotType: null, speedMph: null, release: null, target: null, handedness: null, traffic: null, puckMotion: null, play: null };
       return { scenario, seed: hashSeed(`${utcDay(now)}#${i}`) };
     }
     case 'adaptive':
-      return { scenario: adaptive(base), seed: null };
+      return { scenario: { ...adaptive(base), play: null }, seed: null };
     case 'angle':
-      return { scenario: { ...base, preset: 'slot', release: zoneRelease(), traffic: 'none' }, seed: null };
+      return { scenario: { ...base, preset: 'slot', release: zoneRelease(), traffic: 'none', play: null }, seed: null };
     case 'tracking':
-      return { scenario: { ...base, release: zoneRelease(), traffic: 'screen' }, seed: null };
+      return { scenario: { ...base, release: zoneRelease(), traffic: 'screen', play: null }, seed: null };
     default:
       return { scenario: base, seed: null };
   }

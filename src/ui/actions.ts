@@ -26,6 +26,7 @@ export function currentScenario(): Scenario {
     traffic: setup.traffic === 'auto' ? null : setup.traffic,
     puckMotion: setup.puckMotion === 'auto' ? null : setup.puckMotion,
     goalieHeightFt: settings.heightFt,
+    play: useStore.getState().play,
   };
 }
 

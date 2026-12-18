@@ -228,6 +228,38 @@ export const DEFAULT_CONFIG = {
     carryForward: 1.7, // puck ahead of the shooter's skates
     carryLateral: 1.1, // puck to the forehand side
   },
+  /** Scripted plays (Milestone 3): passes, defenders, rebounds, shooter skill. */
+  play: {
+    passSpeed: 55, // ft/s a pass slides
+    defenderSpeed: 20, // ft/s a defender skates to its job spot
+    blockDist: 7, // ft out from the release point where a blocking defender sets up
+    blockJitter: 1.2, // ft either side of the shot line a blocker ends up
+    laneRadius: 2.5, // ft from the passing line that counts as a covered lane
+    coveredPassFactor: 0.15, // pass chance is multiplied by this when the lane is covered
+    netFrontDist: 7, // ft out from the goal line where a net-front defender stands
+    netFrontOffset: 2.2, // ft to the side of the shot line (screens without standing in it)
+    reach: 3.0, // ft from a rebound shooter's body to the puck that counts as in reach
+    rebounderSpeed: 18, // ft/s a rebound shooter skates to a loose puck
+    reboundShotMph: 45,
+    reboundMaxPuckMph: 40, // a loose puck faster than this can't be shot
+    scrambleSeconds: 1.6, // with rebound shooters: time after the first save for a rebound goal
+    dekeSeconds: 0.3,
+    fakeSeconds: 0.35,
+    oneTimerWindow: 0.15, // s: a shot this soon after a pass arrives is a one-timer
+    minShotSeconds: 0.6, // earliest shot time in a play
+    turn: 0.05, // per tick, how far a skater's facing turns toward its heading
+    movingSpeed: 3, // ft/s: slower than this, a skater faces the play instead of its heading
+    screenLineDist: 1.6, // ft from the shot line that makes a skater count as a screen (xG)
+    maxSkaters: 10,
+    /** Shooter skill 1..5: aim noise (ft), shot speed and windup scale. */
+    skill: [
+      { aimNoise: 1.1, speedScale: 0.82, windupScale: 1.35 },
+      { aimNoise: 0.7, speedScale: 0.9, windupScale: 1.15 },
+      { aimNoise: 0.4, speedScale: 1.0, windupScale: 1.0 },
+      { aimNoise: 0.25, speedScale: 1.06, windupScale: 0.9 },
+      { aimNoise: 0.12, speedScale: 1.12, windupScale: 0.8 },
+    ],
+  },
   shots: {
     wrist: { windup: 0.42, minMph: 55, maxMph: 80, stickStrength: 0.5 },
     snap: { windup: 0.28, minMph: 65, maxMph: 90, stickStrength: 0.7 },
