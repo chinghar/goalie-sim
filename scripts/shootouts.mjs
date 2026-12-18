@@ -10,33 +10,12 @@
 // Raw responses are cached in .cache/nhl/ (gitignored). Processed data goes to src/shootout/data/.
 // Fixes: data/shootout-overrides.json, e.g. { "2023020673": { "exclude": true } } or
 //        { "2023020673": { "attempts": { "2": { "shotType": "wrist" } } } }
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { join } from 'node:path';
+import { ROOT, args, get, isMain, player, readJSON, writeJSON } from './nhl.mjs';
 
-const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
-const CACHE = join(ROOT, '.cache/nhl');
 const OUT = join(ROOT, 'src/shootout/data');
 const OVERRIDES = join(ROOT, 'data/shootout-overrides.json');
-const API = 'https://api-web.nhle.com/v1';
-const DELAY_MS = 700; // rate limit between uncached requests
 const MAX_GAMES = 300;
-
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const args = {};
-for (let i = 3; i < process.argv.length; i++) if (process.argv[i].startsWith('--')) args[process.argv[i].slice(2)] = process.argv[i + 1];
-
-async function get(path) {
-  const file = join(CACHE, path.replace(/[^a-z0-9]+/gi, '_') + '.json');
-  if (existsSync(file)) return JSON.parse(readFileSync(file, 'utf8'));
-  await sleep(DELAY_MS);
-  const res = await fetch(API + path, { headers: { 'User-Agent': 'goalie-sim-data-script' } });
-  if (!res.ok) throw new Error(`${res.status} ${path}`);
-  const data = await res.json();
-  mkdirSync(CACHE, { recursive: true });
-  writeFileSync(file, JSON.stringify(data));
-  return data;
-}
 
 const SHOT = { wrist: 'wrist', snap: 'snap', slap: 'slap', backhand: 'backhand', 'wrap-around': 'backhand', 'between-legs': 'backhand', cradle: 'backhand', poke: 'wrist', bat: 'wrist', 'tip-in': 'wrist', deflected: 'wrist' };
 const RESULT = { goal: 'goal', 'shot-on-goal': 'save', 'missed-shot': 'miss', 'failed-shot-attempt': 'failed' };
@@ -57,15 +36,6 @@ async function seasonGames(season) {
     date = wk.nextStartDate;
   }
   return ids.slice(0, MAX_GAMES);
-}
-
-const players = new Map();
-async function player(id) {
-  if (!players.has(id)) {
-    const p = await get(`/player/${id}/landing`);
-    players.set(id, { id, name: `${p.firstName.default} ${p.lastName.default}`, number: p.sweaterNumber ?? null, hand: p.shootsCatches === 'R' ? 'R' : p.shootsCatches === 'L' ? 'L' : null });
-  }
-  return players.get(id);
 }
 
 /** One processed shootout: attempts in order, rotated onto the net at x = +89. */
@@ -96,7 +66,7 @@ async function processGame({ id, date }) {
 }
 
 function applyOverrides(list) {
-  const ov = existsSync(OVERRIDES) ? JSON.parse(readFileSync(OVERRIDES, 'utf8')) : {};
+  const ov = readJSON(OVERRIDES, {});
   return list.filter((s) => !ov[s.id]?.exclude).map((s) => {
     const a = ov[s.id]?.attempts ?? {};
     return { ...s, attempts: s.attempts.map((t, i) => ({ ...t, ...a[i] })) };
@@ -119,8 +89,7 @@ function problems(s) {
   return out;
 }
 
-const readJSON = (f, d) => (existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : d);
-const write = (name, data) => { mkdirSync(OUT, { recursive: true }); writeFileSync(join(OUT, name), JSON.stringify(data) + '\n'); };
+const write = (name, data) => writeJSON(OUT, name, data);
 
 // Themed days by UTC weekday (0 = Sunday). Each picks shootouts that fit, else any.
 const THEMES = [
@@ -191,4 +160,4 @@ async function main() {
   }
 }
 
-main().catch((e) => { console.error(e.message); process.exit(1); });
+if (isMain(import.meta.url)) main().catch((e) => { console.error(e.message); process.exit(1); });
