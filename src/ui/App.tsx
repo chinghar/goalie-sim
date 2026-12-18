@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { lazy, Suspense, useEffect, useRef } from 'react';
 import { Scene } from '../render/Scene';
 import { applyShare, currentScenario } from './actions';
 import { Editor } from './Editor';
@@ -14,11 +14,12 @@ import { Panels } from './Panels';
 import { ResultPanel } from './ResultPanel';
 import { session } from './session';
 import { useStore } from './store';
-import { RealGamesScreen } from './RealGamesScreen';
 import { ShootoutScreen } from './ShootoutScreen';
 import { Stats } from './StatsScreen';
 import { TouchControls } from './TouchControls';
 import { Tutorial } from './Tutorial';
+
+const RealGamesScreen = lazy(() => import('./RealGamesScreen').then((m) => ({ default: m.RealGamesScreen })));
 
 export function App() {
   const screen = useStore((s) => s.screen);
@@ -56,7 +57,7 @@ export function App() {
       {screen === 'stats' && <Stats />}
       {screen === 'editor' && <Editor />}
       {screen === 'shootout' && <ShootoutScreen />}
-      {screen === 'realgames' && <RealGamesScreen />}
+      {screen === 'realgames' && <Suspense fallback={null}><RealGamesScreen /></Suspense>}
       {panel && <Panels />}
     </div>
   );

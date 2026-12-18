@@ -27,13 +27,6 @@ export function loadIndex(): Promise<{ index: IndexGame[]; latest: string }> {
   return index;
 }
 
-const games = import.meta.glob('../realgames/data/games/*.json');
-export async function loadGame(id: number): Promise<GameFile> {
-  const load = games[`../realgames/data/games/${id}.json`];
-  if (!load) throw new Error(`no game ${id}`);
-  return ((await load()) as { default: GameFile }).default;
-}
-
 /** True when the result just shown ends the run (it may or may not be stored yet). */
 export function isLastTurn(result: ShotResult): boolean {
   if (!active) return false;

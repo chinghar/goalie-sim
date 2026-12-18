@@ -5,9 +5,17 @@ import { gauntlet, objectiveMet, realScore, runScore, turns, type Mode, type Obj
 import type { GameFile, IndexGame, Segment } from '../realgames/types';
 import { toMenu } from './actions';
 import css from './app.module.css';
-import { clearActiveRun, activeRun, faceRealShot, lastRun, loadGame, loadIndex, loadSeg, recordKey, saveSeg, settleAbandoned, type Run } from './realgames';
+import { clearActiveRun, activeRun, faceRealShot, lastRun, loadIndex, loadSeg, recordKey, saveSeg, settleAbandoned, type Run } from './realgames';
 import { Segmented } from './Segmented';
 import { useStore } from './store';
+
+/** One entry per game: kept here so the glob map loads with this screen, not the entry chunk. */
+const games = import.meta.glob('../realgames/data/games/*.json');
+async function loadGame(id: number): Promise<GameFile> {
+  const load = games[`../realgames/data/games/${id}.json`];
+  if (!load) throw new Error(`no game ${id}`);
+  return ((await load()) as { default: GameFile }).default;
+}
 
 type Tab = 'latest' | 'collections' | 'gauntlet' | 'all';
 type Hit = ReturnType<typeof filterSegments>[number];
