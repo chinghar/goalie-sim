@@ -113,3 +113,24 @@ Live mode: shots play as in replay until the player's outcome differs from the r
 Scorebug: Goalie Gauntlet runs also show a running save percentage (saves / shots on goal faced so far; misses are not counted).
 
 Checking: the best run's input logs are saved, and `verifySegment` re-runs them with `runReplay` and returns the outcomes.
+
+## Broadcast look (Milestone 6, part 1)
+
+Quality paths: `settings.quality` picks the scene, and the Canvas remounts when it changes (`key={quality}`). Low keeps the original box scene (`LowStage` in `Scene.tsx`). Medium and High render `src/render/broadcast/BroadcastStage.tsx`. `LowStage` is also the Suspense fallback while that chunk loads. Pixel ratio per tier is in `LOOK.dpr`.
+
+Lazy chunk: `BroadcastStage` is loaded with `React.lazy`, so its code (arena, crowd, ice, finish and the three.js pieces only it uses) is a separate chunk. Low never requests it; an e2e test checks that no request URL contains `BroadcastStage`.
+
+Environment map: `envmap.ts` builds a small lit arena scene and bakes it once with `PMREMGenerator`. It lights the gear, players and ice. Medium and High differ in crowd size (`LOOK.crowd`), shadows and the ice reflection (High only).
+
+Arena: `arena.ts` builds the boards, glass, netting, stands and roof from the one row layout in `LOOK.stands`. `Ice.tsx` draws the ice with wear from `iceWear.ts`, a fixed seeded scuff pattern drawn to a canvas texture (heaviest at the nets).
+
+Crowd: `Crowd.tsx` draws all spectators as one instanced mesh. Seat positions come from `seats.ts` (the same rows as the stands). Per-instance shirt color and a slight sway come from a small shader patch, so there is one draw call and no per-frame object creation. Colors are muted and generic.
+
+Gear fit rule: `gear.ts` builds each goalie gear part as a shaped mesh scaled to fill its unit box, at least 90% of the box on every axis, so the shape matches the collision box the sim uses. A pad whose lateral half extent is larger than its vertical one (butterfly) uses a lying-pad variant.
+
+Stride rule: `figure.ts` builds jointed players, `stride.ts` advances a stride phase by distance travelled between snapshot positions. A position jump over `LOOK.strideJumpFt` counts as zero (a seek or restart is not skating). `legSwing(phase)` is a pure function of the phase, so legs freeze when the sim pauses. Arms follow the stick hands.
+
+Finish: `Finish.tsx` runs an `EffectComposer` with MSAA (`LOOK.msaa`), a colour grade in linear light, then `OutputPass`. Tone mapping is applied once, in `OutputPass`, and nowhere else.
+
+Tuning: rendering values (colors, counts, grade, tone mapping, stride) live in `src/render/look.ts` (`LOOK`). Simulation tuning stays in `src/sim/config.ts`.
+

@@ -4,7 +4,7 @@ First-person hockey goalie simulator in the browser. See `docs/FEATURES.md` (all
 
 ## Current milestone
 
-Milestone 5: Real Game Scenarios (approved 2026-12-17), built client-only: no backend, database or login (owner's decision). Milestones 1-5 are built. Do not start Milestone 6 without the owner's approval.
+Milestone 6 part 1: Broadcast look (approved 2026-12-18), built client-only: no backend, database or login (owner's decision). Milestones 1-5 are built. Do not start any later part of Milestone 6 without the owner's approval.
 
 ## Critical rules
 
@@ -15,7 +15,7 @@ Milestone 5: Real Game Scenarios (approved 2026-12-17), built client-only: no ba
 - No NHL or team logos, real jersey designs or copied broadcast assets. Generic uniforms only.
 - Never claim that the site improves real goaltending.
 - Build only what is requested: no extra features, abstractions or placeholder UI for future milestones.
-- All tuning values live in `src/sim/config.ts`.
+- All tuning values live in `src/sim/config.ts`. Exception: rendering values (colors, counts, grade, stride) live in `src/render/look.ts`.
 - Rendering code creates no new objects per frame inside `useFrame`.
 - Ask before: deleting files you did not create, adding a dependency that is not pre-approved, adding a backend/database/login/paid service, deploying or pushing, or changing the Simulation Spec.
 - Never read or modify `.env` files or anything outside this project.
@@ -37,7 +37,8 @@ node scripts/games.mjs fetch|review|reprocess   # Real game data (local only)
 
 ```
 src/sim/     simulation: math, rng, config, shapes, puck, goalie, shot, scenario, sim, replay, analysis
-src/render/  Three.js scene (react-three-fiber), coords.ts holds the only sim->Three conversion
+src/render/  Three.js scene (react-three-fiber), coords.ts holds the only sim->Three conversion, look.ts holds rendering tuning values
+src/render/broadcast/ Medium and High look: arena, environment map, ice wear, crowd, finish (lazy chunk)
 src/ui/      React app, menus, HUD, input, session runner, Zustand store, CSS modules
 src/shootout/ Daily Shootout rules and processed real shootout data (no browser APIs)
 src/realgames/ Real game scenarios, segments, browse logic and processed real game data (no browser APIs)
