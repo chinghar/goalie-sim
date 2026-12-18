@@ -1,6 +1,6 @@
 # Skating Motion (Milestone 6, realistic look part B): design
 
-Status: draft for owner approval, 2026-12-18.
+Status: approved by the owner, 2026-12-18.
 
 ## Intent
 
