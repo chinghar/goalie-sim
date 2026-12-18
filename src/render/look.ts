@@ -10,6 +10,24 @@ export const LOOK = {
     attack: '#8f2430', defend: '#e9edf2', pants: '#23262b', helmet: '#15171a',
     visor: '#c9d0d8', glove: '#1d2025', skate: '#d8dde3', steel: '#8a9099',
   },
+  dpr: { low: 1, mediumMax: 1.25, highMax: 2 }, // pixel ratio per quality tier
+  arena: {
+    boards: '#f4f6f8', kick: '#e3b62f', cap: '#cfd5db', stanchion: '#222830',
+    ads: ['#2c5f8e', '#8c3340', '#2f6a52', '#b9bec6'], // plain colour blocks, no marks
+    glass: '#cfe6f5', glassOpacity: 0.09, netting: '#1a1f26', nettingOpacity: 0.4,
+    seatA: '#4a76b8', seatB: '#3b64a0', aisle: '#4a505a', riser: '#252c37', concourse: '#1a2029', wall: '#141a22',
+    roof: '#07090c', bank: '#fff4de', scoreboard: '#12161b', scoreboardFace: '#1d2733',
+    boardBlockFt: 18, boardGapFt: 2, glassBlockFt: 9, stanchionFt: 0.35,
+    endGlassHeight: 12, netHeight: 8, // glass behind the goals is taller, with netting above it
+    roofHeight: 52, bankHeight: 48, bankXs: [-75, -50, -25, 0, 25, 50, 75], bankWidth: 4, bankLength: 74,
+  },
+  // One row layout shared by the stand geometry and (later) crowd seats.
+  stands: {
+    rows: 16, rowRise: 1.5, rowDepth: 2.8, firstRowOffset: 5, firstRowHeight: 2.5,
+    aisleEveryFt: 26, aisleWidthFt: 3.5, concourseDepth: 10, wallHeight: 16,
+  },
+  light: { hemisphere: 0.8, key: 1.2, environment: 1.0, exposure: 0.8 },
+  toneMapping: 'aces' as 'aces' | 'agx',
   strideJumpFt: 3, // a bigger position change between frames is a seek or restart, not skating
   strideSwingRad: 0.5, // leg swing at the hip
   strideLengthFt: 6, // distance for one full leg cycle

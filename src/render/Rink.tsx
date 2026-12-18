@@ -73,7 +73,8 @@ function crease(side: 1 | -1, grow: number): THREE.Shape {
   return s;
 }
 
-export function Rink({ quality }: { quality: Quality }) {
+/** `arena` leaves the boards and glass to the broadcast arena. */
+export function Rink({ quality, arena = false }: { quality: Quality; arena?: boolean }) {
   const geo = useMemo(() => {
     const segs = quality === 'low' ? 8 : quality === 'medium' ? 16 : 28;
     const { halfLength: hl, halfWidth: hw, cornerRadius: cr } = RINK;
@@ -126,10 +127,12 @@ export function Rink({ quality }: { quality: Quality }) {
       {geo.blue.map((g, i) => <mesh key={`b${i}`} geometry={g}>{lineMat(BLUE)}</mesh>)}
       {geo.creaseRed.map((g, i) => <mesh key={`cr${i}`} geometry={g}>{lineMat(RED)}</mesh>)}
       {geo.creaseFill.map((g, i) => <mesh key={`cf${i}`} geometry={g}>{lineMat(CREASE)}</mesh>)}
-      <mesh geometry={geo.boards}>
-        <meshStandardMaterial color="#f4f6f8" roughness={0.6} />
-      </mesh>
-      {quality !== 'low' && (
+      {!arena && (
+        <mesh geometry={geo.boards}>
+          <meshStandardMaterial color="#f4f6f8" roughness={0.6} />
+        </mesh>
+      )}
+      {quality !== 'low' && !arena && (
         <mesh geometry={geo.glass}>
           <meshStandardMaterial color="#cfe6f5" transparent opacity={0.1} roughness={0.05} depthWrite={false} side={THREE.DoubleSide} />
         </mesh>
