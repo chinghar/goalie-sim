@@ -3,7 +3,15 @@ import { validatePlay } from '../../src/sim/play';
 import { createSim } from '../../src/sim/sim';
 import { missTarget } from '../../src/shootout/daily';
 import { realXg, shotScenario, shotSeed } from '../../src/realgames/scenario';
-import { TAGS, type RealShot } from '../../src/realgames/types';
+import { TAGS, type GameFile, type IndexGame, type RealShot, type Segment } from '../../src/realgames/types';
+import { KEY, type InputFrame, type InputState } from '../../src/sim/input';
+import { recordInput } from '../../src/sim/replay';
+import { getResult, step } from '../../src/sim/sim';
+import { DEFAULT_CONFIG } from '../../src/sim/config';
+import {
+  gauntlet, objectiveMet, realScore, runScore, toOutcome, turns, verifySegment, type Outcome,
+} from '../../src/realgames/segment';
+import { clockLeft, collection, difficultyOf, filterSegments, latestTitle, periodLabel } from '../../src/realgames/browse';
 
 const shot = (o: Partial<RealShot> = {}) => ({
   x: 80, y: 5, type: 'wrist' as const, rawType: null, result: 'save' as const, missReason: null, tag: 'rush' as const, ...o,
@@ -65,5 +73,152 @@ describe('real shot scenario', () => {
     expect(shotScenario(shot(), 'L', 'q', 6)).toEqual(shotScenario(shot(), 'L', 'q', 6));
     expect(shotSeed('g#1', 2)).toBe(shotSeed('g#1', 2));
     expect(shotSeed('g#1', 2)).not.toBe(shotSeed('g#1', 3));
+  });
+});
+
+// Synthetic game: one goalie, 6 real shots over 1000 s; shot 2 is a goal, shot 3 a miss.
+const rs = (i: number, result: RealShot['result']): RealShot => ({
+  ...shot({ result, x: 70 + i, y: i - 3 }), t: 100 + i * 100, period: 1, shooter: 7, rawType: null, missReason: null,
+  strength: '5v5', situation: 'EV', score: { us: 0, them: 0 }, clip: null,
+});
+const RESULTS6: RealShot['result'][] = ['save', 'save', 'goal', 'miss', 'save', 'save'];
+const G: GameFile = {
+  id: 1, season: '20232024', date: '2024-01-15', playoff: false, seriesGame: null, otLength: 300,
+  home: { abbrev: 'AAA', name: 'A' }, away: { abbrev: 'BBB', name: 'B' },
+  goalies: [{ goalie: { id: 9, name: 'G', number: 1, hand: 'L' }, team: 'home', shots: RESULTS6.map((r, i) => rs(i, r)), events: [] }],
+  players: { '7': { id: 7, name: 'S', number: 7, hand: 'R' } },
+  segments: [], skipped: [],
+};
+const SEG: Segment = { id: '1-0', goalieId: 9, start: 100, end: 1100, first: 0, last: 5 };
+
+describe('segment rules', () => {
+  it('replay mode keeps every real shot whatever the player does', () => {
+    const r = turns(G, SEG, 'replay', ['goal', 'goal', 'goal', 'goal', 'goal', 'goal']);
+    expect(r.list.map((t) => t.shot.result)).toEqual(RESULTS6);
+    expect(r.done).toBe(true);
+    expect(turns(G, SEG, 'replay', []).list).toHaveLength(1);
+    expect(r.list[2]).toMatchObject({ k: 2, seedKey: '1-0#2', accuracy: 'Reconstructed' });
+  });
+
+  it('live mode matches replay until the first different goal/no-goal', () => {
+    // Real miss followed by the player's save is not a difference.
+    const mine: Outcome[] = ['save', 'save', 'goal', 'save', 'save', 'miss'];
+    expect(turns(G, SEG, 'live', mine).list.map((t) => t.shot.result)).toEqual(RESULTS6);
+  });
+
+  it('live mode: a goal the real goalie did not allow ends the segment', () => {
+    const r = turns(G, SEG, 'live', ['save', 'goal']);
+    expect(r.list).toHaveLength(2);
+    expect(r.done).toBe(true);
+  });
+
+  it('live mode: a save on a real goal fills the rest with Simulated shots up to seg.end', () => {
+    const mine: Outcome[] = ['save', 'save', 'save'];
+    const a = turns(G, SEG, 'live', mine), b = turns(G, SEG, 'live', mine);
+    expect(a).toEqual(b);
+    expect(a.list[3]!.accuracy).toBe('Simulated');
+    expect(a.list[3]!.t).toBeCloseTo(300 + 3600 / 6);
+    const all = turns(G, SEG, 'live', Array(40).fill('save') as Outcome[]);
+    expect(all.done).toBe(true);
+    for (const t of all.list.slice(3)) { expect(t.t).toBeLessThanOrEqual(SEG.end); expect(t.accuracy).toBe('Simulated'); }
+    expect(all.list.length).toBe(4); // t = 300 + 600 fits, 1500 does not
+    // A goal on a generated shot ends the list.
+    expect(turns(G, SEG, 'live', ['save', 'save', 'save', 'goal']).list).toHaveLength(4);
+    expect(turns(G, SEG, 'live', ['save', 'save', 'save', 'goal']).done).toBe(true);
+  });
+
+  it('objectives', () => {
+    expect(objectiveMet('survive', ['save', 'miss'], 1)).toBe(true);
+    expect(objectiveMet('survive', ['goal'], 1)).toBe(false);
+    expect(objectiveMet('maxOne', ['goal', 'save'], 1)).toBe(true);
+    expect(objectiveMet('maxOne', ['goal', 'goal'], 1)).toBe(false);
+    expect(objectiveMet('beatReal', ['goal'], 1)).toBe(false);
+    expect(objectiveMet('beatReal', ['save'], 1)).toBe(true);
+  });
+
+  it('runScore subtracts goalPenalty per goal', () => {
+    const list = turns(G, SEG, 'replay', Array(6).fill('save') as Outcome[]).list;
+    const x = list.map((t) => realXg(t.shot));
+    const pen = DEFAULT_CONFIG.realGames.goalPenalty;
+    expect(runScore(list, ['save', 'goal'])).toBeCloseTo(x[0]! - pen);
+    expect(runScore(list, ['save', 'save'])).toBeCloseTo(x[0]! + x[1]!);
+    expect(realScore(list)).toBeCloseTo(x.reduce((a, b) => a + b, 0) - x[2]! - pen);
+  });
+
+  it('verifySegment re-runs logs to the same outcomes', () => {
+    const mine: Outcome[] = [], logs: InputFrame[][] = [];
+    for (let i = 0; i < 3; i++) {
+      const turn = turns(G, SEG, 'replay', mine).list[mine.length]!;
+      const sim = createSim(shotScenario(turn.shot, 'R', turn.seedKey, 6), shotSeed(SEG.id, turn.k));
+      const log: InputFrame[] = [];
+      while (sim.phase !== 'done' && sim.tick < 240 * 15) {
+        const inp: InputState = { keys: i % 2 === 0 && sim.tick > sim.shot.releaseTick - 60 ? KEY.BUTTERFLY : 0, aimLat: 0, aimH: 0 };
+        recordInput(log, sim.tick, inp);
+        step(sim, inp);
+      }
+      mine.push(toOutcome(getResult(sim)!.outcome));
+      logs.push(log);
+    }
+    expect(verifySegment(G, SEG, 'replay', logs, 6)).toEqual(mine);
+  });
+
+  it('gauntlet holds every shot of one goalie in order', () => {
+    const g = gauntlet(G, 9);
+    expect(g.id).toBe('1-9-all');
+    expect(turns(G, g, 'replay', []).list).toHaveLength(1);
+    expect(turns(G, g, 'replay', Array(6).fill('save') as Outcome[]).list.map((t) => t.shot.t)).toEqual([100, 200, 300, 400, 500, 600]);
+  });
+});
+
+const sum = (id: string, over: Partial<IndexGame['segments'][0]> = {}) => ({
+  id, goalieId: 9, start: 0, period: 1, situation: 'EV' as const, goals: 0, otWinner: false,
+  shots: [[80, 2, 0, 0, 1], [60, 5, 1, 1, 0]] as IndexGame['segments'][0]['shots'], ...over,
+});
+const ig = (id: number, drama: number, segments: IndexGame['segments'], o: Partial<IndexGame> = {}): IndexGame => ({
+  id, season: '20232024', date: '2024-01-15', playoff: false, game7: false, ot: false, drama,
+  home: { abbrev: 'AAA', name: 'A' }, away: { abbrev: 'BBB', name: 'B' }, goalies: [], segments, ...o,
+});
+const IDX = [
+  ig(1, 1, [sum('a'), sum('b', { situation: 'PK', otWinner: true, period: 4, shots: [[40, 15, 1, 1, 1]] })]),
+  ig(2, 5, [sum('c', { shots: [[85, 0, 0, 3, 1]] })], { game7: true, season: '20222023', home: { abbrev: 'CCC', name: 'C' } }),
+];
+
+describe('browse', () => {
+  it('filters and sorts by game drama', () => {
+    const all = { team: null, season: null, goalieId: null, situation: null, difficulty: null };
+    expect(filterSegments(IDX, all).map((h) => h.seg.id)).toEqual(['c', 'a', 'b']); // drama first, then xg
+    expect(filterSegments(IDX, { ...all, team: 'CCC' }).map((h) => h.seg.id)).toEqual(['c']);
+    expect(filterSegments(IDX, { ...all, season: '20232024' })).toHaveLength(2);
+    expect(filterSegments(IDX, { ...all, situation: 'OT' }).map((h) => h.seg.id)).toEqual(['b']);
+    expect(filterSegments(IDX, { ...all, situation: 'PK' }).map((h) => h.seg.id)).toEqual(['b']);
+    const d = filterSegments(IDX, all).map((h) => difficultyOf(h.seg, IDX));
+    expect(new Set(d)).toEqual(new Set(['easy', 'medium', 'hard']));
+  });
+
+  it('famousSaves are saves; no collection is goals-only', () => {
+    expect(collection(IDX, 'otWinners').map((h) => h.seg.id)).toEqual(['b']);
+    expect(collection(IDX, 'game7s').map((h) => h.seg.id)).toEqual(['c']);
+    expect(collection(IDX, 'penaltyKills').map((h) => h.seg.id)).toEqual(['b']);
+    const fs = collection(IDX, 'famousSaves');
+    expect(fs.length).toBeGreaterThan(0);
+    for (const h of fs) expect(h.seg.shots.some((s) => s[4] === 1)).toBe(true);
+    const goalOnly = ig(3, 1, [sum('g', { shots: [[80, 0, 0, 0, 0]], goals: 1 })]);
+    expect(collection([goalOnly], 'famousSaves')).toHaveLength(0);
+    expect(collection(Array.from({ length: 60 }, (_, i) => ig(i, 1, [sum(`s${i}`)])), 'famousSaves')).toHaveLength(50);
+  });
+
+  it('latestTitle', () => {
+    const now = Date.parse('2026-12-17T10:00Z');
+    expect(latestTitle('2026-12-16', now)).toBe('Last night in the NHL');
+    expect(latestTitle('2026-12-15', now)).toBe('Latest games: Dec 15');
+  });
+
+  it('periodLabel/clockLeft in regular and playoff OT', () => {
+    expect(periodLabel(4, false)).toBe('OT');
+    expect(periodLabel(5, true)).toBe('2OT');
+    expect(periodLabel(2, false)).toBe('2nd');
+    expect(clockLeft(3600 + 100, 4, 300)).toBe('03:20');
+    expect(clockLeft(3600 + 100, 4, 1200)).toBe('18:20');
+    expect(clockLeft(1300, 2, 300)).toBe('18:20');
   });
 });
