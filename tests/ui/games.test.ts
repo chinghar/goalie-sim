@@ -142,6 +142,13 @@ describe('real game processing', () => {
     expect(problems(g).some((p) => p.includes('no defending side'))).toBe(true);
   });
 
+  it('flags a goalie whose shots mostly come from the far end, but not a few long shots', () => {
+    const shot = (x: number) => ({ t: 1, period: 1, x, y: 0, result: 'save' });
+    const mk = (xs: number[]) => ({ skipped: [], goalies: [{ goalie: { name: 'G' }, shots: xs.map(shot) }] });
+    expect(problems(mk([50, 60, 70, 80, 90, 80, 70, 60, 50, -90]))).toEqual([]);
+    expect(problems(mk([-50, -60, -70, 80]))).toHaveLength(1);
+  });
+
   it('latest.json keeps its date unless a --date run sets it', () => {
     const dir = mkdtempSync(join(tmpdir(), 'games-'));
     const built = [{ game, drama: 1 }];

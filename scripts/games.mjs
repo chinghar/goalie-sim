@@ -194,7 +194,10 @@ export function problems(game) {
   const out = game.skipped.map((s) => `skipped ${s}`);
   if (!game.goalies.length) out.push('no goalie shots');
   for (const g of game.goalies) {
-    for (const s of g.shots) if (s.x < -10 || s.x > 100 || Math.abs(s.y) > 42.5) out.push(`${g.goalie.name} t=${s.t}: odd location (${s.x}, ${s.y})`);
+    // A few real shots come from the far end (about 1.6%, never goals); many means the rotation is wrong.
+    const far = g.shots.filter((s) => s.x < -10).length;
+    if (far > g.shots.length * 0.25) out.push(`${g.goalie.name}: ${far} of ${g.shots.length} shots from the far end (rotation?)`);
+    for (const s of g.shots) if (s.x > 100 || Math.abs(s.y) > 42.5 || (s.result === 'goal' && s.x < -10)) out.push(`${g.goalie.name} t=${s.t}: odd location (${s.x}, ${s.y})`);
   }
   return out;
 }
@@ -213,7 +216,13 @@ const allGameIds = async (gameType, from, to) => {
 };
 
 const loadPbp = (id) => get(`/gamecenter/${id}/play-by-play`);
-const loadLanding = (pbp) => (pbp.gameType === 3 ? get(`/gamecenter/${pbp.id}/landing`) : null);
+// The landing endpoint has no series info; the schedule does (seriesStatus.gameNumberOfSeries).
+async function loadLanding(pbp) {
+  if (pbp.gameType !== 3) return null;
+  const wk = await get(`/schedule/${pbp.gameDate}`);
+  const g = wk.gameWeek.flatMap((d) => d.games).find((x) => x.id === pbp.id);
+  return { seriesStatus: g?.seriesStatus ?? null };
+}
 
 async function build(id) {
   const pbp = await loadPbp(id);
