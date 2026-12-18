@@ -1,6 +1,6 @@
 # Features
 
-Checklist of every planned feature, grouped by milestone. Milestone 1 is built. Milestone 2 is built (approved by the owner on 2026-12-17). Milestone 3 is built (approved 2026-12-17). Milestone 4 is built (approved 2026-12-17), client-only; later milestones are not started.
+Checklist of every planned feature, grouped by milestone. Milestone 1 is built. Milestone 2 is built (approved by the owner on 2026-12-17). Milestone 3 is built (approved 2026-12-17). Milestone 4 is built (approved 2026-12-17), client-only; Milestone 5 is built (approved 2026-12-17). Milestone 6 part 1, the Broadcast look, is built (approved 2026-12-18); the rest of Milestone 6 is not started.
 
 ## Milestone 1: Core Simulator (built)
 
@@ -135,7 +135,7 @@ Decisions (builder's calls where the spec left them open):
 - [ ] Clip export, embeddable scenarios
 - [ ] Pads, mask, and jersey designer with original designs
 - [ ] Mask cage overlay, peripheral vision, focus blur, separate head tracking
-- [ ] Rink, lighting, crowd, and ice wear options
+- [~] Rink, lighting, crowd, and ice wear options: the broadcast look is built (arena, lighting, crowd, ice wear, jointed players, shaped goalie gear; Medium and High). There is no option picker yet.
 - [ ] Youth, junior, and pro presets, plus outdoor, ball, and roller hockey
 - [ ] Spatial audio, crowd noise, teammate callouts
 - [ ] VR with tracked hands, experimental webcam body tracking

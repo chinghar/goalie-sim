@@ -1,0 +1,47 @@
+/** Rendering tuning values (colors, counts). Simulation tuning stays in src/sim/config.ts. */
+export const LOOK = {
+  gear: {
+    white: '#f3f5f8',
+    grey: '#c9d3df',
+    dark: '#2a2d33',
+    accent: '#2f4d78', // one generic accent color
+  },
+  figure: {
+    attack: '#8f2430', defend: '#e9edf2', pants: '#23262b', helmet: '#15171a',
+    visor: '#c9d0d8', glove: '#1d2025', skate: '#d8dde3', steel: '#8a9099',
+  },
+  dpr: { low: 1, mediumMax: 1.25, highMax: 2 }, // pixel ratio per quality tier
+  arena: {
+    boards: '#f4f6f8', kick: '#e3b62f', cap: '#cfd5db', stanchion: '#222830',
+    ads: ['#2c5f8e', '#8c3340', '#2f6a52', '#b9bec6'], // plain colour blocks, no marks
+    glass: '#cfe6f5', glassOpacity: 0.09, netting: '#1a1f26', nettingOpacity: 0.4,
+    seatA: '#4a76b8', seatB: '#3b64a0', aisle: '#4a505a', riser: '#252c37', concourse: '#1a2029', wall: '#141a22',
+    roof: '#07090c', bank: '#fff4de', scoreboard: '#12161b', scoreboardFace: '#1d2733',
+    boardBlockFt: 18, boardGapFt: 2, glassBlockFt: 9, stanchionFt: 0.35,
+    endGlassHeight: 12, netHeight: 8, // glass behind the goals is taller, with netting above it
+    roofHeight: 52, bankHeight: 48, bankXs: [-75, -50, -25, 0, 25, 50, 75], bankWidth: 4, bankLength: 74,
+  },
+  // One row layout shared by the stand geometry and crowd seats.
+  stands: {
+    rows: 16, rowRise: 1.5, rowDepth: 2.8, firstRowOffset: 5, firstRowHeight: 2.5,
+    aisleEveryFt: 26, aisleWidthFt: 3.5, concourseDepth: 10, wallHeight: 16,
+  },
+  // Spectators: counts per quality tier, generic muted shirt colours, no team colours.
+  crowd: {
+    medium: 3000, high: 5000, skin: '#c8a085', shade: 0.65, // material dimmer: the arena lights wash out far shirts
+    palette: ['#3a4856', '#5a3a3a', '#46583a', '#6a5e48', '#2f3848', '#6e6a62', '#4a3a5a', '#2a4038', '#6a4a2e', '#7a7f88'],
+  },
+  ice: {
+    roughness: 0.12, wearAlpha: 0.22, wearColor: '#7e8a96', wearPxPerFt: 8, // faint grey scuffs on white ice
+    creaseStrokes: 260, slotStrokes: 240, rinkStrokes: 160, // fixed pattern, heaviest at the nets
+    reflectorOpacity: 0.88, reflectorSize: 512, // ice layer opacity over the High reflection, reflection texture size
+  },
+  light: { hemisphere: 0.8, key: 1.2, environment: 1.0, exposure: 0.8 },
+  msaa: 4, // samples on the composer target (Medium and High)
+  // Colour grade in linear light before tone mapping: slightly cool whites, gentle contrast, faint vignette.
+  grade: { whites: [0.97, 0.99, 1.03], contrast: 1.06, saturation: 1.08, vignette: 0.18 },
+  toneMapping: 'aces' as 'aces' | 'agx',
+  strideJumpFt: 3, // a bigger position change between frames is a seek or restart, not skating
+  strideSwingRad: 0.5, // leg swing at the hip
+  strideLengthFt: 6, // distance for one full leg cycle
+} as const;

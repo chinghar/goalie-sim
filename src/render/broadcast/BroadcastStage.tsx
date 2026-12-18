@@ -1,0 +1,69 @@
+import { useThree } from '@react-three/fiber';
+import { useEffect, useMemo } from 'react';
+import * as THREE from 'three';
+import { KeyLight } from '../KeyLight';
+import { LOOK } from '../look';
+import { Rink } from '../Rink';
+import { boardsGeometry, glassGeometry, nettingGeometry, roofGeometry, standsGeometry } from './arena';
+import { arenaEnvironment } from './envmap';
+import { Crowd } from './Crowd';
+import { Finish } from './Finish';
+import { Ice } from './Ice';
+
+const TONE = { aces: THREE.ACESFilmicToneMapping, agx: THREE.AgXToneMapping } as const;
+
+/** The broadcast arena path (Medium and High): arena, environment lighting, filmic tone mapping. */
+export default function BroadcastStage({ quality }: { quality: 'medium' | 'high' }) {
+  const gl = useThree((s) => s.gl);
+  const scene = useThree((s) => s.scene);
+  const a = LOOK.arena;
+
+  const parts = useMemo(() => {
+    const vc = (extra: THREE.MeshStandardMaterialParameters) => new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, ...extra });
+    return {
+      boards: { g: boardsGeometry(), m: vc({ roughness: 0.55 }) },
+      stands: { g: standsGeometry(), m: vc({ roughness: 0.9 }) },
+      roof: { g: roofGeometry(), m: new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }) },
+      glass: {
+        g: glassGeometry(),
+        m: new THREE.MeshStandardMaterial({ color: a.glass, transparent: true, opacity: a.glassOpacity, roughness: 0.05, metalness: 0.2, depthWrite: false, side: THREE.DoubleSide }),
+      },
+      net: {
+        g: nettingGeometry(),
+        m: new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: a.nettingOpacity, depthWrite: false, side: THREE.DoubleSide }),
+      },
+    };
+  }, [a]);
+
+  useEffect(() => () => Object.values(parts).forEach(({ g, m }) => { g.dispose(); m.dispose(); }), [parts]);
+
+  useEffect(() => {
+    const env = arenaEnvironment(gl);
+    const prev = { env: scene.environment, intensity: scene.environmentIntensity, tone: gl.toneMapping, exposure: gl.toneMappingExposure };
+    scene.environment = env;
+    scene.environmentIntensity = LOOK.light.environment;
+    gl.toneMapping = TONE[LOOK.toneMapping];
+    gl.toneMappingExposure = LOOK.light.exposure;
+    return () => {
+      scene.environment = prev.env;
+      scene.environmentIntensity = prev.intensity;
+      gl.toneMapping = prev.tone;
+      gl.toneMappingExposure = prev.exposure;
+      env.dispose();
+    };
+  }, [gl, scene]);
+
+  return (
+    <>
+      <hemisphereLight args={['#e3f1ff', '#4d5d6e', LOOK.light.hemisphere]} />
+      <KeyLight shadows={quality === 'high'} intensity={LOOK.light.key} />
+      <Ice quality={quality} />
+      <Crowd count={LOOK.crowd[quality]} />
+      <Rink quality={quality} arena />
+      {(['boards', 'stands', 'roof', 'glass', 'net'] as const).map((k) => (
+        <mesh key={k} geometry={parts[k].g} material={parts[k].m} renderOrder={k === 'glass' || k === 'net' ? 2 : 0} />
+      ))}
+      <Finish />
+    </>
+  );
+}
