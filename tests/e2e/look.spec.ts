@@ -90,6 +90,48 @@ test('skating screenshots: medium', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+// Skating motion (stage 2): a defender skating backward to the shot lane (live at 0.25x), then the carrier turning
+// behind the net (replay, shooter camera, 0.5x).
+test('skating screenshots: medium stage 2', async ({ page }) => {
+  test.setTimeout(180_000);
+  const errors = collectErrors(page);
+  await page.goto('/');
+  await page.evaluate(() => {
+    localStorage.setItem('goalie-sim', JSON.stringify({ state: { settings: { quality: 'medium', difficulty: 'medium', preset: 'slot', timeScale: 0.25 } }, version: 1 }));
+  });
+  await page.reload();
+  const play = async (template: string) => {
+    await page.getByRole('button', { name: 'Scenario creator' }).click();
+    await page.getByLabel('Template').selectOption(template);
+    await page.getByRole('button', { name: /Play it/ }).click();
+    await page.mouse.move(720, 450);
+  };
+  const shots = async (name: string, times: number[]) => {
+    let last = 0;
+    for (const [i, at] of times.entries()) {
+      await page.waitForTimeout(at - last);
+      last = at;
+      await page.screenshot({ path: dir + `skating-medium-stage2-${name}-${i + 1}.png` });
+    }
+  };
+  await play('preset:twoOnOne'); // the defender backs in from the slot in the first 0.5 s of play
+  await shots('backward', [400, 900, 1400]);
+  await expect(page.getByTestId('outcome')).toBeVisible({ timeout: 25_000 });
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Main menu' }).click();
+  await play('preset:wraparound');
+  await expect(page.getByTestId('outcome')).toBeVisible({ timeout: 40_000 });
+  // At 0.25x the replay opens a few seconds after the outcome. It starts 1.5 s before release; the turn is the last 0.5 s.
+  await expect(async () => {
+    await page.keyboard.press('r');
+    await expect(page.getByRole('button', { name: '0.5x', exact: true })).toBeVisible({ timeout: 1000 });
+  }).toPass({ timeout: 30_000 });
+  await page.keyboard.press('2');
+  await page.getByRole('button', { name: '0.5x', exact: true }).click();
+  await shots('turn', [1900, 2300, 2700]);
+  expect(errors).toEqual([]);
+});
+
 test('Low never requests the broadcast chunk', async ({ page }) => {
   const urls: string[] = [];
   page.on('request', (r) => urls.push(r.url()));

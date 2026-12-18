@@ -54,7 +54,7 @@ export const LOOK = {
     leanStand: 0.25, leanTop: 0.7, // torso forward pitch
     rollMax: 0.3, rollPerSpeedTurn: 0.01, // side lean in a turn: roll = -rollPerSpeedTurn * speed * turn, capped
     crossoverTurn: 1.0, crossoverFull: 2.2, crossAbduct: 0.3, crossPushKeep: 0.6, // turn rate (rad/s) where the outside leg starts and finishes crossing over; how far inside it recovers; share of its push kept
-    backFrom: 1.6, backFull: 1.95, backLean: 0.15, backTwist: 0.4, backKnee: 0.2, // backward: travel angle band, upright torso, heel-out C-push, extra knee bend
+    backFrom: 1.6, backFull: 1.95, backLean: 0.15, backTwist: 0.4, backKnee: 0.2, backPushFwd: 0.1, // backward: travel angle band, upright torso, heel-out C-push, extra knee bend, forward swing of the pushing leg
     shiftFt: 0.25, twistRad: 0.15, // pelvis shift toward the weight leg, shoulder counter-rotation
     armStretchMin: 0.75, armStretchMax: 1.3, // arm length scale range when reaching for the stick hands
     shooterArmStretchMax: 1.6, // the shooter's gloves reach the stick through every windup and follow-through (needs 1.57)

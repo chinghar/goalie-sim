@@ -74,6 +74,14 @@ describe('rig', () => {
     }
   });
 
+  it('the push goes rearward skating forward and forward skating backward', () => {
+    const rig = makeRig('#c33', mat, 'skater');
+    for (const [travel, sign] of [[0, -1], [Math.PI, 1]]) {
+      applyPose(rig, skatePose(Math.PI / 2, { speed: 20, travel, turn: 0 }, newPose())); // left leg at the end of its push
+      expect(sign * (at(rig, rig.legL.blade).x - at(rig, rig.legR.blade).x)).toBeGreaterThan(0.15);
+    }
+  });
+
   it('the push goes out to its own side', () => {
     const rig = makeRig('#c33', mat, 'skater');
     applyPose(rig, stride(20, Math.PI / 2));

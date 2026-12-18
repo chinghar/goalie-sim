@@ -135,7 +135,7 @@ Decisions (builder's calls where the spec left them open):
 - [ ] Clip export, embeddable scenarios
 - [ ] Pads, mask, and jersey designer with original designs
 - [ ] Mask cage overlay, peripheral vision, focus blur, separate head tracking
-- [~] Rink, lighting, crowd, and ice wear options: the broadcast look is built (arena, lighting, crowd, ice wear, jointed players, shaped goalie gear; Medium and High). There is no option picker yet.
+- [~] Rink, lighting, crowd, and ice wear options: the broadcast look is built (arena, lighting, crowd, ice wear, jointed players, shaped goalie gear; Medium and High). Players skate with a hockey stride, turns, crossovers and backward skating on Medium and High. There is no option picker yet.
 - [ ] Youth, junior, and pro presets, plus outdoor, ball, and roller hockey
 - [ ] Spatial audio, crowd noise, teammate callouts
 - [ ] VR with tracked hands, experimental webcam body tracking

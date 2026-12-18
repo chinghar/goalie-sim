@@ -37,7 +37,8 @@ function leg(o: LegPose, u: number, wSt: number, wGl: number, wSr: number, amp: 
   // The leg straightens and swings back later than it spreads out (e grows as the square of the push), so a pushing
   // leg never reaches lower than the weight leg and the weight skate stays on the ice at every speed.
   const e = amp * u * amp * u;
-  o.flex = wSt * K.standFlex + wGl * K.glideFlex + wSr * (K.strideFlex - K.pushBack * e);
+  // Backward the body travels the other way, so the push swings the skate out and forward instead of back.
+  o.flex = wSt * K.standFlex + wGl * K.glideFlex + wSr * (K.strideFlex - (K.pushBack * (1 - wB) - K.backPushFwd * wB) * e);
   o.abduct = wSt * K.standAbduct + wGl * K.glideAbduct + wSr * K.pushAbduct * amp * u * (1 - cross * (1 - K.crossPushKeep));
   // Backward the push is a C: heel out (twist < 0) with the knees bent. cross pulls the recovering outside leg inside the midline.
   o.abduct -= wSr * cross * K.crossAbduct * amp * (1 - u);
