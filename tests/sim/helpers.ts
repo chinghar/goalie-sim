@@ -2,7 +2,8 @@ import { DEFAULT_CONFIG, type SimConfig } from '../../src/sim/config';
 import { makeScenario, type Scenario } from '../../src/sim/scenario';
 
 export function scenario(over: Partial<Scenario> = {}): Scenario {
-  return { ...makeScenario('slot', 'medium'), ...over };
+  // Plain shots by default: no traffic, clean puck. Tests that need them say so.
+  return { ...makeScenario('slot', 'medium'), traffic: 'none', puckMotion: 'clean', ...over };
 }
 
 export function noDrag(): SimConfig {

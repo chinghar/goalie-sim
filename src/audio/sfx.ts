@@ -1,6 +1,6 @@
 // Sounds synthesized with Web Audio: no audio files.
 
-type Kind = 'stick' | 'puck' | 'post' | 'skate' | 'net';
+type Kind = 'stick' | 'puck' | 'post' | 'skate' | 'net' | 'board';
 
 let ctx: AudioContext | null = null;
 let master: GainNode | null = null;
@@ -80,6 +80,10 @@ export function playEvent(kind: Kind, strength: number): void {
       break;
     case 'skate': // blade scrape
       noiseBurst(c, 'bandpass', 4200, 1.2, 0.12 + 0.25 * s, 0.02, 0.18 + 0.12 * s, 2200);
+      break;
+    case 'board': // puck off the boards: low thud with a rattle of glass
+      noiseBurst(c, 'lowpass', 400, 1, 0.4 + 0.5 * s, 0.003, 0.16);
+      tone(c, 95, 0.3 + 0.4 * s, 0.003, 0.18, 'sine', 60);
       break;
     case 'net': // puck into the mesh
       noiseBurst(c, 'bandpass', 900, 0.8, 0.35, 0.01, 0.25, 400);

@@ -1,8 +1,8 @@
 # Features
 
-Checklist of every planned feature, grouped by milestone. Milestone 1 is built and awaiting review; later milestones are not started.
+Checklist of every planned feature, grouped by milestone. Milestone 1 is built. Milestone 2 is in progress (approved by the owner on 2026-12-17); later milestones are not started.
 
-## Milestone 1: Core Simulator (built, awaiting review)
+## Milestone 1: Core Simulator (built)
 
 - [x] First-person camera at eye height, with goalie height adjustable from 5'6" to 6'8"
 - [x] Stances: standing, crouch, butterfly, post play. Each changes eye level and net coverage.
@@ -24,7 +24,16 @@ Checklist of every planned feature, grouped by milestone. Milestone 1 is built a
 - [x] Visual style: clean, cold arena lighting, high puck-to-ice contrast, minimal HUD that never covers the shooter or net
 - [x] Added at owner request: hold F to look down, so pads and stick are visible in first person
 
-## Milestone 2: Training and Stats
+## Milestone 2: Training and Stats (in progress)
+
+Build order: (A) shot variety and puck physics, (B) stats and history, (C) replay analysis and feedback, (D) drills and modes, (E) gamepad and touch.
+
+Decisions (no acceptance criteria were given, so these are the working definitions):
+- Expected goals (xG) comes from a small model inside this simulator (distance, angle, shot type, traffic, puck motion). It is labelled as a sim estimate, not real-world data. Goals saved above expected = sum of xG minus goals allowed.
+- A save now produces an equipment-based rebound. A save is still "the goalie touched it first"; a rebound that goes in counts as a goal.
+- Stats and history live in the browser (localStorage). Export is JSON and CSV download. No backend.
+- The daily challenge seed comes from the UTC date, so it is the same for everyone on that day, with no server.
+
 
 - [ ] Save percentage by net zone, shot type, distance, screen, and side
 - [ ] Reaction and anticipation trends, goals saved above expected, session history, data export
@@ -33,7 +42,7 @@ Checklist of every planned feature, grouped by milestone. Milestone 1 is built a
 - [ ] Adaptive difficulty targeting weak spots, warm-up routines, daily challenges
 - [ ] Puck's-eye view, angle lines, net coverage percentage, suggested position comparison
 - [ ] Feedback separating late reactions, bad reads, and bad positioning
-- [ ] One-timers, spin, wobbling and knuckling pucks, deflections, tips, screens, equipment-based rebounds, board and ice bounces
+- [x] One-timers, spin, wobbling and knuckling pucks, deflections, tips, screens, equipment-based rebounds, board and ice bounces
 - [ ] Simple "pick the save" mode for beginners
 - [ ] Gamepad and touch controls
 

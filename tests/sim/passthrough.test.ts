@@ -65,7 +65,8 @@ describe('swept collision', () => {
       while (sim.phase !== 'done') step(sim, input);
       const res = getResult(sim)!;
       outcomes[res.outcome] = (outcomes[res.outcome] ?? 0) + 1;
-      if (res.outcome === 'goal' || res.outcome === 'miss') passThroughs++;
+      // A pass-through is a shot the goalie never touched. (A rebound off the goalie can still go in.)
+      if (res.contactPart === null) passThroughs++;
       shots++;
     }
     expect(passThroughs).toBe(0);

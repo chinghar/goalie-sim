@@ -32,9 +32,11 @@ Three.js is Y-up. The only conversion is `toThree()` in `src/render/coords.ts`: 
 - Fixed step of 240 Hz (`DT = 1/240`). `step(sim, input)` advances exactly one tick.
 - The page runs an accumulator: real time multiplied by the slow-motion scale (1, 0.5, 0.25) is consumed in whole ticks. The renderer interpolates between the previous and current snapshot by the leftover fraction.
 - Each tick, in order: apply input to the goalie, advance the shooter, integrate the puck, detect collisions, classify the outcome, emit sound events.
-- Puck forces: gravity and quadratic air drag while airborne; kinetic friction while sliding on the ice. Semi-implicit Euler.
+- Puck forces: gravity and quadratic air drag while airborne, plus a small sideways curve from spin and, for wobbling or knuckling pucks, a seeded sinusoidal swerve; kinetic friction while sliding. Fast landings bounce off the ice; the boards and glass (a rounded rectangle) reflect the puck. Semi-implicit Euler.
+- Other skaters are static capsules: a screener beside the shot path, or a tipper/defender whose stick blade sits on the path and redirects the puck toward a seeded point. A one-timer's pass slides from the passer to the release point, ending on the release tick.
+- Goalie contacts rebound by part (restitution and friction per piece of equipment; the glove catches; the blocker steers to the corner).
 - Collision is swept. Each shape (goalie parts as oriented boxes, posts and crossbar as capsules) gives a convex signed distance. Along the tick's relative path (puck motion minus part motion), distance is convex in time: a golden-section search finds the minimum, then bisection finds the first contact time. The earliest contact across all shapes wins. Because the whole segment is tested, speed cannot tunnel through a part.
-- Outcomes: `save` (goalie touched it before any frame contact), `goal` (fully across the goal line inside the frame), `post` / `crossbar` (frame touched first, no goal), `miss` (past the goal line outside the frame, stopped, or timed out).
+- Outcomes: `goal` (fully across the goal line inside the frame, including off a rebound), else `save` (goalie touched it before any frame contact) or `post` / `crossbar` (frame touched first) once 0.4 s pass with no goal, else `miss` (past the goal line outside the frame, stopped, or timed out). The puck keeps moving after the result, for the replay.
 - Determinism: a seeded generator (mulberry32) is the only randomness. Trig and `atan2` are polynomial implementations in `src/sim/math.ts`; only `+ - * /` and `Math.sqrt` (IEEE correctly rounded) are used for physics.
 - Render snapshot: after each tick `writeSnapshot()` fills a preallocated `Float64Array`. The renderer keeps two and blends them without allocating.
 

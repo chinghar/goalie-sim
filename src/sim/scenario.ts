@@ -1,6 +1,6 @@
-import { type Difficulty, type PresetId, type ShotType, REFERENCE_HEIGHT_FT } from './config';
+import { type Difficulty, type PresetId, type PuckMotion, type ShotType, type Traffic, REFERENCE_HEIGHT_FT } from './config';
 
-/** A shot setup. Null fields are filled from the seed. */
+/** A shot setup. Null (or missing) fields are filled from the seed. */
 export interface Scenario {
   preset: PresetId;
   difficulty: Difficulty;
@@ -14,6 +14,10 @@ export interface Scenario {
   goalieHeightFt: number;
   /** Seconds before the shooter starts moving. The tutorial uses a long wait. */
   readySeconds?: number;
+  /** Other skaters in the play. */
+  traffic?: Traffic | null;
+  /** Clean, wobbling or knuckling puck. */
+  puckMotion?: PuckMotion | null;
 }
 
 export function makeScenario(preset: PresetId = 'slot', difficulty: Difficulty = 'medium'): Scenario {
@@ -26,5 +30,7 @@ export function makeScenario(preset: PresetId = 'slot', difficulty: Difficulty =
     target: null,
     handedness: null,
     goalieHeightFt: REFERENCE_HEIGHT_FT,
+    traffic: null,
+    puckMotion: null,
   };
 }

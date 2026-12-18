@@ -34,7 +34,11 @@ export const PUCK = {
 export type ShotType = 'wrist' | 'snap' | 'slap' | 'backhand';
 export const SHOT_TYPES: readonly ShotType[] = ['wrist', 'snap', 'slap', 'backhand'];
 export type Difficulty = 'easy' | 'medium' | 'hard';
-export type PresetId = 'point' | 'slot' | 'breakaway';
+export type PresetId = 'point' | 'slot' | 'breakaway' | 'oneTimer';
+export type Traffic = 'none' | 'screen' | 'tip' | 'deflection';
+export const TRAFFIC: readonly Traffic[] = ['none', 'screen', 'tip', 'deflection'];
+export type PuckMotion = 'clean' | 'wobble' | 'knuckle';
+export const PUCK_MOTIONS: readonly PuckMotion[] = ['clean', 'wobble', 'knuckle'];
 export type StanceId = 'standing' | 'crouch' | 'butterfly' | 'postL' | 'postR';
 
 export const PART_NAMES = ['padL', 'padR', 'torso', 'head', 'glove', 'blocker', 'blade', 'paddle'] as const;
@@ -132,6 +136,57 @@ export const DEFAULT_CONFIG = {
     iceFriction: 0.05, // kinetic friction coefficient, puck on ice
     frameRestitution: 0.5, // post and crossbar bounce
     stopSpeed: 0.5, // ft/s; slower pucks count as stopped
+    /** Sideways curve from spin: a = magnus * spin * (z x v). Small: about an inch over a slot shot. */
+    magnus: 0.0002,
+    iceRestitution: 0.25, // bounce off the ice when landing fast enough
+    iceBounceMinVz: 4, // ft/s of downward speed needed to bounce rather than settle
+    iceBounceKeep: 0.9, // horizontal speed kept on an ice bounce
+    spinBounceKick: 0.002, // sideways kick on an ice bounce, per (rad/s of spin * ft/s of impact)
+    boardRestitution: 0.6,
+    boardFriction: 0.85, // tangential speed kept off the boards
+  },
+  /** Spin (rad/s about the vertical) by shot type; the sign follows the shooter's hand. */
+  spin: { wrist: 70, snap: 60, slap: 45, backhand: 30 } as Record<ShotType, number>,
+  /** Puck motion: sideways (and 0.6x vertical) swerve of amplitude `amp` ft at `w` rad/s while airborne. */
+  puckMotion: {
+    clean: { amp: 0, w: 0 },
+    wobble: { amp: 0.12, w: 22 },
+    knuckle: { amp: 0.45, w: 11 },
+    vertFrac: 0.6,
+  },
+  /** Equipment response on contact: restitution e and tangential friction mu. The glove catches. */
+  equipment: {
+    padL: { e: 0.35, mu: 0.35 },
+    padR: { e: 0.35, mu: 0.35 },
+    torso: { e: 0.08, mu: 0.6 },
+    head: { e: 0.3, mu: 0.4 },
+    glove: { e: 0, mu: 1 },
+    blocker: { e: 0.45, mu: 0.3 },
+    blade: { e: 0.5, mu: 0.3 },
+    paddle: { e: 0.3, mu: 0.4 },
+    /** The blocker steers rebounds toward the goalie's right, as a fraction of impact speed. */
+    blockerSteer: 0.35,
+    /** Minimum speed a rebound leaves a part with, along the contact normal. */
+    minSeparation: 1,
+  },
+  /** Other skaters: screens, tips, deflections, the one-timer passer. */
+  traffic: {
+    chance: { easy: 0, medium: 0.25, hard: 0.45 } as Record<Difficulty, number>,
+    bodyRadius: 0.75,
+    bodyHeight: 5.6,
+    bodyRestitution: 0.25,
+    bladeHalfLength: 0.6,
+    bladeRadius: 0.12,
+    screenDist: [5, 9] as const, // ft out from the goal line
+    screenGap: 0.25, // ft of clearance between the shot path and the screener's body
+    tipDist: [7, 11] as const,
+    tipSpeedKeep: 0.8,
+    tipNoise: 0.8, // ft of spread on the tipped target
+    deflectFrac: [0.35, 0.6] as const, // fraction of the way from release to goal line
+    deflectSpeedKeep: 0.65,
+    deflectNoise: [3, 1.5] as const, // ft of spread across and up
+    /** Puck motion chances (wobble, knuckle) by difficulty; the rest are clean. */
+    motionChance: { easy: [0, 0], medium: [0.15, 0.05], hard: [0.2, 0.1] } as Record<Difficulty, readonly [number, number]>,
   },
   goalie: {
     heightFt: REFERENCE_HEIGHT_FT,
@@ -200,6 +255,12 @@ export const DEFAULT_CONFIG = {
       approach: [-38, 0], approachJitterY: 10, approachSpeed: 26,
       types: ['wrist', 'snap', 'backhand'],
     },
+    // One-timer: `approach` is the passer's offset from the release point (y flips to the far side), speed is the pass.
+    oneTimer: {
+      release: [70, 14], mirrorY: true, jitter: [3, 3],
+      approach: [-6, -28], approachJitterY: 4, approachSpeed: 55,
+      types: ['slap', 'snap', 'wrist'],
+    },
   } as Record<PresetId, {
     release: readonly [number, number]; mirrorY: boolean; jitter: readonly [number, number];
     approach: readonly [number, number]; approachJitterY: number; approachSpeed: number;
@@ -207,11 +268,22 @@ export const DEFAULT_CONFIG = {
   }>,
   timing: {
     timeoutSeconds: 3, // after release with no result: miss
-    framePendingSeconds: 0.4, // after a post or crossbar hit, time allowed for it to still go in
+    framePendingSeconds: 0.4, // after a goalie, post or crossbar touch, time allowed for it to still go in
     holdSeconds: 1.0, // after the result, before the shot is done
   },
   minMph: 20,
   maxMph: 120,
+  /** Expected-goal model (this simulator's estimate, not real-world data): logistic in these terms. */
+  xg: {
+    base: 0.2,
+    perFt: -0.075, // per ft of distance to the net center
+    perDegree: -0.018, // per degree off the center line
+    perMph: 0.012, // per mph above 70
+    type: { wrist: 0, snap: 0.1, slap: 0.05, backhand: -0.2 } as Record<ShotType, number>,
+    traffic: { none: 0, screen: 0.6, tip: 0.8, deflection: 0.5 } as Record<Traffic, number>,
+    motion: { clean: 0, wobble: 0.1, knuckle: 0.35 } as Record<PuckMotion, number>,
+    oneTimer: 0.5,
+  },
 };
 
 export type SimConfig = typeof DEFAULT_CONFIG;

@@ -2,7 +2,7 @@ import { useFrame } from '@react-three/fiber';
 import { useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { DEFAULT_CONFIG, HEAD, PART_COUNT, TORSO, PART_NAMES, PUCK, type PartName } from '../sim/config';
-import { S_GOALIE, S_PARTS, S_PUCK, S_SHOOTER } from '../sim/snapshot';
+import { MAX_SKATERS, S_GOALIE, S_PARTS, S_PUCK, S_PUCK_TILT, S_SHOOTER, S_SKATERS, SKATER_FIELDS } from '../sim/snapshot';
 import { session } from '../ui/session';
 import { useStore } from '../ui/store';
 import { toThree } from './coords';
@@ -65,7 +65,11 @@ export function Puck() {
   const ref = useRef<THREE.Mesh>(null);
   useFrame(() => {
     const v = session.view;
-    if (ref.current) toThree(v[S_PUCK], v[S_PUCK + 1], v[S_PUCK + 2], ref.current.position);
+    const m = ref.current;
+    if (!m) return;
+    toThree(v[S_PUCK], v[S_PUCK + 1], v[S_PUCK + 2], m.position);
+    // Wobble tilt (zero for a clean puck).
+    m.rotation.set(v[S_PUCK_TILT], 0, v[S_PUCK_TILT + 1]);
   });
   return <mesh ref={ref} geometry={puckGeo} material={puckMat} castShadow />;
 }
@@ -138,8 +142,8 @@ export function Shooter() {
     swing.current.rotation.set(0, ps * dragMax * w + ps * 0.6 * follow, liftMax * w + (type === 2 ? 1.2 : 0.9) * follow);
     torso.current.rotation.y = -ps * 0.35 * w + ps * 0.3 * follow;
 
-    // Stride while skating in.
-    const stride = phase === 1 ? Math.sin(prog * 14) * 0.35 : 0;
+    // Stride while skating in (a one-timer shooter stands and waits for the pass).
+    const stride = phase === 1 && v[S_SHOOTER + 8] === 1 ? Math.sin(prog * 14) * 0.35 : 0;
     legL.current.rotation.z = stride;
     legR.current.rotation.z = -stride;
   });
@@ -189,5 +193,78 @@ export function Shooter() {
         </group>
       </group>
     </group>
+  );
+}
+
+// Other skaters (screen, tip, passer, defender): static bodies, sticks reaching to a blade point.
+const DEFENDER = new THREE.MeshStandardMaterial({ color: '#e9edf2', roughness: 0.8 });
+const UP = new THREE.Vector3(0, 1, 0);
+
+function Skater({ slot }: { slot: number }) {
+  const root = useRef<THREE.Group>(null);
+  const jersey = useRef<THREE.Mesh>(null);
+  const stick = useRef<THREE.Mesh>(null);
+  const blade = useRef<THREE.Mesh>(null);
+  const tmp = useMemo(() => ({ hands: new THREE.Vector3(), tip: new THREE.Vector3(), dir: new THREE.Vector3() }), []);
+  useFrame(() => {
+    const v = session.view;
+    const o = S_SKATERS + slot * SKATER_FIELDS;
+    const role = v[o + 4];
+    const g = root.current, st = stick.current, bl = blade.current, j = jersey.current;
+    if (!g || !st || !bl || !j) return;
+    const on = role !== 0;
+    g.visible = on; st.visible = on; bl.visible = on;
+    if (!on) return;
+    const fc = v[o + 2], fs = v[o + 3];
+    toThree(v[o], v[o + 1], 0, g.position);
+    g.rotation.y = Math.atan2(fs, fc);
+    j.material = role === 4 ? DEFENDER : SH.jersey;
+    // Stick: from the hands (in front of the chest) to the blade point.
+    toThree(v[o] + fc * 0.7, v[o + 1] + fs * 0.7, 3.0, tmp.hands);
+    toThree(v[o + 6], v[o + 7], v[o + 8], tmp.tip);
+    tmp.dir.subVectors(tmp.tip, tmp.hands);
+    const len = tmp.dir.length();
+    st.position.addVectors(tmp.hands, tmp.tip).multiplyScalar(0.5);
+    st.scale.set(1, len, 1);
+    st.quaternion.setFromUnitVectors(UP, tmp.dir.normalize());
+    bl.position.copy(tmp.tip);
+    bl.rotation.y = g.rotation.y + Math.PI / 2;
+  });
+  return (
+    <>
+      <group ref={root}>
+        <mesh position={[0, 1.3, -0.35]} castShadow>
+          <boxGeometry args={[0.45, 2.6, 0.4]} />
+          <primitive object={SH.pants} attach="material" />
+        </mesh>
+        <mesh position={[0, 1.3, 0.35]} castShadow>
+          <boxGeometry args={[0.45, 2.6, 0.4]} />
+          <primitive object={SH.pants} attach="material" />
+        </mesh>
+        <mesh ref={jersey} position={[0.05, 3.55, 0]} rotation-z={-0.15} castShadow material={SH.jersey}>
+          <boxGeometry args={[0.85, 1.9, 1.45]} />
+        </mesh>
+        <mesh position={[0.2, 4.85, 0]} castShadow>
+          <sphereGeometry args={[0.42, 16, 12]} />
+          <primitive object={SH.helmet} attach="material" />
+        </mesh>
+      </group>
+      <mesh ref={stick} castShadow>
+        <boxGeometry args={[0.1, 1, 0.07]} />
+        <primitive object={SH.stick} attach="material" />
+      </mesh>
+      <mesh ref={blade} castShadow>
+        <boxGeometry args={[0.95, 0.25, 0.06]} />
+        <primitive object={SH.tape} attach="material" />
+      </mesh>
+    </>
+  );
+}
+
+export function Skaters() {
+  return (
+    <>
+      {Array.from({ length: MAX_SKATERS }, (_, i) => <Skater key={i} slot={i} />)}
+    </>
   );
 }

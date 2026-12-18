@@ -1,4 +1,4 @@
-export type SimEventKind = 'stick' | 'puck' | 'post' | 'skate' | 'net';
+export type SimEventKind = 'stick' | 'puck' | 'post' | 'skate' | 'net' | 'board';
 
 export interface SimEvent {
   tick: number;

@@ -1,12 +1,15 @@
-import { DEFAULT_CONFIG, GLOVE, NET, PART_COUNT, PART_NAMES, PUCK, RINK, TICK_HZ, type PartName, type ShotType, type SimConfig } from './config';
+import {
+  DEFAULT_CONFIG, DT, GLOVE, BLOCKER, MPH_TO_FPS, NET, PART_COUNT, PART_NAMES, PUCK, RINK, TICK_HZ,
+  type PartName, type PuckMotion, type ShotType, type SimConfig, type Traffic,
+} from './config';
 import type { SimEvent } from './events';
 import { createGoalie, updateGoalie, type GoalieState } from './goalie';
 import type { InputState } from './input';
-import { integratePuck, launchPuck, PUCK_REST_Z, type Puck } from './puck';
+import { boardBounce, integratePuck, launchPuck, makePuck, PUCK_REST_Z, type Puck } from './puck';
 import { createRng } from './rng';
 import type { Scenario } from './scenario';
-import { capsuleNormal, makeCapsule, sweep, type Capsule } from './shapes';
-import { resolveShot, type ResolvedShot } from './shot';
+import { boxNormal, capsuleNormal, makeCapsule, sweep, type Box, type Capsule } from './shapes';
+import { redirectVelocity, resolveShot, type ResolvedShot } from './shot';
 
 export type Outcome = 'save' | 'goal' | 'post' | 'crossbar' | 'miss';
 export type Phase = 'ready' | 'approach' | 'windup' | 'flight' | 'resolved' | 'done';
@@ -16,7 +19,7 @@ export interface ShotResult {
   shotType: ShotType;
   handedness: 'L' | 'R';
   speedMph: number;
-  /** Where the shot was headed on the goal-line plane (y across, z up), or null if it never got there. */
+  /** Where the shot went on the goal-line plane (y across, z up): where a goal crossed, else where it was headed. Null if it never got there. */
   netY: number | null;
   netZ: number | null;
   /** Ticks from release to the goalie's first input change, or null if none. */
@@ -24,6 +27,20 @@ export interface ShotResult {
   releaseTick: number;
   resolvedTick: number;
   contactPart: PartName | null;
+  traffic: Traffic;
+  puckMotion: PuckMotion;
+  oneTimer: boolean;
+  distanceFt: number;
+  angleDeg: number;
+  /** This simulator's expected-goal estimate. */
+  xg: number;
+  /** The goalie stopped it without catching it; speed (mph) it came off the equipment. */
+  rebound: boolean;
+  reboundMph: number;
+  /** A tip or deflection changed the puck's direction. */
+  redirected: boolean;
+  /** Flight time from release to the goal line with no goalie, seconds, or null. */
+  flightSeconds: number | null;
 }
 
 export interface SimOptions {
@@ -43,17 +60,27 @@ export interface Sim {
   puck: Puck;
   phase: Phase;
   outcome: Outcome | null;
-  frameHit: 'post' | 'crossbar' | null;
-  frameHitTick: number;
+  /** First thing the puck touched among goalie and frame: decides save vs post/crossbar if no goal follows. */
+  firstContact: 'save' | 'post' | 'crossbar' | null;
+  pendingTick: number;
   resolvedTick: number;
   contactPart: number; // index into PART_NAMES, -1 if none
+  caught: boolean;
+  reboundSpeed: number; // ft/s off the goalie after the first touch
+  redirected: boolean;
   input: InputState;
   releaseInput: InputState;
   reactionTick: number;
-  /** Fractional tick at which the puck center first crossed the goal line, or -1. */
+  /** Fractional tick at which the puck center first crossed the goal line, or -1; and where. */
   lineCrossTick: number;
+  crossY: number;
+  crossZ: number;
   events: SimEvent[];
   frame: Capsule[]; // left post, right post, crossbar
+  bodies: Capsule[]; // other skaters
+  blade: Capsule | null;
+  /** Goalie at the release tick: position, yaw and part boxes (for coverage and positioning analysis). */
+  atRelease: { x: number; y: number; alpha: number; boxes: Box[] } | null;
 }
 
 export function createSim(scenario: Scenario, seed: number, opts: SimOptions = {}): Sim {
@@ -61,20 +88,30 @@ export function createSim(scenario: Scenario, seed: number, opts: SimOptions = {
   const rng = createRng(seed);
   const shot = resolveShot(cfg, scenario, rng);
   const gx = RINK.goalLineX, hw = NET.halfWidth, pr = NET.postRadius, top = NET.height + pr;
+  const T = cfg.traffic;
+  const bodies = shot.skaters
+    .filter((k) => k.role !== 'passer')
+    .map((k) => makeCapsule(k.x, k.y, T.bodyRadius, k.x, k.y, T.bodyHeight - T.bodyRadius, T.bodyRadius));
+  const b = shot.blade;
+  const hl = T.bladeHalfLength;
   return {
     cfg, scenario, seed: seed >>> 0, tick: 0, shot,
     goalie: createGoalie(cfg, scenario.goalieHeightFt),
     hasGoalie: !opts.noGoalie,
-    puck: { x: shot.start.x, y: shot.start.y, z: PUCK_REST_Z, vx: 0, vy: 0, vz: 0, onIce: true },
-    phase: 'ready', outcome: null, frameHit: null, frameHitTick: -1, resolvedTick: -1, contactPart: -1,
+    puck: makePuck(shot.start.x, shot.start.y),
+    phase: 'ready', outcome: null, firstContact: null, pendingTick: -1, resolvedTick: -1, contactPart: -1,
+    caught: false, reboundSpeed: 0, redirected: false,
     input: { keys: 0, aimLat: 0, aimH: 0 },
     releaseInput: { keys: 0, aimLat: 0, aimH: 0 },
-    reactionTick: -1, lineCrossTick: -1, events: [],
+    reactionTick: -1, lineCrossTick: -1, crossY: 0, crossZ: 0, events: [],
     frame: [
       makeCapsule(gx, -hw - pr, 0, gx, -hw - pr, top, pr),
       makeCapsule(gx, hw + pr, 0, gx, hw + pr, top, pr),
       makeCapsule(gx, -hw - pr, top, gx, hw + pr, top, pr),
     ],
+    bodies,
+    blade: b ? makeCapsule(b.x - b.ux * hl, b.y - b.uy * hl, b.z, b.x + b.ux * hl, b.y + b.uy * hl, b.z, T.bladeRadius) : null,
+    atRelease: null,
   };
 }
 
@@ -86,6 +123,23 @@ function resolve(sim: Sim, outcome: Outcome, tick: number): void {
 }
 
 const nrm = new Float64Array(3);
+const vel = new Float64Array(3);
+
+/** Puck position before release: carried by the shooter, or passed across for a one-timer. */
+function carry(sim: Sim, t: number): void {
+  const shot = sim.shot, pk = sim.puck;
+  let f: number;
+  if (shot.oneTimer) {
+    const passStart = shot.releaseTick - shot.passTicks;
+    f = t <= passStart ? 0 : (t - passStart) / shot.passTicks;
+  } else {
+    f = t < shot.readyTicks ? 0 : (t - shot.readyTicks) / Math.max(1, shot.approachTicks);
+  }
+  if (f > 1) f = 1;
+  pk.x = shot.start.x + (shot.release.x - shot.start.x) * f;
+  pk.y = shot.start.y + (shot.release.y - shot.start.y) * f;
+  pk.z = PUCK_REST_Z;
+}
 
 /** Advance exactly one tick (1/240 s) with the given input. */
 export function step(sim: Sim, input: InputState): void {
@@ -105,56 +159,82 @@ export function step(sim: Sim, input: InputState): void {
     if (input.keys !== ri.keys || Math.abs(input.aimLat - ri.aimLat) + Math.abs(input.aimH - ri.aimH) > thr) sim.reactionTick = t;
   }
 
-  // Shooter carries the puck until release.
   const approachEnd = shot.readyTicks + shot.approachTicks;
   if (t < shot.releaseTick) {
     if (t < shot.readyTicks) sim.phase = 'ready';
     else if (t < approachEnd) {
       sim.phase = 'approach';
-      if (t === shot.readyTicks) sim.events.push({ tick: t, kind: 'skate', strength: 0.4 });
+      if (t === shot.readyTicks && !shot.oneTimer) sim.events.push({ tick: t, kind: 'skate', strength: 0.4 });
     } else sim.phase = 'windup';
-    const f = t < shot.readyTicks ? 0 : t >= approachEnd ? 1 : (t - shot.readyTicks) / shot.approachTicks;
-    pk.x = shot.start.x + (shot.release.x - shot.start.x) * f;
-    pk.y = shot.start.y + (shot.release.y - shot.start.y) * f;
-    pk.z = PUCK_REST_Z;
+    if (shot.oneTimer && t === shot.releaseTick - shot.passTicks) sim.events.push({ tick: t, kind: 'stick', strength: 0.35 });
+    carry(sim, t);
     sim.tick++;
     return;
   }
   if (t === shot.releaseTick) {
     pk.x = shot.release.x; pk.y = shot.release.y; pk.z = PUCK_REST_Z;
-    launchPuck(pk, shot.launch.vx, shot.launch.vy, shot.launch.vz);
+    launchPuck(pk, shot.launch.vx, shot.launch.vy, shot.launch.vz, shot.spin, shot.wob.amp, shot.wob.w, shot.wob.p, cfg.puckMotion.vertFrac);
     sim.phase = 'flight';
     sim.events.push({ tick: t, kind: 'stick', strength: cfg.shots[shot.type].stickStrength });
+    const g = sim.goalie;
+    sim.atRelease = { x: g.x, y: g.y, alpha: g.alpha, boxes: g.boxes.map((b) => ({ ...b })) };
   }
 
-  if (sim.phase === 'flight') flightTick(sim, t);
-  else afterResultTick(sim);
+  if (!sim.caught) flightTick(sim, t);
+  else {
+    // Caught: the puck rides in the glove.
+    const g = sim.goalie;
+    pk.x = g.world[GLOVE * 3]; pk.y = g.world[GLOVE * 3 + 1]; pk.z = g.world[GLOVE * 3 + 2];
+  }
+  if (sim.outcome === 'goal') {
+    const back = RINK.goalLineX + NET.depth - PUCK.radius;
+    if (pk.x > back) { pk.x = back; pk.vx = 0; pk.vy = 0; }
+  }
 
   if (sim.phase === 'flight') {
     const rel = t - shot.releaseTick;
     const sp2 = pk.vx * pk.vx + pk.vy * pk.vy + pk.vz * pk.vz;
     const stop = cfg.physics.stopSpeed;
-    if (sim.frameHit && t - sim.frameHitTick > cfg.timing.framePendingSeconds * TICK_HZ) resolve(sim, sim.frameHit, t);
-    else if ((pk.onIce && sp2 < stop * stop) || rel > cfg.timing.timeoutSeconds * TICK_HZ) resolve(sim, sim.frameHit ?? 'miss', t);
+    if (sim.firstContact && t - sim.pendingTick > cfg.timing.framePendingSeconds * TICK_HZ) resolve(sim, sim.firstContact, t);
+    else if ((pk.onIce && sp2 < stop * stop) || rel > cfg.timing.timeoutSeconds * TICK_HZ) resolve(sim, sim.firstContact ?? 'miss', t);
   }
   if (sim.phase === 'resolved' && t - sim.resolvedTick >= cfg.timing.holdSeconds * TICK_HZ) sim.phase = 'done';
   sim.tick++;
 }
 
+function firstTouch(sim: Sim, kind: 'save' | 'post' | 'crossbar', t: number): void {
+  if (sim.firstContact) return;
+  sim.firstContact = kind;
+  sim.pendingTick = t;
+}
+
+/**
+ * Move the puck one tick and handle the earliest contact along its path. Runs after the result too
+ * (the puck keeps bouncing for the replay); resolve() ignores outcomes once one is set.
+ */
 function flightTick(sim: Sim, t: number): void {
   const pk = sim.puck;
+  const cfg = sim.cfg;
   const R = PUCK.radius;
   const x0 = pk.x, y0 = pk.y, z0 = pk.z;
-  const landed = integratePuck(pk, sim.cfg.physics);
-  if (landed) sim.events.push({ tick: t, kind: 'puck', strength: 0.15 });
+  const wasOnIce = pk.onIce;
+  const landed = integratePuck(pk, cfg.physics, cfg.puckMotion.vertFrac);
+  if (landed && !wasOnIce) sim.events.push({ tick: t, kind: 'puck', strength: 0.15 });
+  const board = boardBounce(pk, cfg.physics);
+  if (board > 5) sim.events.push({ tick: t, kind: 'board', strength: Math.min(1, board / 80) });
   const x1 = pk.x, y1 = pk.y, z1 = pk.z;
   const gx = RINK.goalLineX;
 
-  if (sim.lineCrossTick < 0 && x0 < gx && x1 >= gx) sim.lineCrossTick = t + (gx - x0) / (x1 - x0);
+  if (sim.lineCrossTick < 0 && x0 < gx && x1 >= gx) {
+    const f = (gx - x0) / (x1 - x0);
+    sim.lineCrossTick = t + f;
+    sim.crossY = y0 + (y1 - y0) * f;
+    sim.crossZ = z0 + (z1 - z0) * f;
+  }
 
   // Earliest event along this tick's path.
   let bestT = 2;
-  let bestKind = 0; // 1 goalie, 2 frame, 3 goal, 4 miss
+  let bestKind = 0; // 1 goalie, 2 frame, 3 goal, 4 miss, 5 skater body, 6 blade
   let bestIdx = -1;
   if (sim.hasGoalie) {
     const g = sim.goalie;
@@ -164,12 +244,27 @@ function flightTick(sim: Sim, t: number): void {
       const oy = g.world[i * 3 + 1] - g.prevWorld[i * 3 + 1];
       const oz = g.world[i * 3 + 2] - g.prevWorld[i * 3 + 2];
       const tt = sweep(g.boxes[i], x0 + ox, y0 + oy, z0 + oz, x1, y1, z1, R);
-      if (tt >= 0 && tt < bestT) { bestT = tt; bestKind = 1; bestIdx = i; }
+      if (tt < 0 || tt >= bestT) continue;
+      if (tt === 0) {
+        // Already touching: ignore if the puck is moving away (leaving after a rebound).
+        boxNormal(g.boxes[i], x0 + ox, y0 + oy, z0 + oz, nrm);
+        const rvx = pk.vx - ox / DT, rvy = pk.vy - oy / DT, rvz = pk.vz - oz / DT;
+        if (rvx * nrm[0] + rvy * nrm[1] + rvz * nrm[2] >= 0) continue;
+      }
+      bestT = tt; bestKind = 1; bestIdx = i;
     }
   }
   for (let i = 0; i < 3; i++) {
     const tt = sweep(sim.frame[i], x0, y0, z0, x1, y1, z1, R);
     if (tt >= 0 && tt < bestT) { bestT = tt; bestKind = 2; bestIdx = i; }
+  }
+  for (let i = 0; i < sim.bodies.length; i++) {
+    const tt = sweep(sim.bodies[i], x0, y0, z0, x1, y1, z1, R);
+    if (tt >= 0 && tt < bestT) { bestT = tt; bestKind = 5; bestIdx = i; }
+  }
+  if (sim.blade && !sim.redirected) {
+    const tt = sweep(sim.blade, x0, y0, z0, x1, y1, z1, R);
+    if (tt >= 0 && tt < bestT) { bestT = tt; bestKind = 6; }
   }
   const goalX = gx + RINK.goalLineHalfWidth + R;
   if (x0 < goalX && x1 >= goalX) {
@@ -183,74 +278,120 @@ function flightTick(sim: Sim, t: number): void {
     if (tt < bestT) { bestT = tt; bestKind = 4; }
   }
   if (bestKind === 0) return;
-
-  const cx = x0 + (x1 - x0) * bestT, cy = y0 + (y1 - y0) * bestT, cz = z0 + (z1 - z0) * bestT;
-  if (bestKind === 1) {
-    pk.x = cx; pk.y = cy; pk.z = cz;
-    const speed = Math.sqrt(pk.vx * pk.vx + pk.vy * pk.vy + pk.vz * pk.vz);
-    pk.vx = 0; pk.vy = 0; pk.vz = pk.vz < 0 ? pk.vz : 0;
-    pk.onIce = pk.z <= PUCK_REST_Z;
-    sim.contactPart = bestIdx;
-    sim.events.push({ tick: t, kind: 'puck', strength: Math.min(1, speed / 140) });
-    resolve(sim, sim.frameHit ?? 'save', t);
-  } else if (bestKind === 2) {
-    const cap = sim.frame[bestIdx];
-    capsuleNormal(cap, cx, cy, cz, nrm);
-    const e = sim.cfg.physics.frameRestitution;
-    const vn = pk.vx * nrm[0] + pk.vy * nrm[1] + pk.vz * nrm[2];
-    if (vn < 0) {
-      pk.vx -= (1 + e) * vn * nrm[0];
-      pk.vy -= (1 + e) * vn * nrm[1];
-      pk.vz -= (1 + e) * vn * nrm[2];
-    }
-    // Place at contact, nudged out so the next sweep starts clear.
-    pk.x = cx + nrm[0] * 1e-3; pk.y = cy + nrm[1] * 1e-3; pk.z = cz + nrm[2] * 1e-3;
-    if (pk.z < PUCK_REST_Z) pk.z = PUCK_REST_Z;
-    pk.onIce = pk.z <= PUCK_REST_Z + 1e-6 && pk.vz <= 0;
-    if (!sim.frameHit) { sim.frameHit = bestIdx === 2 ? 'crossbar' : 'post'; sim.frameHitTick = t; }
-    sim.events.push({ tick: t, kind: 'post', strength: Math.min(1, Math.abs(vn) / 100) });
-  } else if (bestKind === 3) {
-    sim.events.push({ tick: t, kind: 'net', strength: 0.6 });
-    resolve(sim, 'goal', t);
-  } else {
-    resolve(sim, sim.frameHit ?? 'miss', t);
-  }
-}
-
-/** After the result: no more scoring. The puck settles for the replay. */
-function afterResultTick(sim: Sim): void {
-  const pk = sim.puck;
-  if (sim.outcome === 'save' || (sim.contactPart >= 0)) {
-    if (sim.contactPart === GLOVE) {
-      // Caught: the puck rides in the glove.
-      const g = sim.goalie;
-      pk.x = g.world[GLOVE * 3]; pk.y = g.world[GLOVE * 3 + 1]; pk.z = g.world[GLOVE * 3 + 2];
-      return;
-    }
-    pk.vx = 0; pk.vy = 0;
-    integratePuck(pk, sim.cfg.physics);
+  if (bestKind === 4) {
+    resolve(sim, sim.firstContact ?? 'miss', t);
     return;
   }
-  integratePuck(pk, sim.cfg.physics);
-  const back = RINK.goalLineX + NET.depth - PUCK.radius;
-  if (sim.outcome === 'goal' && pk.x > back) { pk.x = back; pk.vx = 0; pk.vy = 0; }
-  const end = RINK.halfLength - PUCK.radius;
-  if (pk.x > end) { pk.x = end; pk.vx = 0; pk.vy = 0; }
+
+  const cx = x0 + (x1 - x0) * bestT, cy = y0 + (y1 - y0) * bestT, cz = z0 + (z1 - z0) * bestT;
+  if (bestKind === 3) {
+    if (!sim.outcome) sim.events.push({ tick: t, kind: 'net', strength: 0.6 });
+    resolve(sim, 'goal', t);
+    return;
+  }
+  const speed = Math.sqrt(pk.vx * pk.vx + pk.vy * pk.vy + pk.vz * pk.vz);
+  if (bestKind === 6) {
+    // Tip or deflection: the puck leaves the blade toward the redirect point.
+    const rd = sim.shot.redirect!;
+    redirectVelocity(cfg, cx, cy, cz, speed * rd.keep, rd.y, rd.z, vel);
+    pk.x = cx; pk.y = cy; pk.z = cz < PUCK_REST_Z ? PUCK_REST_Z : cz;
+    launchPuck(pk, vel[0], vel[1], vel[2]);
+    if (pk.z > PUCK_REST_Z + 1e-6) pk.onIce = false;
+    sim.redirected = true;
+    sim.events.push({ tick: t, kind: 'stick', strength: 0.3 });
+    return;
+  }
+
+  let e: number, mu: number;
+  let pvx = 0, pvy = 0, pvz = 0; // velocity of what was hit
+  const g = sim.goalie;
+  if (bestKind === 1) {
+    const i = bestIdx;
+    pvx = (g.world[i * 3] - g.prevWorld[i * 3]) / DT;
+    pvy = (g.world[i * 3 + 1] - g.prevWorld[i * 3 + 1]) / DT;
+    pvz = (g.world[i * 3 + 2] - g.prevWorld[i * 3 + 2]) / DT;
+    if (sim.contactPart < 0) sim.contactPart = i;
+    firstTouch(sim, 'save', t);
+    sim.events.push({ tick: t, kind: 'puck', strength: Math.min(1, speed / 140) });
+    if (i === GLOVE && !sim.outcome) {
+      pk.x = cx; pk.y = cy; pk.z = cz;
+      pk.vx = 0; pk.vy = 0; pk.vz = 0;
+      sim.caught = true;
+      resolve(sim, sim.firstContact!, t);
+      return;
+    }
+    boxNormal(g.boxes[i], cx, cy, cz, nrm);
+    const q = cfg.equipment[PART_NAMES[i]];
+    e = q.e; mu = q.mu;
+  } else if (bestKind === 2) {
+    capsuleNormal(sim.frame[bestIdx], cx, cy, cz, nrm);
+    e = cfg.physics.frameRestitution; mu = 0;
+    firstTouch(sim, bestIdx === 2 ? 'crossbar' : 'post', t);
+  } else {
+    capsuleNormal(sim.bodies[bestIdx], cx, cy, cz, nrm);
+    e = cfg.traffic.bodyRestitution; mu = 0.3;
+    sim.events.push({ tick: t, kind: 'puck', strength: Math.min(1, speed / 160) });
+  }
+
+  // Bounce: relative velocity, restitution along the normal, friction along the surface.
+  let rx = pk.vx - pvx, ry = pk.vy - pvy, rz = pk.vz - pvz;
+  const vn = rx * nrm[0] + ry * nrm[1] + rz * nrm[2];
+  if (vn < 0) {
+    const tx = rx - vn * nrm[0], ty = ry - vn * nrm[1], tz = rz - vn * nrm[2];
+    let out = -vn * e;
+    if (bestKind === 1 && out < cfg.equipment.minSeparation) out = cfg.equipment.minSeparation;
+    rx = tx * (1 - mu) + out * nrm[0];
+    ry = ty * (1 - mu) + out * nrm[1];
+    rz = tz * (1 - mu) + out * nrm[2];
+    if (bestKind === 1 && bestIdx === BLOCKER) {
+      const steer = cfg.equipment.blockerSteer * -vn;
+      rx += g.rx * steer; ry += g.ry * steer;
+    }
+    if (bestKind === 2) sim.events.push({ tick: t, kind: 'post', strength: Math.min(1, -vn / 100) });
+  }
+  pk.vx = rx + pvx; pk.vy = ry + pvy; pk.vz = rz + pvz;
+  pk.wobA = 0;
+  // Place at contact, nudged out so the next sweep starts clear.
+  pk.x = cx + nrm[0] * 1e-3; pk.y = cy + nrm[1] * 1e-3; pk.z = cz + nrm[2] * 1e-3;
+  if (pk.z < PUCK_REST_Z) pk.z = PUCK_REST_Z;
+  pk.onIce = pk.z <= PUCK_REST_Z + 1e-6 && pk.vz <= 0;
+  if (pk.onIce) pk.vz = 0;
+  if (bestKind === 1 && sim.reboundSpeed === 0) sim.reboundSpeed = Math.sqrt(pk.vx * pk.vx + pk.vy * pk.vy + pk.vz * pk.vz);
+}
+
+/** Seconds from release until the no-goalie path reaches the goal line (re-flown once per result), or null. */
+function ghostSeconds(sim: Sim): number | null {
+  const ghost = createSim(sim.scenario, sim.seed, { config: sim.cfg, noGoalie: true });
+  const none: InputState = { keys: 0, aimLat: 0, aimH: 0 };
+  const end = ghost.shot.releaseTick + sim.cfg.timing.timeoutSeconds * TICK_HZ;
+  while (ghost.lineCrossTick < 0 && ghost.tick < end && ghost.phase !== 'done') step(ghost, none);
+  return ghost.lineCrossTick >= 0 ? (ghost.lineCrossTick - ghost.shot.releaseTick) * DT : null;
 }
 
 export function getResult(sim: Sim): ShotResult | null {
   if (!sim.outcome) return null;
   const s = sim.shot;
+  const crossed = sim.outcome === 'goal' && sim.lineCrossTick >= 0;
   return {
     outcome: sim.outcome,
     shotType: s.type,
     handedness: s.handedness,
     speedMph: s.speedMph,
-    netY: s.predicted ? s.predicted.y : null,
-    netZ: s.predicted ? s.predicted.z : null,
+    netY: crossed ? sim.crossY : s.predicted ? s.predicted.y : null,
+    netZ: crossed ? sim.crossZ : s.predicted ? s.predicted.z : null,
     reactionTicks: sim.reactionTick >= 0 ? sim.reactionTick - s.releaseTick : null,
     releaseTick: s.releaseTick,
     resolvedTick: sim.resolvedTick,
     contactPart: sim.contactPart >= 0 ? PART_NAMES[sim.contactPart] : null,
+    traffic: s.traffic,
+    puckMotion: s.puckMotion,
+    oneTimer: s.oneTimer,
+    distanceFt: s.distanceFt,
+    angleDeg: s.angleDeg,
+    xg: s.xg,
+    rebound: sim.contactPart >= 0 && !sim.caught,
+    reboundMph: sim.reboundSpeed / MPH_TO_FPS,
+    redirected: sim.redirected,
+    flightSeconds: s.predicted ? ghostSeconds(sim) : null,
   };
 }

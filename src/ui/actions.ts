@@ -19,6 +19,8 @@ export function currentScenario(): Scenario {
     release: setup.release,
     target: setup.target,
     handedness: setup.handedness === 'auto' ? null : setup.handedness,
+    traffic: setup.traffic === 'auto' ? null : setup.traffic,
+    puckMotion: setup.puckMotion === 'auto' ? null : setup.puckMotion,
     goalieHeightFt: settings.heightFt,
   };
 }

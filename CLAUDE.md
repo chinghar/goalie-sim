@@ -4,7 +4,7 @@ First-person hockey goalie simulator in the browser. See `docs/FEATURES.md` (all
 
 ## Current milestone
 
-Milestone 1: Core Simulator. Do not start Milestone 2 or later without the owner's approval.
+Milestone 2: Training and Stats (approved 2026-12-17). Milestone 1 is built. Do not start Milestone 3 or later without the owner's approval.
 
 ## Critical rules
 

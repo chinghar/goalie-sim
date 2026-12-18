@@ -5,6 +5,9 @@ import { useStore } from './store';
 
 const LABEL = { save: 'SAVE', goal: 'GOAL', post: 'POST', crossbar: 'CROSSBAR', miss: 'MISS' } as const;
 const TYPE = { wrist: 'Wrist shot', snap: 'Snap shot', slap: 'Slap shot', backhand: 'Backhand' } as const;
+const TRAFFIC = { none: '', screen: 'screened', tip: 'tipped', deflection: 'deflected' } as const;
+const MOTION = { clean: '', wobble: 'wobbling', knuckle: 'knuckling' } as const;
+const PART = { padL: 'left pad', padR: 'right pad', torso: 'body', head: 'mask', glove: 'glove', blocker: 'blocker', blade: 'stick', paddle: 'stick' } as const;
 
 export function ResultPanel() {
   const result = useStore((s) => s.result);
@@ -23,12 +26,20 @@ export function ResultPanel() {
     <div className={css.result} data-testid="result">
       <p className={`${css.outcome} ${css[result.outcome]}`} data-testid="outcome">{LABEL[result.outcome]}</p>
       <p className={css.meta}>
-        {TYPE[result.shotType]} · {Math.round(result.speedMph)} mph · {result.handedness === 'L' ? 'left' : 'right'}-handed
+        {[result.oneTimer ? 'One-timer' : '', TYPE[result.shotType], `${Math.round(result.speedMph)} mph`, `${result.handedness === 'L' ? 'left' : 'right'}-handed`,
+          result.traffic !== 'none' && (result.traffic === 'screen' || result.redirected) ? TRAFFIC[result.traffic] : '', MOTION[result.puckMotion]]
+          .filter(Boolean).join(' · ')}
       </p>
       <NetDiagram y={result.netY} z={result.netZ} width={238} />
       <p className={css.meta}>
         Location: {result.netY !== null && result.netZ !== null ? describeSpot(result.netY, result.netZ) : 'short of the net'}
         <br />
+        {result.contactPart && (
+          <>
+            {result.rebound ? `Rebound off the ${PART[result.contactPart]}, ${Math.round(result.reboundMph)} mph` : `Caught in the ${PART[result.contactPart]}`}
+            <br />
+          </>
+        )}
         First reaction: <span data-testid="reaction">{reaction}</span>
         {lagMs > 0 && result.reactionTicks !== null && <span className={css.note}> (−{lagMs} ms input lag)</span>}
       </p>

@@ -59,3 +59,10 @@ export function approach(cur: number, target: number, maxStep: number): number {
   if (d < -maxStep) return cur - maxStep;
   return target;
 }
+
+/** e^x by (1 + x/65536)^65536: sixteen squarings, relative error under 0.03% for |x| < 6. */
+export function dexp(x: number): number {
+  let r = 1 + x / 65536;
+  for (let i = 0; i < 16; i++) r *= r;
+  return r;
+}

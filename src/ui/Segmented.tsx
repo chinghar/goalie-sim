@@ -23,7 +23,8 @@ export function Segmented<T extends string | number>({ value, options, onChange,
   );
 }
 
-export const PRESETS = [['point', 'Point'], ['slot', 'Slot'], ['breakaway', 'Breakaway']] as const;
+export const PRESETS = [['point', 'Point'], ['slot', 'Slot'], ['breakaway', 'Breakaway'], ['oneTimer', 'One-timer']] as const;
+export const PRESET_LABEL = Object.fromEntries(PRESETS) as Record<(typeof PRESETS)[number][0], string>;
 export const DIFFS = [['easy', 'Easy'], ['medium', 'Medium'], ['hard', 'Hard']] as const;
 export const MODES = [['free', 'Free play'], ['repeat', 'Repeat drill']] as const;
 export const SPEEDS = [[1, '1x'], [0.5, '0.5x'], [0.25, '0.25x']] as const;

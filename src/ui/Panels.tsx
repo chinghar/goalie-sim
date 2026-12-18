@@ -141,6 +141,25 @@ function SetupPanel() {
         {setup.target !== null && <p className={css.note}>Click the net to set the target.</p>}
         {setup.target !== null && <NetDiagram y={setup.target.y} z={setup.target.z} width={300} onPick={(y, z) => setSetup({ target: { y, z } })} />}
       </div>
+      <div className={css.field}>
+        <span className={css.label}>Traffic</span>
+        <select value={setup.traffic} onChange={(e) => setSetup({ traffic: e.target.value as typeof setup.traffic })} aria-label="Traffic">
+          <option value="auto">Auto (from difficulty)</option>
+          <option value="none">None</option>
+          <option value="screen">Screen in front</option>
+          <option value="tip">Tip in front</option>
+          <option value="deflection">Deflection off a stick</option>
+        </select>
+      </div>
+      <div className={css.field}>
+        <span className={css.label}>Puck</span>
+        <select value={setup.puckMotion} onChange={(e) => setSetup({ puckMotion: e.target.value as typeof setup.puckMotion })} aria-label="Puck motion">
+          <option value="auto">Auto (from difficulty)</option>
+          <option value="clean">Clean</option>
+          <option value="wobble">Wobbling</option>
+          <option value="knuckle">Knuckling</option>
+        </select>
+      </div>
       <div className={css.row}>
         <span className={css.label}>Shooter</span>
         <Segmented value={setup.handedness} options={[['auto', 'Auto'], ['L', 'Left'], ['R', 'Right']] as const} onChange={(handedness) => setSetup({ handedness })} />

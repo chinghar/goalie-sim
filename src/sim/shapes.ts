@@ -130,3 +130,23 @@ export function capsuleNormal(c: Capsule, px: number, py: number, pz: number, ou
   nx /= l; ny /= l; nz /= l;
   out[0] = nx; out[1] = ny; out[2] = nz;
 }
+
+/** Outward unit normal of a box at point p (nearest face, edge or corner direction), written to out[0..2]. */
+export function boxNormal(b: Box, px: number, py: number, pz: number, out: Float64Array): void {
+  const dx = px - b.cx, dy = py - b.cy;
+  const lf = dx * b.fx + dy * b.fy, ll = dx * b.rx + dy * b.ry, lz = pz - b.cz;
+  const qf = (lf < 0 ? -lf : lf) - b.hf, ql = (ll < 0 ? -ll : ll) - b.hl, qz = (lz < 0 ? -lz : lz) - b.hz;
+  let nf = 0, nl = 0, nz = 0;
+  if (qf > 0 || ql > 0 || qz > 0) {
+    nf = qf > 0 ? (lf < 0 ? -qf : qf) : 0;
+    nl = ql > 0 ? (ll < 0 ? -ql : ql) : 0;
+    nz = qz > 0 ? (lz < 0 ? -qz : qz) : 0;
+  } else if (qf >= ql && qf >= qz) nf = lf < 0 ? -1 : 1;
+  else if (ql >= qz) nl = ll < 0 ? -1 : 1;
+  else nz = lz < 0 ? -1 : 1;
+  const len = Math.sqrt(nf * nf + nl * nl + nz * nz) || 1;
+  nf /= len; nl /= len; nz /= len;
+  out[0] = nf * b.fx + nl * b.rx;
+  out[1] = nf * b.fy + nl * b.ry;
+  out[2] = nz;
+}

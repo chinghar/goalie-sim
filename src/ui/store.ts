@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import { DEFAULT_CONFIG, type Difficulty, type PresetId, type ShotType } from '../sim/config';
+import { DEFAULT_CONFIG, type Difficulty, type PresetId, type PuckMotion, type ShotType, type Traffic } from '../sim/config';
 import type { ShotResult } from '../sim/sim';
 
 export type Quality = 'low' | 'medium' | 'high';
@@ -23,6 +23,8 @@ export interface ShotSetup {
   release: { x: number; y: number } | null;
   target: { y: number; z: number } | null;
   handedness: 'auto' | 'L' | 'R';
+  traffic: Traffic | 'auto';
+  puckMotion: PuckMotion | 'auto';
 }
 
 export type Panel = null | 'pause' | 'settings' | 'setup';
@@ -57,7 +59,7 @@ export const useStore = create<UIState>()(
         mode: 'free',
         lagMs: 0,
       },
-      setup: { shotType: 'auto', speedMph: null, release: null, target: null, handedness: 'auto' },
+      setup: { shotType: 'auto', speedMph: null, release: null, target: null, handedness: 'auto', traffic: 'auto', puckMotion: 'auto' },
       screen: 'menu',
       panel: null,
       result: null,
@@ -71,6 +73,15 @@ export const useStore = create<UIState>()(
       setSetup: (p) => set((s) => ({ setup: { ...s.setup, ...p } })),
       set: (p) => set(p),
     }),
-    { name: 'goalie-sim', version: 1, partialize: (s) => ({ settings: s.settings, setup: s.setup }) },
+    {
+      name: 'goalie-sim',
+      version: 1,
+      partialize: (s) => ({ settings: s.settings, setup: s.setup }),
+      // Saved state from an older version may lack newer fields: keep the defaults for those.
+      merge: (saved, cur) => {
+        const p = (saved ?? {}) as Partial<UIState>;
+        return { ...cur, settings: { ...cur.settings, ...p.settings }, setup: { ...cur.setup, ...p.setup } };
+      },
+    },
   ),
 );

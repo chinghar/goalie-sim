@@ -44,3 +44,30 @@ test('stance and replay camera screenshots', async ({ page }) => {
     await page.waitForTimeout(1300);
   }
 });
+
+test('traffic and one-timer screenshots', async ({ page }) => {
+  for (const [preset, traffic] of [['oneTimer', 'screen'], ['slot', 'tip'], ['point', 'deflection']] as const) {
+    await page.goto('/');
+    await page.evaluate(([p, t]) => {
+      const saved = { state: { settings: { preset: p, difficulty: 'medium', timeScale: 0.5 }, setup: { traffic: t, puckMotion: 'auto' } }, version: 1 };
+      localStorage.setItem('goalie-sim', JSON.stringify(saved));
+    }, [preset, traffic]);
+    await page.reload();
+    await page.getByRole('button', { name: 'Face a shot' }).click();
+    await page.mouse.move(720, 450);
+    await page.waitForTimeout(2600);
+    await page.screenshot({ path: dir + `traffic-${traffic}-live.png` });
+    await expect(page.getByTestId('outcome')).toBeVisible({ timeout: 20_000 });
+    // Replay is available once the shot finishes (longer at 0.5x).
+    await expect(async () => {
+      await page.keyboard.press('r');
+      await expect(page.getByTestId('replay-badge')).toBeVisible({ timeout: 300 });
+    }).toPass({ timeout: 10_000 });
+    await page.keyboard.press('3');
+    await page.waitForTimeout(1200);
+    await page.screenshot({ path: dir + `traffic-${traffic}-overhead.png` });
+    await page.keyboard.press('2');
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: dir + `traffic-${traffic}-shooter.png` });
+  }
+});

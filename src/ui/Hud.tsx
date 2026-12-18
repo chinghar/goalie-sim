@@ -1,6 +1,6 @@
 import { session } from './session';
 import css from './app.module.css';
-import { SPEEDS, Segmented } from './Segmented';
+import { PRESET_LABEL, SPEEDS, Segmented } from './Segmented';
 import { useStore, type CameraMode } from './store';
 import { useState } from 'react';
 
@@ -19,7 +19,7 @@ export function Hud() {
     <>
       <div className={css.hudTop}>
         <span>
-          {mode} · {settings.preset[0].toUpperCase() + settings.preset.slice(1)} · {settings.difficulty[0].toUpperCase() + settings.difficulty.slice(1)}
+          {mode} · {PRESET_LABEL[settings.preset]} · {settings.difficulty[0].toUpperCase() + settings.difficulty.slice(1)}
           {tutorial === null && ` · Shot ${shotCount}`}
         </span>
         {settings.timeScale !== 1 && !replayActive && <span className={css.badge}>{settings.timeScale}x</span>}
