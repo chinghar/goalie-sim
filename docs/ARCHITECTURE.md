@@ -7,6 +7,7 @@
 | `src/sim` | Rules, physics, goalie and shooter models, scenarios, replays, tuning config | Only other `src/sim` files. No React, Three.js, DOM, `Math.random`, `Date.now`, or built-in trig. |
 | `src/render` | Three.js scene via @react-three/fiber: rink, net, goalie, shooter, puck, cameras | `src/sim` (read-only), `src/ui/session` |
 | `src/ui` | React menus, HUD, result panel, settings, tutorial, keyboard/mouse, gamepad and touch input, the session runner, Zustand store | `src/sim`, `src/render`, `src/audio` |
+| `src/shootout` | Daily Shootout rules, shot scenarios, score checking, share text, scouting (`daily.ts`), and the processed shootout data (`data/`) | `src/sim` only. No browser APIs, so a server could run the same check. |
 | `src/audio` | Web Audio synthesis of stick, puck, post and skate sounds | nothing from the app |
 | `tests/sim` | Vitest tests of `src/sim` (Node, no browser) | `src/sim` |
 | `tests/ui` | Vitest tests of the pure stats functions in `src/ui/stats.ts` | `src/sim`, `src/ui/stats.ts` |
@@ -84,3 +85,13 @@ Keyboard and mouse, gamepad and touch all write to the same input word and aim. 
 Text-to-scenario (`src/ui/textPlay.ts`) is a keyword parser: it picks a built-in play or a single shooter at a named place (left and right are the shooter's), then applies shot type, mph, target or tendency, puck motion, skill and modifiers (one-timer, deke, fake, screen, shot block, lane cover, more randomness). It reports what it understood and refuses text with nothing it knows.
 
 Shot-location import (`src/ui/importShots.ts`) reads CSV (header row; x, y, optional type and mph) or JSON (an array, or `{shots: [...]}`), at most 1 MB and 500 rows. Shots at the far end are rotated onto this net; rows behind the goal line or with bad numbers are skipped. The shots are stored with the settings and played in order by the Imported shots mode, each from the slot preset's shooter releasing at the spot.
+
+## Daily Shootout (Milestone 4)
+
+Data: `scripts/shootouts.mjs` runs locally in Node, never in the browser. `fetch --season 20232024` reads the weekly schedule, the play-by-play of each regular-season game that ended in a shootout (at most 300), and each shooter's handedness, one request every 0.7 s, cached in `.cache/nhl/` (ignored by git). It keeps only shooter, goalie, order, shot type, spot (rotated onto the net at x = +89), result and miss reason; no logos or photos. `review` lists each game with its problems (missing hand, unknown shot type, odd spot, too few attempts); flagged games are left out of the schedule until fixed in `data/shootout-overrides.json` (`{"<gameId>": {"exclude": true}}` or `{"attempts": {"<index>": {...fields}}}`) and `reprocess` is run. `schedule --from YYYY-MM-DD --weeks N` queues days, with themed days and no repeats within 60 days; offseason days are queued the same way. Days past the end of the schedule fall back to a stable pick from the date.
+
+Rules (`src/shootout/daily.ts`): turn k alternates teams, starting with whoever shot first in the real game. `standing()` replays the shootout from the player's results: three rounds with an early end when one side can't catch up, then sudden death. Each faced turn has a fixed scenario (`attemptScenario`) and seed (FNV hash of `shootout#<day>#<k>`), so a turn plays the same for everyone.
+
+Checking: each faced shot's input log is saved with its result. `verifyShootout(shootout, day, logs, heightFt)` re-runs every log with `runReplay` and rescores the shootout. Nothing runs it on a server yet (client-only by the owner's decision).
+
+UI: `src/ui/ShootoutScreen.tsx` loads the data on open (separate chunks). `src/ui/shootout.ts` keeps the player's record per day in localStorage (`goalie-sim-shootout`). A turn is marked started before the shot; a record still marked started on the next visit (reload, or leaving mid-shot) is settled as a goal. "Next" after a shootout shot returns to the shootout screen. Practice replays a faced turn with the same seed and records nothing.

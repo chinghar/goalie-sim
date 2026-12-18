@@ -106,7 +106,8 @@ export function DrillResult() {
 export function DrillSummary() {
   const mode = useStore((s) => s.settings.mode);
   const d = useStore((s) => s.drill);
-  if (!d.finished || !isRoutine(mode)) return null;
+  const shootout = useStore((s) => s.shootout);
+  if (!d.finished || !isRoutine(mode) || shootout) return null;
   const best = mode === 'daily' ? d.best : null;
   return (
     <div className={css.summary} data-testid="drill-summary">

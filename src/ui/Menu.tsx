@@ -22,6 +22,9 @@ export function Menu() {
       <button type="button" className={css.primary} onClick={() => nextShot(true)}>
         Face a shot
       </button>
+      <button type="button" className={css.secondary} onClick={() => set({ screen: 'shootout', panel: null })}>
+        Daily Shootout
+      </button>
       <button type="button" className={css.secondary} onClick={startTutorial}>
         Controls tutorial (under 60 s)
       </button>

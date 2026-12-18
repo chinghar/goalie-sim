@@ -1,6 +1,6 @@
 # Features
 
-Checklist of every planned feature, grouped by milestone. Milestone 1 is built. Milestone 2 is built (approved by the owner on 2026-12-17). Milestone 3 is built (approved 2026-12-17); later milestones are not started.
+Checklist of every planned feature, grouped by milestone. Milestone 1 is built. Milestone 2 is built (approved by the owner on 2026-12-17). Milestone 3 is built (approved 2026-12-17). Milestone 4 is built (approved 2026-12-17), client-only; later milestones are not started.
 
 ## Milestone 1: Core Simulator (built)
 
@@ -69,20 +69,31 @@ Decisions (no acceptance criteria were given, so these are the working definitio
 - [x] Text-to-scenario (keyword parser in the browser)
 - [x] Scenario recreation from game clips or shot-location data (shot-location data only: CSV or JSON import; game clips are not read)
 
-## Milestone 4: Daily Shootout
+## Milestone 4: Daily Shootout (built, client-only)
 
-- [ ] One real NHL shootout per day, identical for everyone, with a reset countdown
-- [ ] Real shooter order, handedness, shot types, and results
-- [ ] Three rounds, then sudden death
-- [ ] One attempt per shot, with practice unlocked afterward
-- [ ] User's results compared with the real goalie's
-- [ ] Spoiler-free emoji share card
-- [ ] Shooter scouting cards, guess-the-game bonus, streaks, percentile rank, friend leaderboards
-- [ ] Archive, themed days, crowd-based difficulty rating
-- [ ] Server-side score checking by re-running the input log
-- [ ] Separate leaderboards for mouse, touch, controller, and VR
-- [ ] Admin tool to review and fix scenarios before publishing, with several weeks queued and offseason coverage
-- [ ] Data notes: the unofficial endpoint is https://api-web.nhle.com/v1/gamecenter/{gameId}/play-by-play. Fetch and inspect a real response before designing around it. Store processed copies and never call it from the browser. Check whether shootout goals have tracking data. Do not assume they do.
+Owner's decisions (2026-12-17): build client-only, with no backend, database or login. Real shootout data may be fetched by a local script from the unofficial endpoint and committed as processed JSON; the browser never calls it.
+
+Decisions (no acceptance criteria were given, so these are the working definitions):
+- The player is the home goalie and faces the away team's real shooters, in the real order. The home team's attempts keep their real results. If the player's results push the shootout past the real number of rounds, shooters repeat in order and the home team's extra shots score from the day's seed (33%).
+- Real attempts with no shot ("failed shot attempt") are shown as no shot and are not faced.
+- Each shot is a single-skater play from center ice to the real release spot, with the real shot type; backhand-type attempts (backhand, wraparound, between the legs, cradle) deke first. Real misses are aimed where they went (wide, post, crossbar, over). The skating path is simulated: the endpoint has no tracking for shootout attempts (the goal replay link returned 403 and was not used).
+- The day changes at midnight UTC. Everyone gets the same game and the same per-shot seeds.
+- Results, input logs, streaks and guesses are kept in this browser (localStorage). Streaks count only shootouts finished on their own day.
+
+- [x] One real NHL shootout per day, identical for everyone, with a reset countdown
+- [x] Real shooter order, handedness, shot types, and results
+- [x] Three rounds, then sudden death
+- [x] One attempt per shot, with practice unlocked afterward (leaving or reloading mid-shot counts as a goal)
+- [x] User's results compared with the real goalie's
+- [x] Spoiler-free emoji share card
+- [x] Shooter scouting cards (from the other shootouts in the data), guess-the-game bonus, streaks
+- [ ] Percentile rank, friend leaderboards: not built (need a server)
+- [x] Archive, themed days (Marathon Monday, Backhand Wednesday, Goalie Duel Friday)
+- [ ] Crowd-based difficulty rating: not built (needs a server)
+- [~] Server-side score checking by re-running the input log: the check is written (`verifyShootout` in `src/shootout/daily.ts`, no browser APIs) and tested; no server runs it
+- [ ] Separate leaderboards for mouse, touch, controller, and VR: not built (need a server). The device is recorded with each local result.
+- [x] Admin tool to review and fix scenarios before publishing, with several weeks queued and offseason coverage: `scripts/shootouts.mjs` (local script: fetch, review, reprocess with `data/shootout-overrides.json`, schedule)
+- [x] Data notes: real responses were fetched and inspected before the design. Processed copies are committed in `src/shootout/data/`; the browser never calls the endpoint. Shootout goals have no usable tracking data.
 
 ## Milestone 5: Real Game Scenarios
 

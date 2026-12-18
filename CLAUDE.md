@@ -4,7 +4,7 @@ First-person hockey goalie simulator in the browser. See `docs/FEATURES.md` (all
 
 ## Current milestone
 
-Milestone 3: Scenario Creator (approved 2026-12-17) is built, awaiting the owner's review. Milestones 1 and 2 are built. Do not start Milestone 4 or later without the owner's approval.
+Milestone 4: Daily Shootout (approved 2026-12-17), built client-only: no backend, database or login (owner's decision). Milestones 1-4 are built. Do not start Milestone 5 or later without the owner's approval.
 
 ## Critical rules
 
@@ -29,6 +29,7 @@ npm run typecheck  # tsc --noEmit
 npm run lint       # scripts/lint.mjs (sim purity, per-frame allocation) + oxlint (.oxlintrc.json)
 npm test           # Vitest: tests/sim and tests/ui
 npm run e2e        # Playwright smoke tests (builds and serves dist/)
+node scripts/shootouts.mjs fetch|review|reprocess|schedule   # Daily Shootout data (local only)
 ```
 
 ## Layout
@@ -37,6 +38,7 @@ npm run e2e        # Playwright smoke tests (builds and serves dist/)
 src/sim/     simulation: math, rng, config, shapes, puck, goalie, shot, scenario, sim, replay, analysis
 src/render/  Three.js scene (react-three-fiber), coords.ts holds the only sim->Three conversion
 src/ui/      React app, menus, HUD, input, session runner, Zustand store, CSS modules
+src/shootout/ Daily Shootout rules and processed real shootout data (no browser APIs)
 src/audio/   Web Audio synthesized sounds
 tests/sim/   Vitest (simulation)
 tests/ui/    Vitest (stats, no browser)

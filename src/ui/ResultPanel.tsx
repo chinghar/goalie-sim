@@ -18,6 +18,7 @@ export function ResultPanel() {
   const lagMs = useStore((s) => s.settings.lagMs);
   const replayActive = useStore((s) => s.replayActive);
   const replayResult = useStore((s) => s.replayResult);
+  const shootout = useStore((s) => s.shootout);
   const tutorial = useStore((s) => s.tutorialStep);
   const guess = useStore((s) => s.guess);
   const touch = useTouchActive();
@@ -57,7 +58,7 @@ export function ResultPanel() {
       )}
       <div className={css.btns}>
         <button type="button" className={css.secondary} onClick={replay}>Replay (R)</button>
-        <button type="button" className={css.secondary} onClick={() => nextShot()}>Next (N)</button>
+        <button type="button" className={css.secondary} onClick={() => nextShot()}>{shootout ? 'Back to shootout (N)' : 'Next (N)'}</button>
       </div>
     </div>
   );

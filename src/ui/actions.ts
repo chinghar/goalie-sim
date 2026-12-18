@@ -86,6 +86,13 @@ function onResult(result: ShotResult, analysis: Analysis | null): void {
 export function nextShot(restart = false): void {
   unlockAudio();
   const st = useStore.getState();
+  if (st.shootout) {
+    // Daily Shootout: back to the shootout screen (a shot left mid-way is settled there as a goal).
+    session.paused = true;
+    session.onLiveResult = null;
+    st.set({ screen: 'shootout', shootout: null, panel: null });
+    return;
+  }
   const mode = st.settings.mode;
   let drill = st.drill;
   if (restart || drill.finished) drill = freshDrill();
@@ -119,6 +126,7 @@ const PLAY_MODES = new Set<ModeId>(['free', 'repeat', 'reading', 'pick']);
 /** Open the scenario creator (pauses any shot in progress). Starts from the 2-on-1 if there is no play yet. */
 export function openEditor(): void {
   const st = useStore.getState();
+  if (st.shootout) return;
   session.paused = true;
   st.set({ screen: 'editor', panel: null, prompt: null, blackout: false, tutorialStep: null, play: st.play ?? structuredClone(PLAY_PRESETS.twoOnOne) });
 }
@@ -194,5 +202,6 @@ export function closePanels(): void {
 
 export function toMenu(): void {
   session.paused = true;
-  useStore.getState().set({ screen: 'menu', panel: null, tutorialStep: null, prompt: null, blackout: false });
+  session.onLiveResult = null;
+  useStore.getState().set({ screen: 'menu', panel: null, tutorialStep: null, prompt: null, blackout: false, shootout: null });
 }

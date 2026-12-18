@@ -22,17 +22,22 @@ export function Hud() {
   const touch = useTouchActive();
   const [replaySpeed, setReplaySpeed] = useState(session.replaySpeed);
   const mode = useDrillStatus();
+  const shootout = useStore((s) => s.shootout);
   return (
     <>
       <div className={css.hudTop}>
         <span>
           {/* Re-read each shot (shotCount changes): the running scenario may be a play. */}
-          {mode} · {session.sim?.scenario.play?.name ?? PRESET_LABEL[settings.preset]} · {settings.difficulty[0].toUpperCase() + settings.difficulty.slice(1)}
-          {tutorial === null && ` · Shot ${shotCount}`}
+          {shootout ? `Daily Shootout${shootout.practice ? ' · practice (not recorded)' : ' · one attempt'}` : (
+            <>
+              {mode} · {session.sim?.scenario.play?.name ?? PRESET_LABEL[settings.preset]} · {settings.difficulty[0].toUpperCase() + settings.difficulty.slice(1)}
+              {tutorial === null && ` · Shot ${shotCount}`}
+            </>
+          )}
         </span>
         {settings.timeScale !== 1 && !replayActive && <span className={css.badge}>{settings.timeScale}x</span>}
         {replayActive && <span className={css.badge} data-testid="replay-badge">REPLAY</span>}
-        {session.sim?.scenario.play && tutorial === null && (
+        {session.sim?.scenario.play && tutorial === null && !shootout && (
           <button type="button" className={css.small} onClick={openEditor} style={{ pointerEvents: 'auto' }}>Edit play (Tab)</button>
         )}
       </div>
