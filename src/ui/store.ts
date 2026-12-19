@@ -1,3 +1,4 @@
+import { ARENA_IDS, type ArenaId } from '../render/look';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { DEFAULT_CONFIG, SHOT_TYPES, type Difficulty, type PresetId, type PuckMotion, type ShotType, type Traffic } from '../sim/config';
@@ -31,6 +32,8 @@ export interface Settings {
   volume: number;
   crowd: boolean;
   callouts: boolean;
+  /** Arena preset (Medium and High), or a different one each time the game opens. */
+  arena: ArenaId | 'rotate';
   a11y: A11y;
 }
 
@@ -123,6 +126,7 @@ export const useStore = create<UIState>()(
         volume: 0.8,
         crowd: true,
         callouts: true,
+        arena: 'pro',
         a11y: defaultA11y(prefersReduce()),
       },
       setup: { shotType: 'auto', speedMph: null, release: null, target: null, handedness: 'auto', traffic: 'auto', puckMotion: 'auto' },
@@ -175,6 +179,7 @@ export const useStore = create<UIState>()(
           volume: ok(ps?.volume, 0, 1) ? ps!.volume : cur.settings.volume,
           crowd: typeof ps?.crowd === 'boolean' ? ps.crowd : cur.settings.crowd,
           callouts: typeof ps?.callouts === 'boolean' ? ps.callouts : cur.settings.callouts,
+          arena: ps?.arena === 'rotate' || ARENA_IDS.includes(ps?.arena as ArenaId) ? ps!.arena! : 'pro',
           a11y: sanitizeA11y(ps?.a11y, prefersReduce()),
         };
         return { ...cur, settings, setup: { ...cur.setup, ...p.setup }, play: typeof play === 'string' ? null : play, imported };

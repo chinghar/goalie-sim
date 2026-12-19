@@ -1,7 +1,6 @@
 import type { ColorMode } from '../ui/bindings';
 
-/** Rendering tuning values (colors, counts). Simulation tuning stays in src/sim/config.ts. */
-export const LOOK = {
+const BASE = {
   gear: {
     white: '#f3f5f8',
     grey: '#c9d3df',
@@ -73,3 +72,47 @@ export const LOOK = {
     shooterArmStretchMax: 1.6, // the shooter's gloves reach the stick through every windup and follow-through (needs 1.57)
   },
 } as const;
+
+/** Generic arena presets (Medium and High). Pro is the look above; the others change only colours, light, crowd and ice wear. */
+export type ArenaId = 'pro' | 'barn' | 'practice' | 'night';
+export const ARENA_IDS: readonly ArenaId[] = ['pro', 'barn', 'practice', 'night'];
+type Loose<T> = { readonly [K in keyof T]: T[K] extends string ? string : T[K] extends readonly string[] ? readonly string[] : T[K] extends number ? number : T[K] };
+export interface ArenaPreset {
+  colors: Loose<typeof BASE.arena>;
+  light: { readonly hemisphere: number; readonly key: number; readonly environment: number; readonly exposure: number };
+  crowdFill: number; // fraction of LOOK.crowd[quality] seats filled
+  crowdNoise: number; // crowd sound level, 0..1
+  wearScale: number; // multiplies the ice-wear stroke counts
+  grade: { readonly whites: readonly [number, number, number]; readonly contrast: number; readonly saturation: number; readonly vignette: number };
+}
+
+const ARENAS: Record<ArenaId, ArenaPreset> = {
+  pro: { colors: BASE.arena, light: BASE.light, crowdFill: 1, crowdNoise: 1, wearScale: 1, grade: BASE.grade },
+  // Older rink: warm, dimmer light; wood-toned boards; darker walls and roof; half full; well-skated ice.
+  barn: {
+    colors: {
+      ...BASE.arena, boards: '#c9a77c', kick: '#6b4a2e', cap: '#a8865e', ads: ['#5a4a3a', '#6a3a2a', '#3e4a3a', '#8a7a6a'],
+      seatA: '#7a3b2e', seatB: '#6a3226', aisle: '#4a3e36', riser: '#2a221c', concourse: '#1c1712', wall: '#16110d', roof: '#050403', bank: '#ffd9a0',
+    },
+    light: { hemisphere: 0.6, key: 1.05, environment: 0.75, exposure: 0.76 },
+    crowdFill: 0.5, crowdNoise: 0.6, wearScale: 2,
+    grade: { whites: [1.04, 0.99, 0.92], contrast: 1.04, saturation: 1.0, vignette: 0.24 },
+  },
+  // Practice: empty grey stands, bright flat light, fresh ice, no crowd.
+  practice: {
+    colors: { ...BASE.arena, ads: ['#b9bec6', '#a9aeb6', '#b9bec6', '#a9aeb6'], seatA: '#5a6470', seatB: '#4e5864' },
+    light: { hemisphere: 1.1, key: 1.1, environment: 1.1, exposure: 0.85 },
+    crowdFill: 0, crowdNoise: 0, wearScale: 0.15,
+    grade: { whites: [0.98, 1.0, 1.02], contrast: 1.0, saturation: 0.95, vignette: 0.1 },
+  },
+  // Night game: dark bowl and roof, light concentrated on the ice, packed crowd.
+  night: {
+    colors: { ...BASE.arena, seatA: '#2e4a74', seatB: '#263e62', aisle: '#22262e', riser: '#11151b', concourse: '#080a0e', wall: '#06080b', roof: '#020203', bank: '#ffffff' },
+    light: { hemisphere: 0.45, key: 1.6, environment: 0.6, exposure: 0.8 },
+    crowdFill: 1, crowdNoise: 1, wearScale: 1.2,
+    grade: { whites: [0.96, 0.99, 1.05], contrast: 1.12, saturation: 1.1, vignette: 0.32 },
+  },
+};
+
+/** Rendering tuning values (colors, counts). Simulation tuning stays in src/sim/config.ts. */
+export const LOOK = { ...BASE, arenas: ARENAS };
