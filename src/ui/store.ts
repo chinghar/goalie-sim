@@ -1,7 +1,7 @@
 import { ARENA_IDS, GEAR_CLASSIC, sanitizeGear, type ArenaId, type GearSetting } from '../render/look';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import { DEFAULT_CONFIG, SHOT_TYPES, type Difficulty, type PresetId, type PuckMotion, type ShotType, type Traffic } from '../sim/config';
+import { DEFAULT_CONFIG, LEVELS, SHOT_TYPES, type Difficulty, type Level, type PresetId, type PuckMotion, type ShotType, type Traffic } from '../sim/config';
 import type { Analysis } from '../sim/analysis';
 import { validatePlay, type Play } from '../sim/play';
 import type { ImportedShot } from './importShots';
@@ -19,6 +19,8 @@ export interface Settings {
   quality: Quality;
   timeScale: TimeScale;
   difficulty: Difficulty;
+  /** Shooter level (Milestone 6 part 9). */
+  level: Level;
   preset: PresetId;
   mode: ModeId;
   /** Shot-reading drill: the view freezes at release, or goes black. */
@@ -126,6 +128,7 @@ export const useStore = create<UIState>()(
         quality: 'medium',
         timeScale: 1,
         difficulty: 'medium',
+        level: 'pro',
         preset: 'slot',
         mode: 'free',
         readingStyle: 'freeze',
@@ -196,6 +199,7 @@ export const useStore = create<UIState>()(
           trackpadAim: typeof ps?.trackpadAim === 'boolean' ? ps.trackpadAim : cur.settings.trackpadAim,
           trackpadReach: ok(ps?.trackpadReach, 0.3, 1) ? ps!.trackpadReach : cur.settings.trackpadReach,
           maskView: typeof ps?.maskView === 'boolean' ? ps.maskView : cur.settings.maskView,
+          level: LEVELS.includes(ps?.level as Level) ? ps!.level : cur.settings.level,
           gear: sanitizeGear(ps?.gear),
           arena: ps?.arena === 'rotate' || ARENA_IDS.includes(ps?.arena as ArenaId) ? ps!.arena! : 'pro',
           a11y: sanitizeA11y(ps?.a11y, prefersReduce()),
