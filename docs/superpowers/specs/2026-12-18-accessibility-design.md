@@ -79,7 +79,7 @@ Palettes are chosen so each pair stays distinct under the named deficiency (for 
 
 - **Captions** switch, off by default.
 - When on, each sound event shows a short bracketed caption, one per event kind: `stick` [stick], `puck` (puck on the goalie's gear) [pads], `post` [post], `skate` [skates], `board` [boards], `net` [net], in a line near the bottom edge, below the net and clear of the HUD, fading after about one second. Several close events show the latest few on one line.
-- Captions follow the same events and timing as the sounds, in live play and replays, and also show when the sound is muted or audio is not yet unlocked. An event that `playEvent` would drop as too quiet gets no caption either. (Designer's call.)
+- Captions follow the same events and timing as the sounds, in live play and replays, and also show when the sound is muted or audio is not yet unlocked. Every event gets a caption, as every event makes a sound (`playEvent` never drops a quiet one). (Designer's call.)
 
 ### Settings and storage
 
