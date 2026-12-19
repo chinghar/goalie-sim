@@ -23,7 +23,7 @@
 - Simulation, recorded inputs and replays untouched.
 - Saved gear is checked on load: unknown palette keys or a bad pad style fall back to Classic's value for that slot.
 - Nothing allocated per frame inside `useFrame`; rebuilt geometries are disposed.
-- Entry download (`dist/assets/index-*.js`) under 1,348,855 bytes (about 1.7 KB headroom). If the change cannot fit, stop and ask the owner before raising the limit.
+- Entry download (`dist/assets/index-*.js`) under 1,350,000 bytes (raised from 1,348,855 by the owner on 2026-12-19, "Raise the limit"; the branch measures 1,348,929). Ask the owner before raising it again.
 
 ## Review Focus
 
@@ -57,4 +57,4 @@
 ### Task 3: Docs and checks
 
 - [ ] FEATURES.md: "Pads, mask, and jersey designer with original designs" → built, one-line summary. ARCHITECTURE.md: short "Gear designer (Milestone 6, part 8)" paragraph. CLAUDE.md current milestone: `Milestone 6 part 8: Gear designer (chosen 2026-12-19)`, built line parts 1-7.
-- [ ] `npm run e2e`, `npx vitest run`, `npm run lint`, `npm run typecheck`, `npm run build` (entry under 1,348,855 B). Commit `docs(m6): gear designer`.
+- [ ] `npm run e2e`, `npx vitest run`, `npm run lint`, `npm run typecheck`, `npm run build` (entry under 1,350,000 B). Commit `docs(m6): gear designer`.
