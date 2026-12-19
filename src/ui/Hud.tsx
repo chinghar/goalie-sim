@@ -72,7 +72,7 @@ export function Hud() {
         <b>{kl('postL')} {kl('postR')}</b> post · <b>{kl('stand')}</b> stand / crouch · <b>{kl('lookDown')}</b> look down · <b>{kl('replay')}</b> replay · <b>{kl('next')}</b> next · <b>Esc</b> pause
       </div>}
       {unbound.length > 0 && !touch && (
-        <div className={css.keys} style={{ bottom: 44, color: '#ffb454' }} data-testid="unbound-notice">
+        <div className={css.keys} style={{ bottom: 70, color: '#ffb454' }} data-testid="unbound-notice">
           No {device === 'gamepad' ? 'button' : 'key'} for: {unbound.map((a) => ACTION_LABEL[a]).join(', ')}. Set one in Settings, Controls.
         </div>
       )}
