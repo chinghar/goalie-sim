@@ -72,6 +72,23 @@ describe('sanitizeA11y', () => {
   });
 });
 
+describe('sanitizeA11y one key one action', () => {
+  it('keys: default owner keeps a code a saved action also claims', () => {
+    const s = sanitizeA11y({ keys: { right: ['KeyA'] } }, false);
+    expect(s.keys.left).toEqual(['KeyA']);
+    expect(s.keys.right).toEqual([]);
+    const all = Object.values(s.keys).flat();
+    expect(new Set(all).size).toBe(all.length);
+  });
+  it('pad: first action keeps a button a saved action also claims', () => {
+    const s = sanitizeA11y({ pad: { replay: [7, 7] } }, false);
+    expect(s.pad.butterfly).toEqual([7, 0]);
+    expect(s.pad.replay).toEqual([]);
+    const all = Object.values(s.pad).flat();
+    expect(new Set(all).size).toBe(all.length);
+  });
+});
+
 describe('store merge', () => {
   it('fills a11y and keeps other settings', async () => {
     // zustand persist reads window.localStorage; node has neither.

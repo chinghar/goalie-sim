@@ -95,24 +95,21 @@ export function sanitizeA11y(saved: unknown, reduceMotion: boolean): A11y {
   if (typeof saved.captions === 'boolean') out.captions = saved.captions;
   if (saved.colorMode === 'standard' || saved.colorMode === 'redGreen' || saved.colorMode === 'blueYellow') out.colorMode = saved.colorMode;
   if (isObj(saved.keys)) {
-    const used = new Set<string>();
     for (const a of KEY_ACTIONS) {
       const v = saved.keys[a];
-      if (Array.isArray(v) && v.every((c) => typeof c === 'string' && !RESERVED_KEYS.includes(c))) {
-        out.keys[a] = v.filter((c: string) => !used.has(c));
-        out.keys[a].forEach((c) => used.add(c));
-      }
+      if (Array.isArray(v) && v.every((c) => typeof c === 'string' && !RESERVED_KEYS.includes(c))) out.keys[a] = v;
     }
   }
   if (isObj(saved.pad)) {
-    const used = new Set<number>();
     for (const a of PAD_ACTIONS) {
       const v = saved.pad[a];
-      if (Array.isArray(v) && v.every((b) => Number.isInteger(b) && b >= 0 && b <= 31 && !RESERVED_PAD.includes(b))) {
-        out.pad[a] = v.filter((b: number) => !used.has(b));
-        out.pad[a].forEach((b) => used.add(b));
-      }
+      if (Array.isArray(v) && v.every((b) => Number.isInteger(b) && b >= 0 && b <= 31 && !RESERVED_PAD.includes(b))) out.pad[a] = v;
     }
   }
+  // One key, one action: a code stays with the first action holding it, saved or default.
+  const usedK = new Set<string>();
+  for (const a of KEY_ACTIONS) out.keys[a] = out.keys[a].filter((c) => !usedK.has(c) && usedK.add(c));
+  const usedP = new Set<number>();
+  for (const a of PAD_ACTIONS) out.pad[a] = out.pad[a].filter((c) => !usedP.has(c) && usedP.add(c));
   return out;
 }
