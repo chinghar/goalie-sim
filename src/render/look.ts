@@ -43,7 +43,7 @@ export const LOOK = {
   toneMapping: 'aces' as 'aces' | 'agx',
   // Motion comfort (src/ui/comfort.ts): steady-camera smoothing time (s), vignette speed band (ft/s), max opacity,
   // and the fraction of the screen half-diagonal left fully clear in the center. Starting values, tuned by eye.
-  comfort: { steadyTau: 0.15, vignetteStartSpeed: 2, vignetteFullSpeed: 10, vignetteMaxOpacity: 0.6, vignetteClear: 0.55 },
+  comfort: { steadyTau: 0.15, vignetteStartSpeed: 1, vignetteFullSpeed: 6, vignetteMaxOpacity: 0.6, vignetteClear: 0.55 },
   strideJumpFt: 3, // a bigger position change between frames is a seek or restart, not skating
   strideLengthFt: 6, // distance for one full leg cycle
   // Skating pose (src/render/skate.ts). Angles in radians, speeds in ft/s. Starting values, tuned against screenshots.
