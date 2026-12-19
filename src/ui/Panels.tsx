@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react';
 import { DEFAULT_CONFIG, SHOT_TYPES, type ShotType } from '../sim/config';
 import { PLAY_PRESET_IDS, PLAY_PRESETS } from '../sim/plays';
 import { closePanels, currentScenario, nextShot, toMenu } from './actions';
@@ -10,6 +11,7 @@ import { DIFFS, PRESETS, SPEEDS, Segmented } from './Segmented';
 import { session } from './session';
 import { useStore } from './store';
 
+const GearPanel = lazy(() => import('./GearPanel').then((m) => ({ default: m.GearPanel })));
 const COLOR_MODES = [['standard', 'Standard'], ['redGreen', 'Red-green'], ['blueYellow', 'Blue-yellow']] as const;
 const ON_OFF = [['on', 'On'], ['off', 'Off']] as const;
 const ARENAS = [['pro', 'Pro'], ['barn', 'Barn'], ['practice', 'Practice'], ['night', 'Night'], ['rotate', 'Rotate']] as const;
@@ -33,6 +35,7 @@ export function Panels() {
   if (panel === 'settings') return <SettingsPanel />;
   if (panel === 'setup') return <SetupPanel />;
   if (panel === 'controls') return <ControlsPanel />;
+  if (panel === 'gear') return <Suspense fallback={null}><GearPanel /></Suspense>;
   return null;
 }
 
@@ -102,6 +105,7 @@ function SettingsPanel() {
       </div>
       <h3 className={css.label} style={{ marginTop: 14 }}>Accessibility</h3>
       <button type="button" className={css.secondary} onClick={() => set({ panel: 'controls' })}>Controls…</button>
+      <button type="button" className={css.secondary} onClick={() => set({ panel: 'gear' })}>Gear…</button>
       <div className={css.row}>
         <span className={css.label}>Trackpad aim</span>
         <Segmented value={s.trackpadAim ? 'on' : 'off'} options={ON_OFF} onChange={(v) => setSettings({ trackpadAim: v === 'on' })} />

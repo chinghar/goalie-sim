@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { PART_NAMES } from '../../src/sim/config';
 import { gearShapes } from '../../src/render/gear';
-import { GEAR_PRESETS, gearColors } from '../../src/render/look';
+import { gearColors } from '../../src/render/look';
+import { GEAR_PRESETS } from '../../src/ui/gearPresets';
 
 // Shapes in the default (Classic) design.
 const gearGeometry = (n: (typeof PART_NAMES)[number]) => gearShapes(gearColors(GEAR_PRESETS.classic)).parts[n];

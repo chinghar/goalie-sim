@@ -1,4 +1,4 @@
-import { ARENA_IDS, GEAR_PRESETS, sanitizeGear, type ArenaId, type GearSetting } from '../render/look';
+import { ARENA_IDS, GEAR_CLASSIC, sanitizeGear, type ArenaId, type GearSetting } from '../render/look';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { DEFAULT_CONFIG, SHOT_TYPES, type Difficulty, type PresetId, type PuckMotion, type ShotType, type Traffic } from '../sim/config';
@@ -54,7 +54,7 @@ export interface ShotSetup {
   puckMotion: PuckMotion | 'auto';
 }
 
-export type Panel = null | 'pause' | 'settings' | 'setup' | 'controls';
+export type Panel = null | 'pause' | 'settings' | 'setup' | 'controls' | 'gear';
 
 /** Progress through the current mode or drill run. `scores` are per shot: read error (ft), anticipation, tracking %, or 1/0 for a best pick. */
 export interface DrillState {
@@ -139,7 +139,7 @@ export const useStore = create<UIState>()(
         trackpadAim: false,
         trackpadReach: 0.5,
         maskView: false,
-        gear: { ...GEAR_PRESETS.classic },
+        gear: { ...GEAR_CLASSIC },
         a11y: defaultA11y(prefersReduce()),
       },
       setup: { shotType: 'auto', speedMph: null, release: null, target: null, handedness: 'auto', traffic: 'auto', puckMotion: 'auto' },

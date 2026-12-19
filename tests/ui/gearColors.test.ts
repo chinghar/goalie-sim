@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { expect, test, vi } from 'vitest';
 import { gearShapes } from '../../src/render/gear';
-import { GEAR_PRESETS, gearColors, sanitizeGear } from '../../src/render/look';
+import { gearColors, sanitizeGear } from '../../src/render/look';
+import { GEAR_PRESETS } from '../../src/ui/gearPresets';
 
 const hasColor = (g: THREE.BufferGeometry, hex: string) => {
   const c = new THREE.Color(hex), a = g.attributes.color;

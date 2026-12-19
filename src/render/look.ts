@@ -140,13 +140,8 @@ export const GEAR_PALETTE = {
 export type GearKey = keyof typeof GEAR_PALETTE;
 export type GearSetting = { main: GearKey; trim: GearKey; accent: GearKey; mask: GearKey; jersey: GearKey; padStyle: 'plain' | 'stripes' };
 export const GEAR_SLOTS = ['main', 'trim', 'accent', 'mask', 'jersey'] as const;
-export const GEAR_PRESETS = {
-  classic: { main: 'white', trim: 'silver', accent: 'navy', mask: 'white', jersey: 'navy', padStyle: 'plain' },
-  midnight: { main: 'black', trim: 'silver', accent: 'teal', mask: 'black', jersey: 'black', padStyle: 'stripes' },
-  sunrise: { main: 'white', trim: 'gold', accent: 'orange', mask: 'white', jersey: 'orange', padStyle: 'stripes' },
-  forest: { main: 'green', trim: 'white', accent: 'gold', mask: 'green', jersey: 'green', padStyle: 'plain' },
-} as const satisfies Record<string, GearSetting>;
-export type GearPresetId = keyof typeof GEAR_PRESETS;
+/** The default design (today's look). The other presets live in src/ui/gearPresets.ts, loaded with the Gear panel. */
+export const GEAR_CLASSIC: GearSetting = { main: 'white', trim: 'silver', accent: 'navy', mask: 'white', jersey: 'navy', padStyle: 'plain' };
 
 /** Hex colours for a gear design (sticks and the mask cage stay dark). */
 export function gearColors(s: GearSetting) {
@@ -157,7 +152,7 @@ export function gearColors(s: GearSetting) {
 /** A saved gear design, checked slot by slot: anything unknown takes Classic's value. */
 export function sanitizeGear(saved: unknown): GearSetting {
   const o = (saved && typeof saved === 'object' ? saved : {}) as Record<string, unknown>;
-  const out: GearSetting = { ...GEAR_PRESETS.classic };
+  const out: GearSetting = { ...GEAR_CLASSIC };
   for (const k of GEAR_SLOTS) { const v = o[k]; if (typeof v === 'string' && v in GEAR_PALETTE) out[k] = v as GearKey; }
   if (o.padStyle === 'plain' || o.padStyle === 'stripes') out.padStyle = o.padStyle;
   return out;
