@@ -42,6 +42,22 @@ export const LOOK = {
   grade: { whites: [0.97, 0.99, 1.03], contrast: 1.06, saturation: 1.08, vignette: 0.18 },
   toneMapping: 'aces' as 'aces' | 'agx',
   strideJumpFt: 3, // a bigger position change between frames is a seek or restart, not skating
-  strideSwingRad: 0.5, // leg swing at the hip
   strideLengthFt: 6, // distance for one full leg cycle
+  // Skating pose (src/render/skate.ts). Angles in radians, speeds in ft/s. Starting values, tuned against screenshots.
+  skate: {
+    standBelow: 0.5, glideFrom: 2, strideFrom: 6, strideFull: 10, // speed bands: full stand below standBelow, glide from glideFrom, stride from strideFrom, full by strideFull
+    topSpeed: 16, // stride amplitude and lean stop growing here
+    standKnee: 1.0, standFlex: 0.5, standAbduct: 0.12, standAnkle: 0.45,
+    glideKnee: 1.15, glideFlex: 0.55, glideAbduct: 0.12, glideAnkle: 0.55,
+    strideKnee: 1.25, pushKnee: 0.55, // knee bend of the weight leg and of the pushing leg
+    pushAbduct: 0.7, pushBack: 0.4, strideFlex: 0.6, strideAnkle: 0.6, pushAnkle: 0.2,
+    leanStand: 0.25, leanTop: 0.7, // torso forward pitch
+    rollMax: 0.3, rollPerSpeedTurn: 0.01, // side lean in a turn: roll = -rollPerSpeedTurn * speed * turn, capped
+    crossoverTurn: 1.0, crossoverFull: 2.2, crossAbduct: 0.3, crossPushKeep: 0.6, // turn rate (rad/s) where the outside leg starts and finishes crossing over; how far inside it recovers; share of its push kept
+    backFrom: 1.6, backFull: 1.95, backLean: 0.15, backTwist: 0.4, backKnee: 0.2, backPushFwd: 0.1, // backward: travel angle band, upright torso, heel-out C-push, extra knee bend, forward swing of the pushing leg
+    smoothTau: 0.15, turnTau: 0.35, // s: time constants of the per-tick smoothing of speed and travel, and of turn rate
+    shiftFt: 0.25, twistRad: 0.15, // pelvis shift toward the weight leg, shoulder counter-rotation
+    armStretchMin: 0.75, armStretchMax: 1.3, // arm length scale range when reaching for the stick hands
+    shooterArmStretchMax: 1.6, // the shooter's gloves reach the stick through every windup and follow-through (needs 1.57)
+  },
 } as const;
