@@ -27,6 +27,10 @@ export interface Settings {
   showAnalysis: boolean;
   /** On-screen touch controls: shown on touch screens (auto), always, or never. */
   touchControls: 'auto' | 'on' | 'off';
+  /** Sound: overall volume 0..1, crowd noise, teammate callouts. */
+  volume: number;
+  crowd: boolean;
+  callouts: boolean;
   a11y: A11y;
 }
 
@@ -116,6 +120,9 @@ export const useStore = create<UIState>()(
         lagMs: 0,
         showAnalysis: true,
         touchControls: 'auto',
+        volume: 0.8,
+        crowd: true,
+        callouts: true,
         a11y: defaultA11y(prefersReduce()),
       },
       setup: { shotType: 'auto', speedMph: null, release: null, target: null, handedness: 'auto', traffic: 'auto', puckMotion: 'auto' },

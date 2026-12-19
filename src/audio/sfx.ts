@@ -1,17 +1,33 @@
 // Sounds synthesized with Web Audio: no audio files.
+import type { Placement } from './spatial';
 
 type Kind = 'stick' | 'puck' | 'post' | 'skate' | 'net' | 'board';
 
 let ctx: AudioContext | null = null;
 let master: GainNode | null = null;
 let noise: AudioBuffer | null = null;
+/** Where the current event's nodes connect: the master bus, or a panned bus for a placed sound. */
+let dest: AudioNode | null = null;
+const MASTER_LEVEL = 0.6;
+let volume = 1;
+
+/** The running context, master bus and noise buffer, for the crowd. Null before unlockAudio or while suspended. */
+export function audioParts(): { ctx: AudioContext; master: GainNode; noise: AudioBuffer } | null {
+  return ctx && master && noise && ctx.state === 'running' ? { ctx, master, noise } : null;
+}
+
+/** Overall volume, 0..1. */
+export function setVolume(v: number): void {
+  volume = Math.max(0, Math.min(1, Number.isFinite(v) ? v : 1));
+  if (ctx && master) master.gain.setTargetAtTime(MASTER_LEVEL * volume, ctx.currentTime, 0.02);
+}
 
 /** Create or resume the audio context. Call from a user gesture. */
 export function unlockAudio(): void {
   if (!ctx) {
     ctx = new AudioContext();
     master = ctx.createGain();
-    master.gain.value = 0.6;
+    master.gain.value = MASTER_LEVEL * volume;
     master.connect(ctx.destination);
     noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
     const d = noise.getChannelData(0);
@@ -30,7 +46,7 @@ function env(c: AudioContext, peak: number, attack: number, decay: number): Gain
   g.gain.setValueAtTime(0.0001, t);
   g.gain.exponentialRampToValueAtTime(Math.max(0.0002, peak), t + attack);
   g.gain.exponentialRampToValueAtTime(0.0001, t + attack + decay);
-  g.connect(master!);
+  g.connect(dest ?? master!);
   return g;
 }
 
@@ -59,10 +75,27 @@ function tone(c: AudioContext, freq: number, peak: number, attack: number, decay
   o.stop(c.currentTime + attack + decay + 0.05);
 }
 
-export function playEvent(kind: Kind, strength: number): void {
+/** Play a sim sound. With a placement it is panned, quieter with distance, and muffled from behind. */
+export function playEvent(kind: Kind, strength: number, at?: Placement): void {
   const c = ctx;
   if (!c || !master || c.state !== 'running') return;
   const s = Math.max(0.05, Math.min(1, strength));
+  dest = null;
+  if (at) {
+    const g = c.createGain();
+    g.gain.value = at.gain;
+    const p = c.createStereoPanner();
+    p.pan.value = at.pan;
+    g.connect(p);
+    if (at.behind) {
+      const lp = c.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.value = 2500;
+      p.connect(lp);
+      lp.connect(master);
+    } else p.connect(master);
+    dest = g;
+  }
   switch (kind) {
     case 'stick': // crack of the stick on the puck and ice
       noiseBurst(c, 'highpass', 1800, 0.7, 0.5 + 0.5 * s, 0.002, 0.05 + 0.06 * s);
