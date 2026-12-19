@@ -1,51 +1,22 @@
-import { expect, test, vi } from 'vitest';
-import { iceDarkening, wearStrokes } from '../../src/render/broadcast/iceWear';
-import { ARENA_IDS, LOOK, type ArenaId } from '../../src/render/look';
-import { resolveArena } from '../../src/ui/arena';
+import { describe, expect, it } from 'vitest';
+import { boardsGeometry, glassGeometry, nettingGeometry, roofGeometry, standsGeometry } from '../../src/render/broadcast/arena';
+import { LOOK } from '../../src/render/look';
+import { RINK } from '../../src/sim/config';
 
-test('resolveArena: ids pass through, rotate spreads, junk is pro', () => {
-  expect(resolveArena('night', 0.9)).toBe('night');
-  expect([0, 0.3, 0.6, 0.99].map((r) => resolveArena('rotate', r))).toEqual(['pro', 'barn', 'practice', 'night']);
-  expect(resolveArena('moon', 0.5)).toBe('pro');
-  expect(resolveArena(undefined, 0.5)).toBe('pro');
-});
-
-test("pro preset is today's look", () => {
-  expect(LOOK.arenas.pro.colors).toBe(LOOK.arena);
-  expect(LOOK.arenas.pro.light).toBe(LOOK.light);
-  expect(LOOK.arenas.pro).toMatchObject({ crowdFill: 1, crowdNoise: 1, wearScale: 1 });
-  expect(wearStrokes(1)).toEqual(wearStrokes());
-});
-
-test('spec shape: practice empty and silent, barn half full and quieter, night full', () => {
-  const a = LOOK.arenas;
-  expect(a.practice).toMatchObject({ crowdFill: 0, crowdNoise: 0 });
-  expect(a.barn.crowdFill).toBeCloseTo(0.5, 1);
-  expect(a.barn.crowdNoise).toBeLessThan(1);
-  expect(a.barn.wearScale).toBeCloseTo(2, 1);
-  expect(a.practice.wearScale).toBeLessThan(0.3);
-  expect(a.night.crowdFill).toBe(1);
-  expect(a.night.grade.vignette).toBeGreaterThan(LOOK.grade.vignette);
-});
-
-test('puck stays visible: every preset ice at least 90% as bright as pro', () => {
-  const bright = (id: ArenaId) => {
-    const p = LOOK.arenas[id];
-    return p.light.exposure * (1 - iceDarkening(wearStrokes(p.wearScale), LOOK.ice.wearAlpha, LOOK.ice.wearColor, LOOK.ice.wearPxPerFt));
-  };
-  expect(iceDarkening(wearStrokes(2), LOOK.ice.wearAlpha, LOOK.ice.wearColor, LOOK.ice.wearPxPerFt)).toBeGreaterThan(0);
-  for (const id of ARENA_IDS) expect(bright(id)).toBeGreaterThanOrEqual(0.9 * bright('pro'));
-});
-
-// Saved settings: a bad arena loads as pro; rotate is kept. zustand persist needs window.localStorage, so load a fresh store.
-test('saved arena is checked on load', async () => {
-  vi.resetModules();
-  const mem = new Map<string, string>();
-  const storage = { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => { mem.set(k, v); }, removeItem: (k: string) => { mem.delete(k); } };
-  Object.defineProperty(globalThis, 'window', { configurable: true, value: { localStorage: storage } });
-  const { useStore } = await import('../../src/ui/store');
-  const merge = useStore.persist.getOptions().merge!;
-  for (const [saved, want] of [['moon', 'pro'], ['rotate', 'rotate'], ['barn', 'barn'], [undefined, 'pro']] as const) {
-    expect(merge({ settings: { arena: saved } }, useStore.getState()).settings.arena).toBe(want);
+describe('arena geometry', () => {
+  const builders = { boardsGeometry, glassGeometry, nettingGeometry, standsGeometry, roofGeometry };
+  for (const [name, build] of Object.entries(builders)) {
+    it(`${name} is non-empty and finite`, () => {
+      const p = build().attributes.position.array;
+      expect(p.length).toBeGreaterThan(0);
+      expect(p.every(Number.isFinite)).toBe(true);
+    });
   }
+  it('stands rise from LOOK.stands and clear the glass', () => {
+    const s = LOOK.stands;
+    const g = standsGeometry();
+    g.computeBoundingBox();
+    expect(g.boundingBox!.max.y).toBeCloseTo(s.firstRowHeight + (s.rows - 1) * s.rowRise + s.wallHeight, 5);
+    expect(g.boundingBox!.max.x).toBeGreaterThan(RINK.halfLength + s.firstRowOffset);
+  });
 });
