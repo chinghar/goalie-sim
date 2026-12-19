@@ -8,6 +8,10 @@ import { keyHint } from './bindings';
 import { useStore } from './store';
 import { useTouchActive } from './TouchControls';
 
+// Clip export needs the browser's recorder and canvas capture; the recorder code loads on first use.
+const CAN_CLIP = 'MediaRecorder' in window && 'captureStream' in HTMLCanvasElement.prototype;
+const clipModule = () => import('./clipRecorder');
+
 const LABEL = { save: 'SAVE', goal: 'GOAL', post: 'POST', crossbar: 'CROSSBAR', miss: 'MISS' } as const;
 const TYPE = { wrist: 'Wrist shot', snap: 'Snap shot', slap: 'Slap shot', backhand: 'Backhand' } as const;
 const TRAFFIC = { none: '', screen: 'screened', tip: 'tipped', deflection: 'deflected' } as const;
@@ -20,6 +24,7 @@ export function ResultPanel() {
   const lagMs = useStore((s) => s.settings.lagMs);
   const replayActive = useStore((s) => s.replayActive);
   const replayResult = useStore((s) => s.replayResult);
+  const clip = useStore((s) => s.clip);
   const shootout = useStore((s) => s.shootout);
   const realGame = useStore((s) => s.realGame);
   const tutorial = useStore((s) => s.tutorialStep);
@@ -62,6 +67,8 @@ export function ResultPanel() {
       )}
       <div className={css.btns}>
         <button type="button" className={css.secondary} onClick={replay}>Replay{keyHint(keys, 'replay')}</button>
+        {CAN_CLIP && <button type="button" className={css.secondary} disabled={clip === 'rec'} onClick={() => void clipModule().then((m) => m.saveClip())}>Save clip</button>}
+        {clip === 'ready' && <button type="button" className={css.secondary} onClick={() => void clipModule().then((m) => m.downloadClip())}>Download clip</button>}
         <button type="button" className={css.secondary} onClick={() => nextShot()}>{(shootout ? 'Back to shootout' : realGame ? (isLastTurn(result) ? 'See result' : 'Next shot') : 'Next') + keyHint(keys, 'next')}</button>
       </div>
     </div>

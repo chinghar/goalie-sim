@@ -82,6 +82,8 @@ interface UIState {
   /** Slow-motion scale in effect when the result was played. */
   resultScale: TimeScale;
   replayActive: boolean;
+  /** Clip export: recording, or a finished clip waiting for Download (share was cancelled). */
+  clip: 'idle' | 'rec' | 'ready';
   replayResult: ShotResult | null;
   camera: CameraMode;
   shotCount: number;
@@ -153,6 +155,7 @@ export const useStore = create<UIState>()(
       analysis: null,
       resultScale: 1,
       replayActive: false,
+      clip: 'idle',
       replayResult: null,
       camera: 'goalie',
       shotCount: 0,
