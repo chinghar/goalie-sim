@@ -36,6 +36,8 @@
 .keys { position: absolute; left: 16px; bottom: 12px; padding: 4px 8px; border-radius: 6px; background: rgba(10, 16, 24, 0.6);
   font-size: 12px; color: #9fb3c8; pointer-events: none; max-width: 46vw; }
 .keys b { color: #e8eef5; font-weight: 600; }
+.captions { position: absolute; left: 50%; bottom: 84px; transform: translateX(-50%); padding: 4px 12px; border-radius: 6px;
+  background: rgba(0, 0, 0, 0.75); color: #fff; font-size: 16px; font-weight: 600; pointer-events: none; white-space: nowrap; }
 .touchHint { position: absolute; left: 50%; top: 12px; transform: translateX(-50%); padding: 3px 8px; border-radius: 6px;
   background: rgba(10, 16, 24, 0.6); font-size: 12px; color: #9fb3c8; pointer-events: none; }
 
@@ -43,8 +45,8 @@
   background: rgba(10, 16, 24, 0.85); border: 1px solid rgba(160, 200, 240, 0.15); }
 .resultTop { composes: result; top: 16px; bottom: auto; max-height: calc(100vh - 220px); overflow: auto; }
 .outcome { margin: 0; font-size: 26px; font-weight: 800; letter-spacing: 0.04em; }
-.save { color: #6fe0a0; }
-.goal { color: #ff6b6b; }
+.save { color: var(--save, #6fe0a0); }
+.goal { color: var(--goal, #ff6b6b); }
 .post, .crossbar { color: #ffd166; }
 .miss { color: #9fb3c8; }
 .meta { margin: 4px 0 8px; color: #b9c8d8; font-size: 13px; }

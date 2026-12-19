@@ -86,7 +86,7 @@ export function DrillResult() {
   if (mode === 'reading' && guess) {
     return (
       <p className={css.meta} data-testid="read-result">
-        Your read (orange ring): {guess.err === null ? 'the puck never reached the net' : `${guess.err.toFixed(1)} ft from where it crossed`}
+        Your read (ring): {guess.err === null ? 'the puck never reached the net' : `${guess.err.toFixed(1)} ft from where it crossed`}
       </p>
     );
   }

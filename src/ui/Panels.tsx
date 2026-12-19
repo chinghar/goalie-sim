@@ -10,6 +10,7 @@ import { DIFFS, PRESETS, SPEEDS, Segmented } from './Segmented';
 import { session } from './session';
 import { useStore } from './store';
 
+const COLOR_MODES = [['standard', 'Standard'], ['redGreen', 'Red-green'], ['blueYellow', 'Blue-yellow']] as const;
 const ON_OFF = [['on', 'On'], ['off', 'Off']] as const;
 const feetInches = (ft: number) => {
   const inches = Math.round(ft * 12);
@@ -93,6 +94,14 @@ function SettingsPanel() {
       <div className={css.row}>
         <span className={css.label}>Comfort vignette</span>
         <Segmented value={s.a11y.vignette ? 'on' : 'off'} options={ON_OFF} onChange={(v) => setA11y({ vignette: v === 'on' })} />
+      </div>
+      <div className={css.row}>
+        <span className={css.label}>Color mode</span>
+        <Segmented value={s.a11y.colorMode} options={COLOR_MODES} onChange={(v) => setA11y({ colorMode: v })} />
+      </div>
+      <div className={css.row}>
+        <span className={css.label}>Captions</span>
+        <Segmented value={s.a11y.captions ? 'on' : 'off'} options={ON_OFF} onChange={(v) => setA11y({ captions: v === 'on' })} />
       </div>
       <div className={css.row}>
         <span className={css.label}>Input lag offset: {s.lagMs} ms</span>

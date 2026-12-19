@@ -131,3 +131,75 @@ test('comfort: steady camera, wide view and vignette keep replays identical', as
   await expect(page.getByText(/Shot 2/)).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+test('captions: shown only when on', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Face a shot' }).click();
+  await page.mouse.move(720, 450);
+  const caps = page.getByTestId('captions');
+  let seen = false;
+  const outcome = page.getByTestId('outcome');
+  for (let i = 0; i < 400 && !(await outcome.isVisible()); i++) {
+    seen ||= (await caps.count()) > 0;
+    await page.waitForTimeout(50);
+  }
+  expect(seen).toBe(false);
+  await page.waitForTimeout(1300);
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Settings' }).click();
+  await page.getByText('Captions', { exact: true }).locator('..').getByRole('button', { name: 'On' }).click();
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  await page.getByRole('button', { name: 'Resume' }).click();
+  await page.keyboard.press('n');
+  await expect(page.getByText(/Shot 2/)).toBeVisible();
+  await page.mouse.move(720, 450);
+  await expect(caps).toContainText('[stick]', { timeout: 20_000 });
+  await page.screenshot({ path: 'test-results/screens/a11y-captions.png' });
+});
+
+for (const mode of ['standard', 'redGreen', 'blueYellow'] as const) {
+  test(`color modes: screenshots ${mode}`, async ({ page }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.addInitScript((m) => {
+      if (!localStorage.getItem('goalie-sim')) localStorage.setItem('goalie-sim', JSON.stringify({ state: { settings: { a11y: { colorMode: m } } }, version: 1 }));
+    }, mode);
+    await page.goto('/');
+    // A normal shot first, so the history has a record to copy for the zone map.
+    await page.getByRole('button', { name: 'Face a shot' }).click();
+    await expect(page.getByTestId('outcome')).toBeVisible({ timeout: 20_000 });
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Main menu' }).click();
+    await page.getByLabel('Mode', { exact: true }).selectOption('reading');
+    await page.getByRole('button', { name: 'Face a shot' }).click();
+    await page.mouse.move(720, 450);
+    await expect(page.getByTestId('read-prompt')).toBeVisible({ timeout: 20_000 });
+    await page.getByTestId('read-prompt').locator('svg').click({ position: { x: 150, y: 110 } });
+    await expect(page.getByTestId('outcome')).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByTestId('guess-marker')).toBeVisible();
+    await page.screenshot({ path: `test-results/screens/a11y-color-${mode}-net.png` });
+    await page.waitForTimeout(1300);
+    await page.keyboard.press('r');
+    await expect(page.getByTestId('replay-outcome')).not.toHaveText('Replay: …', { timeout: 20_000 });
+    await page.keyboard.press('3'); // overhead camera, so the rings on the ice show
+    await page.waitForTimeout(500);
+    await page.screenshot({ path: `test-results/screens/a11y-color-${mode}-replay.png` });
+    // Seed the history with spread-out copies of this shot so the zone map has several colors.
+    await page.evaluate(() => {
+      const rs = JSON.parse(localStorage.getItem('goalie-sim-history')!);
+      const base = rs[rs.length - 1];
+      const out = [];
+      for (let i = 0; i < 18; i++) {
+        out.push({ ...base, t: base.t + i + 1, outcome: i % 3 === (i >> 2) % 3 ? 'goal' : 'save', netY: ((i % 3) - 1) * 2.4, netZ: 0.5 + (i % 6 >> 1) * 1.7 });
+      }
+      localStorage.setItem('goalie-sim-history', JSON.stringify(out));
+    });
+    await page.reload();
+    await page.getByRole('button', { name: 'Stats and history' }).click();
+    await expect(page.getByTestId('zone-map')).toBeVisible();
+    await page.screenshot({ path: `test-results/screens/a11y-color-${mode}-stats.png` });
+    expect(errors).toEqual([]);
+  });
+}

@@ -1,4 +1,5 @@
 import { playEvent } from '../audio/sfx';
+import { pushCaption } from './captions';
 import { analyzeShot, type Analysis } from '../sim/analysis';
 import { AIM_PLANE_DIST, FP_FOV, FP_PITCH } from '../render/coords';
 import { AIM_UNITS_PER_FT, DT, TICK_HZ } from '../sim/config';
@@ -171,6 +172,7 @@ class Session {
       for (; this.eventIdx < sim.events.length; this.eventIdx++) {
         const e = sim.events[this.eventIdx];
         playEvent(e.kind, e.strength);
+        pushCaption(e.kind, performance.now());
       }
       if (sim.outcome && !this.notified) {
         this.notified = true;
