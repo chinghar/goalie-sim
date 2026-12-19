@@ -204,3 +204,46 @@ for (const mode of ['standard', 'redGreen', 'blueYellow'] as const) {
     expect(errors).toEqual([]);
   });
 }
+
+test('remap: result and replay buttons follow bindings; Escape works after a capture', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Face a shot' }).click();
+  await expect(page.getByText(/Shot 1/)).toBeVisible();
+  await openControls(page);
+  await keyRow(page, 'Replay').click();
+  await page.keyboard.press('KeyG');
+  await keyRow(page, 'Replay camera 3').click();
+  await page.keyboard.press('KeyH');
+  // Rebinding ended with the capture: Escape leaves the panel's pause screen as before.
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('controls')).toBeHidden();
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Resume' }).click();
+  await expect(page.getByTestId('outcome')).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole('button', { name: 'Replay (G)' })).toBeVisible();
+  await page.waitForTimeout(1300);
+  await page.keyboard.press('g');
+  await expect(page.getByTestId('replay-badge')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'H Overhead' })).toBeVisible();
+});
+
+for (const [w, h] of [[1440, 900], [800, 600]] as const) {
+  test(`notice and captions do not overlap at ${w}`, async ({ page }) => {
+    await page.setViewportSize({ width: w, height: h });
+    await page.addInitScript(() => {
+      if (!localStorage.getItem('goalie-sim')) localStorage.setItem('goalie-sim', JSON.stringify({ state: { settings: { a11y: { captions: true, keys: { left: [] } } } }, version: 1 }));
+    });
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Face a shot' }).click();
+    await page.mouse.move(w / 2, h / 2);
+    await expect(page.getByTestId('captions')).toContainText(/\[/, { timeout: 20_000 });
+    const notice = page.getByTestId('unbound-notice');
+    await expect(notice).toBeVisible();
+    await page.screenshot({ path: `test-results/screens/a11y-notice-captions-${w}.png` });
+    const [a, b, c] = await Promise.all([notice.boundingBox(), page.getByTestId('captions').boundingBox(), page.getByTestId('key-hints').boundingBox()]);
+    const hit = (p: typeof a, q: typeof a) => p!.x < q!.x + q!.width && q!.x < p!.x + p!.width && p!.y < q!.y + q!.height && q!.y < p!.y + p!.height;
+    expect(hit(a, b)).toBe(false);
+    expect(hit(a, c)).toBe(false);
+    expect(hit(b, c)).toBe(false);
+  });
+}

@@ -20,7 +20,7 @@ export function ControlsPanel() {
 
   useEffect(() => {
     if (!target) return;
-    const done = () => { setTarget(null); setMsg(''); };
+    const done = () => { setTarget(null); setMsg(''); set({ rebinding: false }); };
     const apply = (code: string | number) => {
       const cur = useStore.getState().settings.a11y;
       const r = target.kind === 'key' ? rebindKey(cur.keys, target.action as KeyAction, String(code)) : rebindPad(cur.pad, target.action as PadAction, Number(code));
@@ -38,7 +38,7 @@ export function ControlsPanel() {
       window.removeEventListener('keyup', ku, true);
       padCapture.fn = null;
     };
-  }, [target, setA11y]);
+  }, [target, setA11y, set]);
 
   useEffect(() => () => set({ rebinding: false }), [set]);
 

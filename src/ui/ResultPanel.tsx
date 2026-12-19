@@ -4,6 +4,7 @@ import { describeSpot, NetDiagram } from './NetDiagram';
 import { DrillResult } from './DrillUI';
 import { Feedback } from './Feedback';
 import { isLastTurn } from './realgames';
+import { keyHint } from './bindings';
 import { useStore } from './store';
 import { useTouchActive } from './TouchControls';
 
@@ -23,6 +24,7 @@ export function ResultPanel() {
   const realGame = useStore((s) => s.realGame);
   const tutorial = useStore((s) => s.tutorialStep);
   const guess = useStore((s) => s.guess);
+  const keys = useStore((s) => s.settings.a11y.keys);
   const touch = useTouchActive();
   if (!result || tutorial !== null) return null;
   let reaction = 'No reaction';
@@ -59,8 +61,8 @@ export function ResultPanel() {
         </p>
       )}
       <div className={css.btns}>
-        <button type="button" className={css.secondary} onClick={replay}>Replay (R)</button>
-        <button type="button" className={css.secondary} onClick={() => nextShot()}>{shootout ? 'Back to shootout (N)' : realGame ? (isLastTurn(result) ? 'See result (N)' : 'Next shot (N)') : 'Next (N)'}</button>
+        <button type="button" className={css.secondary} onClick={replay}>Replay{keyHint(keys, 'replay')}</button>
+        <button type="button" className={css.secondary} onClick={() => nextShot()}>{(shootout ? 'Back to shootout' : realGame ? (isLastTurn(result) ? 'See result' : 'Next shot') : 'Next') + keyHint(keys, 'next')}</button>
       </div>
     </div>
   );

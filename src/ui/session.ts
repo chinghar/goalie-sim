@@ -1,5 +1,5 @@
 import { playEvent } from '../audio/sfx';
-import { pushCaption } from './captions';
+import { clearCaptions, pushCaption } from './captions';
 import { analyzeShot, type Analysis } from '../sim/analysis';
 import { AIM_PLANE_DIST, FP_FOV, FP_PITCH } from '../render/coords';
 import { AIM_UNITS_PER_FT, DT, TICK_HZ } from '../sim/config';
@@ -104,6 +104,7 @@ class Session {
     this.acc = 0;
     this.eventIdx = 0;
     this.notified = false;
+    clearCaptions();
     writeSnapshot(this.sim!, this.cur);
     this.prev.set(this.cur);
     this.view.set(this.cur);

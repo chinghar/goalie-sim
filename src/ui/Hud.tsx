@@ -6,12 +6,12 @@ import { useState } from 'react';
 import { openEditor } from './actions';
 import { useDrillStatus } from './DrillUI';
 import { padHints } from './gamepad';
-import { keyLabel, unboundKeys, unboundPad, ACTION_LABEL } from './bindings';
+import { keyLabel, unboundKeys, unboundPad, ACTION_LABEL, type KeyAction } from './bindings';
 import { useTouchActive } from './TouchControls';
 import { scorebugText } from '../realgames/scorebug';
 import { activeRun, lastRun, loadSeg, recordKey } from './realgames';
 
-const CAMS = [['goalie', '1 Goalie'], ['shooter', '2 Shooter'], ['overhead', '3 Overhead'], ['puck', "4 Puck's eye"]] as const satisfies readonly (readonly [CameraMode, string])[];
+const CAMS = [['goalie', 'cam1', 'Goalie'], ['shooter', 'cam2', 'Shooter'], ['overhead', 'cam3', 'Overhead'], ['puck', 'cam4', "Puck's eye"]] as const satisfies readonly (readonly [CameraMode, KeyAction, string])[];
 
 export function Hud() {
   const settings = useStore((s) => s.settings);
@@ -53,7 +53,7 @@ export function Hud() {
       </div>
       {replayActive && (
         <div className={css.replayBar}>
-          <Segmented small value={camera} options={CAMS} onChange={(c) => set({ camera: c })} />
+          <Segmented small value={camera} options={CAMS.map(([c, a, l]) => [c, `${keys[a].length ? `${keyLabel(keys[a][0])} ` : ''}${l}`] as const)} onChange={(c) => set({ camera: c })} />
           <span style={{ width: 8 }} />
           <Segmented small value={replaySpeed} options={SPEEDS} onChange={(v) => { session.replaySpeed = v; setReplaySpeed(v); }} />
           <span style={{ width: 8 }} />
@@ -67,15 +67,17 @@ export function Hud() {
         </div>
       )}
       {touch && <div className={css.touchHint}>Drag on the view to move the glove and blocker</div>}
+      <div className={css.hintStack}>
       {device !== 'gamepad' && !touch && <div className={css.keys} data-testid="key-hints">
         <b>Mouse</b> glove / blocker · <b>{kl('left')} {kl('right')}</b> shuffle · <b>{kl('tpush')}</b> T-push · <b>{kl('out')} {kl('in')}</b> out / in · <b>{kl('butterfly')}</b> butterfly ·{' '}
         <b>{kl('postL')} {kl('postR')}</b> post · <b>{kl('stand')}</b> stand / crouch · <b>{kl('lookDown')}</b> look down · <b>{kl('replay')}</b> replay · <b>{kl('next')}</b> next · <b>Esc</b> pause
       </div>}
       {unbound.length > 0 && !touch && (
-        <div className={css.keys} style={{ bottom: 70, color: '#ffb454' }} data-testid="unbound-notice">
+        <div className={css.keys} style={{ color: '#ffb454', order: -1 }} role="status" data-testid="unbound-notice">
           No {device === 'gamepad' ? 'button' : 'key'} for: {unbound.map((a) => ACTION_LABEL[a]).join(', ')}. Set one in Settings, Controls.
         </div>
       )}
+      </div>
     </>
   );
 }

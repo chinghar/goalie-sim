@@ -12,6 +12,13 @@ test('recent captions: oldest first, expire after 1.2 s', () => {
   expect(recentCaptions(1300, out)).toBe(0);
 });
 
+test('clearCaptions empties the ring', () => {
+  const out: string[] = [];
+  pushCaption('net', 0);
+  clearCaptions();
+  expect(recentCaptions(10, out)).toBe(0);
+});
+
 test('only the newest 3 are kept, newest last', () => {
   const out: string[] = [];
   const kinds = ['stick', 'puck', 'post', 'skate', 'board', 'net', 'stick', 'puck', 'post', 'net'] as const;
