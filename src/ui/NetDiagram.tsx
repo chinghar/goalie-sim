@@ -23,7 +23,7 @@ export function NetDiagram({ y, z, width = 200, onPick, guess }: {
     onPick(Math.round(py * 20) / 20, Math.round(Math.max(0.1, pz) * 20) / 20);
   };
   return (
-    <svg width={width} height={height} onClick={click} style={{ display: 'block', cursor: onPick ? 'crosshair' : 'default' }} role="img" aria-label="Net, seen from behind the goalie">
+    <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} onClick={click} style={{ display: 'block', cursor: onPick ? 'crosshair' : 'default' }} role="img" aria-label="Net, seen from behind the goalie">
       <rect x={0} y={0} width={width} height={height} fill="#0f1823" />
       <rect x={X(-NET.halfWidth)} y={Y(NET.height)} width={NET.halfWidth * 2 * sx} height={NET.height * sx} fill="#1c2a3a" stroke="#d3202d" strokeWidth={3} />
       <text x={X(-NET.halfWidth)} y={height - 3} fontSize={10} fill="#8aa0b8">glove</text>

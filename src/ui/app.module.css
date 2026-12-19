@@ -162,3 +162,27 @@
 label.small { position: relative; display: inline-block; cursor: pointer; }
 label.small:focus-within { outline: 2px solid #3a9bf0; }
 .warn { color: #ffb454; font-size: 12px; }
+
+/* Phone screens (narrow or short). Desktop and laptop sizes are untouched. */
+@media (max-width: 599px), (max-height: 499px) {
+  .menu { left: 8px; top: 8px; width: min(340px, calc(100vw - 16px)); max-height: calc(100dvh - 16px); overflow: auto; padding: 16px; box-sizing: border-box; }
+  .panel { width: min(420px, calc(100vw - 16px)); max-height: calc(100dvh - 16px); padding: 16px; box-sizing: border-box; }
+  .resultTop { max-height: calc(100dvh - 24px); }
+  .summary, .prompt { max-width: calc(100vw - 16px); max-height: calc(100dvh - 16px); overflow: auto; box-sizing: border-box; }
+}
+/* Short sideways screens: the result stays top right, above the touch buttons (176 px tall), and scrolls inside. */
+@media (max-height: 499px) {
+  .resultTop { top: 8px; right: 8px; max-height: calc(100dvh - 192px); padding: 8px 12px; box-sizing: border-box; }
+  .resultTop svg { width: 120px; height: auto; }
+}
+/* Upright phone: the result is a bottom sheet over the touch-control area (they hide while it shows), so the
+   net and shooter in the top half stay clear. Its Replay and Next stay in reach at the bottom. */
+@media (max-width: 599px) and (orientation: portrait) {
+  .touchHint { top: 40px; max-width: calc(100vw - 32px); text-align: center; }
+  .resultTop { top: auto; left: 8px; right: 8px; bottom: 8px; width: auto; max-height: 46dvh; padding: 10px 12px 0; box-sizing: border-box; }
+  .resultTop svg { width: 150px; height: auto; }
+  .resultTop .btns { position: sticky; bottom: 0; margin: 8px -12px 0; padding: 8px 12px 10px; background: rgba(10, 16, 24, 0.95); }
+  .outcome { font-size: 22px; }
+  .captions { bottom: 210px; max-width: calc(100vw - 32px); white-space: normal; text-align: center; }
+  .tutorial { left: 8px; right: 8px; bottom: auto; top: 44px; width: auto; }
+}

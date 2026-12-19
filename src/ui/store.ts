@@ -81,6 +81,8 @@ interface UIState {
   shotCount: number;
   /** Last input device used: picks the control hints shown. */
   device: 'keyboard' | 'gamepad' | 'touch';
+  /** A finger has dragged on the view this visit: the touch hint has done its job (not saved). */
+  dragged: boolean;
   tutorialStep: number | null;
   drill: DrillState;
   /** Open drill prompt at the release: read the shot, or pick the save. */
@@ -146,6 +148,7 @@ export const useStore = create<UIState>()(
       camera: 'goalie',
       shotCount: 0,
       device: 'keyboard',
+      dragged: false,
       tutorialStep: null,
       drill: freshDrill(),
       prompt: null,

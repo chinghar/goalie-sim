@@ -54,6 +54,7 @@ export function attachInput(target: HTMLElement): () => void {
   const move = (e: PointerEvent) => {
     // Touch aims only while a finger drags on the view (the touch controls stop their own events).
     setDevice(e.pointerType === 'touch' ? 'touch' : 'keyboard');
+    if (e.type === 'pointermove' && e.pointerType === 'touch' && !useStore.getState().dragged) useStore.getState().set({ dragged: true });
     const r = target.getBoundingClientRect();
     session.pointerX = ((e.clientX - r.left) / r.width) * 2 - 1;
     session.pointerY = -(((e.clientY - r.top) / r.height) * 2 - 1);
