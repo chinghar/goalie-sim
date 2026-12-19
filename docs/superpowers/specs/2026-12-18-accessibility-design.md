@@ -1,6 +1,6 @@
 # Accessibility Options: Design
 
-Milestone 6 part 3. Status: draft, 2026-12-18.
+Milestone 6 part 3. Status: approved by the owner, 2026-12-18.
 
 ## Intent
 
