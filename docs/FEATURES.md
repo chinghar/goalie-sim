@@ -133,7 +133,7 @@ Decisions (builder's calls where the spec left them open):
 - [ ] Head-to-head on identical shots, shooter vs. goalie multiplayer
 - [ ] Coach accounts, assigned drills, timestamped notes, team dashboards
 - [ ] Clip export, embeddable scenarios
-- [ ] Pads, mask, and jersey designer with original designs
+- [x] Pads, mask, and jersey designer with original designs (Settings > Gear…: four original presets, a 12-colour palette for main, trim, accent, mask and chest, plain or striped pads; saved in the browser)
 - [~] Mask cage overlay, peripheral vision, focus blur, separate head tracking: Mask view (Settings) draws out-of-focus cage bars and a mask rim over the goalie camera with a clear centre, and softens the edges on Medium and High. Separate head tracking is not built.
 - [x] Rink, lighting, crowd, and ice wear options: four generic arena presets on Medium and High (Pro arena, Old barn, Practice rink, Night game) change colours, light, crowd size, crowd noise and ice wear; Rotate picks one each time the game opens. The broadcast look underneath: arena, lighting, crowd, ice wear, jointed players with a hockey stride, shaped goalie gear.
 - [ ] Youth, junior, and pro presets, plus outdoor, ball, and roller hockey
