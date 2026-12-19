@@ -50,6 +50,10 @@ test('gamepad: B starts the next shot, the right stick aims, hints switch to the
   // Press A (butterfly) to mark the pad as the active device.
   await page.evaluate(() => { (window as unknown as { __pad: { buttons: { pressed: boolean }[] } }).__pad.buttons[0].pressed = true; });
   await expect(page.getByTestId('pad-hints')).toBeVisible();
+  const box = (await page.getByTestId('pad-hints').boundingBox())!;
+  const vp = page.viewportSize()!;
+  expect(vp.height - (box.y + box.height)).toBeLessThan(40);
+  expect(box.x).toBeLessThan(40);
   await expect(page.getByTestId('outcome')).toBeVisible({ timeout: 20_000 });
   await page.evaluate(() => { (window as unknown as { __pad: { buttons: { pressed: boolean }[] } }).__pad.buttons[0].pressed = false; });
   await page.waitForTimeout(1300);

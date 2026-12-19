@@ -61,22 +61,22 @@ export function Hud() {
             onClick={() => setSettings({ showAnalysis: !settings.showAnalysis })}>Angle lines</button>
         </div>
       )}
-      {device === 'gamepad' && !touch && (
-        <div className={css.keys} data-testid="pad-hints">
-          {padHints(pad).map(([b, what], i) => <span key={b}>{i > 0 && ' · '}<b>{b}</b> {what}</span>)}
-        </div>
-      )}
       {touch && <div className={css.touchHint}>Drag on the view to move the glove and blocker</div>}
       <div className={css.hintStack}>
-      {device !== 'gamepad' && !touch && <div className={css.keys} data-testid="key-hints">
-        <b>Mouse</b> glove / blocker · <b>{kl('left')} {kl('right')}</b> shuffle · <b>{kl('tpush')}</b> T-push · <b>{kl('out')} {kl('in')}</b> out / in · <b>{kl('butterfly')}</b> butterfly ·{' '}
-        <b>{kl('postL')} {kl('postR')}</b> post · <b>{kl('stand')}</b> stand / crouch · <b>{kl('lookDown')}</b> look down · <b>{kl('replay')}</b> replay · <b>{kl('next')}</b> next · <b>Esc</b> pause
-      </div>}
-      {unbound.length > 0 && !touch && (
-        <div className={css.keys} style={{ color: '#ffb454', order: -1 }} role="status" data-testid="unbound-notice">
-          No {device === 'gamepad' ? 'button' : 'key'} for: {unbound.map((a) => ACTION_LABEL[a]).join(', ')}. Set one in Settings, Controls.
-        </div>
-      )}
+        {device === 'gamepad' && !touch && (
+          <div className={css.keys} data-testid="pad-hints">
+            {padHints(pad).map(([b, what], i) => <span key={b}>{i > 0 && ' · '}<b>{b}</b> {what}</span>)}
+          </div>
+        )}
+        {device !== 'gamepad' && !touch && <div className={css.keys} data-testid="key-hints">
+          <b>Mouse</b> glove / blocker · <b>{kl('left')} {kl('right')}</b> shuffle · <b>{kl('tpush')}</b> T-push · <b>{kl('out')} {kl('in')}</b> out / in · <b>{kl('butterfly')}</b> butterfly ·{' '}
+          <b>{kl('postL')} {kl('postR')}</b> post · <b>{kl('stand')}</b> stand / crouch · <b>{kl('lookDown')}</b> look down · <b>{kl('replay')}</b> replay · <b>{kl('next')}</b> next · <b>Esc</b> pause
+        </div>}
+        {unbound.length > 0 && !touch && (
+          <div className={css.keys} style={{ color: '#ffb454', order: -1 }} role="status" data-testid="unbound-notice">
+            No {device === 'gamepad' ? 'button' : 'key'} for: {unbound.map((a) => ACTION_LABEL[a]).join(', ')}. Set one in Settings, Controls.
+          </div>
+        )}
       </div>
     </>
   );
