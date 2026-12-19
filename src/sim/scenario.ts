@@ -1,5 +1,5 @@
 import type { Play } from './play';
-import { type Difficulty, type PresetId, type PuckMotion, type ShotType, type Traffic, REFERENCE_HEIGHT_FT } from './config';
+import { type Difficulty, type Level, type PresetId, type PuckMotion, type ShotType, type Traffic, REFERENCE_HEIGHT_FT } from './config';
 
 /** A shot setup. Null (or missing) fields are filled from the seed. */
 export interface Scenario {
@@ -21,6 +21,8 @@ export interface Scenario {
   puckMotion?: PuckMotion | null;
   /** A scripted play (Milestone 3). When set, it replaces the preset's shooter; shotType, speedMph, target and puckMotion still apply. */
   play?: Play | null;
+  /** Shooter level; missing or null means Pro (old replays play back unchanged). */
+  level?: Level | null;
 }
 
 export function makeScenario(preset: PresetId = 'slot', difficulty: Difficulty = 'medium'): Scenario {
