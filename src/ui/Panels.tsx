@@ -12,6 +12,7 @@ import { useStore } from './store';
 
 const COLOR_MODES = [['standard', 'Standard'], ['redGreen', 'Red-green'], ['blueYellow', 'Blue-yellow']] as const;
 const ON_OFF = [['on', 'On'], ['off', 'Off']] as const;
+const ARENAS = [['pro', 'Pro'], ['barn', 'Barn'], ['practice', 'Practice'], ['night', 'Night'], ['rotate', 'Rotate']] as const;
 const feetInches = (ft: number) => {
   const inches = Math.round(ft * 12);
   return `${Math.floor(inches / 12)}'${inches % 12}"`;
@@ -66,6 +67,11 @@ function SettingsPanel() {
         <span className={css.label}>Graphics</span>
         <Segmented value={s.quality} options={[['low', 'Low'], ['medium', 'Medium'], ['high', 'High']] as const} onChange={(quality) => setSettings({ quality })} />
       </div>
+      <div className={css.row}>
+        <span className={css.label}>Arena</span>
+        <Segmented value={s.arena} options={ARENAS} onChange={(arena) => setSettings({ arena })} />
+      </div>
+      <p className={css.note}>Arena shows on Medium and High.</p>
       <div className={css.row}>
         <span className={css.label}>Game speed (slow motion)</span>
         <Segmented value={s.timeScale} options={SPEEDS} onChange={(timeScale) => setSettings({ timeScale })} />

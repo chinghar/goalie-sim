@@ -172,3 +172,41 @@ test('switching quality during play: no errors, a shot still completes', async (
   await expect(page.getByTestId('outcome')).toBeVisible({ timeout: 25_000 });
   expect(errors).toEqual([]);
 });
+
+test('arena presets: screenshots, mid-shot switch', async ({ page }) => {
+  test.setTimeout(150_000);
+  const errors = collectErrors(page);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await setQuality(page, 'medium');
+  const shots: Buffer[] = [];
+  for (const [id, name] of [['pro', 'Pro'], ['barn', 'Barn'], ['practice', 'Practice'], ['night', 'Night']] as const) {
+    await page.getByRole('button', { name: shots.length ? 'Next' : 'Face a shot' }).first().click();
+    // Switch while the shot is under way: the arena swaps at once and the shot still finishes.
+    await page.waitForTimeout(400);
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Settings' }).click();
+    await page.getByText('Arena', { exact: true }).locator('..').getByRole('button', { name, exact: true }).click();
+    await page.getByRole('button', { name: 'Back', exact: true }).click();
+    await page.getByRole('button', { name: 'Resume' }).click();
+    await expect(page.getByTestId('outcome')).toBeVisible({ timeout: 25_000 });
+    await page.waitForTimeout(1500);
+    shots.push(await page.screenshot({ path: dir + `arena-${id}.png`, clip: { x: 0, y: 0, width: 1440, height: 380 } }));
+  }
+  // Mean colour of the upper view (stands, roof, boards): every pair of arenas differs clearly, not just by shot timing.
+  const means = await Promise.all(shots.map((png) => page.evaluate(async (b64) => {
+    const img = new Image();
+    img.src = 'data:image/png;base64,' + b64;
+    await img.decode();
+    const c = document.createElement('canvas');
+    c.width = img.width; c.height = img.height;
+    const g = c.getContext('2d')!;
+    g.drawImage(img, 0, 0);
+    const d = g.getImageData(0, 0, c.width, c.height).data;
+    const m = [0, 0, 0];
+    for (let i = 0; i < d.length; i += 4) { m[0] += d[i]!; m[1] += d[i + 1]!; m[2] += d[i + 2]!; }
+    return m.map((v) => v / (d.length / 4));
+  }, png.toString('base64'))));
+  const dist = (a: number[], b: number[]) => Math.abs(a[0]! - b[0]!) + Math.abs(a[1]! - b[1]!) + Math.abs(a[2]! - b[2]!);
+  for (let i = 0; i < means.length; i++) for (let j = i + 1; j < means.length; j++) expect(dist(means[i]!, means[j]!), `arenas ${i} and ${j}`).toBeGreaterThan(6);
+  expect(errors).toEqual([]);
+});

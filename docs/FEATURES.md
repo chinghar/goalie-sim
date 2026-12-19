@@ -135,7 +135,7 @@ Decisions (builder's calls where the spec left them open):
 - [ ] Clip export, embeddable scenarios
 - [ ] Pads, mask, and jersey designer with original designs
 - [ ] Mask cage overlay, peripheral vision, focus blur, separate head tracking
-- [~] Rink, lighting, crowd, and ice wear options: the broadcast look is built (arena, lighting, crowd, ice wear, jointed players, shaped goalie gear; Medium and High). Players skate with a hockey stride, turns, crossovers and backward skating on Medium and High. There is no option picker yet.
+- [x] Rink, lighting, crowd, and ice wear options: four generic arena presets on Medium and High (Pro arena, Old barn, Practice rink, Night game) change colours, light, crowd size, crowd noise and ice wear; Rotate picks one each time the game opens. The broadcast look underneath: arena, lighting, crowd, ice wear, jointed players with a hockey stride, shaped goalie gear.
 - [ ] Youth, junior, and pro presets, plus outdoor, ball, and roller hockey
 - [x] Spatial audio, crowd noise, teammate callouts: hits are panned, quieter with distance and muffled from behind; a synthesized home crowd murmurs, swells as a shot builds and cheers, groans or gasps at the result; teammates call "Screen!", "Pass!" and "Rebound!" with the browser's built-in speech (the voice depends on the computer). Volume, crowd and callouts are in Settings; callouts are captioned.
 - [ ] VR with tracked hands, experimental webcam body tracking

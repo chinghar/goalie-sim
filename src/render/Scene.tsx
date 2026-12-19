@@ -1,6 +1,7 @@
 import { Canvas, useFrame } from '@react-three/fiber';
 import { Component, lazy, Suspense, type ReactNode } from 'react';
 import { session } from '../ui/session';
+import { currentArena } from '../ui/arena';
 import { useStore, type Quality } from '../ui/store';
 import { Goalie, Puck, Shooter, Skaters } from './Actors';
 import { AnalysisOverlay } from './AnalysisOverlay';
@@ -42,6 +43,8 @@ function LowStage({ quality }: { quality: Quality }) {
 
 export function Scene() {
   const quality = useStore((s) => s.settings.quality);
+  useStore((s) => s.settings.arena); // re-render on change; currentArena resolves Rotate
+  const arena = currentArena();
   const dprMax = typeof window === 'undefined' ? 1 : window.devicePixelRatio;
   const dpr = quality === 'low' ? LOOK.dpr.low : Math.min(quality === 'medium' ? LOOK.dpr.mediumMax : LOOK.dpr.highMax, dprMax);
   const shadows = quality === 'high';
@@ -58,7 +61,7 @@ export function Scene() {
       {quality === 'low' ? <LowStage quality={quality} /> : (
         <ChunkGuard fallback={<LowStage quality={quality} />}>
           <Suspense fallback={<LowStage quality={quality} />}>
-            <BroadcastStage quality={quality} />
+            <BroadcastStage key={arena} quality={quality} arena={arena} />
           </Suspense>
         </ChunkGuard>
       )}

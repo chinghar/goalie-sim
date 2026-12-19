@@ -3,15 +3,16 @@
 import { audioParts } from './sfx';
 
 let bed: { src: AudioBufferSourceNode; gain: GainNode } | null = null;
-let level = -1; // last tension sent, so the ramp is only touched when it changes
+let level = -1; // last tension sent
+let lastLoud = -1; // last loudness sent: a change in either moves the bed, so the ramp is only touched when it changes
 
 const BED_BASE = 0.05;
 const BED_SWELL = 0.12;
 
 /** Call every frame: starts or stops the murmur and sets how tense it sounds (0 calm .. 1 shot in the air). */
-export function crowdFrame(on: boolean, tension: number): void {
+export function crowdFrame(on: boolean, tension: number, loud = 1): void {
   const a = audioParts();
-  if (!on || !a) {
+  if (!on || loud <= 0 || !a) {
     if (bed) stop();
     return;
   }
@@ -32,10 +33,12 @@ export function crowdFrame(on: boolean, tension: number): void {
     src.start();
     bed = { src, gain };
     level = -1;
+    lastLoud = -1;
   }
-  if (tension !== level) {
+  if (tension !== level || loud !== lastLoud) {
     level = tension;
-    bed.gain.gain.setTargetAtTime(BED_BASE + BED_SWELL * tension, a.ctx.currentTime, 0.4);
+    lastLoud = loud;
+    bed.gain.gain.setTargetAtTime((BED_BASE + BED_SWELL * tension) * loud, a.ctx.currentTime, 0.4);
   }
 }
 
@@ -49,6 +52,7 @@ function stop(): void {
 }
 
 function swell(freq: number, sweepTo: number, peak: number, attack: number, decay: number): void {
+  if (peak <= 0) return;
   const a = audioParts();
   if (!a) return;
   const c = a.ctx, t = c.currentTime;
@@ -72,10 +76,10 @@ function swell(freq: number, sweepTo: number, peak: number, attack: number, deca
 }
 
 /** The crowd's reaction to how the shot ended. */
-export function crowdReact(outcome: 'save' | 'goal' | 'post' | 'crossbar' | 'miss'): void {
+export function crowdReact(outcome: 'save' | 'goal' | 'post' | 'crossbar' | 'miss', loud = 1): void {
   if (outcome === 'save') {
-    swell(1400, 1800, 0.35, 0.08, 1.6); // cheer
-    swell(500, 650, 0.2, 0.1, 1.2);
-  } else if (outcome === 'goal') swell(550, 220, 0.3, 0.15, 1.3); // groan
-  else if (outcome === 'post' || outcome === 'crossbar') swell(350, 800, 0.3, 0.1, 0.9); // ooh
+    swell(1400, 1800, 0.35 * loud, 0.08, 1.6); // cheer
+    swell(500, 650, 0.2 * loud, 0.1, 1.2);
+  } else if (outcome === 'goal') swell(550, 220, 0.3 * loud, 0.15, 1.3); // groan
+  else if (outcome === 'post' || outcome === 'crossbar') swell(350, 800, 0.3 * loud, 0.1, 0.9); // ooh
 }

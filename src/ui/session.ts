@@ -2,6 +2,7 @@ import { crowdFrame, crowdReact } from '../audio/crowd';
 import { playEvent, setVolume } from '../audio/sfx';
 import { place, type Placement } from '../audio/spatial';
 import { say } from '../audio/voice';
+import { currentArena } from './arena';
 import { calloutAfterStep } from './callouts';
 import { CAPTION, clearCaptions, pushCaption } from './captions';
 import { analyzeShot, type Analysis } from '../sim/analysis';
@@ -156,7 +157,8 @@ class Session {
       setVolume(settings.volume);
     }
     const ph = sim && !this.paused ? sim.phase : 'done';
-    crowdFrame(settings.crowd && this.mode !== 'idle' && !this.paused, ph === 'flight' ? 1 : ph === 'windup' ? 0.7 : ph === 'approach' ? 0.3 : 0);
+    const crowdLoud = LOOK.arenas[currentArena()].crowdNoise;
+    crowdFrame(settings.crowd && this.mode !== 'idle' && !this.paused, ph === 'flight' ? 1 : ph === 'windup' ? 0.7 : ph === 'approach' ? 0.3 : 0, crowdLoud);
     if (!sim || this.paused || this.mode === 'idle') return;
     const a11y = settings.a11y;
     if (a11y.fovDeg !== this.fovDeg) {
@@ -200,7 +202,7 @@ class Session {
       }
       if (sim.outcome && !this.notified) {
         this.notified = true;
-        if (settings.crowd) crowdReact(sim.outcome);
+        if (settings.crowd) crowdReact(sim.outcome, LOOK.arenas[currentArena()].crowdNoise);
         const st = useStore.getState();
         if (this.mode === 'live') this.liveResult(sim);
         else st.set({ replayResult: getResult(sim) });

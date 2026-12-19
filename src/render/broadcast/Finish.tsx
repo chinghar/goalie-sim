@@ -5,7 +5,7 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
-import { LOOK } from '../look';
+import { LOOK, type ArenaPreset } from '../look';
 
 const GradeShader = {
   uniforms: {
@@ -30,7 +30,7 @@ const GradeShader = {
 };
 
 /** Takes over rendering: MSAA half-float target, colour grade, then OutputPass (the one tone-mapping step). */
-export function Finish() {
+export function Finish({ grade = LOOK.grade }: { grade?: ArenaPreset['grade'] }) {
   const gl = useThree((s) => s.gl);
   const scene = useThree((s) => s.scene);
   const camera = useThree((s) => s.camera);
@@ -42,10 +42,15 @@ export function Finish() {
     const c = new EffectComposer(gl, target);
     c.renderTarget2.samples = LOOK.msaa; // RenderPass draws the scene into readBuffer = renderTarget2, so that target gets MSAA; the grade output target needs none
     c.addPass(new RenderPass(scene, camera));
-    c.addPass(new ShaderPass(GradeShader));
+    const gp = new ShaderPass(GradeShader);
+    gp.uniforms.uWhites.value.set(...grade.whites);
+    gp.uniforms.uContrast.value = grade.contrast;
+    gp.uniforms.uSaturation.value = grade.saturation;
+    gp.uniforms.uVignette.value = grade.vignette;
+    c.addPass(gp);
     c.addPass(new OutputPass());
     return c;
-  }, [gl, scene, camera]);
+  }, [gl, scene, camera, grade]);
 
   useEffect(() => () => { composer.passes.forEach((p) => p.dispose()); composer.dispose(); }, [composer]);
 
