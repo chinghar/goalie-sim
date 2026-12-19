@@ -7,16 +7,17 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { toThree } from './coords';
 import { LOOK } from './look';
 
-const LINE = new THREE.LineBasicMaterial();
-const SUGGESTED = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
-const ACTUAL = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
+const LINE = new THREE.LineBasicMaterial({ depthTest: false });
+const SUGGESTED = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, depthTest: false });
+const ACTUAL = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, depthTest: false });
 const ring = new THREE.RingGeometry(0.55, 0.75, 32);
 // The actual position is four separated arcs, so it differs from the suggested solid ring without relying on color.
 const arcs = (() => {
   const gs: THREE.BufferGeometry[] = [];
-  for (let i = 0; i < 4; i++) gs.push(new THREE.RingGeometry(0.55, 0.75, 8, 1, (i * Math.PI) / 2 + 0.2, Math.PI / 2 - 0.4));
+  for (let i = 0; i < 4; i++) gs.push(new THREE.RingGeometry(1.0, 1.25, 8, 1, (i * Math.PI) / 2 + 0.2, Math.PI / 2 - 0.4));
   return mergeGeometries(gs)!;
 })();
+const ORDER = 10; // drawn after the goalie, over it, in every camera
 const LIFT = 0.03; // above the ice paint
 
 /**
@@ -53,9 +54,9 @@ export function AnalysisOverlay() {
   if (!show || !geo) return null;
   return (
     <group>
-      <lineSegments geometry={geo.lines} material={LINE} />
-      <mesh geometry={ring} material={SUGGESTED} position={geo.suggested} rotation-x={-Math.PI / 2} />
-      <mesh geometry={arcs} material={ACTUAL} position={geo.actual} rotation-x={-Math.PI / 2} />
+      <lineSegments renderOrder={ORDER} geometry={geo.lines} material={LINE} />
+      <mesh renderOrder={ORDER} geometry={ring} material={SUGGESTED} position={geo.suggested} rotation-x={-Math.PI / 2} />
+      <mesh renderOrder={ORDER} geometry={arcs} material={ACTUAL} position={geo.actual} rotation-x={-Math.PI / 2} />
     </group>
   );
 }
