@@ -25,6 +25,7 @@ export function ResultPanel() {
   const replayActive = useStore((s) => s.replayActive);
   const replayResult = useStore((s) => s.replayResult);
   const clip = useStore((s) => s.clip);
+  const clipFile = useStore((s) => s.clipFile);
   const shootout = useStore((s) => s.shootout);
   const realGame = useStore((s) => s.realGame);
   const tutorial = useStore((s) => s.tutorialStep);
@@ -68,7 +69,13 @@ export function ResultPanel() {
       <div className={css.btns}>
         <button type="button" className={css.secondary} onClick={replay}>Replay{keyHint(keys, 'replay')}</button>
         {CAN_CLIP && <button type="button" className={css.secondary} disabled={clip === 'rec'} onClick={() => void clipModule().then((m) => m.saveClip())}>Save clip</button>}
-        {clip === 'ready' && <button type="button" className={css.secondary} onClick={() => void clipModule().then((m) => m.downloadClip())}>Download clip</button>}
+        {clip === 'ready' && clipFile && (
+          <>
+            {/* share() runs in the tap itself: phones refuse it later. A cancelled share keeps both buttons. */}
+            <button type="button" className={css.secondary} onClick={() => navigator.share({ files: [clipFile] }).then(() => useStore.getState().set({ clip: 'idle', clipFile: null }), () => {})}>Share clip</button>
+            <button type="button" className={css.secondary} onClick={() => void clipModule().then((m) => m.downloadClip())}>Download clip</button>
+          </>
+        )}
         <button type="button" className={css.secondary} onClick={() => nextShot()}>{(shootout ? 'Back to shootout' : realGame ? (isLastTurn(result) ? 'See result' : 'Next shot') : 'Next') + keyHint(keys, 'next')}</button>
       </div>
     </div>

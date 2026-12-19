@@ -61,3 +61,56 @@ test('clip: no button without MediaRecorder', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Replay' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Save clip' })).toHaveCount(0);
 });
+
+// Review fixes: count recorders and check none keeps running; a share sheet that needs a tap (as phones do).
+const watchRecorders = (page: Page) => page.addInitScript(() => {
+  const Real = window.MediaRecorder;
+  const recs: MediaRecorder[] = [];
+  (window as unknown as { __recs: MediaRecorder[] }).__recs = recs;
+  window.MediaRecorder = class extends Real {
+    constructor(...a: ConstructorParameters<typeof MediaRecorder>) { super(...a); recs.push(this); }
+  } as typeof MediaRecorder;
+});
+const recorders = (page: Page) => page.evaluate(() => (window as unknown as { __recs: MediaRecorder[] }).__recs.map((r) => r.state));
+
+test('clip: leaving for the shootout screen stops the recording', async ({ page }) => {
+  await watchRecorders(page);
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Daily Shootout' }).click();
+  await page.getByRole('button', { name: 'Face the shot' }).click();
+  await expect(page.getByTestId('outcome')).toBeVisible({ timeout: 20_000 });
+  await page.getByRole('button', { name: 'Save clip' }).click();
+  await expect(page.getByTestId('clip-rec')).toBeVisible();
+  await expect.poll(() => recorders(page)).toEqual(['recording']);
+  await page.getByRole('button', { name: /Back to shootout/ }).click();
+  await expect.poll(() => recorders(page)).toEqual(['inactive']);
+});
+
+test('clip: a double click starts one recording', async ({ page }) => {
+  await watchRecorders(page);
+  await toOutcome(page);
+  const download = page.waitForEvent('download', { timeout: 25_000 });
+  await page.getByRole('button', { name: 'Save clip' }).dblclick();
+  await download;
+  expect(await recorders(page)).toEqual(['inactive']);
+});
+
+test('clip: share sheet opens from a tap', async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = window as unknown as { __shared?: string };
+    Object.defineProperty(navigator, 'canShare', { value: () => true });
+    Object.defineProperty(navigator, 'share', {
+      value: (d: { files: File[] }) => {
+        if (!navigator.userActivation.isActive) return Promise.reject(new DOMException('no tap', 'NotAllowedError'));
+        w.__shared = d.files[0].name;
+        return Promise.resolve();
+      },
+    });
+  });
+  await toOutcome(page);
+  await page.getByRole('button', { name: 'Save clip' }).click();
+  await expect(page.getByTestId('clip-rec')).toBeVisible();
+  await page.waitForTimeout(6000); // past the tap's activation window, as on a phone
+  await page.getByRole('button', { name: 'Share clip' }).click({ timeout: 25_000 });
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __shared?: string }).__shared)).toMatch(NAME);
+});

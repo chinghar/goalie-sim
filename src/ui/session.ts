@@ -90,7 +90,7 @@ class Session {
     this.log = [];
     this.lastReplay = { version: 1, seed: this.sim.seed, scenario, inputs: this.log };
     this.reset();
-    useStore.getState().set({ result: null, analysis: null, replayActive: false, replayResult: null, camera: 'goalie', clip: 'idle' });
+    useStore.getState().set({ result: null, analysis: null, replayActive: false, replayResult: null, camera: 'goalie', clip: 'idle', clipFile: null });
   }
 
   /** Replay the last shot. `restart` also restarts a replay that is still running (clip export). */

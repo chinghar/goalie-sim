@@ -22,3 +22,9 @@ export function clipCaption(r: { speedMph: number; shotType: ShotType }, outcome
   const shot = `${Math.round(r.speedMph)} mph ${r.shotType} shot`;
   return outcome ? `${LABEL[outcome]} · ${shot}` : shot;
 }
+
+/** Clip frame size: at most CLIP.maxWidth wide, aspect kept, both even (H.264 encoders need even sizes). */
+export function clipSize(glW: number, glH: number): { w: number; h: number } {
+  const w = Math.min(CLIP.maxWidth, glW);
+  return { w: w - (w % 2), h: Math.floor((w * glH) / glW / 2) * 2 };
+}

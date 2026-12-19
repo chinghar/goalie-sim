@@ -1,5 +1,5 @@
 import { addAfterEffect } from '@react-three/fiber';
-import { CLIP, clipCaption, clipFileName, pickMime } from './clip';
+import { CLIP, clipCaption, clipFileName, clipSize, pickMime } from './clip';
 import { session } from './session';
 import { useStore } from './store';
 
@@ -8,7 +8,8 @@ import { useStore } from './store';
 // frame, so the WebGL buffer still holds the frame without preserveDrawingBuffer.
 
 let active: ((keep: boolean) => void) | null = null;
-let ready: File | null = null;
+/** Bumped by each Save clip: a call that waited and finds a newer one gives up (a double click starts one recording). */
+let seq = 0;
 
 function download(file: File): void {
   const url = URL.createObjectURL(file);
@@ -19,40 +20,43 @@ function download(file: File): void {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+// Phones only open the share sheet from a tap, so a shareable clip waits for "Share clip" (ResultPanel).
 function deliver(file: File): void {
   const set = useStore.getState().set;
-  if (navigator.canShare?.({ files: [file] })) {
-    navigator.share({ files: [file] }).then(() => set({ clip: 'idle' }), () => { ready = file; set({ clip: 'ready' }); });
-  } else {
+  if (navigator.canShare?.({ files: [file] })) set({ clip: 'ready', clipFile: file });
+  else {
     download(file);
     set({ clip: 'idle' });
   }
 }
 
-/** Download the clip kept after the share sheet was cancelled. */
+/** Download the finished clip instead of sharing it. */
 export function downloadClip(): void {
-  if (ready) download(ready);
-  ready = null;
-  useStore.getState().set({ clip: 'idle' });
+  const { clipFile, set } = useStore.getState();
+  if (clipFile) download(clipFile);
+  set({ clip: 'idle', clipFile: null });
 }
 
 /** Record the replay (restarted from its start) with the current camera, speed and angle lines. */
 export async function saveClip(): Promise<void> {
   active?.(false);
+  const gen = ++seq;
   const st = useStore.getState();
   const gl = session.glCanvas, result = st.result;
   const mime = pickMime((t) => MediaRecorder.isTypeSupported(t));
   if (!gl || !result || !mime || st.prompt) return;
   // Right after the result the play is still settling and a replay cannot start yet: wait for it (up to 3 s).
-  st.set({ clip: 'rec' });
-  for (let t = 0; !session.startReplay(true); t += 100) {
-    if (t >= 3000 || useStore.getState().result !== result) { useStore.getState().set({ clip: 'idle' }); return; }
+  st.set({ clip: 'rec', clipFile: null });
+  for (let t = 0; ; t += 100) {
+    if (gen !== seq) return;
+    const now = useStore.getState();
+    if (t >= 3000 || now.result !== result || now.panel === 'pause' || now.screen !== 'play') { now.set({ clip: 'idle' }); return; }
+    if (session.startReplay(true)) break;
     await new Promise((r) => setTimeout(r, 100));
   }
   useStore.getState().set({ panel: null });
-  ready = null;
 
-  const w = Math.min(CLIP.maxWidth, gl.width), h = Math.round((w * gl.height) / gl.width);
+  const { w, h } = clipSize(gl.width, gl.height);
   const canvas = document.createElement('canvas');
   canvas.width = w;
   canvas.height = h;
@@ -86,7 +90,7 @@ export async function saveClip(): Promise<void> {
 
   let tail: ReturnType<typeof setTimeout> | undefined;
   const unsub = useStore.subscribe((s) => {
-    if (!s.replayActive || s.panel === 'pause') stop(false);
+    if (!s.replayActive || s.panel === 'pause' || s.screen !== 'play') stop(false);
     else if (s.replayResult && tail === undefined) {
       setCaption(clipCaption(result, s.replayResult.outcome));
       tail = setTimeout(() => stop(true), CLIP.tailMs);

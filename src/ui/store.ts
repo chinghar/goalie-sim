@@ -84,6 +84,8 @@ interface UIState {
   replayActive: boolean;
   /** Clip export: recording, or a finished clip waiting for Download (share was cancelled). */
   clip: 'idle' | 'rec' | 'ready';
+  /** The finished clip while it waits for Share clip (phones open the share sheet only from a tap). */
+  clipFile: File | null;
   replayResult: ShotResult | null;
   camera: CameraMode;
   shotCount: number;
@@ -156,6 +158,7 @@ export const useStore = create<UIState>()(
       resultScale: 1,
       replayActive: false,
       clip: 'idle',
+      clipFile: null,
       replayResult: null,
       camera: 'goalie',
       shotCount: 0,
