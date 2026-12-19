@@ -131,3 +131,34 @@ const ARENAS: Record<ArenaId, ArenaPreset> = {
 
 /** Rendering tuning values (colors, counts). Simulation tuning stays in src/sim/config.ts. */
 export const LOOK = { ...BASE, arenas: ARENAS };
+
+// Gear designer: generic palette and original preset designs for the player's goalie gear. Settings store keys only.
+export const GEAR_PALETTE = {
+  white: '#f3f5f8', silver: '#c9d3df', black: '#22252a', navy: '#2f4d78', royal: '#2f6fd6', teal: '#2a9d9d',
+  green: '#2f7a4d', gold: '#e3b62f', orange: '#e07a2f', red: '#c23a3a', maroon: '#7a2533', purple: '#6b4fa0',
+} as const;
+export type GearKey = keyof typeof GEAR_PALETTE;
+export type GearSetting = { main: GearKey; trim: GearKey; accent: GearKey; mask: GearKey; jersey: GearKey; padStyle: 'plain' | 'stripes' };
+export const GEAR_SLOTS = ['main', 'trim', 'accent', 'mask', 'jersey'] as const;
+export const GEAR_PRESETS = {
+  classic: { main: 'white', trim: 'silver', accent: 'navy', mask: 'white', jersey: 'navy', padStyle: 'plain' },
+  midnight: { main: 'black', trim: 'silver', accent: 'teal', mask: 'black', jersey: 'black', padStyle: 'stripes' },
+  sunrise: { main: 'white', trim: 'gold', accent: 'orange', mask: 'white', jersey: 'orange', padStyle: 'stripes' },
+  forest: { main: 'green', trim: 'white', accent: 'gold', mask: 'green', jersey: 'green', padStyle: 'plain' },
+} as const satisfies Record<string, GearSetting>;
+export type GearPresetId = keyof typeof GEAR_PRESETS;
+
+/** Hex colours for a gear design (sticks and the mask cage stay dark). */
+export function gearColors(s: GearSetting) {
+  const P = GEAR_PALETTE;
+  return { main: P[s.main], trim: P[s.trim], accent: P[s.accent], mask: P[s.mask], jersey: P[s.jersey], dark: BASE.gear.dark, stripes: s.padStyle === 'stripes' };
+}
+
+/** A saved gear design, checked slot by slot: anything unknown takes Classic's value. */
+export function sanitizeGear(saved: unknown): GearSetting {
+  const o = (saved && typeof saved === 'object' ? saved : {}) as Record<string, unknown>;
+  const out: GearSetting = { ...GEAR_PRESETS.classic };
+  for (const k of GEAR_SLOTS) { const v = o[k]; if (typeof v === 'string' && v in GEAR_PALETTE) out[k] = v as GearKey; }
+  if (o.padStyle === 'plain' || o.padStyle === 'stripes') out.padStyle = o.padStyle;
+  return out;
+}

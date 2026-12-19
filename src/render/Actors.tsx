@@ -1,5 +1,5 @@
 import { useFrame } from '@react-three/fiber';
-import { useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { DEFAULT_CONFIG, HEAD, PART_COUNT, TORSO, PART_NAMES, PUCK, type PartName } from '../sim/config';
 import { MAX_SKATERS, S_GOALIE, S_PARTS, S_PUCK, S_PUCK_TILT, S_SHOOTER, S_SKATERS, SKATER_FIELDS } from '../sim/snapshot';
@@ -7,8 +7,8 @@ import { session } from '../ui/session';
 import { useStore } from '../ui/store';
 import { toThree } from './coords';
 import { armGeometry, torsoGeometry } from './figure';
-import { gearGeometry, lyingPadGeometry } from './gear';
-import { LOOK } from './look';
+import { gearShapes } from './gear';
+import { gearColors, LOOK } from './look';
 import { applyPose, makeRig, type Rig } from './rig';
 import { jumped, motionFrom, newMotion, newPose, newSkateSmooth, skatePose, smoothMotion, type Motion, type SkateSmooth } from './skate';
 import { newStride, stepStride } from './stride';
@@ -35,11 +35,16 @@ const PART_MAT: Record<PartName, THREE.Material> = {
 };
 
 /** Goalie parts as boxes, sized and placed from the sim snapshot. */
-const padUpright = gearGeometry('padL');
-const padLying = lyingPadGeometry();
-
 export function Goalie() {
   const shaped = useStore((s) => s.settings.quality) !== 'low';
+  const gear = useStore((s) => s.settings.gear);
+  const colors = useMemo(() => gearColors(gear), [gear]);
+  // Medium and High: shapes rebuilt in the design's colours (the old design's are disposed). Low: recoloured boxes.
+  const shapes = useMemo(() => gearShapes(colors), [colors]); // useFrame below always runs the latest closure
+  useEffect(() => {
+    PAD.color.set(colors.main); TRIM.color.set(colors.trim); NAVY.color.set(colors.accent);
+    MASK.color.set(colors.mask); JERSEY.color.set(colors.jersey);
+  }, [colors]);
   const refs = useRef<(THREE.Mesh | null)[]>(Array.from({ length: PART_COUNT }, () => null));
   useFrame(() => {
     const v = session.view;
@@ -55,7 +60,7 @@ export function Goalie() {
       m.rotation.y = yaw;
       m.scale.set(2 * v[o + 3], 2 * v[o + 5], 2 * v[o + 4]);
       // Pads swap to the lying variant when the lateral half extent exceeds the vertical (butterfly).
-      if (shapedNow && i < 2) m.geometry = v[o + 4] > v[o + 5] ? padLying : padUpright;
+      if (shapedNow && i < 2) m.geometry = v[o + 4] > v[o + 5] ? shapes.lyingPad : shapes.parts.padL;
       // In first person the head and torso are hidden, so looking down shows the pads.
       if (i === HEAD || i === TORSO) m.visible = !firstPerson;
     }
@@ -63,7 +68,7 @@ export function Goalie() {
   return (
     <group>
       {PART_NAMES.map((n, i) => (
-        <mesh key={n} ref={(el) => { refs.current[i] = el; }} geometry={shaped ? gearGeometry(n) : unitBox}
+        <mesh key={n} ref={(el) => { refs.current[i] = el; }} geometry={shaped ? shapes.parts[n] : unitBox}
           material={shaped ? GEAR_MAT : PART_MAT[n]} castShadow>
           {!shaped && TRIM_BOXES[n]?.map(([x, y, z, sx, sy, sz], k) => (
             <mesh key={k} geometry={unitBox} material={NAVY} position={[x, y, z]} scale={[sx, sy, sz]} />

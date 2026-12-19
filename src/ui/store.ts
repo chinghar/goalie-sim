@@ -1,4 +1,4 @@
-import { ARENA_IDS, type ArenaId } from '../render/look';
+import { ARENA_IDS, GEAR_PRESETS, sanitizeGear, type ArenaId, type GearSetting } from '../render/look';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { DEFAULT_CONFIG, SHOT_TYPES, type Difficulty, type PresetId, type PuckMotion, type ShotType, type Traffic } from '../sim/config';
@@ -39,6 +39,8 @@ export interface Settings {
   trackpadReach: number;
   /** Mask view: out-of-focus cage bars and mask rim over the goalie camera. */
   maskView: boolean;
+  /** Gear designer: colours of the player's pads, glove, blocker, mask and chest (palette keys). */
+  gear: GearSetting;
   a11y: A11y;
 }
 
@@ -137,6 +139,7 @@ export const useStore = create<UIState>()(
         trackpadAim: false,
         trackpadReach: 0.5,
         maskView: false,
+        gear: { ...GEAR_PRESETS.classic },
         a11y: defaultA11y(prefersReduce()),
       },
       setup: { shotType: 'auto', speedMph: null, release: null, target: null, handedness: 'auto', traffic: 'auto', puckMotion: 'auto' },
@@ -193,6 +196,7 @@ export const useStore = create<UIState>()(
           trackpadAim: typeof ps?.trackpadAim === 'boolean' ? ps.trackpadAim : cur.settings.trackpadAim,
           trackpadReach: ok(ps?.trackpadReach, 0.3, 1) ? ps!.trackpadReach : cur.settings.trackpadReach,
           maskView: typeof ps?.maskView === 'boolean' ? ps.maskView : cur.settings.maskView,
+          gear: sanitizeGear(ps?.gear),
           arena: ps?.arena === 'rotate' || ARENA_IDS.includes(ps?.arena as ArenaId) ? ps!.arena! : 'pro',
           a11y: sanitizeA11y(ps?.a11y, prefersReduce()),
         };
