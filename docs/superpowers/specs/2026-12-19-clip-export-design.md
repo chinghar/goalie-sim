@@ -22,7 +22,7 @@ The owner wants to **share saves with friends**. A clip is the replay **exactly 
 - **Format:** the first supported of `video/mp4;codecs=avc1`, `video/mp4`, `video/webm;codecs=vp9`, `video/webm`; file named `goalie-sim-<outcome>-<yyyy-mm-dd-hhmm>.mp4|webm`; bitrate 5 Mbps.
 - **Send:** if `navigator.canShare({ files })` is true, open the system share sheet; otherwise download the file. If sharing is cancelled, offer a Download button instead.
 - **Testing:** the headless e2e checks a WebM file (H.264 may be missing there): non-empty, video type, about the expected length. *(builder's call)*
-- **Loading:** the recorder code is a separate chunk loaded when "Save clip" is pressed. Entry download (`dist/assets/index-*.js`, raw bytes, JS only; checked by the build step, not by code) stays under 1,350,000 B (174 B headroom today).
+- **Loading:** the recorder code is a separate chunk loaded when "Save clip" is pressed. Entry download (`dist/assets/index-*.js`, raw bytes, JS only; checked by the build step, not by code) stays under 1,352,000 B (raised from 1,350,000 by the owner on 2026-12-19, "Raise to 1,352,000").
 
 ## Non-goals
 
