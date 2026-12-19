@@ -139,7 +139,8 @@ Decisions (builder's calls where the spec left them open):
 - [ ] Youth, junior, and pro presets, plus outdoor, ball, and roller hockey
 - [x] Spatial audio, crowd noise, teammate callouts: hits are panned, quieter with distance and muffled from behind; a synthesized home crowd murmurs, swells as a shot builds and cheers, groans or gasps at the result; teammates call "Screen!", "Pass!" and "Rebound!" with the browser's built-in speech (the voice depends on the computer). Volume, crowd and callouts are in Settings; callouts are captioned.
 - [ ] VR with tracked hands, experimental webcam body tracking
-- [ ] Mobile layout, offline support
+- [x] Mobile layout, offline support: on an upright phone the result is a bottom sheet and the touch controls step aside for it, so the net and shooter stay in view; sideways, the result sits above the touch buttons; menus and panels fit the screen. After one visit the game opens and plays with no connection.
+- [x] Trackpad aim (Settings): a smaller area around the middle of the screen moves the glove its full range, with a reach slider (30-100%), for laptop trackpads. Off by default.
 - [x] Motion-sickness options, colorblind modes, remappable controls, captions: field of view, steady camera, comfort vignette, three color modes, keyboard and gamepad remapping (Esc, Tab and Start are fixed), and captions for sound events. Touch controls are not remappable.
 - [ ] Moderation, privacy and parental controls
 - [ ] Free tier with paid coach and team features
