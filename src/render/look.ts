@@ -50,6 +50,7 @@ const BASE = {
     rimStart: 0.62, // radial gradient offset (0..1 of the half-screen) where the rim begins: just outside the oval
     chinStart: 0.84, // the chin rim darkens the bottom edge from this height down
     clear: { rx: 0.3, ry: 0.275 },
+    edgeBlur: 6, edgeDarken: 0.25, // Medium and High: blur radius (px at the far corners) and extra darkening outside the oval
     // A cat-eye cage: near-vertical side bars, short centre bars above and below, brow and chin bars.
     bars: [
       [0.1, 0, 0.13, 1], [0.17, 0.05, 0.185, 0.95], [0.9, 0, 0.87, 1], [0.83, 0.05, 0.815, 0.95],
