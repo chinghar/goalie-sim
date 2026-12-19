@@ -59,6 +59,7 @@ test('remap: freed action warns, Escape is refused, reset restores', async ({ pa
   await page.keyboard.press('KeyA');
   await backToPlay(page);
   await expect(page.getByTestId('unbound-notice')).toContainText('No key for: Shuffle left');
+  await page.screenshot({ path: 'test-results/screens/a11y-unbound-notice.png' });
   await expect(page.getByTestId('outcome')).toBeVisible({ timeout: 20_000 });
   await page.waitForTimeout(1300);
   await openControls(page);
@@ -154,7 +155,7 @@ test('captions: shown only when on', async ({ page }) => {
   await page.keyboard.press('n');
   await expect(page.getByText(/Shot 2/)).toBeVisible();
   await page.mouse.move(720, 450);
-  await expect(caps).toContainText('[stick]', { timeout: 20_000 });
+  await expect(caps).toContainText(/\[(stick|pads|post|skates|boards|net)\]/, { timeout: 20_000 }); // any sound event: a shot may skip the stick
   await page.screenshot({ path: 'test-results/screens/a11y-captions.png' });
 });
 
