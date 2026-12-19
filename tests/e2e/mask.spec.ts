@@ -83,6 +83,9 @@ test('mask view: edge blur on Medium', async ({ page }) => {
   const off = await corner();
   await page.getByRole('button', { name: 'Settings' }).click();
   await page.getByText('Mask view', { exact: true }).locator('..').getByRole('button', { name: 'On', exact: true }).click();
+  await page.getByRole('button', { name: 'Back', exact: true }).click(); // same pause screen as the "off" measure
   const on = await corner();
-  expect(on).toBeLessThan(off * 0.8);
+  // Blur on measures about 0.6-0.8 of off, depending on the shot; blur off measures about 1.1 (darkening is applied
+  // before tone mapping), so 0.9 separates them with margin either side.
+  expect(on).toBeLessThan(off * 0.9);
 });
