@@ -23,6 +23,7 @@ export function Hud() {
   const tutorial = useStore((s) => s.tutorialStep);
   const device = useStore((s) => s.device);
   const touch = useTouchActive();
+  const dragged = useStore((s) => s.dragged);
   const { keys, pad } = settings.a11y;
   const unbound = device === 'gamepad' ? unboundPad(pad) : device === 'keyboard' ? unboundKeys(keys) : [];
   const kl = (a: keyof typeof keys) => (keys[a].length ? [...new Set(keys[a].map(keyLabel))].join(' ') : '–');
@@ -61,7 +62,7 @@ export function Hud() {
             onClick={() => setSettings({ showAnalysis: !settings.showAnalysis })}>Angle lines</button>
         </div>
       )}
-      {touch && <div className={css.touchHint}>Drag on the view to move the glove and blocker</div>}
+      {touch && !dragged && !replayActive && <div className={css.touchHint}>Drag on the view to move the glove and blocker</div>}
       <div className={css.hintStack}>
         {device === 'gamepad' && !touch && (
           <div className={css.keys} data-testid="pad-hints">

@@ -34,6 +34,9 @@ export interface Settings {
   callouts: boolean;
   /** Arena preset (Medium and High), or a different one each time the game opens. */
   arena: ArenaId | 'rotate';
+  /** Trackpad aim: a smaller central area of the screen (reach 0.3..1) moves the glove its full range. Mouse pointers only. */
+  trackpadAim: boolean;
+  trackpadReach: number;
   a11y: A11y;
 }
 
@@ -78,6 +81,8 @@ interface UIState {
   shotCount: number;
   /** Last input device used: picks the control hints shown. */
   device: 'keyboard' | 'gamepad' | 'touch';
+  /** A finger has dragged on the view this visit: the touch hint has done its job (not saved). */
+  dragged: boolean;
   tutorialStep: number | null;
   drill: DrillState;
   /** Open drill prompt at the release: read the shot, or pick the save. */
@@ -127,6 +132,8 @@ export const useStore = create<UIState>()(
         crowd: true,
         callouts: true,
         arena: 'pro',
+        trackpadAim: false,
+        trackpadReach: 0.5,
         a11y: defaultA11y(prefersReduce()),
       },
       setup: { shotType: 'auto', speedMph: null, release: null, target: null, handedness: 'auto', traffic: 'auto', puckMotion: 'auto' },
@@ -141,6 +148,7 @@ export const useStore = create<UIState>()(
       camera: 'goalie',
       shotCount: 0,
       device: 'keyboard',
+      dragged: false,
       tutorialStep: null,
       drill: freshDrill(),
       prompt: null,
@@ -179,6 +187,8 @@ export const useStore = create<UIState>()(
           volume: ok(ps?.volume, 0, 1) ? ps!.volume : cur.settings.volume,
           crowd: typeof ps?.crowd === 'boolean' ? ps.crowd : cur.settings.crowd,
           callouts: typeof ps?.callouts === 'boolean' ? ps.callouts : cur.settings.callouts,
+          trackpadAim: typeof ps?.trackpadAim === 'boolean' ? ps.trackpadAim : cur.settings.trackpadAim,
+          trackpadReach: ok(ps?.trackpadReach, 0.3, 1) ? ps!.trackpadReach : cur.settings.trackpadReach,
           arena: ps?.arena === 'rotate' || ARENA_IDS.includes(ps?.arena as ArenaId) ? ps!.arena! : 'pro',
           a11y: sanitizeA11y(ps?.a11y, prefersReduce()),
         };

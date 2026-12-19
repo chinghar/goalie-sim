@@ -4,6 +4,7 @@ import { nextShot, replay, togglePause } from './actions';
 import css from './app.module.css';
 import { session } from './session';
 import { useStore } from './store';
+import { PHONE_UPRIGHT, useMedia } from './screen';
 
 const STICK_R = 56; // px: full deflection
 const MOVE_ON = 0.45;
@@ -92,7 +93,11 @@ export function useTouchActive(): boolean {
 export function TouchControls() {
   const active = useTouchActive();
   const panel = useStore((s) => s.panel);
-  if (!active || panel) return null;
+  const upright = useMedia(PHONE_UPRIGHT);
+  // The result sheet (upright phone) and drill prompts take the bottom of the screen; their own buttons cover what is needed then.
+  const resultShown = useStore((s) => s.result !== null && s.tutorialStep === null);
+  const prompt = useStore((s) => s.prompt);
+  if (!active || panel || prompt || (upright && resultShown)) return null;
   return (
     <div className={css.touch} data-testid="touch-controls">
       <Stick />

@@ -10,6 +10,17 @@ const BIT: Partial<Record<KeyAction, number>> = {
 };
 const CAM: Partial<Record<KeyAction, CameraMode>> = { cam1: 'goalie', cam2: 'shooter', cam3: 'overhead', cam4: 'puck' };
 
+/** Trackpad aim: the central `reach` share of the screen (0.3..1) maps to the glove's full range. */
+export function scalePointer(p: number, reach: number): number {
+  const r = Math.max(0.3, Math.min(1, reach));
+  return Math.max(-1, Math.min(1, p / r));
+}
+
+/** The reach to scale a pointer by: Trackpad aim applies to mouse-type pointers only (trackpads report as mouse). */
+export function aimReach(pointerType: string, s: { trackpadAim: boolean; trackpadReach: number }): number {
+  return pointerType === 'mouse' && s.trackpadAim ? s.trackpadReach : 1;
+}
+
 /** Keyboard and pointer listeners. Returns a cleanup function. */
 export function attachInput(target: HTMLElement): () => void {
   const setDevice = (d: 'keyboard' | 'touch') => {
@@ -43,9 +54,15 @@ export function attachInput(target: HTMLElement): () => void {
   const move = (e: PointerEvent) => {
     // Touch aims only while a finger drags on the view (the touch controls stop their own events).
     setDevice(e.pointerType === 'touch' ? 'touch' : 'keyboard');
+    if (e.type === 'pointermove' && e.pointerType === 'touch' && !useStore.getState().dragged) useStore.getState().set({ dragged: true });
     const r = target.getBoundingClientRect();
     session.pointerX = ((e.clientX - r.left) / r.width) * 2 - 1;
     session.pointerY = -(((e.clientY - r.top) / r.height) * 2 - 1);
+    const reach = aimReach(e.pointerType, useStore.getState().settings);
+    if (reach < 1) {
+      session.pointerX = scalePointer(session.pointerX, reach);
+      session.pointerY = scalePointer(session.pointerY, reach);
+    }
     session.aspect = r.width / r.height;
     session.pointerMoved = true;
   };
