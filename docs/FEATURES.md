@@ -140,7 +140,7 @@ Decisions (builder's calls where the spec left them open):
 - [ ] Spatial audio, crowd noise, teammate callouts
 - [ ] VR with tracked hands, experimental webcam body tracking
 - [ ] Mobile layout, offline support
-- [ ] Motion-sickness options, colorblind modes, remappable controls, captions
+- [x] Motion-sickness options, colorblind modes, remappable controls, captions: field of view, steady camera, comfort vignette, three color modes, keyboard and gamepad remapping (Esc, Tab and Start are fixed), and captions for sound events. Touch controls are not remappable.
 - [ ] Moderation, privacy and parental controls
 - [ ] Free tier with paid coach and team features
 - [ ] Analytics, bug reporting, admin panel

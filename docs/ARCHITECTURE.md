@@ -136,3 +136,6 @@ Finish: `Finish.tsx` runs an `EffectComposer` with MSAA (`LOOK.msaa`) on the sce
 
 Tuning: rendering values (colors, counts, grade, tone mapping, stride) live in `src/render/look.ts` (`LOOK`). Simulation tuning stays in `src/sim/config.ts`.
 
+## Accessibility options (Milestone 6, part 3)
+
+`settings.a11y` (in `src/ui/store.ts`) holds field of view, steady camera, comfort vignette, color mode, remapped keys and gamepad buttons and captions; `sanitizeA11y` in `src/ui/bindings.ts` cleans it on load. `bindings.ts` maps actions to keys and buttons (Esc, Tab and Start are fixed), and `input.ts`, `gamepad.ts` and `ControlsPanel.tsx` read it. With steady camera on, the camera and the aim origin both use `session.camEye`, an eased copy of the sim eye; otherwise they use the raw eye. The comfort vignette (`comfort.ts`, `Vignette.tsx`, `LOOK.comfort`) is a screen overlay. Color modes are `LOOK.colorModes`; analysis overlay markers also differ in shape, so color is never the only cue. Captions come from sim events into the fixed-size ring buffer in `captions.ts` (no allocation per push), drawn by `CaptionLine.tsx`.

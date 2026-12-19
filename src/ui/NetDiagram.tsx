@@ -1,4 +1,6 @@
+import { LOOK } from '../render/look';
 import { NET } from '../sim/config';
+import { useStore } from './store';
 
 /** The net seen from behind the goalie: glove side (-y) on the left. Click to pick a point. */
 export function NetDiagram({ y, z, width = 200, onPick, guess }: {
@@ -6,6 +8,7 @@ export function NetDiagram({ y, z, width = 200, onPick, guess }: {
   /** A second marker (shot-reading guess), drawn as a ring. */
   guess?: { y: number; z: number } | null;
 }) {
+  const pal = LOOK.colorModes[useStore((s) => s.settings.a11y.colorMode)];
   const pad = 1.2; // ft shown around the frame
   const w = NET.halfWidth * 2 + pad * 2, h = NET.height + pad;
   const sx = width / w;
@@ -25,8 +28,8 @@ export function NetDiagram({ y, z, width = 200, onPick, guess }: {
       <rect x={X(-NET.halfWidth)} y={Y(NET.height)} width={NET.halfWidth * 2 * sx} height={NET.height * sx} fill="#1c2a3a" stroke="#d3202d" strokeWidth={3} />
       <text x={X(-NET.halfWidth)} y={height - 3} fontSize={10} fill="#8aa0b8">glove</text>
       <text x={X(NET.halfWidth)} y={height - 3} fontSize={10} fill="#8aa0b8" textAnchor="end">blocker</text>
-      {guess && <circle cx={X(guess.y)} cy={Y(Math.min(guess.z, h))} r={7} fill="none" stroke="#ffb020" strokeWidth={2.5} data-testid="guess-marker" />}
-      {y !== null && z !== null && <circle cx={X(y)} cy={Y(Math.min(z, h))} r={5} fill="#ffffff" stroke="#050505" strokeWidth={2} />}
+      {guess && <circle cx={X(guess.y)} cy={Y(Math.min(guess.z, h))} r={7} fill="none" stroke={pal.guess} strokeWidth={2.5} data-testid="guess-marker" />}
+      {y !== null && z !== null && <circle cx={X(y)} cy={Y(Math.min(z, h))} r={5} fill={pal.puck} stroke="#050505" strokeWidth={2} />}
     </svg>
   );
 }

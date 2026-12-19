@@ -3,9 +3,11 @@ import { Scene } from '../render/Scene';
 import { applyShare, currentScenario } from './actions';
 import { Editor } from './Editor';
 import { decodeShare } from './playEdit';
+import { Captions } from './CaptionLine';
 import { Calibration } from './Calibration';
 import { DrillPrompt, DrillSummary } from './DrillUI';
 import css from './app.module.css';
+import { LOOK } from '../render/look';
 import { Hud } from './Hud';
 import { attachGamepad } from './gamepad';
 import { attachInput } from './input';
@@ -18,6 +20,7 @@ import { ShootoutScreen } from './ShootoutScreen';
 import { Stats } from './StatsScreen';
 import { TouchControls } from './TouchControls';
 import { Tutorial } from './Tutorial';
+import { Vignette } from './Vignette';
 
 const RealGamesScreen = lazy(() => import('./RealGamesScreen').then((m) => ({ default: m.RealGamesScreen })));
 
@@ -27,6 +30,12 @@ export function App() {
   const wrap = useRef<HTMLDivElement>(null);
   useEffect(() => attachInput(wrap.current!), []);
   useEffect(() => attachGamepad(), []);
+  const colorMode = useStore((s) => s.settings.a11y.colorMode);
+  useEffect(() => {
+    const st = document.documentElement.style;
+    st.setProperty('--save', LOOK.colorModes[colorMode].save);
+    st.setProperty('--goal', LOOK.colorModes[colorMode].goal);
+  }, [colorMode]);
   useEffect(() => {
     // A shared play in the URL opens in the editor; the hash is then cleared so a reload keeps local edits.
     const shared = decodeShare(location.hash);
@@ -45,6 +54,8 @@ export function App() {
       {screen === 'menu' && !panel && <Menu />}
       {screen === 'play' && (
         <>
+          <Vignette />
+          <Captions />
           <DrillPrompt />
           <Hud />
           <ResultPanel />

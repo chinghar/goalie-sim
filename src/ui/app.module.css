@@ -33,9 +33,13 @@
 .small { padding: 3px 8px; border-radius: 5px; border: 1px solid #44586d; background: rgba(10, 16, 24, 0.7);
   color: #dbe6f2; cursor: pointer; font-size: 12px; }
 .smallOn { composes: small; border-color: #3a9bf0; background: #24425f; }
-.keys { position: absolute; left: 16px; bottom: 12px; padding: 4px 8px; border-radius: 6px; background: rgba(10, 16, 24, 0.6);
-  font-size: 12px; color: #9fb3c8; pointer-events: none; max-width: 46vw; }
+/* Hints and the unbound notice stack, so they never overlap whatever the width. */
+.hintStack { position: absolute; left: 16px; bottom: 12px; max-width: 46vw; display: flex; flex-direction: column; gap: 6px; pointer-events: none; }
+.keys { padding: 4px 8px; border-radius: 6px; background: rgba(10, 16, 24, 0.6);
+  font-size: 12px; color: #9fb3c8; pointer-events: none; }
 .keys b { color: #e8eef5; font-weight: 600; }
+.captions { position: absolute; left: 50%; bottom: 190px; transform: translateX(-50%); padding: 4px 12px; border-radius: 6px;
+  background: rgba(0, 0, 0, 0.75); color: #fff; font-size: 16px; font-weight: 600; pointer-events: none; white-space: nowrap; }
 .touchHint { position: absolute; left: 50%; top: 12px; transform: translateX(-50%); padding: 3px 8px; border-radius: 6px;
   background: rgba(10, 16, 24, 0.6); font-size: 12px; color: #9fb3c8; pointer-events: none; }
 
@@ -43,8 +47,8 @@
   background: rgba(10, 16, 24, 0.85); border: 1px solid rgba(160, 200, 240, 0.15); }
 .resultTop { composes: result; top: 16px; bottom: auto; max-height: calc(100vh - 220px); overflow: auto; }
 .outcome { margin: 0; font-size: 26px; font-weight: 800; letter-spacing: 0.04em; }
-.save { color: #6fe0a0; }
-.goal { color: #ff6b6b; }
+.save { color: var(--save, #6fe0a0); }
+.goal { color: var(--goal, #ff6b6b); }
 .post, .crossbar { color: #ffd166; }
 .miss { color: #9fb3c8; }
 .meta { margin: 4px 0 8px; color: #b9c8d8; font-size: 13px; }
@@ -157,3 +161,4 @@
 .hiddenFile { position: absolute; width: 1px; height: 1px; opacity: 0; }
 label.small { position: relative; display: inline-block; cursor: pointer; }
 label.small:focus-within { outline: 2px solid #3a9bf0; }
+.warn { color: #ffb454; font-size: 12px; }

@@ -7,6 +7,7 @@ import type { ImportedShot } from './importShots';
 import type { ShotResult } from '../sim/sim';
 import type { Mode, Objective } from '../realgames/segment';
 import type { ModeId, SaveChoice } from './drills';
+import { defaultA11y, sanitizeA11y, type A11y } from './bindings';
 
 export type Quality = 'low' | 'medium' | 'high';
 export type CameraMode = 'goalie' | 'shooter' | 'overhead' | 'puck';
@@ -26,6 +27,7 @@ export interface Settings {
   showAnalysis: boolean;
   /** On-screen touch controls: shown on touch screens (auto), always, or never. */
   touchControls: 'auto' | 'on' | 'off';
+  a11y: A11y;
 }
 
 export interface ShotSetup {
@@ -38,7 +40,7 @@ export interface ShotSetup {
   puckMotion: PuckMotion | 'auto';
 }
 
-export type Panel = null | 'pause' | 'settings' | 'setup';
+export type Panel = null | 'pause' | 'settings' | 'setup' | 'controls';
 
 /** Progress through the current mode or drill run. `scores` are per shot: read error (ft), anticipation, tracking %, or 1/0 for a best pick. */
 export interface DrillState {
@@ -57,6 +59,8 @@ interface UIState {
   setup: ShotSetup;
   screen: 'menu' | 'play' | 'calibrate' | 'stats' | 'editor' | 'shootout' | 'realgames';
   panel: Panel;
+  /** The Controls panel is waiting for a key or button: play input is ignored. Not persisted. */
+  rebinding: boolean;
   result: ShotResult | null;
   analysis: Analysis | null;
   /** Slow-motion scale in effect when the result was played. */
@@ -91,9 +95,12 @@ interface UIState {
   /** The Real Game Scenarios shot being faced (or the run just finished), or null outside it. */
   realGame: { segmentId: string; mode: Mode; k: number; objective: Objective } | null;
   setSettings: (p: Partial<Settings>) => void;
+  setA11y: (p: Partial<A11y>) => void;
   setSetup: (p: Partial<ShotSetup>) => void;
   set: (p: Partial<UIState>) => void;
 }
+
+const prefersReduce = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 export const useStore = create<UIState>()(
   persist(
@@ -109,10 +116,12 @@ export const useStore = create<UIState>()(
         lagMs: 0,
         showAnalysis: true,
         touchControls: 'auto',
+        a11y: defaultA11y(prefersReduce()),
       },
       setup: { shotType: 'auto', speedMph: null, release: null, target: null, handedness: 'auto', traffic: 'auto', puckMotion: 'auto' },
       screen: 'menu',
       panel: null,
+      rebinding: false,
       result: null,
       analysis: null,
       resultScale: 1,
@@ -135,6 +144,7 @@ export const useStore = create<UIState>()(
       shootout: null,
       realGame: null,
       setSettings: (p) => set((s) => ({ settings: { ...s.settings, ...p } })),
+      setA11y: (p) => set((s) => ({ settings: { ...s.settings, a11y: { ...s.settings.a11y, ...p } } })),
       setSetup: (p) => set((s) => ({ setup: { ...s.setup, ...p } })),
       set: (p) => set(p),
     }),
@@ -152,7 +162,8 @@ export const useStore = create<UIState>()(
           ? p.imported.filter((s) => s && ok(s.x, 0, 88) && ok(s.y, -42, 42)).slice(0, 500)
             .map((s) => ({ x: s.x, y: s.y, type: SHOT_TYPES.includes(s.type as ShotType) ? s.type : null, mph: ok(s.mph, 20, 120) ? s.mph : null }))
           : [];
-        return { ...cur, settings: { ...cur.settings, ...p.settings }, setup: { ...cur.setup, ...p.setup }, play: typeof play === 'string' ? null : play, imported };
+        const settings = { ...cur.settings, ...p.settings, a11y: sanitizeA11y(p.settings?.a11y, prefersReduce()) };
+        return { ...cur, settings, setup: { ...cur.setup, ...p.setup }, play: typeof play === 'string' ? null : play, imported };
       },
     },
   ),

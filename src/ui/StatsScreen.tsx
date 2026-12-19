@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { LOOK } from '../render/look';
 import { NET } from '../sim/config';
 import css from './app.module.css';
 import { clearHistory, download, loadHistory } from './history';
@@ -39,8 +40,16 @@ function Table<K extends string | number>({ title, groups, label }: { title: str
   );
 }
 
+/** Interpolates the three zone stops (0, 0.5, 1) by save fraction. */
+function zoneColor(z: readonly [string, string, string], t: number): string {
+  const u = Math.min(1, Math.max(0, t)) * 2, i = Math.min(1, Math.floor(u)), f = u - i;
+  const ch = (h: string, k: number) => parseInt(h.slice(1 + 2 * k, 3 + 2 * k), 16);
+  return `rgb(${[0, 1, 2].map((k) => Math.round(ch(z[i], k) * (1 - f) + ch(z[i + 1], k) * f)).join(',')})`;
+}
+
 /** Save percentage in each of the nine net zones, over the net seen from behind the goalie. */
 function ZoneMap({ rs }: { rs: readonly ShotRecord[] }) {
+  const zc = LOOK.colorModes[useStore((s) => s.settings.a11y.colorMode)].zone;
   const z = groupBy(rs, (r) => (r.outcome === 'save' || r.outcome === 'goal' ? zoneOf(r.netY, r.netZ) : null));
   const W = 300, H = (W * NET.height) / (NET.halfWidth * 2);
   return (
@@ -50,8 +59,8 @@ function ZoneMap({ rs }: { rs: readonly ShotRecord[] }) {
         {[0, 1, 2].map((row) => [0, 1, 2].map((col) => {
           const s = z.get(row * 3 + col);
           const sv = s?.svPct ?? null;
-          // Red (weak) to green (strong); grey with no shots.
-          const fill = sv === null ? '#1c2a3a' : `hsl(${Math.round(sv * 130)}, 55%, 32%)`;
+          // Low to high stop of the color mode's palette; grey with no shots.
+          const fill = sv === null ? '#1c2a3a' : zoneColor(zc, sv);
           const x = (col * W) / 3, y = H - ((row + 1) * H) / 3;
           return (
             <g key={row * 3 + col}>

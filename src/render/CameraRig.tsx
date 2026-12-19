@@ -2,10 +2,10 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { useMemo } from 'react';
 import * as THREE from 'three';
 import { DEFAULT_CONFIG, NET, PUCK, RINK } from '../sim/config';
-import { S_EYE, S_GOALIE, S_LOOK, S_SHOOTER } from '../sim/snapshot';
+import { S_GOALIE, S_LOOK, S_SHOOTER } from '../sim/snapshot';
 import { session } from '../ui/session';
 import { useStore } from '../ui/store';
-import { FP_FOV, FP_PITCH, REPLAY_FOV, toThree } from './coords';
+import { FP_PITCH, REPLAY_FOV, toThree } from './coords';
 
 /** Live: first person from the goalie's eyes. Replay: goalie, shooter or overhead camera. */
 export function CameraRig() {
@@ -15,13 +15,14 @@ export function CameraRig() {
     const v = session.view;
     const st = useStore.getState();
     const mode = st.replayActive ? st.camera : 'goalie';
-    const fov = mode === 'goalie' ? FP_FOV : REPLAY_FOV;
+    const fov = mode === 'goalie' ? st.settings.a11y.fovDeg : REPLAY_FOV;
     if (camera.fov !== fov) {
       camera.fov = fov;
       camera.updateProjectionMatrix();
     }
     if (mode === 'goalie') {
-      toThree(v[S_EYE], v[S_EYE + 1], v[S_EYE + 2], camera.position);
+      const e = session.camEye; // view's eye, smoothed when steady camera is on
+      toThree(e[0], e[1], e[2], camera.position);
       camera.rotation.order = 'YXZ';
       // Sim facing angle is PI + alpha; a Three camera looks down -Z, so subtract PI/2.
       camera.rotation.set(-(FP_PITCH + v[S_LOOK]), Math.PI + v[S_GOALIE + 2] - Math.PI / 2, 0);

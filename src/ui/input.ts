@@ -1,13 +1,14 @@
 import { KEY } from '../sim/input';
+import { keyAction, type KeyAction } from './bindings';
 import { nextShot, openEditor, replay, togglePause } from './actions';
 import { session } from './session';
 import { useStore, type CameraMode } from './store';
 
-const KEYMAP: Record<string, number> = {
-  KeyA: KEY.LEFT, KeyD: KEY.RIGHT, KeyW: KEY.OUT, KeyS: KEY.IN,
-  ShiftLeft: KEY.TPUSH, ShiftRight: KEY.TPUSH, Space: KEY.BUTTERFLY, KeyQ: KEY.POST_L, KeyE: KEY.POST_R, KeyF: KEY.LOOK_DOWN,
+const BIT: Partial<Record<KeyAction, number>> = {
+  left: KEY.LEFT, right: KEY.RIGHT, out: KEY.OUT, in: KEY.IN, tpush: KEY.TPUSH, butterfly: KEY.BUTTERFLY,
+  postL: KEY.POST_L, postR: KEY.POST_R, lookDown: KEY.LOOK_DOWN,
 };
-const CAMS: Record<string, CameraMode> = { Digit1: 'goalie', Digit2: 'shooter', Digit3: 'overhead', Digit4: 'puck' };
+const CAM: Partial<Record<KeyAction, CameraMode>> = { cam1: 'goalie', cam2: 'shooter', cam3: 'overhead', cam4: 'puck' };
 
 /** Keyboard and pointer listeners. Returns a cleanup function. */
 export function attachInput(target: HTMLElement): () => void {
@@ -17,22 +18,25 @@ export function attachInput(target: HTMLElement): () => void {
   const down = (e: KeyboardEvent) => {
     setDevice('keyboard');
     const st = useStore.getState();
+    if (st.rebinding) return; // the Controls panel captures this key
     if (st.screen !== 'play') return;
     if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
     // Tab: back to the scenario creator while facing a play.
     if (e.code === 'Tab' && session.sim?.scenario.play && !st.prompt) { e.preventDefault(); openEditor(); return; }
-    const bit = KEYMAP[e.code];
+    const act = keyAction(st.settings.a11y.keys, e.code);
+    const bit = act && BIT[act];
     if (bit) { session.keys |= bit; e.preventDefault(); return; }
     if (e.repeat) return;
     if (e.code === 'Escape') togglePause();
     else if (st.panel) return;
-    else if (e.code === 'KeyR') replay();
-    else if (e.code === 'KeyN') nextShot();
-    else if (e.code === 'KeyC') session.stand = !session.stand;
-    else if (CAMS[e.code] && st.replayActive) st.set({ camera: CAMS[e.code] });
+    else if (act === 'replay') replay();
+    else if (act === 'next') nextShot();
+    else if (act === 'stand') session.stand = !session.stand;
+    else if (act && CAM[act] && st.replayActive) st.set({ camera: CAM[act] });
   };
   const up = (e: KeyboardEvent) => {
-    const bit = KEYMAP[e.code];
+    const act = keyAction(useStore.getState().settings.a11y.keys, e.code);
+    const bit = act && BIT[act];
     if (bit) session.keys &= ~bit;
   };
   const blur = () => { session.keys = 0; };
