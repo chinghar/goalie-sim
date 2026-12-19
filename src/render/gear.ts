@@ -65,67 +65,76 @@ function build(pieces: Piece[]): THREE.BufferGeometry {
   return out;
 }
 
-const { white: W, grey: G, dark: D, accent: A } = LOOK.gear;
+/** Resolved gear colours (hex) for one design: see `gearColors` in look.ts. */
+export type GearColors = { main: string; trim: string; accent: string; mask: string; jersey: string; dark: string; stripes: boolean };
 
-function pad(): Piece[] {
+function pad(c: GearColors): Piece[] {
+  const { main: W, trim: G, accent: A } = c;
   const ps: Piece[] = [box(0.6, 1.095, 0.98, 0, 0.0475, -0.04, W, 0.18)];
   // Knee roll: a grey bulge across the front and back faces, with tall ridges either side of it.
   ps.push(capsule(0.2, 0.55, 0.38, 0.12, 0, G, 1, 1.4), capsule(0.2, 0.55, -0.38, 0.12, 0, G, 1, 1.4));
   for (const x of [0.36, -0.36]) for (const z of [-0.32, -0.11, 0.11, 0.32]) ps.push(box(0.14, 0.7, 0.1, x, -0.1, z, G, 0.04));
   // Side-seam bands (face the sky when the pad lies flat), and a small accent boot strip.
-  for (const y of [-0.3, 0, 0.3]) ps.push(box(0.5, 0.08, 0.14, 0, y, -0.46, G));
+  for (const y of [-0.3, 0, 0.3]) ps.push(box(0.5, 0.08, 0.14, 0, y, -0.46, c.stripes ? A : G));
   ps.push(box(0.5, 0.06, 0.3, 0, -0.47, 0, A));
+  // Stripes design: two accent bands across the front and back faces, above and below the knee roll.
+  if (c.stripes) for (const y of [0.38, -0.32]) for (const x of [0.31, -0.31]) ps.push(box(0.02, 0.07, 0.9, x, y, -0.04, A));
   return ps;
 }
 /** The same pad lying on its side (butterfly): length along the lateral axis, face still toward +X. */
-function lyingPad(): Piece[] {
+function lyingPad(c: GearColors): Piece[] {
   const r = new THREE.Matrix4().makeRotationX(Math.PI / 2);
-  return pad().map(({ g, color }) => ({ g: g.applyMatrix4(r), color }));
+  return pad(c).map(({ g, color }) => ({ g: g.applyMatrix4(r), color }));
 }
-const glove = (): Piece[] => [
+const glove = ({ main: W, trim: G, accent: A }: GearColors): Piece[] => [
   box(0.3, 0.8, 0.9, 0, 0.1, 0, G, 0.1), // thin catching face
   ball(0.35, 0, 0.1, 0, W, 1.3, 1.2, 1.2), // pocket, proud of both faces
   box(0.5, 0.3, 0.8, 0.05, -0.4, 0, A, 0.08), // cuff
   capsule(0.1, 0.5, 0.2, 0.15, 0.4, W, 1, 1),
 ];
-const blocker = (): Piece[] => [
+const blocker = ({ main: W, trim: G, accent: A }: GearColors): Piece[] => [
   box(0.5, 0.9, 0.9, 0, 0, 0, W, 0.1),
   box(0.35, 0.7, 0.7, -0.3, 0.05, 0, G, 0.08), // raised face
   box(0.6, 0.18, 0.95, 0, -0.45, 0, A, 0.05),
 ];
-const blade = (): Piece[] => [
+const blade = ({ dark: D }: GearColors): Piece[] => [
   box(1, 0.9, 0.6, 0, 0, 0, D, 0.1),
-  box(0.4, 0.3, 1, 0, -0.35, 0, W), // tape
+  box(0.4, 0.3, 1, 0, -0.35, 0, LOOK.gear.white), // tape
 ];
-const paddle = (): Piece[] => [
+const paddle = ({ dark: D }: GearColors): Piece[] => [
   box(0.7, 1, 1, 0, 0, 0, D, 0.1),
-  box(0.72, 0.15, 0.4, 0, 0, 0, W), // tape band
+  box(0.72, 0.15, 0.4, 0, 0, 0, LOOK.gear.white), // tape band
 ];
-const torso = (): Piece[] => [
-  box(0.8, 0.9, 0.9, 0, -0.04, 0, W, 0.2), // chest protector
+const torso = ({ jersey: J, trim: G, accent: A }: GearColors): Piece[] => [
+  box(0.8, 0.9, 0.9, 0, -0.04, 0, J, 0.2), // chest protector (the jersey colour)
   capsule(0.16, 0.3, 0, 0.3, -0.45, G, 1, 1), capsule(0.16, 0.3, 0, 0.3, 0.45, G, 1, 1),
   box(0.84, 0.2, 0.7, 0, -0.42, 0, A, 0.06),
 ];
-function head(): Piece[] {
-  const ps: Piece[] = [ball(0.5, -0.02, 0.05, 0, W, 0.9, 1, 0.9), box(0.1, 0.5, 0.2, 0, 0.4, 0, A)];
+function head({ mask, accent: A, dark: D }: GearColors): Piece[] {
+  const ps: Piece[] = [ball(0.5, -0.02, 0.05, 0, mask, 0.9, 1, 0.9), box(0.1, 0.5, 0.2, 0, 0.4, 0, A)];
   // Cage bars across the face (front = +X).
   for (const y of [-0.15, 0.05, 0.25]) ps.push(box(0.1, 0.09, 0.9, 0.52, y, 0, D));
   for (const z of [-0.3, 0, 0.3]) ps.push(box(0.1, 0.75, 0.09, 0.54, 0.05, z, D));
   return ps;
 }
 
-const BUILDERS: Record<PartName, () => Piece[]> = {
+const BUILDERS: Record<PartName, (c: GearColors) => Piece[]> = {
   padL: pad, padR: pad, torso, head, glove, blocker, blade, paddle,
 };
 
-let lying: THREE.BufferGeometry | undefined;
-/** Pad geometry for a pad lying flat (butterfly), built once. */
-export const lyingPadGeometry = () => (lying ??= build(lyingPad()));
-
-const cache = new Map<PartName, THREE.BufferGeometry>();
-/** Geometry for one goalie part, fitted to the unit box and built once. */
-export function gearGeometry(part: PartName): THREE.BufferGeometry {
-  let g = cache.get(part);
-  if (!g) { g = build(BUILDERS[part]()); cache.set(part, g); }
-  return g;
+export type GearShapes = { parts: Record<PartName, THREE.BufferGeometry>; lyingPad: THREE.BufferGeometry };
+let current: { key: string; shapes: GearShapes } | undefined;
+/** Goalie part geometries in one design's colours, fitted to the unit box. One design is kept: a new one disposes the old. */
+export function gearShapes(c: GearColors): GearShapes {
+  const key = JSON.stringify(c);
+  if (current?.key === key) return current.shapes;
+  if (current) {
+    for (const g of new Set(Object.values(current.shapes.parts))) g.dispose();
+    current.shapes.lyingPad.dispose();
+  }
+  const upright = build(pad(c));
+  const parts = {} as Record<PartName, THREE.BufferGeometry>;
+  for (const n of Object.keys(BUILDERS) as PartName[]) parts[n] = n === 'padL' || n === 'padR' ? upright : build(BUILDERS[n](c));
+  current = { key, shapes: { parts, lyingPad: build(lyingPad(c)) } };
+  return current.shapes;
 }

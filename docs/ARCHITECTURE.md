@@ -157,3 +157,7 @@ Sim events carry no position. `session.ts` places each one where the puck is at 
 ## Mask view (Milestone 6, part 7)
 
 `settings.maskView` turns on `src/ui/MaskView.tsx`, a static SVG over the canvas (under the HUD, `pointer-events: none`): a radial rim, a chin gradient and blurred cage bars, all from `LOOK.mask` in `src/render/look.ts`. `maskShown` in `src/ui/mask.ts` limits it to the play screen with the goalie camera (live play, or a replay on the goalie camera); `insideClear` is the clear oval (radii 0.30 × 0.275 of the screen) that no bar or rim enters. On Medium and High, `Finish.tsx` reads `maskShown` in its `useFrame` and its grade pass blurs (two rings of 8 taps) and darkens outside the oval. The simulation and replays are untouched.
+
+## Gear designer (Milestone 6, part 8)
+
+`settings.gear` holds palette keys (`main`, `trim`, `accent`, `mask`, `jersey`) and `padStyle`; `sanitizeGear` in `src/render/look.ts` checks saved values slot by slot (anything unknown takes Classic's value). `gearColors` turns a design into hex from `GEAR_PALETTE`. `gearShapes(colors)` in `src/render/gear.ts` builds every goalie part (and the butterfly pad) in those colours and keeps one design: a new one disposes the old geometries. `Goalie` in `Actors.tsx` takes its geometries from it on Medium and High and recolours its box materials on Low. The panel (`src/ui/GearPanel.tsx`, with the non-default presets in `src/ui/gearPresets.ts`) is loaded on demand from Settings. Shooters and defenders keep their own jerseys. The simulation and replays are untouched.

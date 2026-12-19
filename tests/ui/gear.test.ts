@@ -1,7 +1,13 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { PART_NAMES } from '../../src/sim/config';
-import { gearGeometry, lyingPadGeometry } from '../../src/render/gear';
+import { gearShapes } from '../../src/render/gear';
+import { gearColors } from '../../src/render/look';
+import { GEAR_PRESETS } from '../../src/ui/gearPresets';
+
+// Shapes in the default (Classic) design.
+const gearGeometry = (n: (typeof PART_NAMES)[number]) => gearShapes(gearColors(GEAR_PRESETS.classic)).parts[n];
+const lyingPadGeometry = () => gearShapes(gearColors(GEAR_PRESETS.classic)).lyingPad;
 
 describe('gearGeometry', () => {
   for (const name of PART_NAMES) {
