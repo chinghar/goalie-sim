@@ -40,7 +40,7 @@ export interface ShotSetup {
   puckMotion: PuckMotion | 'auto';
 }
 
-export type Panel = null | 'pause' | 'settings' | 'setup';
+export type Panel = null | 'pause' | 'settings' | 'setup' | 'controls';
 
 /** Progress through the current mode or drill run. `scores` are per shot: read error (ft), anticipation, tracking %, or 1/0 for a best pick. */
 export interface DrillState {
@@ -59,6 +59,8 @@ interface UIState {
   setup: ShotSetup;
   screen: 'menu' | 'play' | 'calibrate' | 'stats' | 'editor' | 'shootout' | 'realgames';
   panel: Panel;
+  /** The Controls panel is waiting for a key or button: play input is ignored. Not persisted. */
+  rebinding: boolean;
   result: ShotResult | null;
   analysis: Analysis | null;
   /** Slow-motion scale in effect when the result was played. */
@@ -119,6 +121,7 @@ export const useStore = create<UIState>()(
       setup: { shotType: 'auto', speedMph: null, release: null, target: null, handedness: 'auto', traffic: 'auto', puckMotion: 'auto' },
       screen: 'menu',
       panel: null,
+      rebinding: false,
       result: null,
       analysis: null,
       resultScale: 1,

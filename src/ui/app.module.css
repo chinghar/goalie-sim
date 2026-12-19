@@ -157,3 +157,4 @@
 .hiddenFile { position: absolute; width: 1px; height: 1px; opacity: 0; }
 label.small { position: relative; display: inline-block; cursor: pointer; }
 label.small:focus-within { outline: 2px solid #3a9bf0; }
+.warn { color: #ffb454; font-size: 12px; }

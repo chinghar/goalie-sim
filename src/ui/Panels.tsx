@@ -2,6 +2,8 @@ import { DEFAULT_CONFIG, SHOT_TYPES, type ShotType } from '../sim/config';
 import { PLAY_PRESET_IDS, PLAY_PRESETS } from '../sim/plays';
 import { closePanels, currentScenario, nextShot, toMenu } from './actions';
 import css from './app.module.css';
+import { padLabel } from './bindings';
+import { ControlsPanel } from './ControlsPanel';
 import { NetDiagram } from './NetDiagram';
 import { ModeSelect } from './DrillUI';
 import { DIFFS, PRESETS, SPEEDS, Segmented } from './Segmented';
@@ -27,6 +29,7 @@ export function Panels() {
   if (panel === 'pause') return <Pause />;
   if (panel === 'settings') return <SettingsPanel />;
   if (panel === 'setup') return <SetupPanel />;
+  if (panel === 'controls') return <ControlsPanel />;
   return null;
 }
 
@@ -73,7 +76,9 @@ function SettingsPanel() {
         <span className={css.label}>Touch controls</span>
         <Segmented value={s.touchControls} options={[['auto', 'Auto'], ['on', 'On'], ['off', 'Off']] as const} onChange={(touchControls) => setSettings({ touchControls })} />
       </div>
-      <p className={css.note}>Gamepads work when connected (press any button). Left stick moves, right stick aims, RT or A drops to the butterfly.</p>
+      <p className={css.note}>Gamepads work when connected (press any button). Left stick moves, right stick aims, {s.a11y.pad.butterfly.length ? s.a11y.pad.butterfly.map(padLabel).join(' or ') : 'no button'} drops to the butterfly.</p>
+      <h3 className={css.label} style={{ marginTop: 14 }}>Accessibility</h3>
+      <button type="button" className={css.secondary} onClick={() => set({ panel: 'controls' })}>Controls…</button>
       <div className={css.row}>
         <span className={css.label}>Input lag offset: {s.lagMs} ms</span>
         <button type="button" className={css.seg} onClick={() => set({ screen: 'calibrate', panel: null })}>Calibrate</button>
