@@ -1,8 +1,15 @@
 // Offline play: the page is network first (a new version shows on the next online visit), same-origin files are cache
 // first (their names carry content hashes). Each build gets its own cache; older ones are deleted when it activates.
 const CACHE = 'goalie-sim-__BUILD_ID__';
+// The page and code, fetched at install: the first visit loads them before this worker exists.
+const PRECACHE = __PRECACHE__;
 
-self.addEventListener('install', () => self.skipWaiting());
+self.addEventListener('install', (e) => {
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(PRECACHE)).then(() => self.skipWaiting()));
+});
+
+// A failed cache write (full storage) must never fail a request the network answered.
+const keep = (cache, key, res) => { cache.put(key, res).catch(() => {}); };
 
 self.addEventListener('activate', (e) => {
   e.waitUntil((async () => {
@@ -19,7 +26,7 @@ self.addEventListener('fetch', (e) => {
       const cache = await caches.open(CACHE);
       try {
         const res = await fetch(req);
-        if (res.ok) await cache.put('/', res.clone());
+        if (res.ok) keep(cache, '/', res.clone());
         return res;
       } catch {
         return (await cache.match('/')) ?? Response.error();
@@ -29,10 +36,11 @@ self.addEventListener('fetch', (e) => {
   }
   e.respondWith((async () => {
     const cache = await caches.open(CACHE);
-    const hit = await cache.match(req);
+    // Precached files were fetched without the Origin header module scripts send: ignore Vary so they match.
+    const hit = await cache.match(req, { ignoreVary: true });
     if (hit) return hit;
     const res = await fetch(req);
-    if (res.ok) await cache.put(req, res.clone());
+    if (res.status === 200) keep(cache, req, res.clone());
     return res;
   })());
 });
