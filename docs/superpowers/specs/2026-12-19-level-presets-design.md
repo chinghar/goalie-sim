@@ -1,6 +1,6 @@
 # Level presets (Milestone 6 part 9) — design
 
-**Status:** awaiting owner approval (2026-12-19). This changes the Simulation Spec: approval of this doc is the owner's OK for that change.
+**Status:** approved by the owner 2026-12-19 ("Approve design"). This changes the Simulation Spec: approval of this doc is the owner's OK for that change.
 
 ## Intent
 
