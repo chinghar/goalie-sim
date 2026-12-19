@@ -3,6 +3,7 @@ import { analyzeShot } from '../../src/sim/analysis';
 import { KEY } from '../../src/sim/input';
 import { createSim, step } from '../../src/sim/sim';
 import { bestChoice, hashSeed, pickScript, planShot, ROUTINE_LENGTH } from '../../src/ui/drills';
+import { importedScenario } from '../../src/ui/importShots';
 import { scenario } from '../sim/helpers';
 
 // drills.ts reads history from localStorage (adaptive mode): give it an empty one.
@@ -62,5 +63,14 @@ describe('drills', () => {
     expect(Math.abs(a.positioning.depthErr)).toBeLessThan(0.6);
     // After the release the chosen save plays.
     expect(sim.input.keys & KEY.BUTTERFLY).toBe(KEY.BUTTERFLY);
+  });
+});
+
+describe('shooter level in drills', () => {
+  it('the daily challenge stays Pro (one shared best for everyone); imported shots keep the level', () => {
+    const youth = { ...scenario(), level: 'youth' as const };
+    expect(planShot('daily', youth, 0, Date.UTC(2026, 11, 19))!.scenario.level ?? 'pro').toBe('pro');
+    expect(planShot('warmup', youth, 0, 0)!.scenario.level).toBe('youth');
+    expect(importedScenario(youth, { x: 60, y: 5, type: 'wrist', mph: 50 }).level).toBe('youth');
   });
 });
