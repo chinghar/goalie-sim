@@ -1,6 +1,6 @@
 # Clip export (Milestone 6 part 10) — design
 
-**Status:** draft for owner approval (2026-12-19).
+**Status:** approved by the owner 2026-12-19 ("Approve design").
 
 ## Intent
 
