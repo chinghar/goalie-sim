@@ -7,7 +7,7 @@ import { roundedRect } from '../Rink';
 import { wearStrokes } from './iceWear';
 
 /** Wear texture over white ice. Medium: low roughness, so the environment shows soft reflections. High adds a planar Reflector below. */
-export function Ice({ quality }: { quality: 'medium' | 'high' }) {
+export function Ice({ quality, wearScale = 1 }: { quality: 'medium' | 'high'; wearScale?: number }) {
   const L = LOOK.ice;
   const parts = useMemo(() => {
     const { halfLength: hl, halfWidth: hw, cornerRadius: cr } = RINK;
@@ -26,7 +26,7 @@ export function Ice({ quality }: { quality: 'medium' | 'high' }) {
     c.strokeStyle = L.wearColor;
     c.lineCap = 'round';
     c.lineWidth = 1;
-    for (const s of wearStrokes()) {
+    for (const s of wearStrokes(wearScale)) {
       c.globalAlpha = L.wearAlpha * s.alpha;
       const dx = Math.cos(s.angle) * s.len * 0.5 * k, dy = -Math.sin(s.angle) * s.len * 0.5 * k;
       const px = (s.x + hl) * k, py = (hw - s.y) * k;
@@ -46,7 +46,7 @@ export function Ice({ quality }: { quality: 'medium' | 'high' }) {
       ? new Reflector(geometry, { textureWidth: L.reflectorSize, textureHeight: L.reflectorSize, color: 0x9aa7b4 })
       : null;
     return { geometry, map, material, reflector };
-  }, [quality, L]);
+  }, [quality, L, wearScale]);
 
   useEffect(() => () => {
     parts.geometry.dispose();

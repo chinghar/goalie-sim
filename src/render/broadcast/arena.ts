@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { RINK } from '../../sim/config';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { box, merge, type Piece } from '../gear';
-import { LOOK } from '../look';
+import { LOOK, type ArenaPreset } from '../look';
 
 // Pure arena geometry builders: no DOM or WebGL, so they run in Node tests.
 // Three coordinates: x along the rink, y up, z across (the ring's second axis).
@@ -74,7 +74,7 @@ const glassTop = (p: Pt) => RINK.glassHeight + (A.endGlassHeight - RINK.glassHei
 const bT = RINK.boardHeight;
 
 /** White boards with yellow kick plate, plain ad blocks, cap rail, and the dark glass stanchions. */
-export function boardsGeometry(): THREE.BufferGeometry {
+export function boardsGeometry(A: ArenaPreset['colors'] = LOOK.arena): THREE.BufferGeometry {
   const bs = ring(A.boardBlockFt, A.boardGapFt);
   const wall = sweep(bs, [
     { o0: 0, h0: 0, o1: 0, h1: bT, color: all(A.boards) },
@@ -113,7 +113,7 @@ export const rowTop = (i: number) => S.firstRowHeight + i * S.rowRise;
 export const rowOffset = (i: number) => S.firstRowOffset + i * S.rowDepth;
 
 /** Tiered rows on all four sides, aisles, and the dark upper concourse and back wall. */
-export function standsGeometry(): THREE.BufferGeometry {
+export function standsGeometry(A: ArenaPreset['colors'] = LOOK.arena): THREE.BufferGeometry {
   const segs = ring(S.aisleEveryFt, S.aisleWidthFt);
   const faces: Face[] = [];
   for (let i = 0; i < S.rows; i++) {
@@ -134,7 +134,7 @@ export function standsGeometry(): THREE.BufferGeometry {
 }
 
 /** Dark roof slab, bright light banks over the ice, and a blank scoreboard block. */
-export function roofGeometry(): THREE.BufferGeometry {
+export function roofGeometry(A: ArenaPreset['colors'] = LOOK.arena): THREE.BufferGeometry {
   const out = rowOffset(S.rows) + S.concourseDepth;
   const outline = ring(1e9, 0).map((s) => new THREE.Vector2(s.a.x + s.a.nx * out, s.a.z + s.a.nz * out));
   const slab = new THREE.ShapeGeometry(new THREE.Shape(outline));
