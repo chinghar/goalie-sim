@@ -37,6 +37,8 @@ export interface Settings {
   /** Trackpad aim: a smaller central area of the screen (reach 0.3..1) moves the glove its full range. Mouse pointers only. */
   trackpadAim: boolean;
   trackpadReach: number;
+  /** Mask view: out-of-focus cage bars and mask rim over the goalie camera. */
+  maskView: boolean;
   a11y: A11y;
 }
 
@@ -134,6 +136,7 @@ export const useStore = create<UIState>()(
         arena: 'pro',
         trackpadAim: false,
         trackpadReach: 0.5,
+        maskView: false,
         a11y: defaultA11y(prefersReduce()),
       },
       setup: { shotType: 'auto', speedMph: null, release: null, target: null, handedness: 'auto', traffic: 'auto', puckMotion: 'auto' },
@@ -189,6 +192,7 @@ export const useStore = create<UIState>()(
           callouts: typeof ps?.callouts === 'boolean' ? ps.callouts : cur.settings.callouts,
           trackpadAim: typeof ps?.trackpadAim === 'boolean' ? ps.trackpadAim : cur.settings.trackpadAim,
           trackpadReach: ok(ps?.trackpadReach, 0.3, 1) ? ps!.trackpadReach : cur.settings.trackpadReach,
+          maskView: typeof ps?.maskView === 'boolean' ? ps.maskView : cur.settings.maskView,
           arena: ps?.arena === 'rotate' || ARENA_IDS.includes(ps?.arena as ArenaId) ? ps!.arena! : 'pro',
           a11y: sanitizeA11y(ps?.a11y, prefersReduce()),
         };
