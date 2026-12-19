@@ -5,6 +5,8 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
+import { maskShown } from '../../ui/mask';
+import { useStore } from '../../ui/store';
 import { LOOK, type ArenaPreset } from '../look';
 
 const GradeShader = {
@@ -14,13 +16,34 @@ const GradeShader = {
     uContrast: { value: LOOK.grade.contrast },
     uSaturation: { value: LOOK.grade.saturation },
     uVignette: { value: LOOK.grade.vignette },
+    // Mask view: soft blur and darkening outside the clear oval (0 inside it).
+    uMask: { value: 0 },
+    uClear: { value: new THREE.Vector2(LOOK.mask.clear.rx, LOOK.mask.clear.ry) },
+    uEdge: { value: new THREE.Vector2(LOOK.mask.edgeBlur, LOOK.mask.edgeDarken) },
+    uTexel: { value: new THREE.Vector2(1, 1) },
   },
   vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
   // Linear light, before OutputPass applies tone mapping and sRGB.
   fragmentShader: `
-    uniform sampler2D tDiffuse; uniform vec3 uWhites; uniform float uContrast, uSaturation, uVignette; varying vec2 vUv;
+    uniform sampler2D tDiffuse; uniform vec3 uWhites; uniform float uContrast, uSaturation, uVignette, uMask;
+    uniform vec2 uClear, uEdge, uTexel; varying vec2 vUv;
     void main() {
-      vec3 c = texture2D(tDiffuse, vUv).rgb * uWhites;
+      vec3 c = texture2D(tDiffuse, vUv).rgb;
+      if (uMask > 0.5) {
+        float k = smoothstep(1.0, 1.6, length((vUv - 0.5) / uClear));
+        if (k > 0.0) {
+          vec2 r = k * uEdge.x * uTexel;
+          vec3 s = c;
+          // Two rings of 8 taps (half and full radius), the inner one turned half a step.
+          for (int i = 0; i < 8; i++) {
+            float a = float(i) * 0.7853982;
+            s += texture2D(tDiffuse, vUv + r * vec2(cos(a), sin(a))).rgb;
+            s += texture2D(tDiffuse, vUv + 0.5 * r * vec2(cos(a + 0.3926991), sin(a + 0.3926991))).rgb;
+          }
+          c = (s / 17.0) * (1.0 - k * uEdge.y);
+        }
+      }
+      c *= uWhites;
       c = max((c - 0.18) * uContrast + 0.18, 0.0);
       c = mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), c, uSaturation);
       vec2 d = vUv - 0.5;
@@ -49,14 +72,21 @@ export function Finish({ grade = LOOK.grade }: { grade?: ArenaPreset['grade'] })
     gp.uniforms.uVignette.value = grade.vignette;
     c.addPass(gp);
     c.addPass(new OutputPass());
-    return c;
+    return { c, gp };
   }, [gl, scene, camera, grade]);
 
-  useEffect(() => () => { composer.passes.forEach((p) => p.dispose()); composer.dispose(); }, [composer]);
+  useEffect(() => () => { composer.c.passes.forEach((p) => p.dispose()); composer.c.dispose(); }, [composer]);
 
   // The composer's buffers track the drawing buffer: CSS size times pixel ratio.
-  useEffect(() => { composer.setPixelRatio(dpr); composer.setSize(size.width, size.height); }, [composer, size, dpr]);
+  useEffect(() => {
+    composer.c.setPixelRatio(dpr);
+    composer.c.setSize(size.width, size.height);
+    composer.gp.uniforms.uTexel.value.set(1 / (size.width * dpr), 1 / (size.height * dpr));
+  }, [composer, size, dpr]);
 
-  useFrame(() => composer.render(), 1);
+  useFrame(() => {
+    composer.gp.uniforms.uMask.value = maskShown(useStore.getState()) ? 1 : 0;
+    composer.c.render();
+  }, 1);
   return null;
 }

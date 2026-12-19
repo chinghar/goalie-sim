@@ -120,6 +120,11 @@ function SettingsPanel() {
           onChange={(e) => setA11y({ fovDeg: Number(e.target.value) })} aria-label="Field of view in degrees" />
       </div>
       <div className={css.row}>
+        <span className={css.label}>Mask view</span>
+        <Segmented value={s.maskView ? 'on' : 'off'} options={ON_OFF} onChange={(v) => setSettings({ maskView: v === 'on' })} />
+      </div>
+      <p className={css.note}>Out-of-focus cage bars, as seen through a goalie mask. The middle stays clear.</p>
+      <div className={css.row}>
         <span className={css.label}>Steady camera</span>
         <Segmented value={s.a11y.steadyCamera ? 'on' : 'off'} options={ON_OFF} onChange={(v) => setA11y({ steadyCamera: v === 'on' })} />
       </div>

@@ -42,6 +42,21 @@ const BASE = {
   // Colour grade in linear light before tone mapping: slightly cool whites, gentle contrast, faint vignette.
   grade: { whites: [0.97, 0.99, 1.03], contrast: 1.06, saturation: 1.08, vignette: 0.18 },
   toneMapping: 'aces' as 'aces' | 'agx',
+  // Mask view (src/ui/MaskView.tsx): out-of-focus cage bars and mask rim over the goalie camera. Screen coords 0..1.
+  // No bar and no rim inside the clear oval (centre 0.5, 0.5; radii as fractions of width and height).
+  mask: {
+    barColor: '#1b2028', barOpacity: 0.5, barWidth: 12, blur: 0.55, // barWidth in px; blur in drawing units (1 = 1% of the screen)
+    rimColor: '#05070a', rimOpacity: 0.85,
+    rimStart: 0.62, // radial gradient offset (0..1 of the half-screen) where the rim begins: just outside the oval
+    chinStart: 0.84, // the chin rim darkens the bottom edge from this height down
+    clear: { rx: 0.3, ry: 0.275 },
+    edgeBlur: 6, edgeDarken: 0.25, // Medium and High: blur radius (px at the far corners) and extra darkening outside the oval
+    // A cat-eye cage: near-vertical side bars, short centre bars above and below, brow and chin bars.
+    bars: [
+      [0.1, 0, 0.13, 1], [0.17, 0.05, 0.185, 0.95], [0.9, 0, 0.87, 1], [0.83, 0.05, 0.815, 0.95],
+      [0.5, 0, 0.5, 0.19], [0.5, 0.81, 0.5, 1], [0.04, 0.14, 0.96, 0.14], [0.04, 0.87, 0.96, 0.87], [0.12, 0.95, 0.88, 0.95],
+    ] as readonly (readonly [number, number, number, number])[],
+  },
   // Motion comfort (src/ui/comfort.ts): steady-camera smoothing time (s), vignette speed band (ft/s), max opacity,
   // and the fraction of the screen half-diagonal left fully clear in the center. Starting values, tuned by eye.
   comfort: { steadyTau: 0.15, vignetteStartSpeed: 1, vignetteFullSpeed: 6, vignetteMaxOpacity: 0.6, vignetteClear: 0.55 },

@@ -19,6 +19,7 @@ import { useStore } from './store';
 import { ShootoutScreen } from './ShootoutScreen';
 import { Stats } from './StatsScreen';
 import { TouchControls } from './TouchControls';
+import { MaskView } from './MaskView';
 import { Tutorial } from './Tutorial';
 import { Vignette } from './Vignette';
 
@@ -55,6 +56,7 @@ export function App() {
       {screen === 'play' && (
         <>
           <Vignette />
+          <MaskView />
           <Captions />
           <DrillPrompt />
           <Hud />
