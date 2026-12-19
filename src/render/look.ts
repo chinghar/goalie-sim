@@ -94,7 +94,7 @@ const ARENAS: Record<ArenaId, ArenaPreset> = {
       ...BASE.arena, boards: '#c9a77c', kick: '#6b4a2e', cap: '#a8865e', ads: ['#5a4a3a', '#6a3a2a', '#3e4a3a', '#8a7a6a'],
       seatA: '#7a3b2e', seatB: '#6a3226', aisle: '#4a3e36', riser: '#2a221c', concourse: '#1c1712', wall: '#16110d', roof: '#050403', bank: '#ffd9a0',
     },
-    light: { hemisphere: 0.6, key: 1.05, environment: 0.75, exposure: 0.76 },
+    light: { hemisphere: 0.7, key: 1.35, environment: 0.85, exposure: 0.8 }, // warm but keeps the ice bright
     crowdFill: 0.5, crowdNoise: 0.6, wearScale: 2,
     grade: { whites: [1.04, 0.99, 0.92], contrast: 1.04, saturation: 1.0, vignette: 0.24 },
   },
@@ -108,7 +108,7 @@ const ARENAS: Record<ArenaId, ArenaPreset> = {
   // Night game: dark bowl and roof, light concentrated on the ice, packed crowd.
   night: {
     colors: { ...BASE.arena, seatA: '#2e4a74', seatB: '#263e62', aisle: '#22262e', riser: '#11151b', concourse: '#080a0e', wall: '#06080b', roof: '#020203', bank: '#ffffff' },
-    light: { hemisphere: 0.45, key: 1.6, environment: 0.6, exposure: 0.8 },
+    light: { hemisphere: 0.5, key: 1.9, environment: 0.7, exposure: 0.85 }, // dark bowl, strong light on the ice
     crowdFill: 1, crowdNoise: 1, wearScale: 1.2,
     grade: { whites: [0.96, 0.99, 1.05], contrast: 1.12, saturation: 1.1, vignette: 0.32 },
   },

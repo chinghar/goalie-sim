@@ -31,7 +31,9 @@ test('spec shape: practice empty and silent, barn half full and quieter, night f
 test('puck stays visible: every preset ice at least 90% as bright as pro', () => {
   const bright = (id: ArenaId) => {
     const p = LOOK.arenas[id];
-    return p.light.exposure * (1 - iceDarkening(wearStrokes(p.wearScale), LOOK.ice.wearAlpha, LOOK.ice.wearColor, LOOK.ice.wearPxPerFt));
+    // Light reaching the ice: hemisphere + environment + key (cos of its angle on the ice ~0.7), times exposure and the grade's white balance.
+    const lit = (p.light.hemisphere + p.light.environment + 0.7 * p.light.key) * p.light.exposure * ((p.grade.whites[0] + p.grade.whites[1] + p.grade.whites[2]) / 3);
+    return lit * (1 - iceDarkening(wearStrokes(p.wearScale), LOOK.ice.wearAlpha, LOOK.ice.wearColor, LOOK.ice.wearPxPerFt));
   };
   expect(iceDarkening(wearStrokes(2), LOOK.ice.wearAlpha, LOOK.ice.wearColor, LOOK.ice.wearPxPerFt)).toBeGreaterThan(0);
   for (const id of ARENA_IDS) expect(bright(id)).toBeGreaterThanOrEqual(0.9 * bright('pro'));

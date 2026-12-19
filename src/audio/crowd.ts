@@ -3,7 +3,8 @@
 import { audioParts } from './sfx';
 
 let bed: { src: AudioBufferSourceNode; gain: GainNode } | null = null;
-let level = -1; // last tension x loudness sent, so the ramp is only touched when it changes
+let level = -1; // last tension sent
+let lastLoud = -1; // last loudness sent: a change in either moves the bed, so the ramp is only touched when it changes
 
 const BED_BASE = 0.05;
 const BED_SWELL = 0.12;
@@ -32,9 +33,11 @@ export function crowdFrame(on: boolean, tension: number, loud = 1): void {
     src.start();
     bed = { src, gain };
     level = -1;
+    lastLoud = -1;
   }
-  if (tension * loud !== level) {
-    level = tension * loud;
+  if (tension !== level || loud !== lastLoud) {
+    level = tension;
+    lastLoud = loud;
     bed.gain.gain.setTargetAtTime((BED_BASE + BED_SWELL * tension) * loud, a.ctx.currentTime, 0.4);
   }
 }
