@@ -80,6 +80,20 @@ function SettingsPanel() {
         <Segmented value={s.touchControls} options={[['auto', 'Auto'], ['on', 'On'], ['off', 'Off']] as const} onChange={(touchControls) => setSettings({ touchControls })} />
       </div>
       <p className={css.note}>Gamepads work when connected (press any button). Left stick moves, right stick aims, {s.a11y.pad.butterfly.length ? s.a11y.pad.butterfly.map(padLabel).join(' or ') : 'no button'} drops to the butterfly.</p>
+      <h3 className={css.label} style={{ marginTop: 14 }}>Sound</h3>
+      <div className={css.field}>
+        <span className={css.label}>Volume: {Math.round(s.volume * 100)}%</span>
+        <input type="range" min={0} max={100} step={5} value={Math.round(s.volume * 100)}
+          onChange={(e) => setSettings({ volume: Number(e.target.value) / 100 })} aria-label="Volume" />
+      </div>
+      <div className={css.row}>
+        <span className={css.label}>Crowd</span>
+        <Segmented value={s.crowd ? 'on' : 'off'} options={ON_OFF} onChange={(v) => setSettings({ crowd: v === 'on' })} />
+      </div>
+      <div className={css.row}>
+        <span className={css.label}>Teammate callouts</span>
+        <Segmented value={s.callouts ? 'on' : 'off'} options={ON_OFF} onChange={(v) => setSettings({ callouts: v === 'on' })} />
+      </div>
       <h3 className={css.label} style={{ marginTop: 14 }}>Accessibility</h3>
       <button type="button" className={css.secondary} onClick={() => set({ panel: 'controls' })}>Controls…</button>
       <div className={css.field}>

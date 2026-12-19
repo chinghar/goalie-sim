@@ -137,7 +137,7 @@ Decisions (builder's calls where the spec left them open):
 - [ ] Mask cage overlay, peripheral vision, focus blur, separate head tracking
 - [~] Rink, lighting, crowd, and ice wear options: the broadcast look is built (arena, lighting, crowd, ice wear, jointed players, shaped goalie gear; Medium and High). Players skate with a hockey stride, turns, crossovers and backward skating on Medium and High. There is no option picker yet.
 - [ ] Youth, junior, and pro presets, plus outdoor, ball, and roller hockey
-- [ ] Spatial audio, crowd noise, teammate callouts
+- [x] Spatial audio, crowd noise, teammate callouts: hits are panned, quieter with distance and muffled from behind; a synthesized home crowd murmurs, swells as a shot builds and cheers, groans or gasps at the result; teammates call "Screen!", "Pass!" and "Rebound!" with the browser's built-in speech (the voice depends on the computer). Volume, crowd and callouts are in Settings; callouts are captioned.
 - [ ] VR with tracked hands, experimental webcam body tracking
 - [ ] Mobile layout, offline support
 - [x] Motion-sickness options, colorblind modes, remappable controls, captions: field of view, steady camera, comfort vignette, three color modes, keyboard and gamepad remapping (Esc, Tab and Start are fixed), and captions for sound events. Touch controls are not remappable.

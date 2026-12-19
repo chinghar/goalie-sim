@@ -27,6 +27,10 @@ export interface Settings {
   showAnalysis: boolean;
   /** On-screen touch controls: shown on touch screens (auto), always, or never. */
   touchControls: 'auto' | 'on' | 'off';
+  /** Sound: overall volume 0..1, crowd noise, teammate callouts. */
+  volume: number;
+  crowd: boolean;
+  callouts: boolean;
   a11y: A11y;
 }
 
@@ -116,6 +120,9 @@ export const useStore = create<UIState>()(
         lagMs: 0,
         showAnalysis: true,
         touchControls: 'auto',
+        volume: 0.8,
+        crowd: true,
+        callouts: true,
         a11y: defaultA11y(prefersReduce()),
       },
       setup: { shotType: 'auto', speedMph: null, release: null, target: null, handedness: 'auto', traffic: 'auto', puckMotion: 'auto' },
@@ -162,7 +169,14 @@ export const useStore = create<UIState>()(
           ? p.imported.filter((s) => s && ok(s.x, 0, 88) && ok(s.y, -42, 42)).slice(0, 500)
             .map((s) => ({ x: s.x, y: s.y, type: SHOT_TYPES.includes(s.type as ShotType) ? s.type : null, mph: ok(s.mph, 20, 120) ? s.mph : null }))
           : [];
-        const settings = { ...cur.settings, ...p.settings, a11y: sanitizeA11y(p.settings?.a11y, prefersReduce()) };
+        const ps = p.settings;
+        const settings = {
+          ...cur.settings, ...ps,
+          volume: ok(ps?.volume, 0, 1) ? ps!.volume : cur.settings.volume,
+          crowd: typeof ps?.crowd === 'boolean' ? ps.crowd : cur.settings.crowd,
+          callouts: typeof ps?.callouts === 'boolean' ? ps.callouts : cur.settings.callouts,
+          a11y: sanitizeA11y(ps?.a11y, prefersReduce()),
+        };
         return { ...cur, settings, setup: { ...cur.setup, ...p.setup }, play: typeof play === 'string' ? null : play, imported };
       },
     },

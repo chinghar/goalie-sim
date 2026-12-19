@@ -8,7 +8,7 @@
 | `src/render` | Three.js scene via @react-three/fiber: rink, net, goalie, shooter, puck, cameras | `src/sim` (read-only), `src/ui/session` |
 | `src/ui` | React menus, HUD, result panel, settings, tutorial, keyboard/mouse, gamepad and touch input, the session runner, Zustand store | `src/sim`, `src/render`, `src/audio` |
 | `src/shootout` | Daily Shootout rules, shot scenarios, score checking, share text, scouting (`daily.ts`), and the processed shootout data (`data/`) | `src/sim` only. No browser APIs, so a server could run the same check. |
-| `src/audio` | Web Audio synthesis of stick, puck, post and skate sounds | nothing from the app |
+| `src/audio` | Web Audio synthesis of stick, puck, post and skate sounds, stereo placement (`spatial.ts`), crowd noise (`crowd.ts`), spoken callouts with the browser's speech (`voice.ts`) | nothing from the app |
 | `tests/sim` | Vitest tests of `src/sim` (Node, no browser) | `src/sim` |
 | `tests/ui` | Vitest tests of the pure stats functions in `src/ui/stats.ts` | `src/sim`, `src/ui/stats.ts` |
 | `tests/e2e` | Playwright smoke tests against the built site | the page only |
@@ -139,3 +139,7 @@ Tuning: rendering values (colors, counts, grade, tone mapping, stride) live in `
 ## Accessibility options (Milestone 6, part 3)
 
 `settings.a11y` (in `src/ui/store.ts`) holds field of view, steady camera, comfort vignette, color mode, remapped keys and gamepad buttons and captions; `sanitizeA11y` in `src/ui/bindings.ts` cleans it on load. `bindings.ts` maps actions to keys and buttons (Esc, Tab and Start are fixed), and `input.ts`, `gamepad.ts` and `ControlsPanel.tsx` read it. With steady camera on, the camera and the aim origin both use `session.camEye`, an eased copy of the sim eye; otherwise they use the raw eye. The comfort vignette (`comfort.ts`, `Vignette.tsx`, `LOOK.comfort`) is a screen overlay. Color modes are `LOOK.colorModes`; analysis overlay markers also differ in shape, so color is never the only cue. Captions come from sim events into the fixed-size ring buffer in `captions.ts` (no allocation per push), drawn by `CaptionLine.tsx`.
+
+## Sound pass (Milestone 6, part 4)
+
+Sim events carry no position. `session.ts` places each one where the puck is at that tick (goalie skate sounds sit at the listener), using `place` in `src/audio/spatial.ts` with the goalie's facing, and `playEvent` pans it, lowers it with distance and muffles it from behind. `crowd.ts` keeps one looping filtered-noise murmur whose level follows the shot phase, plus a cheer, groan or "ooh" when the outcome is known. Teammate callouts are read from sim state after each tick by `src/ui/callouts.ts` (screen at setup, each pass, one rebound per shot when an attacker can reach it), spoken by `voice.ts` with the browser's speech and captioned. None of this feeds back into the sim, so replays are unchanged. Volume, crowd and callouts are `settings.volume`, `settings.crowd` and `settings.callouts`.

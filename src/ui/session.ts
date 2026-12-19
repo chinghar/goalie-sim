@@ -1,5 +1,9 @@
-import { playEvent } from '../audio/sfx';
-import { clearCaptions, pushCaption } from './captions';
+import { crowdFrame, crowdReact } from '../audio/crowd';
+import { playEvent, setVolume } from '../audio/sfx';
+import { place, type Placement } from '../audio/spatial';
+import { say } from '../audio/voice';
+import { calloutAfterStep } from './callouts';
+import { CAPTION, clearCaptions, pushCaption } from './captions';
 import { analyzeShot, type Analysis } from '../sim/analysis';
 import { AIM_PLANE_DIST, FP_FOV, FP_PITCH } from '../render/coords';
 import { AIM_UNITS_PER_FT, DT, TICK_HZ } from '../sim/config';
@@ -59,6 +63,9 @@ class Session {
   private cursor: InputCursor | null = null;
   private acc = 0;
   private eventIdx = 0;
+  private callout = { rebound: false };
+  private placed: Placement = { pan: 0, gain: 1, behind: false };
+  private volume = -1;
   private notified = false;
   private input: InputState = { keys: 0, aimLat: 0, aimH: 0 };
   private eye = new Float64Array(3);
@@ -104,6 +111,7 @@ class Session {
     this.acc = 0;
     this.eventIdx = 0;
     this.notified = false;
+    this.callout.rebound = false;
     clearCaptions();
     writeSnapshot(this.sim!, this.cur);
     this.prev.set(this.cur);
@@ -142,8 +150,15 @@ class Session {
   /** Advance by real seconds; fills `view` with the interpolated snapshot. */
   advance(realDt: number, liveScale: number): void {
     const sim = this.sim;
+    const settings = useStore.getState().settings;
+    if (settings.volume !== this.volume) {
+      this.volume = settings.volume;
+      setVolume(settings.volume);
+    }
+    const ph = sim && !this.paused ? sim.phase : 'done';
+    crowdFrame(settings.crowd && this.mode !== 'idle' && !this.paused, ph === 'flight' ? 1 : ph === 'windup' ? 0.7 : ph === 'approach' ? 0.3 : 0);
     if (!sim || this.paused || this.mode === 'idle') return;
-    const a11y = useStore.getState().settings.a11y;
+    const a11y = settings.a11y;
     if (a11y.fovDeg !== this.fovDeg) {
       this.fovDeg = a11y.fovDeg;
       this.tanHalfV = Math.tan((a11y.fovDeg * Math.PI) / 360);
@@ -172,11 +187,20 @@ class Session {
       }
       for (; this.eventIdx < sim.events.length; this.eventIdx++) {
         const e = sim.events[this.eventIdx];
-        playEvent(e.kind, e.strength);
-        pushCaption(e.kind, performance.now());
+        // Goalie skates sit at the listener; everything else happens where the puck is.
+        const atGoalie = e.kind === 'skate' && e.tick !== sim.shot.readyTicks;
+        const g = sim.goalie;
+        playEvent(e.kind, e.strength, atGoalie ? undefined : place(sim.puck.x - g.x, sim.puck.y - g.y, g.fx, g.fy, g.rx, g.ry, this.placed));
+        pushCaption(CAPTION[e.kind], performance.now());
+      }
+      const call = calloutAfterStep(sim, this.callout);
+      if (call && settings.callouts) {
+        if (this.mode === 'live') say(call, settings.volume); // replays caption it but stay quiet
+        pushCaption(call, performance.now());
       }
       if (sim.outcome && !this.notified) {
         this.notified = true;
+        if (settings.crowd) crowdReact(sim.outcome);
         const st = useStore.getState();
         if (this.mode === 'live') this.liveResult(sim);
         else st.set({ replayResult: getResult(sim) });
