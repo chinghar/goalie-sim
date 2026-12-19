@@ -15,7 +15,7 @@ export function calloutAfterStep(sim: Sim, st: CalloutState): Callout | null {
     for (const p of shot.play.passes) if (p.tick === t) return 'Pass!';
   } else if (shot.oneTimer && t === shot.releaseTick - shot.passTicks) return 'Pass!';
   // A loose puck after a save, with an attacker coming for it.
-  if (!st.rebound && sim.rebounders.length > 0 && sim.contactPart >= 0 && !sim.caught && !sim.outcome) {
+  if (!st.rebound && sim.rebounders.length > 0 && sim.firstContact === 'save' && sim.contactPart >= 0 && !sim.caught && !sim.outcome) {
     st.rebound = true;
     return 'Rebound!';
   }

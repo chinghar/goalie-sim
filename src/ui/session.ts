@@ -156,7 +156,7 @@ class Session {
       setVolume(settings.volume);
     }
     const ph = sim && !this.paused ? sim.phase : 'done';
-    crowdFrame(settings.crowd && this.mode !== 'idle', ph === 'flight' ? 1 : ph === 'windup' ? 0.7 : ph === 'approach' ? 0.3 : 0);
+    crowdFrame(settings.crowd && this.mode !== 'idle' && !this.paused, ph === 'flight' ? 1 : ph === 'windup' ? 0.7 : ph === 'approach' ? 0.3 : 0);
     if (!sim || this.paused || this.mode === 'idle') return;
     const a11y = settings.a11y;
     if (a11y.fovDeg !== this.fovDeg) {
@@ -195,7 +195,7 @@ class Session {
       }
       const call = calloutAfterStep(sim, this.callout);
       if (call && settings.callouts) {
-        say(call, settings.volume);
+        if (this.mode === 'live') say(call, settings.volume); // replays caption it but stay quiet
         pushCaption(call, performance.now());
       }
       if (sim.outcome && !this.notified) {

@@ -12,8 +12,11 @@ const MASTER_LEVEL = 0.6;
 let volume = 1;
 
 /** The running context, master bus and noise buffer, for the crowd. Null before unlockAudio or while suspended. */
-export function audioParts(): { ctx: AudioContext; master: GainNode; noise: AudioBuffer } | null {
-  return ctx && master && noise && ctx.state === 'running' ? { ctx, master, noise } : null;
+const parts = { ctx: null as unknown as AudioContext, master: null as unknown as GainNode, noise: null as unknown as AudioBuffer };
+export function audioParts(): typeof parts | null {
+  if (!ctx || !master || !noise || ctx.state !== 'running') return null;
+  parts.ctx = ctx; parts.master = master; parts.noise = noise;
+  return parts;
 }
 
 /** Overall volume, 0..1. */
@@ -36,6 +39,11 @@ export function unlockAudio(): void {
       s = (s * 16807) % 2147483647;
       d[i] = (s / 2147483647) * 2 - 1;
     }
+    // A hidden tab gets no frames, so nothing would stop the crowd loop: suspend all sound instead.
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) void ctx?.suspend();
+      else void ctx?.resume();
+    });
   }
   if (ctx.state === 'suspended') void ctx.resume();
 }

@@ -169,7 +169,14 @@ export const useStore = create<UIState>()(
           ? p.imported.filter((s) => s && ok(s.x, 0, 88) && ok(s.y, -42, 42)).slice(0, 500)
             .map((s) => ({ x: s.x, y: s.y, type: SHOT_TYPES.includes(s.type as ShotType) ? s.type : null, mph: ok(s.mph, 20, 120) ? s.mph : null }))
           : [];
-        const settings = { ...cur.settings, ...p.settings, a11y: sanitizeA11y(p.settings?.a11y, prefersReduce()) };
+        const ps = p.settings;
+        const settings = {
+          ...cur.settings, ...ps,
+          volume: ok(ps?.volume, 0, 1) ? ps!.volume : cur.settings.volume,
+          crowd: typeof ps?.crowd === 'boolean' ? ps.crowd : cur.settings.crowd,
+          callouts: typeof ps?.callouts === 'boolean' ? ps.callouts : cur.settings.callouts,
+          a11y: sanitizeA11y(ps?.a11y, prefersReduce()),
+        };
         return { ...cur, settings, setup: { ...cur.setup, ...p.setup }, play: typeof play === 'string' ? null : play, imported };
       },
     },

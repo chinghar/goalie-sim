@@ -14,6 +14,7 @@ function calls(sim: Sim, inp = still): { what: Callout; tick: number }[] {
   while (sim.phase !== 'done') {
     step(sim, inp);
     const c = calloutAfterStep(sim, st);
+    if (c === 'Rebound!') expect(sim.firstContact).toBe('save'); // never off the frame
     if (c) out.push({ what: c, tick: sim.tick - 1 });
   }
   return out;
