@@ -91,3 +91,43 @@ test('remap: gamepad button', async ({ page }) => {
   await expect(page.getByText(/Shot 2/)).toBeVisible();
   await press(3, false);
 });
+
+test('comfort: steady camera, wide view and vignette keep replays identical', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/');
+  await page.evaluate(() => {
+    localStorage.setItem('goalie-sim', JSON.stringify({ state: { settings: { a11y: { fovDeg: 95, steadyCamera: true, vignette: true } } }, version: 1 }));
+  });
+  await page.reload();
+  await page.getByRole('button', { name: 'Face a shot' }).click();
+  await expect(page.getByText(/Shot 1/)).toBeVisible();
+  await page.mouse.move(720, 500);
+  // Shuffle side to side until the shot ends; the vignette fades in while moving.
+  const outcome = page.getByTestId('outcome');
+  const opacity = () => page.getByTestId('vignette').evaluate((el) => Number((el as HTMLElement).style.opacity));
+  let shot = false;
+  for (let i = 0; i < 40 && !(await outcome.isVisible()); i++) {
+    const key = i % 2 ? 'KeyD' : 'KeyA';
+    await page.keyboard.down(key);
+    await page.waitForTimeout(250);
+    if (!shot && (await opacity()) > 0) {
+      await page.screenshot({ path: 'test-results/screens/a11y-vignette.png' });
+      shot = true;
+    }
+    await page.keyboard.up(key);
+  }
+  expect(shot).toBe(true);
+  await expect(outcome).toBeVisible({ timeout: 20_000 });
+  const live = (await outcome.textContent())!.trim();
+  await page.waitForTimeout(1300);
+  await page.keyboard.press('r');
+  await expect(page.getByTestId('replay-badge')).toBeVisible();
+  await expect(page.getByTestId('replay-outcome')).toHaveText(`Replay: ${live}`, { timeout: 20_000 });
+  await page.waitForTimeout(1300);
+  await page.keyboard.press('n');
+  await expect(page.getByText(/Shot 2/)).toBeVisible();
+  expect(errors).toEqual([]);
+});

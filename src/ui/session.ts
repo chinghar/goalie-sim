@@ -9,10 +9,11 @@ import type { Scenario } from '../sim/scenario';
 import { createSim, getResult, step, type ShotResult, type Sim } from '../sim/sim';
 import { addRecord, sessionFor } from './history';
 import { makeRecord } from './stats';
-import { S_DISCRETE, S_GOALIE, S_SIZE, writeSnapshot } from '../sim/snapshot';
+import { S_DISCRETE, S_EYE, S_GOALIE, S_SIZE, writeSnapshot } from '../sim/snapshot';
+import { LOOK } from '../render/look';
+import { smoothEye } from './comfort';
 import { useStore } from './store';
 
-const TAN_HALF_V = Math.tan((FP_FOV * Math.PI) / 360);
 const TRACK_COS = Math.cos((6 * Math.PI) / 180);
 
 /** Runs the sim at 240 Hz against real time, records input, and plays replays. Not React state. */
@@ -48,6 +49,11 @@ class Session {
   prev = new Float64Array(S_SIZE);
   cur = new Float64Array(S_SIZE);
   view = new Float64Array(S_SIZE);
+  /** The drawn first-person eye: `view`'s eye, smoothed when steady camera is on. */
+  camEye = new Float64Array(3);
+  /** Tangent of half the first-person vertical field of view. */
+  tanHalfV = Math.tan((FP_FOV * Math.PI) / 360);
+  private fovDeg = FP_FOV;
   private log: InputFrame[] = [];
   private cursor: InputCursor | null = null;
   private acc = 0;
@@ -100,20 +106,23 @@ class Session {
     writeSnapshot(this.sim!, this.cur);
     this.prev.set(this.cur);
     this.view.set(this.cur);
+    for (let i = 0; i < 3; i++) this.camEye[i] = this.cur[S_EYE + i];
   }
 
   /** Map the pointer to a hand target on a plane ahead of the eye, in goalie-local units. */
   private liveInput(sim: Sim): InputState {
     const g = sim.goalie;
-    goalieEye(g, this.eye);
-    const ex = this.eye[0] - g.x, ey = this.eye[1] - g.y;
+    // Steady camera: aim from the drawn eye so the cursor and the hands stay together on screen.
+    const eye = useStore.getState().settings.a11y.steadyCamera ? this.camEye : this.eye;
+    if (eye === this.eye) goalieEye(g, eye);
+    const ex = eye[0] - g.x, ey = eye[1] - g.y;
     const eyeL = ex * g.rx + ey * g.ry;
-    const eyeZ = this.eye[2];
+    const eyeZ = eye[2];
     const pitch = FP_PITCH + g.look;
     const sp = Math.sin(pitch), cp = Math.cos(pitch);
-    const ny = this.pointerY * TAN_HALF_V;
+    const ny = this.pointerY * this.tanHalfV;
     const dirF = cp + ny * sp;
-    const dirL = this.pointerX * TAN_HALF_V * this.aspect;
+    const dirL = this.pointerX * this.tanHalfV * this.aspect;
     const dirU = -sp + ny * cp;
     const t = AIM_PLANE_DIST / Math.max(0.2, dirF);
     const inp = this.input;
@@ -132,8 +141,14 @@ class Session {
   advance(realDt: number, liveScale: number): void {
     const sim = this.sim;
     if (!sim || this.paused || this.mode === 'idle') return;
+    const a11y = useStore.getState().settings.a11y;
+    if (a11y.fovDeg !== this.fovDeg) {
+      this.fovDeg = a11y.fovDeg;
+      this.tanHalfV = Math.tan((a11y.fovDeg * Math.PI) / 360);
+    }
+    const dt = Math.min(realDt, 0.1);
     const scale = this.mode === 'replay' ? this.replaySpeed : liveScale;
-    this.acc += Math.min(realDt, 0.1) * scale;
+    this.acc += dt * scale;
     while (this.acc >= DT) {
       this.acc -= DT;
       if (sim.phase === 'done' || this.held) { this.acc = 0; break; }
@@ -169,6 +184,8 @@ class Session {
     for (let i = 0; i < S_SIZE; i++) v[i] = p[i] + (c[i] - p[i]) * a;
     for (let k = 0; k < S_DISCRETE.length; k++) v[S_DISCRETE[k]] = c[S_DISCRETE[k]];
     v[S_GOALIE + 2] = p[S_GOALIE + 2] + (c[S_GOALIE + 2] - p[S_GOALIE + 2]) * a;
+    if (a11y.steadyCamera) smoothEye(this.camEye, v, S_EYE, dt, LOOK.comfort.steadyTau);
+    else for (let i = 0; i < 3; i++) this.camEye[i] = v[S_EYE + i];
   }
 
   /** Count one tick of puck tracking: is the aim ray within 6 degrees of the puck? */

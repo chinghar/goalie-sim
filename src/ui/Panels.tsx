@@ -10,6 +10,7 @@ import { DIFFS, PRESETS, SPEEDS, Segmented } from './Segmented';
 import { session } from './session';
 import { useStore } from './store';
 
+const ON_OFF = [['on', 'On'], ['off', 'Off']] as const;
 const feetInches = (ft: number) => {
   const inches = Math.round(ft * 12);
   return `${Math.floor(inches / 12)}'${inches % 12}"`;
@@ -50,6 +51,7 @@ function SettingsPanel() {
   const s = useStore((st) => st.settings);
   const setSettings = useStore((st) => st.setSettings);
   const set = useStore((st) => st.set);
+  const setA11y = useStore((st) => st.setA11y);
   const { minHeightFt, maxHeightFt } = DEFAULT_CONFIG.goalie;
   return (
     <div className={css.panel} data-testid="settings">
@@ -79,6 +81,19 @@ function SettingsPanel() {
       <p className={css.note}>Gamepads work when connected (press any button). Left stick moves, right stick aims, {s.a11y.pad.butterfly.length ? s.a11y.pad.butterfly.map(padLabel).join(' or ') : 'no button'} drops to the butterfly.</p>
       <h3 className={css.label} style={{ marginTop: 14 }}>Accessibility</h3>
       <button type="button" className={css.secondary} onClick={() => set({ panel: 'controls' })}>Controls…</button>
+      <div className={css.field}>
+        <span className={css.label}>Field of view: {s.a11y.fovDeg}°</span>
+        <input type="range" min={60} max={100} step={1} value={s.a11y.fovDeg}
+          onChange={(e) => setA11y({ fovDeg: Number(e.target.value) })} aria-label="Field of view in degrees" />
+      </div>
+      <div className={css.row}>
+        <span className={css.label}>Steady camera</span>
+        <Segmented value={s.a11y.steadyCamera ? 'on' : 'off'} options={ON_OFF} onChange={(v) => setA11y({ steadyCamera: v === 'on' })} />
+      </div>
+      <div className={css.row}>
+        <span className={css.label}>Comfort vignette</span>
+        <Segmented value={s.a11y.vignette ? 'on' : 'off'} options={ON_OFF} onChange={(v) => setA11y({ vignette: v === 'on' })} />
+      </div>
       <div className={css.row}>
         <span className={css.label}>Input lag offset: {s.lagMs} ms</span>
         <button type="button" className={css.seg} onClick={() => set({ screen: 'calibrate', panel: null })}>Calibrate</button>

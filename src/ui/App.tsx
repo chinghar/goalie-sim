@@ -18,6 +18,7 @@ import { ShootoutScreen } from './ShootoutScreen';
 import { Stats } from './StatsScreen';
 import { TouchControls } from './TouchControls';
 import { Tutorial } from './Tutorial';
+import { Vignette } from './Vignette';
 
 const RealGamesScreen = lazy(() => import('./RealGamesScreen').then((m) => ({ default: m.RealGamesScreen })));
 
@@ -45,6 +46,7 @@ export function App() {
       {screen === 'menu' && !panel && <Menu />}
       {screen === 'play' && (
         <>
+          <Vignette />
           <DrillPrompt />
           <Hud />
           <ResultPanel />
