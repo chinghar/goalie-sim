@@ -8,7 +8,7 @@ import { useStore } from '../ui/store';
 import { toThree } from './coords';
 import { armGeometry, torsoGeometry } from './figure';
 import { gearShapes } from './gear';
-import { gearColors, LOOK } from './look';
+import { gearColors, LOOK, lowColors } from './look';
 import { applyPose, makeRig, type Rig } from './rig';
 import { jumped, motionFrom, newMotion, newPose, newSkateSmooth, skatePose, smoothMotion, type Motion, type SkateSmooth } from './skate';
 import { newStride, stepStride } from './stride';
@@ -42,9 +42,10 @@ export function Goalie() {
   // Medium and High: shapes rebuilt in the design's colours (the old design's are disposed). Low: recoloured boxes.
   const shapes = useMemo(() => gearShapes(colors), [colors]); // useFrame below always runs the latest closure
   useEffect(() => {
-    PAD.color.set(colors.main); TRIM.color.set(colors.trim); NAVY.color.set(colors.accent);
-    MASK.color.set(colors.mask); JERSEY.color.set(colors.jersey);
-  }, [colors]);
+    const c = lowColors(gear);
+    PAD.color.set(c.main); TRIM.color.set(c.trim); NAVY.color.set(c.accent);
+    MASK.color.set(c.mask); JERSEY.color.set(c.jersey);
+  }, [gear]);
   const refs = useRef<(THREE.Mesh | null)[]>(Array.from({ length: PART_COUNT }, () => null));
   useFrame(() => {
     const v = session.view;

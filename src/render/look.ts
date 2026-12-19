@@ -2,10 +2,8 @@ import type { ColorMode } from '../ui/bindings';
 
 const BASE = {
   gear: {
-    white: '#f3f5f8',
-    grey: '#c9d3df',
-    dark: '#2a2d33',
-    accent: '#2f4d78', // one generic accent color
+    white: '#f3f5f8', // stick tape
+    dark: '#2a2d33', // sticks and mask cage
   },
   figure: {
     attack: '#8f2430', defend: '#e9edf2', pants: '#23262b', helmet: '#15171a',
@@ -141,7 +139,7 @@ export type GearKey = keyof typeof GEAR_PALETTE;
 export type GearSetting = { main: GearKey; trim: GearKey; accent: GearKey; mask: GearKey; jersey: GearKey; padStyle: 'plain' | 'stripes' };
 export const GEAR_SLOTS = ['main', 'trim', 'accent', 'mask', 'jersey'] as const;
 /** The default design (today's look). The other presets live in src/ui/gearPresets.ts, loaded with the Gear panel. */
-export const GEAR_CLASSIC: GearSetting = { main: 'white', trim: 'silver', accent: 'navy', mask: 'white', jersey: 'navy', padStyle: 'plain' };
+export const GEAR_CLASSIC: GearSetting = { main: 'white', trim: 'silver', accent: 'navy', mask: 'white', jersey: 'white', padStyle: 'plain' };
 
 /** Hex colours for a gear design (sticks and the mask cage stay dark). */
 export function gearColors(s: GearSetting) {
@@ -149,11 +147,17 @@ export function gearColors(s: GearSetting) {
   return { main: P[s.main], trim: P[s.trim], accent: P[s.accent], mask: P[s.mask], jersey: P[s.jersey], dark: BASE.gear.dark, stripes: s.padStyle === 'stripes' };
 }
 
+/** Low graphics box colours: Classic keeps the boxes' old mask and jersey shades. */
+export function lowColors(s: GearSetting) {
+  const c = gearColors(s);
+  return GEAR_SLOTS.every((k) => s[k] === GEAR_CLASSIC[k]) ? { ...c, mask: '#dfe3e8', jersey: '#2b3f5c' } : c;
+}
+
 /** A saved gear design, checked slot by slot: anything unknown takes Classic's value. */
 export function sanitizeGear(saved: unknown): GearSetting {
   const o = (saved && typeof saved === 'object' ? saved : {}) as Record<string, unknown>;
   const out: GearSetting = { ...GEAR_CLASSIC };
-  for (const k of GEAR_SLOTS) { const v = o[k]; if (typeof v === 'string' && v in GEAR_PALETTE) out[k] = v as GearKey; }
+  for (const k of GEAR_SLOTS) { const v = o[k]; if (typeof v === 'string' && Object.hasOwn(GEAR_PALETTE, v)) out[k] = v as GearKey; }
   if (o.padStyle === 'plain' || o.padStyle === 'stripes') out.padStyle = o.padStyle;
   return out;
 }
