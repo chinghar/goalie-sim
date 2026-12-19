@@ -7,7 +7,7 @@ import { padLabel } from './bindings';
 import { ControlsPanel } from './ControlsPanel';
 import { NetDiagram } from './NetDiagram';
 import { ModeSelect } from './DrillUI';
-import { DIFFS, PRESETS, SPEEDS, Segmented } from './Segmented';
+import { DIFFS, LEVEL_OPTIONS, PRESETS, SPEEDS, Segmented } from './Segmented';
 import { session } from './session';
 import { useStore } from './store';
 
@@ -83,6 +83,10 @@ function SettingsPanel() {
         <span className={css.label}>Difficulty</span>
         <Segmented value={s.difficulty} options={DIFFS} onChange={(difficulty) => setSettings({ difficulty })} />
       </div>
+      <div className={css.row}>
+        <span className={css.label}>Level</span>
+        <Segmented value={s.level} options={LEVEL_OPTIONS} onChange={(level) => setSettings({ level })} />
+      </div>
       <ModeSelect />
       <div className={css.row}>
         <span className={css.label}>Touch controls</span>
@@ -149,7 +153,7 @@ function SettingsPanel() {
         <button type="button" className={css.seg} onClick={() => set({ screen: 'calibrate', panel: null })}>Calibrate</button>
         <button type="button" className={css.seg} onClick={() => setSettings({ lagMs: 0 })}>Reset</button>
       </div>
-      <p className={css.note}>Height, difficulty and mode apply from the next shot.</p>
+      <p className={css.note}>Height, difficulty, level and mode apply from the next shot.</p>
       <button type="button" className={css.secondary} onClick={back}>Back</button>
     </div>
   );

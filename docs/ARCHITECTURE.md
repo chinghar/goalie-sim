@@ -161,3 +161,7 @@ Sim events carry no position. `session.ts` places each one where the puck is at 
 ## Gear designer (Milestone 6, part 8)
 
 `settings.gear` holds palette keys (`main`, `trim`, `accent`, `mask`, `jersey`) and `padStyle`; `sanitizeGear` in `src/render/look.ts` checks saved values slot by slot (anything unknown takes Classic's value). `gearColors` turns a design into hex from `GEAR_PALETTE`. `gearShapes(colors)` in `src/render/gear.ts` builds every goalie part (and the butterfly pad) in those colours and keeps one design: a new one disposes the old geometries. `Goalie` in `Actors.tsx` takes its geometries from it on Medium and High and recolours its box materials on Low. The panel (`src/ui/GearPanel.tsx`, with the non-default presets in `src/ui/gearPresets.ts`) is loaded on demand from Settings. Shooters and defenders keep their own jerseys. The simulation and replays are untouched.
+
+## Shooter levels (Milestone 6, part 9)
+
+`Scenario.level` (`'youth' | 'junior' | 'pro'`, missing means Pro) is read by both paths of `resolveShot` in `src/sim/shot.ts`: `DEFAULT_CONFIG.level` multiplies shot speed and windup and adds aim spread on top of difficulty (presets) or shooter skill (plays). A hand-set speed is kept, no random draws were added, and old replays play back unchanged. `settings.level` feeds `currentScenario()`; the Level row sits under Difficulty on the main menu and in Settings, and the HUD names a non-Pro level. Daily Shootout, real-game shots and the Daily challenge drill (one shared best for everyone) stay Pro.

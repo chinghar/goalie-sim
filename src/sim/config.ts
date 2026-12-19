@@ -34,6 +34,9 @@ export const PUCK = {
 export type ShotType = 'wrist' | 'snap' | 'slap' | 'backhand';
 export const SHOT_TYPES: readonly ShotType[] = ['wrist', 'snap', 'slap', 'backhand'];
 export type Difficulty = 'easy' | 'medium' | 'hard';
+/** Shooter level (Milestone 6 part 9). Missing means Pro. */
+export type Level = 'youth' | 'junior' | 'pro';
+export const LEVELS: readonly Level[] = ['youth', 'junior', 'pro'];
 export type PresetId = 'point' | 'slot' | 'breakaway' | 'oneTimer';
 export type Traffic = 'none' | 'screen' | 'tip' | 'deflection';
 export const TRAFFIC: readonly Traffic[] = ['none', 'screen', 'tip', 'deflection'];
@@ -271,6 +274,12 @@ export const DEFAULT_CONFIG = {
     medium: { speedScale: 1.0, windupScale: 1.0, target: 'uniform', aimNoise: 0.2 },
     hard: { speedScale: 1.1, windupScale: 0.8, target: 'corners', aimNoise: 0.12 },
   } as Record<Difficulty, { speedScale: number; windupScale: number; target: 'center' | 'uniform' | 'corners'; aimNoise: number }>,
+  /** Shooter level, on top of difficulty or play skill: speed and windup multiply, aim spread (ft) adds to the aim noise. */
+  level: {
+    youth: { speedScale: 0.55, windupScale: 1.4, aimSpreadFt: 0.35 }, // about 10-13 years old
+    junior: { speedScale: 0.85, windupScale: 1.15, aimSpreadFt: 0.1 }, // about 16-20
+    pro: { speedScale: 1, windupScale: 1, aimSpreadFt: 0 },
+  } as Record<Level, { speedScale: number; windupScale: number; aimSpreadFt: number }>,
   presets: {
     point: {
       release: [64, 17], mirrorY: true, jitter: [3, 4],

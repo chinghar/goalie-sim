@@ -22,6 +22,7 @@ export function currentScenario(): Scenario {
   const { settings, setup } = useStore.getState();
   return {
     ...makeScenario(settings.preset, settings.difficulty),
+    level: settings.level,
     shotType: setup.shotType === 'auto' ? null : setup.shotType,
     speedMph: setup.speedMph,
     release: setup.release,

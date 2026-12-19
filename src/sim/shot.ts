@@ -185,13 +185,14 @@ function resolvePlayShot(cfg: SimConfig, sc: Scenario, rng: Rng): ResolvedShot {
   const rMotionU = nextFloat(rng), rWobP = nextFloat(rng);
 
   const skill = cfg.play.skill[clamp(play.shooter.skill, 1, 5) - 1]!;
+  const lv = cfg.level[sc.level ?? 'pro'];
   const type = cp.type;
   const t = cfg.shots[type];
   const handedness = sc.handedness ?? cp.hands[cp.shooter]!;
-  const speedMph = clamp(sc.speedMph ?? (t.minMph + (t.maxMph - t.minMph) * rSpeedU) * skill.speedScale, cfg.minMph, cfg.maxMph);
+  const speedMph = clamp(sc.speedMph ?? (t.minMph + (t.maxMph - t.minMph) * rSpeedU) * skill.speedScale * lv.speedScale, cfg.minMph, cfg.maxMph);
   const release = cp.release;
   const aim = tendencyTarget(play.shooter.tendency, ta, tb, tc, release.y);
-  const target = sc.target ?? { y: aim.y + nY * skill.aimNoise, z: Math.max(0.1, aim.z + nZ * skill.aimNoise) };
+  const target = sc.target ?? { y: aim.y + nY * (skill.aimNoise + lv.aimSpreadFt), z: Math.max(0.1, aim.z + nZ * (skill.aimNoise + lv.aimSpreadFt)) };
   const mc = cfg.traffic.motionChance[sc.difficulty];
   const puckMotion: PuckMotion = sc.puckMotion ?? (rMotionU < mc[0] ? 'wobble' : rMotionU < mc[0] + mc[1] ? 'knuckle' : 'clean');
   const forehand = type === 'backhand' ? -1 : 1;
@@ -199,7 +200,7 @@ function resolvePlayShot(cfg: SimConfig, sc: Scenario, rng: Rng): ResolvedShot {
   const motion = cfg.puckMotion[puckMotion];
   const wob = { amp: motion.amp, w: motion.w, p: rWobP * TWO_PI };
   const releaseTick = cp.releaseTick;
-  const windupTicks = Math.min(releaseTick, Math.round(t.windup * skill.windupScale * TICK_HZ));
+  const windupTicks = Math.min(releaseTick, Math.round(t.windup * skill.windupScale * lv.windupScale * TICK_HZ));
   const gx = RINK.goalLineX;
   const fc = face(release.x, release.y, gx, 0);
   const launch = solveLaunch(cfg, release.x, release.y, target.y, target.z, speedMph * MPH_TO_FPS, spin);
@@ -238,6 +239,7 @@ export function resolveShot(cfg: SimConfig, sc: Scenario, rng: Rng): ResolvedSho
   if (sc.play) return resolvePlayShot(cfg, sc, rng);
   const preset = cfg.presets[sc.preset];
   const diff = cfg.difficulty[sc.difficulty];
+  const lv = cfg.level[sc.level ?? 'pro'];
   const T = cfg.traffic;
 
   // Draw every random value in a fixed order, then apply overrides.
@@ -251,8 +253,9 @@ export function resolveShot(cfg: SimConfig, sc: Scenario, rng: Rng): ResolvedSho
   };
   const rApproachY = range(rng, -preset.approachJitterY, preset.approachJitterY);
   const rTarget = sampleTarget(rng, diff.target);
-  const noiseY = range(rng, -diff.aimNoise, diff.aimNoise);
-  const noiseZ = range(rng, -diff.aimNoise, diff.aimNoise);
+  const aimNoise = diff.aimNoise + lv.aimSpreadFt;
+  const noiseY = range(rng, -aimNoise, aimNoise);
+  const noiseZ = range(rng, -aimNoise, aimNoise);
   // Milestone 2 draws, after the Milestone 1 ones.
   const rTrafficU = nextFloat(rng), rTrafficKind = nextFloat(rng), rMotionU = nextFloat(rng), rWobP = nextFloat(rng);
   const rPos = nextFloat(rng), rSide = nextFloat(rng), rRedirY = nextFloat(rng) * 2 - 1, rRedirZ = nextFloat(rng) * 2 - 1;
@@ -260,7 +263,7 @@ export function resolveShot(cfg: SimConfig, sc: Scenario, rng: Rng): ResolvedSho
   const type = sc.shotType ?? rType;
   const t = cfg.shots[type];
   const handedness = sc.handedness ?? rHand;
-  const speedMph = clamp(sc.speedMph ?? (t.minMph + (t.maxMph - t.minMph) * rSpeedU) * diff.speedScale, cfg.minMph, cfg.maxMph);
+  const speedMph = clamp(sc.speedMph ?? (t.minMph + (t.maxMph - t.minMph) * rSpeedU) * diff.speedScale * lv.speedScale, cfg.minMph, cfg.maxMph);
   const release = sc.release ?? rRelease;
   const oneTimer = sc.preset === 'oneTimer';
   const kinds = ['screen', 'tip', 'deflection'] as const;
@@ -281,7 +284,7 @@ export function resolveShot(cfg: SimConfig, sc: Scenario, rng: Rng): ResolvedSho
 
   // Timing. A one-timer's pass ends at release; the windup overlaps it.
   const readyTicks = Math.round((sc.readySeconds ?? cfg.shooter.readySeconds) * TICK_HZ);
-  const windupTicks = Math.round(t.windup * diff.windupScale * TICK_HZ);
+  const windupTicks = Math.round(t.windup * diff.windupScale * lv.windupScale * TICK_HZ);
   let start: { x: number; y: number }, approachTicks: number, passTicks = 0, releaseTick: number;
   if (oneTimer) {
     const sy = release.y < 0 ? -1 : 1;

@@ -114,8 +114,8 @@ export function planShot(mode: ModeId, base: Scenario, i: number, now: number, i
     }
     case 'daily': {
       if (i >= ROUTINE_LENGTH) return null;
-      // The same for everyone today: fixed presets, seeds from the date. Goalie height stays the player's own.
-      const scenario: Scenario = { ...base, preset: DAILY_PRESETS[i], difficulty: 'medium', shotType: null, speedMph: null, release: null, target: null, handedness: null, traffic: null, puckMotion: null, play: null };
+      // The same for everyone today: fixed presets, seeds from the date, Pro shooters. Goalie height stays the player's own.
+      const scenario: Scenario = { ...base, preset: DAILY_PRESETS[i], difficulty: 'medium', level: null, shotType: null, speedMph: null, release: null, target: null, handedness: null, traffic: null, puckMotion: null, play: null };
       return { scenario, seed: hashSeed(`${utcDay(now)}#${i}`) };
     }
     case 'adaptive':

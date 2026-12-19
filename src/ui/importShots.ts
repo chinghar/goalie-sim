@@ -94,6 +94,7 @@ export function importedScenario(base: Scenario, s: ImportedShot): Scenario {
   return {
     ...makeScenario('slot', base.difficulty),
     goalieHeightFt: base.goalieHeightFt,
+    level: base.level,
     release: { x: s.x, y: s.y },
     shotType: s.type,
     speedMph: s.mph,
