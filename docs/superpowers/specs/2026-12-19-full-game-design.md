@@ -1,6 +1,6 @@
 # Full-Game Mode — Design
 
-**Status:** draft for owner approval (2026-12-19).
+**Status:** approved by the owner 2026-12-19 ("Approve design").
 **Milestone:** 6, part 11. FEATURES item "Accounts, cloud saves, full-game mode": only full-game mode; accounts and cloud saves need a server and stay out.
 
 ## Intent
