@@ -1,0 +1,67 @@
+import { LEVELS, type Difficulty, type Level } from '../sim/config';
+import { PLAN_VERSION, type ShotOutcome } from '../fullgame/plan';
+
+// Full-game mode's save: the game in progress and the win-loss record, in this browser only (localStorage).
+// Small on purpose: the menu reads it, so it sits in the entry chunk; the game code itself loads on demand.
+
+export interface SavedGame {
+  planVersion: number; seed: number; level: Level; difficulty: Difficulty; outcomes: ShotOutcome[];
+  shootout: { theirs: boolean[]; mine: boolean[] } | null;
+  summary: { home: number; away: number; period: 1 | 2 | 3 | 'SO' };
+}
+export interface GameFile { current: SavedGame | null; record: { wins: number; losses: number }; dropped: boolean }
+
+const KEY = 'goalie-sim-game';
+const OUTCOMES: unknown[] = ['goal', 'save', 'miss'];
+const DIFFICULTIES: unknown[] = ['easy', 'medium', 'hard'];
+/** Set only when a write failed (storage blocked or full): the file for the rest of this visit. */
+let mem: { current: SavedGame | null; record: GameFile['record'] } | null = null;
+
+const count = (n: unknown) => (Number.isInteger(n) && (n as number) >= 0 ? (n as number) : 0);
+const bools = (a: unknown) => Array.isArray(a) && a.every((b) => typeof b === 'boolean');
+function valid(g: unknown): g is SavedGame {
+  const s = g as SavedGame;
+  return !!s && typeof s === 'object' && s.planVersion === PLAN_VERSION && Number.isInteger(s.seed)
+    && LEVELS.includes(s.level) && DIFFICULTIES.includes(s.difficulty)
+    && Array.isArray(s.outcomes) && s.outcomes.every((o) => OUTCOMES.includes(o))
+    && (s.shootout === null || (!!s.shootout && bools(s.shootout.theirs) && bools(s.shootout.mine)))
+    && !!s.summary && Number.isInteger(s.summary.home) && Number.isInteger(s.summary.away) && [1, 2, 3, 'SO'].includes(s.summary.period);
+}
+
+function write(current: SavedGame | null, record: GameFile['record']): void {
+  try {
+    localStorage.setItem(KEY, JSON.stringify({ current, record }));
+    mem = null;
+  } catch {
+    mem = { current, record };
+  }
+}
+
+/** The saved game and record. A save from an older plan version, or a broken one, is removed once with `dropped` set. */
+export function loadGame(): GameFile {
+  let raw: { current?: unknown; record?: { wins?: unknown; losses?: unknown } } | null = mem;
+  if (!raw) {
+    try { raw = JSON.parse(localStorage.getItem(KEY) ?? 'null') as typeof raw; } catch { raw = null; }
+  }
+  const record = { wins: count(raw?.record?.wins), losses: count(raw?.record?.losses) };
+  const cur = raw?.current ?? null;
+  if (cur === null || valid(cur)) return { current: cur, record, dropped: false };
+  write(null, record);
+  return { current: null, record, dropped: true };
+}
+
+export function saveCurrent(g: SavedGame | null): void {
+  write(g, loadGame().record);
+}
+
+/** One write when a game ends: no game in progress, the record counts it. */
+export function finishGame(won: boolean): void {
+  const { record } = loadGame();
+  write(null, won ? { ...record, wins: record.wins + 1 } : { ...record, losses: record.losses + 1 });
+}
+
+/** Starting a new game over a saved one: the abandoned game counts as a loss. */
+export const abandonGame = (): void => finishGame(false);
+
+const ORD = ['', '1st', '2nd', '3rd'];
+export const continueLabel = (s: SavedGame['summary']): string => `Continue game (${s.home}–${s.away}, ${s.period === 'SO' ? 'SO' : ORD[s.period]})`;
