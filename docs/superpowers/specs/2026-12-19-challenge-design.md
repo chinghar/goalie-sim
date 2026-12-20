@@ -57,8 +57,8 @@ Success: a friend who opens the link is playing within two clicks, and the compa
 { v: 1, seed, level, difficulty, rows: [ { name, r: "SGSSMSSGSS", ms: 412 } ] }
 ```
 
-- `r`: one letter per shot: S save, G goal, M miss (the shot missed the net).
-- `ms`: average first reaction over the 10 shots in milliseconds, a shot with no reaction counting as `CHALLENGE.noReactionMs` (1000).
+- `r`: one letter per shot: S save, G goal, M for any other outcome (miss, post, crossbar), the same mapping full-game mode uses (`toShot` in `src/ui/fullgame.ts`).
+- `ms`: average first reaction in milliseconds over the shots that were S or G (on net), a shot with no reaction counting as `CHALLENGE.noReactionMs` (1000); 0 when no shot was on net.
 - Up to 8 rows. Names 1–16 characters after trimming; empty becomes "Player".
 - Decoding validates everything (version, level and difficulty from the known lists, seed a 32-bit integer, 1–8 rows, `r` exactly 10 letters of S/G/M, `ms` 0–5000, name length). A bad link shows a notice ("Couldn't open the challenge: the link is damaged.") and the normal menu, like a bad play link.
 - On load the hash is cleared (as share links do), so a reload does not replay it.
@@ -76,6 +76,14 @@ Success: a friend who opens the link is playing within two clicks, and the compa
 - **During:** the HUD mode line reads "Challenge · shot 3/10". The result panel shows a strip: your row filling in, and the other rows' marks only for shots you have already played, so the next shot's result is not given away.
 - **End card:** the table (rank, name, ✓/✗/– per shot, stopped, average reaction), the final line, the name box, and "Copy challenge link" / "Share challenge" (or "Send it on" when you opened one), plus "Main menu". A note under it: "Results are in the link and can be edited, so this is for fun with friends."
 - Shots go into the history as `Challenge`.
+
+## Calls made after the builder check
+
+1. Posts and crossbars count as M, as in full-game mode.
+2. The reaction tie-break leaves out M shots, so standing still on a shot wide is not penalised.
+3. The tutorial runs only from its own menu button, so a friend opening a link goes intro card, then Start, then shot 1. No calibration prompt is added.
+4. Rows always append; nothing is merged by name (the sender playing their own link again adds a second row). At 8 rows the end card shows the table and "This challenge is full (8 players)" in place of "Send it on".
+5. Replay of the shot just played stays. Shot setup, the Scenario creator (Tab) and Edit play are blocked during a challenge; leaving to the menu ends it.
 
 ### What's left to the builder
 
