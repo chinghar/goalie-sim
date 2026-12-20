@@ -8,6 +8,7 @@ import type { ImportedShot } from './importShots';
 import type { ShotResult } from '../sim/sim';
 import type { Mode, Objective } from '../realgames/segment';
 import type { ModeId, SaveChoice } from './drills';
+import type { GameCard } from './fullgame';
 import { defaultA11y, sanitizeA11y, type A11y } from './bindings';
 
 export type Quality = 'low' | 'medium' | 'high';
@@ -112,6 +113,8 @@ interface UIState {
   notice: string | null;
   /** Shots from imported shot-location data (the Imported shots mode). */
   imported: ImportedShot[];
+  /** Full-game mode: set while a game is on screen. `card` covers the result panel (intermission, shootout start, final); `note` is a line on the result panel. */
+  game: { card: GameCard | null; note: string | null } | null;
   /** The Daily Shootout shot being faced (practice shots are not recorded), or null outside the shootout. */
   shootout: { day: string; k: number; practice: boolean } | null;
   /** The Real Game Scenarios shot being faced (or the run just finished), or null outside it. */
@@ -175,6 +178,7 @@ export const useStore = create<UIState>()(
       seedOnce: null,
       notice: null,
       imported: [],
+      game: null,
       shootout: null,
       realGame: null,
       setSettings: (p) => set((s) => ({ settings: { ...s.settings, ...p } })),

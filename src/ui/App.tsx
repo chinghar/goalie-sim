@@ -23,6 +23,7 @@ import { MaskView } from './MaskView';
 import { Tutorial } from './Tutorial';
 import { Vignette } from './Vignette';
 
+const GameCard = lazy(() => import('./GameUI').then((m) => ({ default: m.GameCard })));
 const RealGamesScreen = lazy(() => import('./RealGamesScreen').then((m) => ({ default: m.RealGamesScreen })));
 
 export function App() {
@@ -61,6 +62,7 @@ export function App() {
           <DrillPrompt />
           <Hud />
           <ResultPanel />
+          <Suspense fallback={null}><GameCard /></Suspense>
           <DrillSummary />
           <TouchControls />
           <Tutorial />

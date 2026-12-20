@@ -16,8 +16,8 @@ const SIM_BANNED = [
   /\bDate\b/, /\bperformance\b/, /\bwindow\b/, /\bdocument\b/, /\bnavigator\b/, /\blocalStorage\b/,
   /\brequestAnimationFrame\b/, /\bAudioContext\b/, /\bsetTimeout\b/, /\bsetInterval\b/, /\*\*/,
 ];
-// src/realgames and src/shootout (CLAUDE.md Layout: no browser APIs) get the same checks; their data .json files are not scanned.
-for (const dir of ['src/sim', 'src/realgames', 'src/shootout']) {
+// src/realgames, src/shootout and src/fullgame (CLAUDE.md Layout: no browser APIs) get the same checks; their data .json files are not scanned.
+for (const dir of ['src/sim', 'src/realgames', 'src/shootout', 'src/fullgame']) {
   const sim = dir === 'src/sim';
   // Outside sim, Date arithmetic on a given time is fine (the clock is passed in); reading the clock is not.
   const banned = sim ? SIM_BANNED : SIM_BANNED.map((re) => (re.source === '\\bDate\\b' ? /\bDate\.now\b/ : re));

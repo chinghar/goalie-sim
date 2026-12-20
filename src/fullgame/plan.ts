@@ -1,0 +1,138 @@
+import { FULL_GAME as G, type Difficulty, type Level, type PresetId, type Traffic } from '../sim/config';
+import { dexp } from '../sim/math';
+import { PLAY_PRESETS, type PlayPresetId } from '../sim/plays';
+import { createRng, nextFloat, type Rng } from '../sim/rng';
+import { makeScenario, type Scenario } from '../sim/scenario';
+
+// Full-game mode: one seed plans a whole made-up game (shots against, opponent power plays, your team's goals);
+// score, period, clock and result come from the plan plus your outcomes. No browser APIs.
+
+export { PLAN_VERSION } from './version';
+
+export type Period = 1 | 2 | 3;
+export type GameScenario = Omit<Scenario, 'goalieHeightFt'>;
+export interface GameShot { k: number; period: Period; t: number; pp: boolean; scenario: GameScenario; seed: number }
+export interface TeamGoal { period: Period; t: number }
+export interface GamePlan { seed: number; level: Level; difficulty: Difficulty; shots: GameShot[]; goals: TeamGoal[]; pps: { start: number; end: number }[] }
+export type ShotOutcome = 'goal' | 'save' | 'miss';
+export interface GameState {
+  home: number; away: number; period: Period; clock: number; pp: boolean; shots: number; saves: number;
+  next: GameShot | null; newGoals: TeamGoal[]; endOfPeriod: boolean; regulationOver: boolean;
+}
+
+type Kind = keyof typeof G.mix | 'powerPlay' | 'shootout';
+const PRESETS = new Set<string>(['point', 'slot', 'oneTimer', 'breakaway']);
+const u32 = (r: Rng) => Math.floor(nextFloat(r) * 4294967296);
+const int = (r: Rng, lo: number, hi: number) => lo + Math.floor(nextFloat(r) * (hi - lo + 1)); // inclusive
+function weighted<K extends string>(r: Rng, w: Record<K, number>): K {
+  const keys = Object.keys(w) as K[];
+  let x = nextFloat(r) * keys.reduce((s, k) => s + w[k], 0);
+  for (const k of keys) if ((x -= w[k]) < 0) return k;
+  return keys[keys.length - 1]!;
+}
+
+function scenarioFor(kind: Kind, traffic: Traffic | null, level: Level, difficulty: Difficulty): GameScenario {
+  const { goalieHeightFt: _h, ...base } = makeScenario(PRESETS.has(kind) ? (kind as PresetId) : 'slot', difficulty);
+  return { ...base, level, traffic, play: PRESETS.has(kind) ? null : PLAY_PRESETS[kind as PlayPresetId] };
+}
+
+/** Shot times for one period: `c` whole seconds, sorted, at least minGapS apart, clear of the period's edges. */
+function periodTimes(r: Rng, c: number, start: number): number[] {
+  const span = G.periodS - 2 * G.edgeS - G.minGapS * (c - 1);
+  return Array.from({ length: c }, () => Math.floor(nextFloat(r) * span)).sort((a, b) => a - b).map((u, i) => start + G.edgeS + u + G.minGapS * i);
+}
+
+export function planGame(seed: number, level: Level, difficulty: Difficulty): GamePlan {
+  const r = createRng(seed);
+  const seeds = createRng(seed ^ 0x9e3779b9);
+  const n = int(r, G.shots[0], G.shots[1]);
+  const counts = [0, 1, 2].map((p) => Math.floor(n / 3) + (p < n % 3 ? 1 : 0));
+  for (let m = 0; m < G.periodMoves; m++) {
+    const from = int(r, 0, 2), to = int(r, 0, 2);
+    if (from !== to && Math.abs(counts[from]! - 1 - n / 3) <= 2 && Math.abs(counts[to]! + 1 - n / 3) <= 2) { counts[from]!--; counts[to]!++; }
+  }
+  const times = counts.flatMap((c, p) => periodTimes(r, c, p * G.periodS));
+  const periodOf = (t: number) => (Math.floor(t / G.periodS) + 1) as Period;
+
+  // Power plays: each starts at or just before a shot whose next shot is in the same period and within the window.
+  const pps: { start: number; end: number }[] = [];
+  const free = (s: number, e: number) => pps.every((w) => e <= w.start || s >= w.end);
+  for (let tries = 0; pps.length < G.pps && tries < 200; tries++) {
+    const i = int(r, 0, times.length - 2);
+    if (periodOf(times[i + 1]!) !== periodOf(times[i]!)) continue;
+    const pStart = (periodOf(times[i]!) - 1) * G.periodS;
+    const start = Math.max(pStart, Math.min(times[i]! - int(r, 0, 10), pStart + G.periodS - G.ppS));
+    const end = start + G.ppS;
+    if (!free(start, end) || times[i]! < start) continue;
+    // Pull the next shot into the window if it falls outside (it only moves earlier, so spacing to the one after holds).
+    // A shot already inside another power play stays put (moving it would empty that one).
+    if (times[i + 1]! >= end && !free(times[i + 1]!, times[i + 1]! + 1)) continue;
+    if (times[i + 1]! >= end) times[i + 1] = Math.max(times[i]! + G.minGapS, end - 1 - int(r, 0, 30));
+    if (times[i + 1]! >= end) continue;
+    pps.push({ start, end });
+  }
+  pps.sort((a, b) => a.start - b.start);
+
+  const kinds: Kind[] = [];
+  const runOk = (k: Kind) => kinds.length < G.maxRun || kinds.slice(-G.maxRun).some((x) => x !== k);
+  const shots: GameShot[] = times.map((t, k) => {
+    const pp = pps.some((w) => t >= w.start && t < w.end);
+    let kind: Kind = 'slot', traffic: Traffic | null = null;
+    for (let tries = 0; tries < 20; tries++) {
+      if (pp && nextFloat(r) < G.ppPlayChance) { kind = 'powerPlay'; traffic = null; }
+      else if (pp) { kind = (['point', 'slot', 'oneTimer'] as const)[int(r, 0, 2)]!; traffic = nextFloat(r) < 0.5 ? 'screen' : 'tip'; }
+      else { kind = weighted(r, G.mix); traffic = PRESETS.has(kind) ? weighted(r, G.traffic) : null; }
+      if (runOk(kind)) break;
+    }
+    kinds.push(kind);
+    return { k, period: periodOf(t), t, pp, scenario: scenarioFor(kind, traffic, level, difficulty), seed: u32(seeds) };
+  });
+
+  // Your team's goals: Poisson count (inverse transform), at whole seconds after the first shot, never on a shot.
+  const l = dexp(-G.teamGoalsMean);
+  let count = 0;
+  for (let prob = l, cum = l, x = nextFloat(r); x > cum && count < G.teamGoalsCap; ) { count++; prob *= G.teamGoalsMean / count; cum += prob; }
+  const first = times[0]!, taken = new Set(times);
+  const goals = Array.from({ length: count }, () => {
+    let t = first + 1 + Math.floor(nextFloat(r) * (3 * G.periodS - 1 - first));
+    while (taken.has(t)) t++;
+    return t;
+  }).sort((a, b) => a - b).map((t) => ({ period: periodOf(t), t }));
+
+  return { seed, level, difficulty, shots, goals, pps };
+}
+
+export function gameState(plan: GamePlan, outcomes: readonly ShotOutcome[]): GameState {
+  const n = outcomes.length;
+  const next = plan.shots[n] ?? null, prev = n ? plan.shots[n - 1]! : null;
+  const cut = next ? next.t : Infinity, from = prev ? prev.t : -Infinity;
+  const saves = outcomes.filter((o) => o === 'save').length, away = outcomes.filter((o) => o === 'goal').length;
+  const period = next ? next.period : 3;
+  return {
+    home: plan.goals.filter((g) => g.t < cut).length, away, period, clock: next ? period * G.periodS - next.t : 0, pp: next?.pp ?? false,
+    shots: saves + away, saves, next, newGoals: plan.goals.filter((g) => g.t > from && g.t < cut),
+    endOfPeriod: !!(prev && next && next.period > prev.period), regulationOver: next === null,
+  };
+}
+
+/** Shootout round `round` (from 0): the AWAY attempt you face, and whether HOME's attempt scores. */
+export function shootoutShot(plan: GamePlan, round: number): { scenario: GameScenario; seed: number; homeScores: boolean } {
+  const r = createRng((plan.seed ^ Math.imul(round + 1, 0x85ebca6b)) >>> 0);
+  return { scenario: scenarioFor('shootout', null, plan.level, plan.difficulty), seed: u32(r), homeScores: nextFloat(r) < G.homeShootoutChance };
+}
+
+/** The shootout's winner once it cannot change (AWAY shoots first each round; after 3 rounds, sudden death by full rounds). */
+export function shootoutDone(theirs: readonly boolean[], mine: readonly boolean[]): 'home' | 'away' | null {
+  const rounds = Math.max(G.shootoutRounds, theirs.length);
+  const a = theirs.filter(Boolean).length, h = mine.filter(Boolean).length;
+  if (a > h + rounds - mine.length) return 'away';
+  if (h > a + rounds - theirs.length) return 'home';
+  return null;
+}
+
+/** Save percentage as hockey shows it: '.917', '1.000', or '—' before any shot on goal. */
+export function savePct(saves: number, shots: number): string {
+  if (!shots) return '—';
+  if (saves === shots) return '1.000';
+  return `.${String(Math.min(999, Math.round((saves / shots) * 1000))).padStart(3, '0')}`;
+}

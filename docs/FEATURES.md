@@ -129,7 +129,7 @@ Decisions (builder's calls where the spec left them open):
 
 ## Milestone 6: Platform and Expansion
 
-- [ ] Accounts, cloud saves, full-game mode
+- [~] Accounts, cloud saves, full-game mode: Full game (main menu) plays a made-up game of 28-34 shots over three periods, with opponent power plays, your team scoring between your shots, intermission cards, a shootout on a tie and a win or loss; it is saved after every shot (Continue game) and keeps a win-loss record in this browser. Accounts and cloud saves are not built (they need a server).
 - [ ] Head-to-head on identical shots, shooter vs. goalie multiplayer
 - [ ] Coach accounts, assigned drills, timestamped notes, team dashboards
 - [~] Clip export, embeddable scenarios: Save clip (result panel) records the replay as set (camera, speed, angle lines) with a caption (shot, then the result), as MP4 where the browser can and WebM otherwise; on phones a "Share clip" button opens the share sheet (with "Download clip" beside it), elsewhere the file downloads. Embeddable scenarios are not built (they need the site hosted).
