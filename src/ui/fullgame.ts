@@ -1,0 +1,156 @@
+import type { ShotResult } from '../sim/sim';
+import type { Replay } from '../sim/replay';
+import { gameState, planGame, PLAN_VERSION, shootoutDone, shootoutShot, type GamePlan, type GameScenario, type ShotOutcome } from '../fullgame/plan';
+import { unlockAudio } from '../audio/sfx';
+import { randomSeed, toMenu } from './actions';
+import { abandonGame, finishGame, loadGame, saveCurrent, type SavedGame } from './gameSave';
+import { session } from './session';
+import { useStore } from './store';
+
+// Full-game mode (loaded on first use): runs a planned game shot by shot, with intermissions, a shootout on a tie and a
+// final card. The save (gameSave.ts) is written after every shot; everything else is rebuilt from the plan.
+
+export type GameCard =
+  | { kind: 'intermission'; period: 1 | 2; home: number; away: number; shots: number; saves: number }
+  | { kind: 'shootout'; home: number; away: number }
+  | { kind: 'final'; won: boolean; home: number; away: number; so: boolean; shots: number; saves: number; best: boolean };
+
+let plan: GamePlan | null = null;
+let game: SavedGame | null = null;
+let best: { replay: Replay; mph: number } | null = null;
+let card: GameCard | null = null;
+
+export const currentPlan = (): GamePlan | null => plan;
+export const currentGame = (): SavedGame | null => game;
+const toShot = (o: ShotResult['outcome']): ShotOutcome => (o === 'goal' || o === 'save' ? o : 'miss');
+const ORD = ['', '1st', '2nd', '3rd'];
+export const clockText = (s: number): string => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+
+function show(c: GameCard | null, note: string | null = null): void {
+  card = c;
+  useStore.getState().set({ game: { card: c, note } });
+}
+
+function save(): void {
+  if (!plan || !game) return;
+  const st = gameState(plan, game.outcomes);
+  game = { ...game, summary: { home: st.home, away: st.away, period: game.shootout ? 'SO' : st.period } };
+  saveCurrent(game);
+}
+
+function face(scenario: GameScenario, seed: number, onResult: (r: ShotResult) => void): void {
+  unlockAudio();
+  const st = useStore.getState();
+  session.paused = false;
+  session.freezeAtRelease = false;
+  session.track.active = false;
+  session.script = null;
+  session.onFreeze = null;
+  session.onLiveResult = onResult;
+  session.startShot({ ...scenario, goalieHeightFt: st.settings.heightFt }, seed, 'Full game');
+  card = null;
+  st.set({ screen: 'play', panel: null, game: { card: null, note: null }, shootout: null, realGame: null, prompt: null, guess: null, choice: null,
+    blackout: false, trackPct: null, tutorialStep: null, shotCount: st.shotCount + 1 });
+}
+
+function faceRegulation(): void {
+  const g = game!, k = g.outcomes.length, shot = plan!.shots[k]!;
+  face(shot.scenario, shot.seed, (r) => {
+    if (game !== g || g.outcomes.length !== k) return; // a stale shot (left or restarted)
+    game = { ...g, outcomes: [...g.outcomes, toShot(r.outcome)] };
+    if (r.outcome === 'save' && session.lastReplay && r.speedMph > (best?.mph ?? -1)) best = { replay: session.lastReplay, mph: r.speedMph };
+    save();
+    const st = gameState(plan!, game.outcomes);
+    let home = st.home - st.newGoals.length;
+    show(null, st.newGoals.map((t) => `HOME scores — ${++home}–${st.away}, ${ORD[t.period]} ${clockText(t.period * 1200 - t.t)}`).join(' · ') || null);
+  });
+}
+
+function faceShootout(): void {
+  const g = game!, so = g.shootout!, round = so.theirs.length, att = shootoutShot(plan!, round);
+  face(att.scenario, att.seed, (r) => {
+    if (game !== g) return;
+    const theirs = [...so.theirs, r.outcome === 'goal'];
+    const mine = shootoutDone(theirs, so.mine) ? so.mine : [...so.mine, att.homeScores];
+    game = { ...g, shootout: { theirs, mine } };
+    save();
+    show(null, mine.length > so.mine.length ? `HOME shooter ${att.homeScores ? 'scores' : 'is stopped'}` : null);
+  });
+}
+
+function finish(won: boolean, so: boolean): void {
+  const st = gameState(plan!, game!.outcomes);
+  finishGame(won);
+  game = null;
+  session.paused = true;
+  session.onLiveResult = null;
+  show({ kind: 'final', won, home: st.home + (so && won ? 1 : 0), away: st.away + (so && !won ? 1 : 0), so, shots: st.shots, saves: st.saves, best: !!best });
+}
+
+/** Move the game on: from a result (Next) or a card's button. */
+export function nextGameStep(): void {
+  if (!plan || !game) return;
+  if (card?.kind === 'final') return;
+  const st = gameState(plan, game.outcomes);
+  if (game.shootout) {
+    const w = shootoutDone(game.shootout.theirs, game.shootout.mine);
+    if (w) finish(w === 'home', true);
+    else faceShootout();
+    return;
+  }
+  if (card?.kind === 'intermission' || (!st.regulationOver && !st.endOfPeriod)) { faceRegulation(); return; }
+  if (st.endOfPeriod) {
+    session.paused = true;
+    show({ kind: 'intermission', period: (st.period - 1) as 1 | 2, home: st.home, away: st.away, shots: st.shots, saves: st.saves });
+    return;
+  }
+  if (st.home !== st.away) { finish(st.home > st.away, false); return; }
+  game = { ...game, shootout: { theirs: [], mine: [] } };
+  save();
+  session.paused = true;
+  show({ kind: 'shootout', home: st.home, away: st.away });
+}
+
+function begin(g: SavedGame): void {
+  game = g;
+  plan = planGame(g.seed, g.level, g.difficulty);
+  best = null;
+  card = null;
+  const st = gameState(plan, g.outcomes);
+  if (g.shootout || !st.regulationOver) {
+    if (g.shootout) nextGameStep();
+    else faceRegulation(); // a continued game opens on its next shot (an intermission left unread is skipped)
+  } else nextGameStep();
+}
+
+export function startGame(): void {
+  const { settings } = useStore.getState();
+  const g: SavedGame = { planVersion: PLAN_VERSION, seed: randomSeed(), level: settings.level, difficulty: settings.difficulty, outcomes: [],
+    shootout: null, summary: { home: 0, away: 0, period: 1 } };
+  saveCurrent(g);
+  begin(g);
+}
+
+export function continueGame(): void {
+  const g = loadGame().current;
+  if (g) begin(g);
+}
+
+/** "New game" over a saved one: the saved game counts as a loss. */
+export function newGameOver(): void {
+  abandonGame();
+  startGame();
+}
+
+export function watchBestSave(): void {
+  if (!best) return;
+  session.lastReplay = best.replay;
+  if (session.startReplay()) useStore.getState().set({ panel: null });
+}
+
+export function leaveGame(): void {
+  plan = null;
+  game = null;
+  card = null;
+  toMenu();
+}

@@ -7,8 +7,7 @@ import { makeScenario, type Scenario } from '../sim/scenario';
 // Full-game mode: one seed plans a whole made-up game (shots against, opponent power plays, your team's goals);
 // score, period, clock and result come from the plan plus your outcomes. No browser APIs.
 
-/** Bump when a change to FULL_GAME or this file would change the plan of an existing seed (old saves are dropped). */
-export const PLAN_VERSION = 1;
+export { PLAN_VERSION } from './version';
 
 export type Period = 1 | 2 | 3;
 export type GameScenario = Omit<Scenario, 'goalieHeightFt'>;

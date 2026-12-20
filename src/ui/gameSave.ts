@@ -1,5 +1,6 @@
 import { LEVELS, type Difficulty, type Level } from '../sim/config';
-import { PLAN_VERSION, type ShotOutcome } from '../fullgame/plan';
+import type { ShotOutcome } from '../fullgame/plan';
+import { PLAN_VERSION } from '../fullgame/version';
 
 // Full-game mode's save: the game in progress and the win-loss record, in this browser only (localStorage).
 // Small on purpose: the menu reads it, so it sits in the entry chunk; the game code itself loads on demand.
@@ -47,8 +48,13 @@ export function loadGame(): GameFile {
   const cur = raw?.current ?? null;
   if (cur === null || valid(cur)) return { current: cur, record, dropped: false };
   write(null, record);
+  droppedNow = true;
   return { current: null, record, dropped: true };
 }
+
+let droppedNow = false;
+/** True once a save was dropped during this visit (renders that React throws away may read the file first). */
+export const droppedThisVisit = (): boolean => droppedNow;
 
 export function saveCurrent(g: SavedGame | null): void {
   write(g, loadGame().record);

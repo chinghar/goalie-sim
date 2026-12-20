@@ -2,7 +2,7 @@ import { session } from './session';
 import css from './app.module.css';
 import { PRESET_LABEL, SPEEDS, Segmented } from './Segmented';
 import { useStore, type CameraMode } from './store';
-import { useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { openEditor } from './actions';
 import { useDrillStatus } from './DrillUI';
 import { padHints } from './gamepad';
@@ -10,6 +10,8 @@ import { keyLabel, unboundKeys, unboundPad, ACTION_LABEL, type KeyAction } from 
 import { useTouchActive } from './TouchControls';
 import { scorebugText } from '../realgames/scorebug';
 import { activeRun, lastRun, loadSeg, recordKey } from './realgames';
+
+const Scoreboard = lazy(() => import('./GameUI').then((m) => ({ default: m.Scoreboard })));
 
 const CAMS = [['goalie', 'cam1', 'Goalie'], ['shooter', 'cam2', 'Shooter'], ['overhead', 'cam3', 'Overhead'], ['puck', 'cam4', "Puck's eye"]] as const satisfies readonly (readonly [CameraMode, KeyAction, string])[];
 
@@ -33,13 +35,14 @@ export function Hud() {
   const mode = useDrillStatus();
   const shootout = useStore((s) => s.shootout);
   const realGame = useStore((s) => s.realGame);
+  const game = useStore((s) => s.game);
   const run = realGame ? activeRun() : null;
   return (
     <>
       <div className={css.hudTop}>
         <span>
           {/* Re-read each shot (shotCount changes): the running scenario may be a play. */}
-          {realGame && run ? (
+          {game ? <Suspense fallback={null}><Scoreboard /></Suspense> : realGame && run ? (
             <span className={css.scorebug} data-testid="scorebug">{scorebugText(run.game, run.seg, run.mode, realGame.k, (loadSeg(recordKey(run.seg, run.mode)).current ?? lastRun())?.mine ?? [])}</span>
           ) : shootout ? `Daily Shootout${shootout.practice ? ' · practice (not recorded)' : ' · one attempt'}` : (
             <>
@@ -52,7 +55,7 @@ export function Hud() {
         {settings.timeScale !== 1 && !replayActive && <span className={css.badge}>{settings.timeScale}x</span>}
         {replayActive && <span className={css.badge} data-testid="replay-badge">REPLAY</span>}
         {clip === 'rec' && <span className={css.badge} data-testid="clip-rec" style={{ color: '#ff6b6b' }}>● REC</span>}
-        {session.sim?.scenario.play && tutorial === null && !shootout && !realGame && (
+        {session.sim?.scenario.play && tutorial === null && !shootout && !realGame && !game && (
           <button type="button" className={css.small} onClick={openEditor} style={{ pointerEvents: 'auto' }}>Edit play (Tab)</button>
         )}
       </div>

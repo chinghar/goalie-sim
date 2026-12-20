@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react';
 import { nextShot, openEditor, startTutorial } from './actions';
 import css from './app.module.css';
 import { ModeSelect } from './DrillUI';
@@ -5,6 +6,8 @@ import { DIFFS, LEVEL_OPTIONS, PRESETS, Segmented } from './Segmented';
 import { session } from './session';
 import { useStore } from './store';
 import { currentScenario } from './actions';
+
+const GameMenu = lazy(() => import('./GameMenu').then((m) => ({ default: m.GameMenu })));
 
 export function Menu() {
   const settings = useStore((s) => s.settings);
@@ -22,6 +25,7 @@ export function Menu() {
       <button type="button" className={css.primary} onClick={() => nextShot(true)}>
         Face a shot
       </button>
+      <Suspense fallback={null}><GameMenu /></Suspense>
       <button type="button" className={css.secondary} onClick={() => set({ screen: 'shootout', panel: null })}>
         Daily Shootout
       </button>

@@ -14,7 +14,7 @@ import { freshDrill, useStore } from './store';
 let drillSeed: number | null = null;
 let drillKey = '';
 
-function randomSeed(): number {
+export function randomSeed(): number {
   return crypto.getRandomValues(new Uint32Array(1))[0];
 }
 
@@ -88,6 +88,10 @@ function onResult(result: ShotResult, analysis: Analysis | null): void {
 export function nextShot(restart = false): void {
   unlockAudio();
   const st = useStore.getState();
+  if (st.game) {
+    void import('./fullgame').then((m) => m.nextGameStep());
+    return;
+  }
   if (st.shootout) {
     // Daily Shootout: back to the shootout screen (a shot left mid-way is settled there as a goal).
     session.paused = true;
@@ -218,6 +222,6 @@ export function closePanels(): void {
 export function toMenu(): void {
   session.paused = true;
   session.onLiveResult = null;
-  useStore.getState().set({ screen: 'menu', panel: null, tutorialStep: null, prompt: null, blackout: false, shootout: null, realGame: null });
+  useStore.getState().set({ screen: 'menu', panel: null, tutorialStep: null, prompt: null, blackout: false, shootout: null, realGame: null, game: null });
   clearActiveRun();
 }

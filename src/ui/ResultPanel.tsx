@@ -28,11 +28,12 @@ export function ResultPanel() {
   const clipFile = useStore((s) => s.clipFile);
   const shootout = useStore((s) => s.shootout);
   const realGame = useStore((s) => s.realGame);
+  const game = useStore((s) => s.game);
   const tutorial = useStore((s) => s.tutorialStep);
   const guess = useStore((s) => s.guess);
   const keys = useStore((s) => s.settings.a11y.keys);
   const touch = useTouchActive();
-  if (!result || tutorial !== null) return null;
+  if (!result || tutorial !== null || game?.card) return null;
   let reaction = 'No reaction';
   if (result.reactionTicks !== null) {
     const ms = (result.reactionTicks / 240) * 1000 - lagMs * scale;
@@ -61,6 +62,7 @@ export function ResultPanel() {
         {lagMs > 0 && result.reactionTicks !== null && <span className={css.note}> (−{lagMs} ms input lag)</span>}
       </p>
       <Feedback />
+      {game?.note && <p className={css.meta} data-testid="game-note">{game.note}</p>}
       {replayActive && (
         <p className={css.meta} data-testid="replay-outcome">
           Replay: {replayResult ? LABEL[replayResult.outcome] : '…'}
@@ -76,7 +78,7 @@ export function ResultPanel() {
             <button type="button" className={css.secondary} onClick={() => void clipModule().then((m) => m.downloadClip())}>Download clip</button>
           </>
         )}
-        <button type="button" className={css.secondary} onClick={() => nextShot()}>{(shootout ? 'Back to shootout' : realGame ? (isLastTurn(result) ? 'See result' : 'Next shot') : 'Next') + keyHint(keys, 'next')}</button>
+        <button type="button" className={css.secondary} onClick={() => nextShot()}>{(game ? 'Next shot' : shootout ? 'Back to shootout' : realGame ? (isLastTurn(result) ? 'See result' : 'Next shot') : 'Next') + keyHint(keys, 'next')}</button>
       </div>
     </div>
   );

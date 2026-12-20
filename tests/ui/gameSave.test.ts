@@ -50,3 +50,11 @@ test('continueLabel', () => {
   expect(continueLabel({ home: 3, away: 3, period: 3 })).toBe('Continue game (3–3, 3rd)');
   expect(continueLabel({ home: 1, away: 1, period: 'SO' })).toBe('Continue game (1–1, SO)');
 });
+
+test('a dropped save is remembered for this visit', async () => {
+  const { droppedThisVisit } = await import('../../src/ui/gameSave');
+  saveCurrent(game({ planVersion: 0 }));
+  loadGame();
+  loadGame();
+  expect(droppedThisVisit()).toBe(true);
+});
