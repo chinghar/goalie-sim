@@ -9,6 +9,7 @@ import { CameraRig } from './CameraRig';
 import { FP_FOV } from './coords';
 import { KeyLight } from './KeyLight';
 import { LOOK } from './look';
+import { ClipTap } from './ClipTap';
 import { Rink } from './Rink';
 
 const BroadcastStage = lazy(() => import('./broadcast/BroadcastStage'));
@@ -70,6 +71,7 @@ export function Scene() {
       <Skaters />
       <Puck />
       <AnalysisOverlay />
+      <ClipTap />
       <CameraRig />
       <Driver />
     </Canvas>

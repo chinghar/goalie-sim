@@ -18,6 +18,7 @@ export function Hud() {
   const setSettings = useStore((s) => s.setSettings);
   const shotCount = useStore((s) => s.shotCount);
   const replayActive = useStore((s) => s.replayActive);
+  const clip = useStore((s) => s.clip);
   const camera = useStore((s) => s.camera);
   const set = useStore((s) => s.set);
   const tutorial = useStore((s) => s.tutorialStep);
@@ -50,6 +51,7 @@ export function Hud() {
         </span>
         {settings.timeScale !== 1 && !replayActive && <span className={css.badge}>{settings.timeScale}x</span>}
         {replayActive && <span className={css.badge} data-testid="replay-badge">REPLAY</span>}
+        {clip === 'rec' && <span className={css.badge} data-testid="clip-rec" style={{ color: '#ff6b6b' }}>● REC</span>}
         {session.sim?.scenario.play && tutorial === null && !shootout && !realGame && (
           <button type="button" className={css.small} onClick={openEditor} style={{ pointerEvents: 'auto' }}>Edit play (Tab)</button>
         )}

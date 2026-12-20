@@ -38,6 +38,8 @@ class Session {
   pointerMoved = false;
   aspect = 1.6;
   replaySpeed: 1 | 0.5 | 0.25 = 1;
+  /** The 3D view's canvas, for clip export (set by src/render/ClipTap.tsx). */
+  glCanvas: HTMLCanvasElement | null = null;
   /** Label saved with each live shot in the history (mode or drill); null to not record (tutorial). */
   recordAs: string | null = null;
   /** Called once per live shot when its result is known. */
@@ -88,12 +90,13 @@ class Session {
     this.log = [];
     this.lastReplay = { version: 1, seed: this.sim.seed, scenario, inputs: this.log };
     this.reset();
-    useStore.getState().set({ result: null, analysis: null, replayActive: false, replayResult: null, camera: 'goalie' });
+    useStore.getState().set({ result: null, analysis: null, replayActive: false, replayResult: null, camera: 'goalie', clip: 'idle', clipFile: null });
   }
 
-  startReplay(): boolean {
+  /** Replay the last shot. `restart` also restarts a replay that is still running (clip export). */
+  startReplay(restart = false): boolean {
     const r = this.lastReplay;
-    if (!r || !this.sim || this.sim.phase !== 'done' || this.mode === 'idle') return false;
+    if (!r || !this.sim || (this.sim.phase !== 'done' && !(restart && this.mode === 'replay')) || this.mode === 'idle') return false;
     const sim = createSim(r.scenario, r.seed);
     const cursor = createCursor(r.inputs);
     // Start 1.5 s before release.
