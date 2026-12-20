@@ -1,6 +1,6 @@
 # Friend challenges (Milestone 6, part 12) — design
 
-Status: draft, awaiting the owner's approval.
+Status: approved by the owner 2026-12-19 ("Approve design").
 
 ## Intent
 
