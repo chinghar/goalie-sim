@@ -66,7 +66,7 @@ Each live shot also goes into the shot history as now, labelled "Full game", so 
 - Client-only. No new dependency. `src/sim` untouched except new config values; the plan module has no browser APIs.
 - Deterministic: same seed + settings give the same game; a test checks it.
 - No logos or real team names. No claim that the mode improves real goaltending.
-- Entry download (`dist/assets/index-*.js`) stays under 1,352,000 B (now 1,350,968 B, so about 1 KB of room). The game screen parts (intermission, final screen, game logic) load as a lazy chunk; only the menu button and the scoreboard hook may sit in the entry. If it still does not fit, stop and ask the owner (do not raise the limit alone).
+- Entry download (`dist/assets/index-*.js`) stays under 1,353,000 B (raised from 1,352,000 by the owner on 2026-12-19, "Raise to 1,353,000"; measured 1,352,366 B). The game screen parts (intermission, final screen, game logic) load as a lazy chunk; only the menu button and the scoreboard hook may sit in the entry. If it still does not fit, stop and ask the owner (do not raise the limit alone).
 
 ## Goals / non-goals / anti-goals
 
