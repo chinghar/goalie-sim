@@ -131,6 +131,26 @@ export const STANCES: Record<StanceId, StancePose> = {
   postR: mirrorBody(postL, p([1.9, -1.2, 2.6], GLOVE_E), p([1.9, 1.4, 3.0], BLOCKER_E)),
 };
 
+/** Full-game mode (Milestone 6 part 11): how a made-up game is planned. Changing a planning value means bumping PLAN_VERSION in src/fullgame/plan.ts. */
+export const FULL_GAME = {
+  shots: [28, 34] as const, // shots against per game, uniform
+  periodS: 1200,
+  periodMoves: 2, // up to this many shots move between periods (each stays within a third ±2)
+  edgeS: 5, // no shot in the first or last 5 s of a period
+  minGapS: 20,
+  pps: 3, // opponent power plays per game
+  ppS: 120,
+  teamGoalsMean: 3.0, // your team's goals: Poisson
+  teamGoalsCap: 7,
+  shootoutRounds: 3,
+  homeShootoutChance: 0.32,
+  maxRun: 3, // no more than 3 shots of one kind in a row
+  ppPlayChance: 0.5, // power-play shots: the Power play play, else a preset shot with a screen or tip
+  /** Even-strength shot kinds, by weight: presets and plays. */
+  mix: { point: 3, slot: 3, oneTimer: 2, breakaway: 0.5, twoOnOne: 1.5, crossIce: 1.5, wraparound: 1, scramble: 1.5 },
+  traffic: { none: 6, screen: 2, tip: 1, deflection: 1 }, // even-strength preset shots
+};
+
 export const DEFAULT_CONFIG = {
   physics: {
     gravity: 32.174,
