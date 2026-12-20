@@ -93,3 +93,48 @@ test('game: new game over a saved one asks first', async ({ page }) => {
   await page.getByRole('button', { name: 'Main menu' }).click();
   await expect(page.getByText('Games: 0–1')).toBeVisible();
 });
+
+// Review fixes.
+test('game: watch best save plays and the final card comes back', async ({ page }) => {
+  let seed = 1;
+  while (planGame(seed, 'pro', 'medium').goals.length < 2) seed++;
+  const plan = planGame(seed, 'pro', 'medium');
+  await seedStore(page, KEY, { current: saved(seed, Array(plan.shots.length - 1).fill('save')), record: { wins: 0, losses: 0 } });
+  await page.goto('/');
+  await page.getByRole('button', { name: /^Continue game/ }).click();
+  await outcome(page);
+  // The best save is one made this visit: only offered if the last shot was saved, so drive until the card shows.
+  await page.getByRole('button', { name: /^Next shot/ }).click();
+  await expect(page.getByTestId('game-card')).toContainText('WIN');
+  const watch = page.getByRole('button', { name: 'Watch best save' });
+  test.skip(!(await watch.isVisible()), 'last shot was not saved in this run');
+  await watch.click();
+  await expect(page.getByTestId('replay-badge')).toBeVisible();
+  await expect(page.getByTestId('game-card')).toContainText('WIN', { timeout: 15_000 });
+});
+
+test('game: intermission score leaves out goals from the next period', async ({ page }) => {
+  let seed = 1, plan = planGame(seed, 'pro', 'medium');
+  const p2 = (p: typeof plan) => p.shots.find((s) => s.period === 2)!.t;
+  while (!plan.goals.some((g) => g.t >= 1200 && g.t < p2(plan))) plan = planGame(++seed, 'pro', 'medium');
+  const n1 = plan.shots.filter((s) => s.period === 1).length;
+  const home = plan.goals.filter((g) => g.t < 1200).length;
+  await seedStore(page, KEY, { current: saved(seed, Array(n1 - 1).fill('save')), record: { wins: 0, losses: 0 } });
+  await page.goto('/');
+  await page.getByRole('button', { name: /^Continue game/ }).click();
+  await outcome(page);
+  await page.getByRole('button', { name: /^Next shot/ }).click();
+  await expect(page.getByTestId('game-card')).toContainText(`HOME ${home} – `);
+});
+
+test('game: Tab does not open the scenario creator', async ({ page }) => {
+  let seed = 1;
+  while (!planGame(seed, 'pro', 'medium').shots[0]!.scenario.play) seed++;
+  await seedStore(page, KEY, { current: saved(seed, []), record: { wins: 0, losses: 0 } });
+  await page.goto('/');
+  await page.getByRole('button', { name: /^Continue game/ }).click();
+  await expect(page.getByTestId('scoreboard')).toBeVisible();
+  await page.keyboard.press('Tab');
+  await page.waitForTimeout(300);
+  await expect(page.getByTestId('scoreboard')).toBeVisible();
+});

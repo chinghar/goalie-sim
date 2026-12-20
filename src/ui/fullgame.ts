@@ -82,7 +82,6 @@ function finish(won: boolean, so: boolean): void {
   const st = gameState(plan!, game!.outcomes);
   finishGame(won);
   game = null;
-  session.paused = true;
   session.onLiveResult = null;
   show({ kind: 'final', won, home: st.home + (so && won ? 1 : 0), away: st.away + (so && !won ? 1 : 0), so, shots: st.shots, saves: st.saves, best: !!best });
 }
@@ -100,14 +99,14 @@ export function nextGameStep(): void {
   }
   if (card?.kind === 'intermission' || (!st.regulationOver && !st.endOfPeriod)) { faceRegulation(); return; }
   if (st.endOfPeriod) {
-    session.paused = true;
-    show({ kind: 'intermission', period: (st.period - 1) as 1 | 2, home: st.home, away: st.away, shots: st.shots, saves: st.saves });
+    // The card's score stops at the end of the period (a goal early in the next one is not in it yet).
+    const ended = (st.period - 1) as 1 | 2;
+    show({ kind: 'intermission', period: ended, home: plan.goals.filter((g) => g.t < ended * 1200).length, away: st.away, shots: st.shots, saves: st.saves });
     return;
   }
   if (st.home !== st.away) { finish(st.home > st.away, false); return; }
   game = { ...game, shootout: { theirs: [], mine: [] } };
   save();
-  session.paused = true;
   show({ kind: 'shootout', home: st.home, away: st.away });
 }
 
@@ -144,8 +143,15 @@ export function newGameOver(): void {
 
 export function watchBestSave(): void {
   if (!best) return;
-  session.lastReplay = best.replay;
-  if (session.startReplay()) useStore.getState().set({ panel: null });
+  const b = best.replay;
+  session.paused = false;
+  // Right after the last result the play is still settling and a replay cannot start yet: retry for up to 3 s.
+  const tryStart = (left: number): void => {
+    session.lastReplay = b;
+    if (session.startReplay()) useStore.getState().set({ panel: null });
+    else if (left > 0) setTimeout(() => tryStart(left - 1), 100);
+  };
+  tryStart(30);
 }
 
 export function leaveGame(): void {
