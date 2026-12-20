@@ -79,3 +79,12 @@ Each live shot also goes into the shot history as now, labelled "Full game", so 
 - Exact shot-kind weights, power-play shot mix and how the clock time per shot is spread, within the numbers above.
 - Where in the code the game run lives (a new `src/ui/fullgame.ts` next to `shootout.ts` / `realgames.ts` is the obvious place), and how `nextShot` routes to it.
 - Exact copy of buttons and cards, within the wording above.
+
+## Calls made after the builder check (mine, for the owner to check)
+
+1. **Menu and size budget:** the save also holds a small summary, `{ home, away, period }`, rewritten after every shot. The menu's "Continue game (2–1, 2nd)" reads only that, so the plan code stays in the lazy chunk. During a game the chunk is already loaded, so the scoreboard renders from it.
+2. **Your team's goals vs shot times:** every team goal counts in the score at its clock time. It is shown at the next stop after that time: the result panel of the shot before it, or the intermission card when it falls after the period's last shot. Team goals are never placed before the game's first shot, so the game opens on a shot. Goals after the last shot of the 3rd show on the final screen and count before the tie check.
+3. **Shootout and the totals:** as in the NHL, shootout attempts do not count in shots, saves, save % or "Watch best save". They still go into shot history (every live shot does), labelled "Full game".
+4. **Tuning changes:** the save carries `planVersion` (bumped whenever `config.fullGame` changes a plan). A saved game whose version does not match is dropped with a one-line notice on the menu ("Your saved game was from an older version and was removed"). It is not counted as a loss.
+5. **Shot kinds in code:** `point`, `slot`, `oneTimer` and `breakaway` are `scenario.preset`. The plays (`twoOnOne`, `crossIce`, `wraparound`, `scramble`, `powerPlay`, `shootout`) go in `scenario.play` with preset `slot` (the play replaces the shooter). Level already scales both paths in `resolveShot`, so nothing extra is needed.
+6. **End of a game:** when the result is known, one write clears `current` and adds the win or loss to `record`. The final screen and "Watch best save" (replay kept in memory) do not survive a reload; the record does.
