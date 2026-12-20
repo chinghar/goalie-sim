@@ -83,6 +83,7 @@ Success: a friend who opens the link is playing within two clicks, and the compa
 2. The reaction tie-break leaves out M shots, so standing still on a shot wide is not penalised.
 3. The tutorial runs only from its own menu button, so a friend opening a link goes intro card, then Start, then shot 1. No calibration prompt is added.
 4. Rows always append; nothing is merged by name (the sender playing their own link again adds a second row). At 8 rows the end card shows the table and "This challenge is full (8 players)" in place of "Send it on".
+6. (Owner: "Lock to full speed".) During a challenge's 10 shots, slow motion (`settings.timeScale`) runs at 1 whatever the setting says; the saved setting is not changed, so it applies again after the challenge. The intro card says "Played at full speed." Input-lag calibration (`lagMs`) stays the player's own, since it corrects their hardware rather than making saves easier (my call).
 5. Replay of the shot just played stays. Shot setup, the Scenario creator (Tab) and Edit play are blocked during a challenge; leaving to the menu ends it.
 
 ### What's left to the builder
