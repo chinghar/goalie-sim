@@ -130,7 +130,7 @@ Decisions (builder's calls where the spec left them open):
 ## Milestone 6: Platform and Expansion
 
 - [~] Accounts, cloud saves, full-game mode: Full game (main menu) plays a made-up game of 28-34 shots over three periods, with opponent power plays, your team scoring between your shots, intermission cards, a shootout on a tie and a win or loss; it is saved after every shot (Continue game) and keeps a win-loss record in this browser. Accounts and cloud saves are not built (they need a server).
-- [ ] Head-to-head on identical shots, shooter vs. goalie multiplayer
+- [~] Head-to-head on identical shots, shooter vs. goalie multiplayer: Challenge a friend (main menu) plays 10 deterministic shots at full speed and packs your results into a `#c=` link; friends who open it face the same 10 shots, see a shot-by-shot comparison strip and a ranked table, and can send it on to build a chain of up to 8 players (links only reach friends once the site is hosted). Live online play and shooter-vs-goalie multiplayer are not built (they need a server).
 - [ ] Coach accounts, assigned drills, timestamped notes, team dashboards
 - [~] Clip export, embeddable scenarios: Save clip (result panel) records the replay as set (camera, speed, angle lines) with a caption (shot, then the result), as MP4 where the browser can and WebM otherwise; on phones a "Share clip" button opens the share sheet (with "Download clip" beside it), elsewhere the file downloads. Embeddable scenarios are not built (they need the site hosted).
 - [x] Pads, mask, and jersey designer with original designs (Settings > Gear…: four original presets, a 12-colour palette for main, trim, accent, mask and chest, plain or striped pads; saved in the browser)
