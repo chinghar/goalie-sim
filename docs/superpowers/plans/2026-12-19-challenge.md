@@ -15,7 +15,7 @@
 - Client-only. No new dependency.
 - Deterministic: the same seed, level, difficulty and challenge version give the same 10 shots everywhere.
 - `src/challenge/` has no browser API (no `btoa`, `location`, `localStorage`), no `Math.random`/`Date.now`/built-in trig; it is added to the purity dirs in `scripts/lint.mjs`. Tuning values are a `CHALLENGE` block in `src/sim/config.ts`.
-- Entry (`dist/assets/index-*.js`) under 1,353,000 B (now 1,352,374 B). If it does not fit, stop and ask the owner; do not raise the limit.
+- Entry (`dist/assets/index-*.js`) under 1,354,000 B (raised from 1,353,000 B by the owner). If it does not fit, stop and ask the owner; do not raise the limit.
 - Link: `#c=` + base64url JSON `{ v: 1, seed, level, difficulty, rows: [{ name, r, ms }] }`. `r` is 10 letters: S save, G goal, M any other outcome (miss, post, crossbar). Up to 8 rows. Names 1–16 characters after trimming; empty becomes "Player". `ms` 0–5000.
 - `ms` = average first reaction over S and G shots, no reaction counting 1000 ms; 0 when no shot was on net.
 - Stopped = S + M out of 10. Rank: more stopped first, then lower `ms`; equal both = tie.

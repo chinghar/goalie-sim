@@ -2,7 +2,7 @@ import { Canvas, useFrame } from '@react-three/fiber';
 import { Component, lazy, Suspense, type ReactNode } from 'react';
 import { session } from '../ui/session';
 import { currentArena } from '../ui/arena';
-import { useStore, type Quality } from '../ui/store';
+import { playSpeed, useStore, type Quality } from '../ui/store';
 import { Goalie, Puck, Shooter, Skaters } from './Actors';
 import { AnalysisOverlay } from './AnalysisOverlay';
 import { CameraRig } from './CameraRig';
@@ -23,7 +23,7 @@ class ChunkGuard extends Component<{ fallback: ReactNode; children: ReactNode },
 
 function Driver() {
   // Runs before the other frame callbacks: advance the sim, then everything reads session.view.
-  useFrame((_, dt) => session.advance(dt, useStore.getState().settings.timeScale), -1);
+  useFrame((_, dt) => session.advance(dt, playSpeed(useStore.getState())), -1);
   return null;
 }
 

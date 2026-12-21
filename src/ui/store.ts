@@ -44,6 +44,7 @@ export interface Settings {
   maskView: boolean;
   /** Gear designer: colours of the player's pads, glove, blocker, mask and chest (palette keys). */
   gear: GearSetting;
+  challengeName: string;
   a11y: A11y;
 }
 
@@ -115,6 +116,7 @@ interface UIState {
   imported: ImportedShot[];
   /** Full-game mode: set while a game is on screen. `card` covers the result panel (intermission, shootout start, final); `note` is a line on the result panel. */
   game: { card: GameCard | null; note: string | null } | null;
+  challenge: { card: 'intro' | 'end' | null; mine: string } | null;
   /** The Daily Shootout shot being faced (practice shots are not recorded), or null outside the shootout. */
   shootout: { day: string; k: number; practice: boolean } | null;
   /** The Real Game Scenarios shot being faced (or the run just finished), or null outside it. */
@@ -150,6 +152,7 @@ export const useStore = create<UIState>()(
         trackpadReach: 0.5,
         maskView: false,
         gear: { ...GEAR_CLASSIC },
+        challengeName: '',
         a11y: defaultA11y(prefersReduce()),
       },
       setup: { shotType: 'auto', speedMph: null, release: null, target: null, handedness: 'auto', traffic: 'auto', puckMotion: 'auto' },
@@ -179,6 +182,7 @@ export const useStore = create<UIState>()(
       notice: null,
       imported: [],
       game: null,
+      challenge: null,
       shootout: null,
       realGame: null,
       setSettings: (p) => set((s) => ({ settings: { ...s.settings, ...p } })),
@@ -211,6 +215,7 @@ export const useStore = create<UIState>()(
           maskView: typeof ps?.maskView === 'boolean' ? ps.maskView : cur.settings.maskView,
           level: LEVELS.includes(ps?.level as Level) ? ps!.level : cur.settings.level,
           gear: sanitizeGear(ps?.gear),
+          challengeName: typeof ps?.challengeName === 'string' ? ps.challengeName : cur.settings.challengeName,
           arena: ps?.arena === 'rotate' || ARENA_IDS.includes(ps?.arena as ArenaId) ? ps!.arena! : 'pro',
           a11y: sanitizeA11y(ps?.a11y, prefersReduce()),
         };
@@ -219,3 +224,5 @@ export const useStore = create<UIState>()(
     },
   ),
 );
+
+export const playSpeed = (st: Pick<UIState, 'challenge' | 'settings'>): TimeScale => (st.challenge ? 1 : st.settings.timeScale);

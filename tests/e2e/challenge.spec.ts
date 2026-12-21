@@ -1,0 +1,113 @@
+import { expect, test, type Page } from '@playwright/test';
+import { challengeJson, parseChallenge, type Challenge } from '../../src/challenge/challenge';
+
+// Friend challenges: 10 shots from one seed, results carried in the #c= link.
+const b64url = (s: string) => Buffer.from(s, 'utf8').toString('base64url');
+const linkFor = (c: Challenge) => `/#c=${b64url(challengeJson(c))}`;
+const outcome = (page: Page) => expect(page.getByTestId('outcome')).toBeVisible({ timeout: 25_000 });
+
+async function playAllTen(page: Page) {
+  for (let i = 1; i <= 10; i++) {
+    await outcome(page);
+    await page.getByRole('button', { name: /^Next shot/ }).click();
+  }
+}
+
+test('challenge: start, play 10, copy link', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Challenge a friend' }).click();
+  await expect(page.getByText('Challenge · shot 1/10')).toBeVisible();
+  await playAllTen(page);
+  await expect(page.getByTestId('challenge-card')).toContainText('You stopped');
+  await page.getByLabel('Your name').fill('Sam');
+  await page.getByRole('button', { name: 'Copy challenge link' }).click();
+  await expect(page.getByText('Link copied.')).toBeVisible();
+  const clip = await page.evaluate(() => navigator.clipboard.readText());
+  expect(clip).toContain('#c=');
+  const raw = Buffer.from(clip.split('#c=')[1]!, 'base64url').toString('utf8');
+  const parsed = parseChallenge(raw);
+  expect(typeof parsed).toBe('object');
+  if (typeof parsed === 'object') {
+    expect(parsed.rows).toHaveLength(1);
+    expect(parsed.rows[0]!.name).toBe('Sam');
+    expect(parsed.rows[0]!.r).toHaveLength(10);
+  }
+});
+
+test('challenge: open a link, intro, compare', async ({ page }) => {
+  const url = linkFor({ seed: 42, level: 'pro', difficulty: 'medium', rows: [{ name: 'Ann', r: 'SSSSSSSSSS', ms: 300 }] });
+  await page.goto(url);
+  const card = page.getByTestId('challenge-card');
+  await expect(card).toContainText('Ann challenges you: 10 shots, Pro, Medium. Ann stopped 10.');
+  await expect(card).toContainText('Played at full speed.');
+  expect(new URL(page.url()).hash).toBe('');
+  await page.getByRole('button', { name: 'Start' }).click();
+  await outcome(page);
+  const strip = page.getByTestId('challenge-strip');
+  await expect(strip).toBeVisible();
+  await expect(strip.getByTestId('strip-row-0')).toHaveText(/Ann.*✓$/);
+  await expect(strip.getByTestId('strip-row-0')).not.toHaveText(/✓✓/);
+  await page.getByRole('button', { name: /^Next shot/ }).click();
+  for (let i = 2; i <= 10; i++) {
+    await outcome(page);
+    await page.getByRole('button', { name: /^Next shot/ }).click();
+  }
+  await expect(card.getByTestId('challenge-result')).toHaveText(/^You \d+ – 10 Ann · (You win|You lose|Tie)$/);
+  await expect(page.getByRole('button', { name: 'Send it on' })).toBeVisible();
+});
+
+test('challenge: full link', async ({ page }) => {
+  const rows = Array.from({ length: 8 }, (_, i) => ({ name: `P${i + 1}`, r: 'SSSSSGGGGG', ms: 300 + i }));
+  await page.goto(linkFor({ seed: 7, level: 'pro', difficulty: 'medium', rows }));
+  await page.getByRole('button', { name: 'Start' }).click();
+  await playAllTen(page);
+  const card = page.getByTestId('challenge-card');
+  await expect(card).toContainText('This challenge is full (8 players).');
+  await expect(page.getByRole('button', { name: 'Send it on' })).toHaveCount(0);
+});
+
+test('challenge: damaged link shows a notice', async ({ page }) => {
+  await page.goto('/#c=%%%');
+  await expect(page.getByText("Couldn't open the challenge: the link is damaged.")).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Face a shot' })).toBeVisible();
+});
+
+test('challenge: runs at full speed', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Settings' }).click();
+  await page.getByRole('button', { name: '0.25x' }).click();
+  await page.getByRole('button', { name: 'Back' }).click();
+  await page.getByRole('button', { name: 'Challenge a friend' }).click();
+  await expect(page.getByText('Challenge · shot 1/10')).toBeVisible();
+  await expect(page.getByText('0.25x')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Main menu' }).click();
+  await page.getByRole('button', { name: 'Settings' }).click();
+  await expect(page.getByRole('button', { name: '0.25x' })).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('challenge: leaving ends it', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Challenge a friend' }).click();
+  await expect(page.getByText('Challenge · shot 1/10')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Main menu' }).click();
+  await page.getByRole('button', { name: 'Face a shot' }).click();
+  await expect(page.getByText(/Challenge ·/)).toHaveCount(0);
+  await outcome(page);
+  await expect(page.getByTestId('challenge-strip')).toHaveCount(0);
+});
+
+test('challenge: Tab does not open the scenario creator', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Challenge a friend' }).click();
+  for (let i = 1; i <= 3; i++) {
+    await outcome(page);
+    await page.getByRole('button', { name: /^Next shot/ }).click();
+  }
+  await expect(page.getByText('Challenge · shot 4/10')).toBeVisible();
+  await page.keyboard.press('Tab');
+  await page.waitForTimeout(300);
+  await expect(page.getByText('Challenge · shot 4/10')).toBeVisible();
+});

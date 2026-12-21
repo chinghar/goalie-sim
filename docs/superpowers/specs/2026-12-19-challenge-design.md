@@ -34,7 +34,7 @@ Success: a friend who opens the link is playing within two clicks, and the compa
 - Client-only. No new dependency.
 - Deterministic: the same seed, level, difficulty and challenge version give the same 10 shots everywhere.
 - Pure challenge rules (plan, link encode and decode, comparison) live in `src/challenge/`, with no browser API, lint-checked like `src/sim`. Tuning values go in `src/sim/config.ts` as a `CHALLENGE` block.
-- Entry download (`dist/assets/index-*.js`) stays under 1,353,000 B (now 1,352,374 B, about 600 B of room). Everything except the hash check on page load and the menu button loads on demand. If it does not fit, stop and ask the owner (do not raise the limit alone).
+- Entry download (`dist/assets/index-*.js`) stays under 1,354,000 B (raised from 1,353,000 B by the owner). Everything except the hash check on page load and the menu button loads on demand. If it does not fit, stop and ask the owner (do not raise the limit alone).
 - **The link only reaches friends once the site is hosted.** The site is not deployed today; a link copied from `localhost` opens only on that machine. Deploying needs the owner's go-ahead (CLAUDE.md). The feature is built and tested locally; the link uses the page's own address, so it works wherever the site is later hosted.
 
 ## Approaches

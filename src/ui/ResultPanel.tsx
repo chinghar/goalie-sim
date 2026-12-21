@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react';
 import { replay, nextShot } from './actions';
 import css from './app.module.css';
 import { describeSpot, NetDiagram } from './NetDiagram';
@@ -11,6 +12,7 @@ import { useTouchActive } from './TouchControls';
 // Clip export needs the browser's recorder and canvas capture; the recorder code loads on first use.
 const CAN_CLIP = 'MediaRecorder' in window && 'captureStream' in HTMLCanvasElement.prototype;
 const clipModule = () => import('./clipRecorder');
+const ChallengeStrip = lazy(() => import('./ChallengeUI').then((m) => ({ default: m.ChallengeStrip })));
 
 const LABEL = { save: 'SAVE', goal: 'GOAL', post: 'POST', crossbar: 'CROSSBAR', miss: 'MISS' } as const;
 const TYPE = { wrist: 'Wrist shot', snap: 'Snap shot', slap: 'Slap shot', backhand: 'Backhand' } as const;
@@ -29,11 +31,12 @@ export function ResultPanel() {
   const shootout = useStore((s) => s.shootout);
   const realGame = useStore((s) => s.realGame);
   const game = useStore((s) => s.game);
+  const challenge = useStore((s) => s.challenge);
   const tutorial = useStore((s) => s.tutorialStep);
   const guess = useStore((s) => s.guess);
   const keys = useStore((s) => s.settings.a11y.keys);
   const touch = useTouchActive();
-  if (!result || tutorial !== null || game?.card) return null;
+  if (!result || tutorial !== null || game?.card || challenge?.card) return null;
   let reaction = 'No reaction';
   if (result.reactionTicks !== null) {
     const ms = (result.reactionTicks / 240) * 1000 - lagMs * scale;
@@ -63,6 +66,7 @@ export function ResultPanel() {
       </p>
       <Feedback />
       {game?.note && <p className={css.meta} data-testid="game-note">{game.note}</p>}
+      {challenge && <Suspense fallback={null}><ChallengeStrip /></Suspense>}
       {replayActive && (
         <p className={css.meta} data-testid="replay-outcome">
           Replay: {replayResult ? LABEL[replayResult.outcome] : '…'}
@@ -78,7 +82,7 @@ export function ResultPanel() {
             <button type="button" className={css.secondary} onClick={() => void clipModule().then((m) => m.downloadClip())}>Download clip</button>
           </>
         )}
-        <button type="button" className={css.secondary} onClick={() => nextShot()}>{(game ? 'Next shot' : shootout ? 'Back to shootout' : realGame ? (isLastTurn(result) ? 'See result' : 'Next shot') : 'Next') + keyHint(keys, 'next')}</button>
+        <button type="button" className={css.secondary} onClick={() => nextShot()}>{(game || challenge ? 'Next shot' : shootout ? 'Back to shootout' : realGame ? (isLastTurn(result) ? 'See result' : 'Next shot') : 'Next') + keyHint(keys, 'next')}</button>
       </div>
     </div>
   );
