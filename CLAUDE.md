@@ -4,7 +4,7 @@ First-person hockey goalie simulator in the browser. See `docs/FEATURES.md` (all
 
 ## Current milestone
 
-Milestone 6 part 20: Default Goalie POV with ghosted head/torso, visible pads/five-hole/goal frame, and V hotkey (approved 2026-12-22), built client-only: no backend, database or login (owner's decision). Milestones 1-5 and Milestone 6 parts 1-19 are built. Do not start any later part of Milestone 6 without the owner's approval.
+Milestone 6 part 21: Puck cover/freeze mechanic and in-stride shootout/breakaway release (approved 2026-12-22), built client-only: no backend, database or login (owner's decision). Milestones 1-5 and Milestone 6 parts 1-20 are built. Do not start any later part of Milestone 6 without the owner's approval.
 
 ## Critical rules
 

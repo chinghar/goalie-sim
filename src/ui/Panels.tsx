@@ -4,7 +4,6 @@ import { PLAY_PRESET_IDS, PLAY_PRESETS } from '../sim/plays';
 import { closePanels, currentScenario, nextShot, toMenu } from './actions';
 import css from './app.module.css';
 import { padLabel } from './bindings';
-import { ControlsPanel } from './ControlsPanel';
 import { NetDiagram } from './NetDiagram';
 import { ModeSelect } from './DrillUI';
 import { DIFFS, LEVEL_OPTIONS, PRESETS, SPEEDS, Segmented } from './Segmented';
@@ -12,6 +11,7 @@ import { session } from './session';
 import { useStore } from './store';
 
 const GearPanel = lazy(() => import('./GearPanel').then((m) => ({ default: m.GearPanel })));
+const ControlsPanel = lazy(() => import('./ControlsPanel').then((m) => ({ default: m.ControlsPanel })));
 const ht = () => import('./headTrack');
 const COLOR_MODES = [['standard', 'Standard'], ['redGreen', 'Red-green'], ['blueYellow', 'Blue-yellow']] as const;
 const ON_OFF = [['on', 'On'], ['off', 'Off']] as const;
@@ -36,7 +36,7 @@ export function Panels() {
   if (panel === 'pause') return <Pause />;
   if (panel === 'settings') return <SettingsPanel />;
   if (panel === 'setup') return <SetupPanel />;
-  if (panel === 'controls') return <ControlsPanel />;
+  if (panel === 'controls') return <Suspense fallback={null}><ControlsPanel /></Suspense>;
   if (panel === 'gear') return <Suspense fallback={null}><GearPanel /></Suspense>;
   return null;
 }

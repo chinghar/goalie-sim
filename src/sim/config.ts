@@ -258,6 +258,7 @@ export const DEFAULT_CONFIG = {
     handMinZ: 0.3,
     handAboveHead: 0.6,
     reactionAimThreshold: 0.08, // ft of aim movement that counts as a reaction
+    cover: { reachFt: 3.6, maxZ: 0.8, maxSpeedFps: 38, commitSeconds: 0.35 },
   },
   shooter: {
     readySeconds: 1.0,
