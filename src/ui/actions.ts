@@ -223,6 +223,13 @@ export function togglePause(): void {
   st.set({ panel: open ? 'pause' : null });
 }
 
+export function openSettings(): void {
+  const st = useStore.getState();
+  if (st.screen !== 'play' || st.challenge?.card || st.embed) return;
+  session.paused = true;
+  st.set({ panel: 'settings' });
+}
+
 export function closePanels(): void {
   session.paused = false;
   useStore.getState().set({ panel: null });
