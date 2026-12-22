@@ -33,7 +33,7 @@ export function attachInput(target: HTMLElement): () => void {
     if (st.screen !== 'play') return;
     if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
     // Tab: back to the scenario creator while facing a play.
-    if (e.code === 'Tab' && session.sim?.scenario.play && !st.prompt) { e.preventDefault(); openEditor(); return; }
+    if (e.code === 'Tab' && session.sim?.scenario.play && !st.prompt && !st.embed) { e.preventDefault(); openEditor(); return; }
     const act = keyAction(st.settings.a11y.keys, e.code);
     const bit = act && BIT[act];
     if (bit) { session.keys |= bit; e.preventDefault(); return; }

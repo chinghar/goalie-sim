@@ -37,6 +37,7 @@ export function Hud() {
   const realGame = useStore((s) => s.realGame);
   const game = useStore((s) => s.game);
   const challenge = useStore((s) => s.challenge);
+  const embed = useStore((s) => s.embed);
   const result = useStore((s) => s.result);
   const speed = playSpeed({ challenge, settings });
   const run = realGame ? activeRun() : null;
@@ -45,7 +46,12 @@ export function Hud() {
       <div className={css.hudTop}>
         <span>
           {/* Re-read each shot (shotCount changes): the running scenario may be a play. */}
-          {game ? <Suspense fallback={null}><Scoreboard /></Suspense> : challenge ? (
+          {embed ? (
+            <>
+              {embed.title} ·{' '}
+              <a className={css.link} href={embed.openUrl} target="_blank" rel="noopener" style={{ pointerEvents: 'auto' }}>Open in Goalie Sim</a>
+            </>
+          ) : game ? <Suspense fallback={null}><Scoreboard /></Suspense> : challenge ? (
             `Challenge · shot ${Math.min(10, challenge.mine.length + (result ? 0 : 1))}/10`
           ) : realGame && run ? (
             <span className={css.scorebug} data-testid="scorebug">{scorebugText(run.game, run.seg, run.mode, realGame.k, (loadSeg(recordKey(run.seg, run.mode)).current ?? lastRun())?.mine ?? [])}</span>
@@ -60,7 +66,7 @@ export function Hud() {
         {speed !== 1 && !replayActive && <span className={css.badge}>{speed}x</span>}
         {replayActive && <span className={css.badge} data-testid="replay-badge">REPLAY</span>}
         {clip === 'rec' && <span className={css.badge} data-testid="clip-rec" style={{ color: '#ff6b6b' }}>● REC</span>}
-        {session.sim?.scenario.play && tutorial === null && !shootout && !realGame && !game && !challenge && (
+        {session.sim?.scenario.play && tutorial === null && !shootout && !realGame && !game && !challenge && !embed && (
           <button type="button" className={css.small} onClick={openEditor} style={{ pointerEvents: 'auto' }}>Edit play (Tab)</button>
         )}
       </div>
@@ -83,7 +89,7 @@ export function Hud() {
         )}
         {device !== 'gamepad' && !touch && <div className={css.keys} data-testid="key-hints">
           <b>Mouse</b> glove / blocker · <b>{kl('left')} {kl('right')}</b> shuffle · <b>{kl('tpush')}</b> T-push · <b>{kl('out')} {kl('in')}</b> out / in · <b>{kl('butterfly')}</b> butterfly ·{' '}
-          <b>{kl('postL')} {kl('postR')}</b> post · <b>{kl('stand')}</b> stand / crouch · <b>{kl('lookDown')}</b> look down · <b>{kl('replay')}</b> replay · <b>{kl('next')}</b> next · <b>Esc</b> pause
+          <b>{kl('postL')} {kl('postR')}</b> post · <b>{kl('stand')}</b> stand / crouch · <b>{kl('lookDown')}</b> look down · <b>{kl('replay')}</b> replay · <b>{kl('next')}</b> next{!embed && <> · <b>Esc</b> pause</>}
         </div>}
         {unbound.length > 0 && !touch && (
           <div className={css.keys} style={{ color: '#ffb454', order: -1 }} role="status" data-testid="unbound-notice">

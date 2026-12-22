@@ -1,5 +1,6 @@
 // Offline play: the page is network first (a new version shows on the next online visit), same-origin files are cache
 // first (their names carry content hashes). Each build gets its own cache; older ones are deleted when it activates.
+const BASE = '__BASE__';
 const CACHE = 'goalie-sim-__BUILD_ID__';
 // The page and code, fetched at install: the first visit loads them before this worker exists.
 const PRECACHE = __PRECACHE__;
@@ -26,10 +27,10 @@ self.addEventListener('fetch', (e) => {
       const cache = await caches.open(CACHE);
       try {
         const res = await fetch(req);
-        if (res.ok) keep(cache, '/', res.clone());
+        if (res.ok) keep(cache, BASE, res.clone());
         return res;
       } catch {
-        return (await cache.match('/')) ?? Response.error();
+        return (await cache.match(BASE)) ?? Response.error();
       }
     })());
     return;

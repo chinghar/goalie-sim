@@ -117,6 +117,7 @@ interface UIState {
   /** Full-game mode: set while a game is on screen. `card` covers the result panel (intermission, shootout start, final); `note` is a line on the result panel. */
   game: { card: GameCard | null; note: string | null } | null;
   challenge: { card: 'intro' | 'end' | null; mine: string } | null;
+  embed: { title: string; openUrl: string; error?: string } | null;
   /** The Daily Shootout shot being faced (practice shots are not recorded), or null outside the shootout. */
   shootout: { day: string; k: number; practice: boolean } | null;
   /** The Real Game Scenarios shot being faced (or the run just finished), or null outside it. */
@@ -183,6 +184,7 @@ export const useStore = create<UIState>()(
       imported: [],
       game: null,
       challenge: null,
+      embed: null,
       shootout: null,
       realGame: null,
       setSettings: (p) => set((s) => ({ settings: { ...s.settings, ...p } })),

@@ -1,7 +1,6 @@
 import { lazy, Suspense, useEffect, useRef } from 'react';
 import { Scene } from '../render/Scene';
 import { applyShare, currentScenario } from './actions';
-import { Editor } from './Editor';
 import { decodeShare } from './playEdit';
 import { Captions } from './CaptionLine';
 import { Calibration } from './Calibration';
@@ -25,11 +24,14 @@ import { Vignette } from './Vignette';
 
 const GameCard = lazy(() => import('./GameUI').then((m) => ({ default: m.GameCard })));
 const ChallengeCard = lazy(() => import('./ChallengeUI').then((m) => ({ default: m.ChallengeCard })));
+const Editor = lazy(() => import('./Editor').then((m) => ({ default: m.Editor })));
 const RealGamesScreen = lazy(() => import('./RealGamesScreen').then((m) => ({ default: m.RealGamesScreen })));
+const IS_EMBED = new URLSearchParams(location.search).get('embed') === '1';
 
 export function App() {
   const screen = useStore((s) => s.screen);
   const panel = useStore((s) => s.panel);
+  const embed = useStore((s) => s.embed);
   const wrap = useRef<HTMLDivElement>(null);
   useEffect(() => attachInput(wrap.current!), []);
   useEffect(() => attachGamepad(), []);
@@ -41,7 +43,11 @@ export function App() {
   }, [colorMode]);
   useEffect(() => {
     const hash = location.hash;
-    if (hash.startsWith('#c=')) {
+    if (IS_EMBED) {
+      void import('./embed').then((m) => m.openEmbed(hash), () => {
+        useStore.getState().set({ screen: 'play', embed: { title: 'Goalie Sim', openUrl: location.origin + location.pathname, error: 'could not load' } });
+      });
+    } else if (hash.startsWith('#c=')) {
       history.replaceState(null, '', location.pathname + location.search);
       void import('./challenge').then((m) => m.openChallengeLink(hash));
     } else {
@@ -60,25 +66,32 @@ export function App() {
       <div className={screen === 'play' ? css.canvasPlay : css.canvas}>
         <Scene />
       </div>
-      {screen === 'menu' && !panel && <Menu />}
+      {screen === 'menu' && !panel && !IS_EMBED && <Menu />}
       {screen === 'play' && (
         <>
           <Vignette />
           <MaskView />
           <Captions />
           <DrillPrompt />
-          <Hud />
+          {!embed?.error && <Hud />}
           <ResultPanel />
           <Suspense fallback={null}><GameCard /></Suspense>
           <Suspense fallback={null}><ChallengeCard /></Suspense>
+          {embed?.error && (
+            <div className={css.panel} data-testid="embed-error">
+              <h2>Goalie Sim</h2>
+              <p className={css.meta}>Couldn't open the embedded scenario: {embed.error}.</p>
+              <a className={css.link} href={embed.openUrl} target="_blank" rel="noopener">Open Goalie Sim</a>
+            </div>
+          )}
           <DrillSummary />
-          <TouchControls />
+          {!embed?.error && <TouchControls />}
           <Tutorial />
         </>
       )}
       {screen === 'calibrate' && <Calibration />}
       {screen === 'stats' && <Stats />}
-      {screen === 'editor' && <Editor />}
+      {screen === 'editor' && <Suspense fallback={null}><Editor /></Suspense>}
       {screen === 'shootout' && <ShootoutScreen />}
       {screen === 'realgames' && <Suspense fallback={null}><RealGamesScreen /></Suspense>}
       {panel && <Panels />}
