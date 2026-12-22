@@ -1,7 +1,10 @@
 import { DEFAULT_CONFIG, DT, PART_COUNT } from './config';
 import { dcos, dsin } from './math';
 import { goalieEye } from './goalie';
+import { skaterAt } from './shot';
 import type { Sim } from './sim';
+
+const skaterTmp = new Float64Array(4);
 
 // Flat render snapshot. The renderer keeps two and blends them, without allocating.
 export const S_PUCK = 0; // x y z
@@ -78,18 +81,20 @@ export function writeSnapshot(sim: Sim, b: Float64Array): void {
     const o = S_SKATERS + i * SKATER_FIELDS;
     const k = i < sh.skaters.length ? sh.skaters[i] : null;
     if (!k) { b[o + 4] = 0; continue; }
-    b[o] = k.x; b[o + 1] = k.y; b[o + 2] = k.faceCos; b[o + 3] = k.faceSin;
+    skaterAt(k, t, pk.x, pk.y, skaterTmp);
+    const sx = skaterTmp[0]!, sy = skaterTmp[1]!, fc = skaterTmp[2]!, fs = skaterTmp[3]!;
+    b[o] = sx; b[o + 1] = sy; b[o + 2] = fc; b[o + 3] = fs;
     b[o + 4] = ROLE_CODE[k.role];
     // Passer: the pass swing around the pass tick. Others: 0 before release, then 1.
     const passTick = sh.releaseTick - sh.passTicks;
     const anim = k.role === 'passer' ? (t - passTick + 30) / 60 : (t - sh.releaseTick) / 30;
     b[o + 5] = anim < 0 ? 0 : anim > 1 ? 1 : anim;
-    if (sh.blade && (k.role === 'tip' || k.role === 'defender') && (k.x - sh.blade.x) * (k.x - sh.blade.x) + (k.y - sh.blade.y) * (k.y - sh.blade.y) < 36) {
+    if (sh.blade && (k.role === 'tip' || k.role === 'defender') && t >= sh.releaseTick - 36 && (sx - sh.blade.x) * (sx - sh.blade.x) + (sy - sh.blade.y) * (sy - sh.blade.y) < 36) {
       b[o + 6] = sh.blade.x; b[o + 7] = sh.blade.y; b[o + 8] = sh.blade.z;
-    } else if (k.role === 'passer' && sh.oneTimer && (k.x - sh.start.x) * (k.x - sh.start.x) + (k.y - sh.start.y) * (k.y - sh.start.y) < 36) {
+    } else if (k.role === 'passer' && sh.oneTimer && t >= passTick - 30 && t <= passTick + 30 && (sx - sh.start.x) * (sx - sh.start.x) + (sy - sh.start.y) * (sy - sh.start.y) < 36) {
       b[o + 6] = sh.start.x; b[o + 7] = sh.start.y; b[o + 8] = 0.05 + 1.5 * b[o + 5] * b[o + 5];
     } else {
-      b[o + 6] = k.x + k.faceCos * 1.8; b[o + 7] = k.y + k.faceSin * 1.8; b[o + 8] = 0.05;
+      b[o + 6] = sx + fc * 1.8; b[o + 7] = sy + fs * 1.8; b[o + 8] = 0.05;
     }
   }
 }
