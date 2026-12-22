@@ -59,6 +59,8 @@ class Session {
   view = new Float64Array(S_SIZE);
   /** The drawn first-person eye: `view`'s eye, smoothed when steady camera is on. */
   camEye = new Float64Array(3);
+  /** Experimental webcam head tracking offset (written in-place, read by CameraRig with zero allocations). */
+  head = { active: false, leanY: 0, leanZ: 0, yaw: 0, pitch: 0 };
   /** Tangent of half the first-person vertical field of view. */
   tanHalfV = Math.tan((FP_FOV * Math.PI) / 360);
   private fovDeg = FP_FOV;

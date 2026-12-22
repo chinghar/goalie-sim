@@ -42,6 +42,8 @@ export interface Settings {
   trackpadReach: number;
   /** Mask view: out-of-focus cage bars and mask rim over the goalie camera. */
   maskView: boolean;
+  /** Experimental webcam head tracking strength (0.3..1). Active state itself is never persisted. */
+  headTrackStrength: number;
   /** Gear designer: colours of the player's pads, glove, blocker, mask and chest (palette keys). */
   gear: GearSetting;
   challengeName: string;
@@ -118,6 +120,9 @@ interface UIState {
   game: { card: GameCard | null; note: string | null } | null;
   challenge: { card: 'intro' | 'end' | null; mine: string } | null;
   embed: { title: string; openUrl: string; error?: string } | null;
+  /** Experimental webcam head tracking runtime state (never persisted). */
+  headTrack: 'off' | 'starting' | 'on';
+  headTrackError: string | null;
   /** The Daily Shootout shot being faced (practice shots are not recorded), or null outside the shootout. */
   shootout: { day: string; k: number; practice: boolean } | null;
   /** The Real Game Scenarios shot being faced (or the run just finished), or null outside it. */
@@ -152,6 +157,7 @@ export const useStore = create<UIState>()(
         trackpadAim: false,
         trackpadReach: 0.5,
         maskView: false,
+        headTrackStrength: 0.7,
         gear: { ...GEAR_CLASSIC },
         challengeName: '',
         a11y: defaultA11y(prefersReduce()),
@@ -185,6 +191,8 @@ export const useStore = create<UIState>()(
       game: null,
       challenge: null,
       embed: null,
+      headTrack: 'off',
+      headTrackError: null,
       shootout: null,
       realGame: null,
       setSettings: (p) => set((s) => ({ settings: { ...s.settings, ...p } })),
@@ -215,6 +223,7 @@ export const useStore = create<UIState>()(
           trackpadAim: typeof ps?.trackpadAim === 'boolean' ? ps.trackpadAim : cur.settings.trackpadAim,
           trackpadReach: ok(ps?.trackpadReach, 0.3, 1) ? ps!.trackpadReach : cur.settings.trackpadReach,
           maskView: typeof ps?.maskView === 'boolean' ? ps.maskView : cur.settings.maskView,
+          headTrackStrength: ok(ps?.headTrackStrength, 0.3, 1) ? ps!.headTrackStrength : cur.settings.headTrackStrength,
           level: LEVELS.includes(ps?.level as Level) ? ps!.level : cur.settings.level,
           gear: sanitizeGear(ps?.gear),
           challengeName: typeof ps?.challengeName === 'string' ? ps.challengeName : cur.settings.challengeName,

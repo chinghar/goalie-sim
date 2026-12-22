@@ -12,6 +12,7 @@ import { session } from './session';
 import { useStore } from './store';
 
 const GearPanel = lazy(() => import('./GearPanel').then((m) => ({ default: m.GearPanel })));
+const ht = () => import('./headTrack');
 const COLOR_MODES = [['standard', 'Standard'], ['redGreen', 'Red-green'], ['blueYellow', 'Blue-yellow']] as const;
 const ON_OFF = [['on', 'On'], ['off', 'Off']] as const;
 const ARENAS = [['pro', 'Pro'], ['barn', 'Barn'], ['practice', 'Practice'], ['night', 'Night'], ['rotate', 'Rotate']] as const;
@@ -55,6 +56,8 @@ function Pause() {
 
 function SettingsPanel() {
   const s = useStore((st) => st.settings);
+  const headTrack = useStore((st) => st.headTrack);
+  const headTrackError = useStore((st) => st.headTrackError);
   const setSettings = useStore((st) => st.setSettings);
   const set = useStore((st) => st.set);
   const setA11y = useStore((st) => st.setA11y);
@@ -133,6 +136,26 @@ function SettingsPanel() {
         <Segmented value={s.maskView ? 'on' : 'off'} options={ON_OFF} onChange={(v) => setSettings({ maskView: v === 'on' })} />
       </div>
       <p className={css.note}>Out-of-focus cage bars, as seen through a goalie mask. The middle stays clear.</p>
+      <div className={css.row}>
+        <span className={css.label}>Head tracking (experimental)</span>
+        <Segmented
+          value={headTrack === 'off' ? 'off' : 'on'}
+          options={ON_OFF}
+          onChange={(v) => void ht().then((m) => (v === 'on' ? m.startHeadTrack() : m.stopHeadTrack()))}
+        />
+      </div>
+      {headTrack === 'on' && (
+        <>
+          <div className={css.field}>
+            <span className={css.label}>Head tracking strength: {Math.round(s.headTrackStrength * 100)}%</span>
+            <input type="range" min={30} max={100} step={5} value={Math.round(s.headTrackStrength * 100)}
+              onChange={(e) => setSettings({ headTrackStrength: Number(e.target.value) / 100 })} aria-label="Head tracking strength" />
+          </div>
+          <button type="button" className={css.secondary} onClick={() => void ht().then((m) => m.recenterHead())}>Recenter head</button>
+        </>
+      )}
+      {headTrackError && <p className={css.notice} role="status">{headTrackError}</p>}
+      <p className={css.note}>Webcam look &amp; lean to peek around screens. Runs locally in your browser; camera stops when turned off.</p>
       <div className={css.row}>
         <span className={css.label}>Steady camera</span>
         <Segmented value={s.a11y.steadyCamera ? 'on' : 'off'} options={ON_OFF} onChange={(v) => setA11y({ steadyCamera: v === 'on' })} />
