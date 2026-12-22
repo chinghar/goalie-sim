@@ -1,4 +1,4 @@
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, useEffect, useRef } from 'react';
 import { nextShot, openEditor, startTutorial } from './actions';
 import css from './app.module.css';
 import { ModeSelect } from './DrillUI';
@@ -17,6 +17,11 @@ export function Menu() {
   const notice = useStore((s) => s.notice);
   const vrSupported = useStore((s) => s.vrSupported);
   const vrError = useStore((s) => s.vrError);
+  const vrMod = useRef<{ enterVr: () => Promise<void> } | null>(null);
+  // Preload the tiny vr chunk only when a VR headset is supported so click keeps user activation.
+  useEffect(() => {
+    if (vrSupported) void vr().then((m) => { vrMod.current = m; });
+  }, [vrSupported]);
   const change = (p: Parameters<typeof setSettings>[0]) => {
     setSettings(p);
     session.preview(currentScenario());
@@ -29,7 +34,7 @@ export function Menu() {
         Face a shot
       </button>
       {vrSupported && (
-        <button type="button" className={css.secondary} onClick={() => void vr().then((m) => m.enterVr())}>
+        <button type="button" className={css.secondary} onClick={() => void (vrMod.current ? vrMod.current.enterVr() : vr().then((m) => m.enterVr()))}>
           Enter VR
         </button>
       )}
