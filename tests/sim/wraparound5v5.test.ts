@@ -40,8 +40,9 @@ test('wraparound play is saveable when holding POST_R', () => {
 test('5v5 presence on non-breakaway presets and plays; breakaway & shootout stay 1-on-0', () => {
   for (const preset of ['point', 'slot', 'oneTimer'] as const) {
     const shot = resolveShot(DEFAULT_CONFIG, makeScenario(preset, 'medium'), createRng(7));
-    expect(shot.skaters.length).toBeGreaterThanOrEqual(7);
-    expect(shot.skaters.some((s) => s.role === 'defender')).toBe(true);
+    expect(shot.play).not.toBeNull();
+    expect(shot.play!.n).toBe(10);
+    expect(shot.play!.teams.filter((t) => t === 'def')).toHaveLength(5);
   }
   const brk = resolveShot(DEFAULT_CONFIG, makeScenario('breakaway', 'medium'), createRng(7));
   expect(brk.skaters).toHaveLength(0);

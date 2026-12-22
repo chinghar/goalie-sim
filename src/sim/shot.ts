@@ -1,3 +1,4 @@
+import { compileAi5v5 } from './ai5v5';
 import { DT, MPH_TO_FPS, NET, PUCK, RINK, TICK_HZ, type PuckMotion, type ShotType, type SimConfig, type Traffic } from './config';
 import { clamp, datan2, dcos, dexp, dsin, PI, TWO_PI } from './math';
 import { compilePlay, screened, type CompiledPlay, type Tendency } from './play';
@@ -275,8 +276,109 @@ function resolvePlayShot(cfg: SimConfig, sc: Scenario, rng: Rng): ResolvedShot {
   };
 }
 
+/** Coordinated 5v5 offensive-zone possession: live steering, passes, rotations, and net-front traffic. */
+function resolveAi5v5Shot(cfg: SimConfig, sc: Scenario, rng: Rng): ResolvedShot {
+  const { play: cp } = compileAi5v5(cfg, sc.preset, sc.difficulty, rng, sc.shotType);
+  const diff = cfg.difficulty[sc.difficulty];
+  const lv = cfg.level[sc.level ?? 'pro'];
+  const T = cfg.traffic;
+
+  const rSpeedU = nextFloat(rng);
+  const rTarget = sampleTarget(rng, diff.target);
+  const aimNoise = diff.aimNoise + lv.aimSpreadFt;
+  const noiseY = range(rng, -aimNoise, aimNoise);
+  const noiseZ = range(rng, -aimNoise, aimNoise);
+  const rTrafficU = nextFloat(rng), rTrafficKind = nextFloat(rng), rMotionU = nextFloat(rng), rWobP = nextFloat(rng);
+  const rPos = nextFloat(rng), rRedirY = nextFloat(rng) * 2 - 1, rRedirZ = nextFloat(rng) * 2 - 1;
+
+  const type = cp.type;
+  const t = cfg.shots[type];
+  const handedness = sc.handedness ?? cp.hands[cp.shooter]!;
+  const speedMph = clamp(sc.speedMph ?? (t.minMph + (t.maxMph - t.minMph) * rSpeedU) * diff.speedScale * lv.speedScale, cfg.minMph, cfg.maxMph);
+  const release = cp.release;
+  const target = sc.target ?? { y: rTarget.y + noiseY, z: Math.max(0.1, rTarget.z + noiseZ) };
+  const mc = T.motionChance[sc.difficulty];
+  const puckMotion: PuckMotion = sc.puckMotion ?? (rMotionU < mc[0] ? 'wobble' : rMotionU < mc[0] + mc[1] ? 'knuckle' : 'clean');
+  const forehand = type === 'backhand' ? -1 : 1;
+  const spin = (handedness === 'R' ? -1 : 1) * forehand * cfg.spin[type];
+  const motion = cfg.puckMotion[puckMotion];
+  const wob = { amp: motion.amp, w: motion.w, p: rWobP * TWO_PI };
+
+  const gx = RINK.goalLineX;
+  const fc = face(release.x, release.y, gx, 0);
+  const launch = solveLaunch(cfg, release.x, release.y, target.y, target.z, speedMph * MPH_TO_FPS, spin);
+
+  // Net-front screen, tip, or deflection on top of the 5v5 possession.
+  let traffic: Traffic = 'none';
+  let blade: ResolvedShot['blade'] = null;
+  let redirect: ResolvedShot['redirect'] = null;
+  if (rTrafficU < T.chance[sc.difficulty]) {
+    traffic = rTrafficKind < T.weights.screen ? 'screen' : rTrafficKind < T.weights.screen + T.weights.tip ? 'tip' : 'deflection';
+  }
+  if (traffic === 'tip' || traffic === 'deflection') {
+    const bx = traffic === 'tip'
+      ? gx - (T.tipDist[0] + (T.tipDist[1] - T.tipDist[0]) * rPos)
+      : release.x + (gx - release.x) * (T.deflectFrac[0] + (T.deflectFrac[1] - T.deflectFrac[0]) * rPos);
+    const p = pathAt(cfg, release.x, release.y, launch, spin, bx);
+    if (p && p.z < 4.5 && bx > release.x + 3 && bx < gx - 2) {
+      blade = { x: bx, y: p.y, z: p.z, ux: -p.dy, uy: p.dx };
+      redirect = traffic === 'tip'
+        ? { y: target.y + rRedirY * T.tipNoise, z: clamp(target.z + rRedirZ * T.tipNoise, 0.1, 3.8), keep: T.tipSpeedKeep }
+        : { y: target.y + rRedirY * T.deflectNoise[0], z: clamp(target.z + 0.5 + rRedirZ * T.deflectNoise[1], 0.1, 5), keep: T.deflectSpeedKeep };
+    } else {
+      traffic = 'none';
+    }
+  }
+  if (traffic === 'none' || traffic === 'screen') {
+    traffic = screened(cfg, cp) ? 'screen' : 'none';
+  }
+
+  let pk: Puck;
+  if (blade && redirect) {
+    const v = new Float64Array(3);
+    redirectVelocity(cfg, blade.x, blade.y, blade.z, speedMph * MPH_TO_FPS * redirect.keep, redirect.y, redirect.z, v);
+    pk = makePuck(blade.x, blade.y);
+    pk.z = blade.z;
+    launchPuck(pk, v[0]!, v[1]!, v[2]!);
+    if (blade.z > PUCK_REST_Z + 1e-6) pk.onIce = false;
+  } else {
+    pk = makePuck(release.x, release.y);
+    launchPuck(pk, launch.vx, launch.vy, launch.vz, spin, wob.amp, wob.w, wob.p, cfg.puckMotion.vertFrac);
+  }
+  const cross = ghostFly(cfg, pk);
+
+  const releaseTick = cp.releaseTick;
+  const windupTicks = Math.min(releaseTick, Math.round(t.windup * diff.windupScale * lv.windupScale * TICK_HZ));
+  const ddx = gx - release.x, ddy = release.y < 0 ? -release.y : release.y;
+  const distanceFt = Math.sqrt(ddx * ddx + ddy * ddy);
+  const angleDeg = (datan2(ddy, ddx < 0.01 ? 0.01 : ddx) * 180) / PI;
+  const oneTimer = cp.oneTimer;
+  return {
+    type, handedness, speedMph,
+    start: { x: cp.puck[0]!, y: cp.puck[1]! },
+    release: { x: release.x, y: release.y },
+    target: { y: target.y, z: target.z },
+    faceCos: fc.c, faceSin: fc.s,
+    launch, spin, puckMotion, wob, traffic, oneTimer,
+    passTicks: 0,
+    skaters: [],
+    blade,
+    redirect,
+    readyTicks: 0,
+    approachTicks: releaseTick - windupTicks,
+    windupTicks,
+    releaseTick,
+    predicted: cross ? { y: cross.y, z: cross.z } : null,
+    distanceFt,
+    angleDeg,
+    xg: expectedGoal(cfg, { distanceFt, angleDeg, speedMph, type, traffic, puckMotion, oneTimer }),
+    play: cp,
+  };
+}
+
 export function resolveShot(cfg: SimConfig, sc: Scenario, rng: Rng): ResolvedShot {
   if (sc.play) return resolvePlayShot(cfg, sc, rng);
+  if (!sc.release && sc.traffic == null && sc.preset !== 'breakaway') return resolveAi5v5Shot(cfg, sc, rng);
   const preset = cfg.presets[sc.preset];
   const diff = cfg.difficulty[sc.difficulty];
   const lv = cfg.level[sc.level ?? 'pro'];
