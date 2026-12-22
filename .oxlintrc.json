@@ -8,5 +8,5 @@
     // react-three-fiber mutates three.js objects (camera, meshes) in useFrame by design.
     "react/immutability": "off"
   },
-  "ignorePatterns": ["dist", "test-results", "playwright-report"]
+  "ignorePatterns": ["dist", "test-results", "playwright-report", ".agents"]
 }
