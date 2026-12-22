@@ -128,7 +128,12 @@ const ARENAS: Record<ArenaId, ArenaPreset> = {
 };
 
 /** Rendering tuning values (colors, counts). Simulation tuning stays in src/sim/config.ts. */
-export const LOOK = { ...BASE, arenas: ARENAS };
+export const LOOK = {
+  ...BASE,
+  arenas: ARENAS,
+  /** Experimental webcam head tracking: camera-only eye lean (ft) and look angle (rad). */
+  headTrack: { maxLeanFt: 0.45, maxDropFt: 0.25, maxYawRad: 0.22, maxPitchRad: 0.14, deadzone: 0.04, smooth: 0.22, lostDecay: 0.12 },
+};
 
 // Gear designer: generic palette and original preset designs for the player's goalie gear. Settings store keys only.
 export const GEAR_PALETTE = {
