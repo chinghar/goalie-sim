@@ -17,6 +17,7 @@ let video: HTMLVideoElement | null = null;
 let timer: number | null = null;
 let busy = false;
 let detector: NativeFaceDetector | null = null;
+let onTrackEnded: (() => void) | null = null;
 
 function clearHead(): void {
   session.head.active = false;
@@ -28,7 +29,14 @@ function clearHead(): void {
 
 function cleanup(): void {
   if (timer !== null) { clearInterval(timer); timer = null; }
-  if (stream) { for (const t of stream.getTracks()) t.stop(); stream = null; }
+  if (stream) {
+    for (const t of stream.getTracks()) {
+      if (onTrackEnded) t.removeEventListener('ended', onTrackEnded);
+      t.stop();
+    }
+    stream = null;
+  }
+  onTrackEnded = null;
   if (video) { video.srcObject = null; video = null; }
   busy = false;
   detector = null;
@@ -45,9 +53,10 @@ function errorMessage(err: unknown): string {
 }
 
 export async function startHeadTrack(): Promise<void> {
+  const st = useStore.getState();
+  if (st.headTrack !== 'off') return;
   const id = ++token;
   cleanup();
-  const st = useStore.getState();
   if (!navigator.mediaDevices?.getUserMedia) {
     st.set({ headTrack: 'off', headTrackError: 'Webcam access is not available in this browser.' });
     return;
@@ -62,14 +71,26 @@ export async function startHeadTrack(): Promise<void> {
   }
   if (token !== id) { for (const t of s.getTracks()) t.stop(); return; }
 
-  stream = s;
   const v = document.createElement('video');
   v.muted = true;
   v.playsInline = true;
   v.srcObject = s;
-  video = v;
   try { await v.play(); } catch { /* autoplay policies ignore muted playsInline, but continue if frames arrive */ }
-  if (token !== id) { cleanup(); return; }
+  if (token !== id) {
+    for (const t of s.getTracks()) t.stop();
+    v.srcObject = null;
+    return;
+  }
+
+  stream = s;
+  video = v;
+  onTrackEnded = () => {
+    if (token !== id) return;
+    token++;
+    cleanup();
+    useStore.getState().set({ headTrack: 'off', headTrackError: 'Webcam disconnected.' });
+  };
+  for (const t of s.getVideoTracks()) t.addEventListener('ended', onTrackEnded);
 
   const canvas = document.createElement('canvas');
   canvas.width = W;
@@ -100,7 +121,7 @@ export async function startHeadTrack(): Promise<void> {
           detector = null; // native detector failed: fall back to skin-centroid
         }
       }
-      if (!pt) {
+      if (!detector) {
         ctx.drawImage(video, 0, 0, W, H);
         pt = findFaceCenter(ctx.getImageData(0, 0, W, H).data, W, H);
       }
@@ -110,6 +131,8 @@ export async function startHeadTrack(): Promise<void> {
       session.head.leanZ = out.leanZ;
       session.head.yaw = out.yaw;
       session.head.pitch = out.pitch;
+    } catch {
+      // Ignore transient frame-read errors while the stream settles.
     } finally {
       busy = false;
     }

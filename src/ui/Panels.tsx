@@ -141,7 +141,10 @@ function SettingsPanel() {
         <Segmented
           value={headTrack === 'off' ? 'off' : 'on'}
           options={ON_OFF}
-          onChange={(v) => void ht().then((m) => (v === 'on' ? m.startHeadTrack() : m.stopHeadTrack()))}
+          onChange={(v) => {
+            if ((v === 'on') === (headTrack !== 'off')) return;
+            void ht().then((m) => (v === 'on' ? m.startHeadTrack() : m.stopHeadTrack()));
+          }}
         />
       </div>
       {headTrack === 'on' && (

@@ -22,11 +22,13 @@ export function CameraRig() {
     }
     if (mode === 'goalie') {
       const e = session.camEye; // view's eye, smoothed when steady camera is on
+      const a = v[S_GOALIE + 2];
       const h = !st.replayActive && session.head.active ? session.head : null;
-      toThree(e[0], e[1] + (h ? h.leanY : 0), e[2] + (h ? h.leanZ : 0), camera.position);
+      // Goalie's local right vector in sim coords is (-sin(a), cos(a)).
+      toThree(e[0] - (h ? Math.sin(a) * h.leanY : 0), e[1] + (h ? Math.cos(a) * h.leanY : 0), e[2] + (h ? h.leanZ : 0), camera.position);
       camera.rotation.order = 'YXZ';
       // Sim facing angle is PI + alpha; a Three camera looks down -Z, so subtract PI/2.
-      camera.rotation.set(-(FP_PITCH + v[S_LOOK]) + (h ? h.pitch : 0), Math.PI + v[S_GOALIE + 2] - Math.PI / 2 + (h ? h.yaw : 0), 0);
+      camera.rotation.set(-(FP_PITCH + v[S_LOOK]) + (h ? h.pitch : 0), Math.PI + a - Math.PI / 2 + (h ? h.yaw : 0), 0);
       return;
     }
     if (mode === 'puck') {
