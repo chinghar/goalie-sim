@@ -4,7 +4,7 @@ First-person hockey goalie simulator in the browser. See `docs/FEATURES.md` (all
 
 ## Current milestone
 
-Milestone 6 part 18: Dynamic 5v5 skater movement & post-release follow-through (approved 2026-12-22), built client-only: no backend, database or login (owner's decision). Milestones 1-5 and Milestone 6 parts 1-17 are built. Do not start any later part of Milestone 6 without the owner's approval.
+Milestone 6 part 19: Coordinated 5v5 offensive-zone AI positioning, steering, passing & rotations (approved 2026-12-22), built client-only: no backend, database or login (owner's decision). Milestones 1-5 and Milestone 6 parts 1-18 are built. Do not start any later part of Milestone 6 without the owner's approval.
 
 ## Critical rules
 
