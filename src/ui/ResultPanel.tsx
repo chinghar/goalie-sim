@@ -74,7 +74,7 @@ export function ResultPanel() {
         </p>
       )}
       <div className={css.btns}>
-        <button type="button" className={css.secondary} onClick={replay}>Replay{keyHint(keys, 'replay')}</button>
+        <button type="button" className={css.secondary} onClick={replay}>Replay{touch ? '' : keyHint(keys, 'replay')}</button>
         {CAN_CLIP && !embed && <button type="button" className={css.secondary} disabled={clip === 'rec'} onClick={() => void clipModule().then((m) => m.saveClip())}>Save clip</button>}
         {clip === 'ready' && clipFile && (
           <>
@@ -83,7 +83,7 @@ export function ResultPanel() {
             <button type="button" className={css.secondary} onClick={() => void clipModule().then((m) => m.downloadClip())}>Download clip</button>
           </>
         )}
-        <button type="button" className={css.secondary} onClick={() => nextShot()}>{(embed ? 'Try again' : game || challenge ? 'Next shot' : shootout ? 'Back to shootout' : realGame ? (isLastTurn(result) ? 'See result' : 'Next shot') : 'Next') + keyHint(keys, 'next')}</button>
+        <button type="button" className={css.primary} onClick={() => nextShot()}>{(embed ? 'Try again' : game || challenge ? 'Next shot' : shootout ? 'Back to shootout' : realGame ? (isLastTurn(result) ? 'See result' : 'Next shot') : 'Next') + (touch ? '' : keyHint(keys, 'next'))}</button>
       </div>
     </div>
   );

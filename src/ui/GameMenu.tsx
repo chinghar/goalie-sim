@@ -12,23 +12,23 @@ export function GameMenu() {
   return (
     <>
       {saved.current ? (
-        <div className={css.row}>
+        <div className={`${css.row} ${css.modeSpan}`} style={{ marginTop: 0 }}>
           <button type="button" className={css.secondary} onClick={() => void fg().then((m) => m.continueGame())}>{continueLabel(saved.current.summary)}</button>
           <button type="button" className={css.secondary} onClick={() => setAsk(true)}>New game</button>
         </div>
       ) : (
         <button type="button" className={css.secondary} onClick={() => void fg().then((m) => m.startGame())}>Full game</button>
       )}
+      <button type="button" className={css.secondary} onClick={() => void ch().then((m) => m.startChallenge())}>Challenge a friend</button>
       {ask && (
-        <p className={css.meta}>
+        <p className={`${css.meta} ${css.modeSpan}`}>
           Abandon the game in progress? It counts as a loss.{' '}
           <button type="button" className={css.link} onClick={() => void fg().then((m) => m.newGameOver())}>Yes</button>{' '}
           <button type="button" className={css.link} onClick={() => setAsk(false)}>No</button>
         </p>
       )}
-      {droppedThisVisit() && <p className={css.notice} role="status">Your saved game was from an older version and was removed.</p>}
-      {saved.record.wins + saved.record.losses > 0 && <p className={css.meta}>Games: {saved.record.wins}–{saved.record.losses}</p>}
-      <button type="button" className={css.secondary} onClick={() => void ch().then((m) => m.startChallenge())}>Challenge a friend</button>
+      {droppedThisVisit() && <p className={`${css.notice} ${css.modeSpan}`} role="status">Your saved game was from an older version and was removed.</p>}
+      {saved.record.wins + saved.record.losses > 0 && <p className={`${css.meta} ${css.modeSpan}`} style={{ margin: 0 }}>Games: {saved.record.wins}–{saved.record.losses}</p>}
     </>
   );
 }

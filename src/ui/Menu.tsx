@@ -39,19 +39,21 @@ export function Menu() {
         </button>
       )}
       {vrError && <p className={css.notice} role="status">{vrError}</p>}
-      <Suspense fallback={null}><GameMenu /></Suspense>
-      <button type="button" className={css.secondary} onClick={() => set({ screen: 'shootout', panel: null })}>
-        Daily Shootout
-      </button>
-      <button type="button" className={css.secondary} onClick={() => set({ screen: 'realgames', panel: null })}>
-        Real games
-      </button>
-      <button type="button" className={css.secondary} onClick={startTutorial}>
-        Controls tutorial (under 60 s)
-      </button>
-      <button type="button" className={css.secondary} onClick={openEditor}>
-        Scenario creator
-      </button>
+      <div className={css.modeGrid}>
+        <Suspense fallback={null}><GameMenu /></Suspense>
+        <button type="button" className={css.secondary} onClick={() => set({ screen: 'shootout', panel: null })}>
+          Daily Shootout
+        </button>
+        <button type="button" className={css.secondary} onClick={() => set({ screen: 'realgames', panel: null })}>
+          Real games
+        </button>
+        <button type="button" className={css.secondary} onClick={startTutorial}>
+          Controls tutorial
+        </button>
+        <button type="button" className={css.secondary} onClick={openEditor}>
+          Scenario creator
+        </button>
+      </div>
       <ModeSelect />
       <div className={css.row}>
         <span className={css.label}>Shot</span>
