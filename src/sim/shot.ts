@@ -7,13 +7,53 @@ import type { Scenario } from './scenario';
 
 export type SkaterRole = 'screen' | 'tip' | 'passer' | 'defender';
 
-/** Another skater, standing still for the shot. Faces (faceCos, faceSin). */
+/** Another skater with deterministic pre-release skating and post-release glide. */
 export interface Skater {
   role: SkaterRole;
   x: number;
   y: number;
   faceCos: number;
   faceSin: number;
+  startX: number;
+  startY: number;
+  arriveTick: number;
+  vxAfter: number;
+  vyAfter: number;
+}
+
+const GLIDE_S = 0.8;
+
+/** Deterministic skater pose at tick `t` (writes x, y, faceCos, faceSin into `out[0..3]`). */
+export function skaterAt(k: Skater, t: number, pkX: number, pkY: number, out: Float64Array): void {
+  const arrive = k.arriveTick > 0 ? k.arriveTick : 1;
+  let x: number, y: number;
+  if (t <= arrive) {
+    const u = clamp(t / arrive, 0, 1);
+    const u2 = u * u, u3 = u2 * u;
+    const h00 = 1 - 3 * u2 + 2 * u3;
+    const h10 = 3 * u2 - 2 * u3;
+    const h11 = u3 - u2;
+    const T = arrive * DT;
+    x = h00 * k.startX + h10 * k.x + h11 * k.vxAfter * T;
+    y = h00 * k.startY + h10 * k.y + h11 * k.vyAfter * T;
+  } else {
+    const dt = Math.min(GLIDE_S, (t - arrive) * DT);
+    const s = dt - (0.5 * dt * dt) / GLIDE_S;
+    const maxX = Math.max(k.x, RINK.goalLineX - 5.5);
+    x = clamp(k.x + k.vxAfter * s, 25, maxX);
+    y = clamp(k.y + k.vyAfter * s, -RINK.halfWidth + 2, RINK.halfWidth - 2);
+  }
+  const dx = pkX - x, dy = pkY - y;
+  const d = Math.sqrt(dx * dx + dy * dy);
+  out[0] = x;
+  out[1] = y;
+  if (d > 1) {
+    out[2] = dx / d;
+    out[3] = dy / d;
+  } else {
+    out[2] = k.faceCos;
+    out[3] = k.faceSin;
+  }
 }
 
 export interface ResolvedShot {
@@ -303,13 +343,19 @@ export function resolveShot(cfg: SimConfig, sc: Scenario, rng: Rng): ResolvedSho
 
   const launch = solveLaunch(cfg, release.x, release.y, target.y, target.z, speedMph * MPH_TO_FPS, spin);
 
-  // Traffic placement along the shot's path.
+  // Traffic placement along the shot's path (each skater skates into position and glides after release).
   const skaters: Skater[] = [];
   let blade: ResolvedShot['blade'] = null;
   let redirect: ResolvedShot['redirect'] = null;
+  const passTick = releaseTick - passTicks;
   if (oneTimer) {
     const f = face(start.x, start.y, release.x, release.y);
-    skaters.push({ role: 'passer', x: start.x - f.c * 1.7, y: start.y - f.s * 1.7, faceCos: f.c, faceSin: f.s });
+    const px = start.x - f.c * 1.7, py = start.y - f.s * 1.7;
+    skaters.push({
+      role: 'passer', x: px, y: py, faceCos: f.c, faceSin: f.s,
+      startX: clamp(px - 5, 30, gx - 5), startY: clamp(py + (py >= 0 ? 3 : -3), -RINK.halfWidth + 3, RINK.halfWidth - 3),
+      arriveTick: passTick > 0 ? passTick : releaseTick, vxAfter: 1.5, vyAfter: 0,
+    });
   }
   const clearance = T.bodyRadius + PUCK.radius + T.screenGap;
   if (traffic === 'screen') {
@@ -319,8 +365,13 @@ export function resolveShot(cfg: SimConfig, sc: Scenario, rng: Rng): ResolvedSho
       // Between the shot path and the goalie's line of sight to the release point.
       const eyeY = release.y * (1 - (sx - release.x) / (gx - cfg.goalie.startDepth - release.x));
       const s = eyeY > p.y + 0.05 ? 1 : eyeY < p.y - 0.05 ? -1 : rSide < 0.5 ? -1 : 1;
+      const syPos = p.y + s * clearance;
       const f = face(sx, p.y, release.x, release.y);
-      skaters.push({ role: 'screen', x: sx, y: p.y + s * clearance, faceCos: f.c, faceSin: f.s });
+      skaters.push({
+        role: 'screen', x: sx, y: syPos, faceCos: f.c, faceSin: f.s,
+        startX: clamp(sx - 5.5, 35, gx - 6), startY: clamp(syPos - s * 5.5, -RINK.halfWidth + 3, RINK.halfWidth - 3),
+        arriveTick: releaseTick, vxAfter: 2.5, vyAfter: s * 1.5,
+      });
     }
   } else if (traffic === 'tip' || traffic === 'deflection') {
     const bx = traffic === 'tip'
@@ -331,8 +382,13 @@ export function resolveShot(cfg: SimConfig, sc: Scenario, rng: Rng): ResolvedSho
       blade = { x: bx, y: p.y, z: p.z, ux: -p.dy, uy: p.dx };
       // Body behind the blade, on the side away from the incoming puck.
       const s = release.y > p.y ? -1 : 1;
+      const ky = p.y + s * 1.4, kx = bx - 1.0;
       const f = face(bx, p.y, release.x, release.y);
-      skaters.push({ role: traffic === 'tip' ? 'tip' : 'defender', x: bx - 1.0, y: p.y + s * 1.4, faceCos: f.c, faceSin: f.s });
+      skaters.push({
+        role: traffic === 'tip' ? 'tip' : 'defender', x: kx, y: ky, faceCos: f.c, faceSin: f.s,
+        startX: clamp(kx - 5, 35, gx - 6), startY: clamp(ky + s * 5, -RINK.halfWidth + 3, RINK.halfWidth - 3),
+        arriveTick: releaseTick, vxAfter: traffic === 'tip' ? 3 : 2, vyAfter: -s * 1.2,
+      });
       redirect = traffic === 'tip'
         ? { y: target.y + rRedirY * T.tipNoise, z: clamp(target.z + rRedirZ * T.tipNoise, 0.1, 3.8), keep: T.tipSpeedKeep }
         : { y: target.y + rRedirY * T.deflectNoise[0], z: clamp(target.z + 0.5 + rRedirZ * T.deflectNoise[1], 0.1, 5), keep: T.deflectSpeedKeep };
@@ -343,20 +399,22 @@ export function resolveShot(cfg: SimConfig, sc: Scenario, rng: Rng): ResolvedSho
   if ((traffic === 'tip' || traffic === 'deflection') && !blade) traffic = 'none';
   if (traffic === 'screen' && skaters.every((k) => k.role !== 'screen')) traffic = 'none';
 
-  // Realistic 5v5 zone presence on non-breakaway presets (up to 9 other skaters: 4 teammates + 5 defenders).
-  // Kept well clear of the shot corridor so ambient skaters never accidentally block clean shots.
+  // Realistic dynamic 5v5 zone presence on non-breakaway presets (up to 9 other skaters: 4 teammates + 5 defenders).
+  // Release positions stay well clear of the shot corridor so ambient skaters never accidentally block clean shots.
   if (sc.preset !== 'breakaway') {
     const sy = release.y >= 0 ? 1 : -1;
-    const candidates: { role: SkaterRole; x: number; y: number }[] = [
-      { role: 'defender', x: 80, y: -sy * 7 },
-      { role: 'defender', x: 75, y: sy * 12 },
-      { role: 'defender', x: 66, y: -sy * 14 },
-      { role: 'defender', x: 64, y: sy * 18 },
-      { role: 'defender', x: 58, y: -sy * 6 },
-      { role: 'passer', x: 78, y: -sy * 13 },
-      { role: 'passer', x: 68, y: -sy * 20 },
-      { role: 'passer', x: 54, y: -sy * 16 },
-      { role: 'passer', x: 52, y: sy * 16 },
+    const candidates: { role: SkaterRole; x: number; y: number; dx0: number; dy0: number; vx: number; vy: number }[] = [
+      // Defenders: net-front boxout, strong-side gap, weak-side collapse, high backcheckers
+      { role: 'defender', x: 80, y: -sy * 7, dx0: -3, dy0: sy * 5.5, vx: 1.5, vy: -sy * 2.0 },
+      { role: 'defender', x: 75, y: sy * 12, dx0: -8, dy0: sy * 3, vx: 3.5, vy: -sy * 1.0 },
+      { role: 'defender', x: 66, y: -sy * 14, dx0: -7, dy0: -sy * 4, vx: 3.5, vy: sy * 2.0 },
+      { role: 'defender', x: 64, y: sy * 18, dx0: -10, dy0: sy * 3, vx: 4.5, vy: -sy * 1.5 },
+      { role: 'defender', x: 58, y: -sy * 6, dx0: -11, dy0: -sy * 3, vx: 5.0, vy: sy * 1.0 },
+      // Attacking teammates: back-door driver, weak-side slot support, blue-line D pair shifting laterally
+      { role: 'passer', x: 78, y: -sy * 13, dx0: -10, dy0: -sy * 4, vx: 4.5, vy: sy * 2.5 },
+      { role: 'passer', x: 68, y: -sy * 20, dx0: -9, dy0: -sy * 3, vx: 4.0, vy: sy * 2.0 },
+      { role: 'passer', x: 54, y: -sy * 16, dx0: -3, dy0: -sy * 7, vx: 1.5, vy: sy * 3.0 },
+      { role: 'passer', x: 52, y: sy * 16, dx0: -4, dy0: sy * 6, vx: 2.0, vy: -sy * 2.5 },
     ];
     const segDx = gx - release.x, segDy = target.y - release.y;
     const segLen2 = segDx * segDx + segDy * segDy || 1;
@@ -374,7 +432,13 @@ export function resolveShot(cfg: SimConfig, sc: Scenario, rng: Rng): ResolvedSho
       if (drx * drx + dry * dry < 25) continue; // >= 5 ft from shooter
       if (skaters.some((k) => { const dx = c.x - k.x, dy = c.y - k.y; return dx * dx + dy * dy < 16; })) continue; // >= 4 ft from other skaters
       const f = face(c.x, c.y, release.x, release.y);
-      skaters.push({ role: c.role, x: c.x, y: c.y, faceCos: f.c, faceSin: f.s });
+      skaters.push({
+        role: c.role, x: c.x, y: c.y, faceCos: f.c, faceSin: f.s,
+        startX: clamp(c.x + c.dx0, 28, gx - 5),
+        startY: clamp(c.y + c.dy0, -RINK.halfWidth + 3, RINK.halfWidth - 3),
+        arriveTick: releaseTick,
+        vxAfter: c.vx, vyAfter: c.vy,
+      });
       if (c.role === 'defender') defCount++;
       else attCount++;
     }
