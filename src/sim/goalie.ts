@@ -17,6 +17,7 @@ export interface GoalieState {
   stance: StanceId;
   wasDown: boolean;
   recoverTicks: number;
+  coverTicks: number;
   pushing: boolean;
   /** Extra head pitch down, radians (0 = looking at the play). */
   look: number;
@@ -35,7 +36,7 @@ export function createGoalie(cfg: SimConfig, heightFt: number): GoalieState {
   const g: GoalieState = {
     x: RINK.goalLineX - G.startDepth, y: 0, vx: 0, vy: 0, alpha: 0,
     fx: -1, fy: 0, rx: 0, ry: 1, s,
-    stance: 'crouch', wasDown: false, recoverTicks: 0, pushing: false, look: 0,
+    stance: 'crouch', wasDown: false, recoverTicks: 0, coverTicks: 0, pushing: false, look: 0,
     local: new Float64Array(PART_COUNT * 6),
     world: new Float64Array(PART_COUNT * 3),
     prevWorld: new Float64Array(PART_COUNT * 3),
@@ -83,6 +84,9 @@ export function updateGoalie(g: GoalieState, input: InputState, track: boolean, 
   g.stance = stance;
   const recovering = g.recoverTicks > 0;
   if (recovering) g.recoverTicks--;
+  if ((k & KEY.COVER) !== 0 && g.coverTicks === 0) g.coverTicks = Math.round(G.cover.commitSeconds * TICK_HZ);
+  const covering = g.coverTicks > 0;
+  if (covering) g.coverTicks--;
 
   // Movement
   let alphaTarget = g.alpha;
@@ -108,7 +112,7 @@ export function updateGoalie(g: GoalieState, input: InputState, track: boolean, 
     let fwdIn = (k & KEY.OUT ? 1 : 0) - (k & KEY.IN ? 1 : 0);
     if (recovering) { latIn = 0; fwdIn = 0; }
     const tpush = (k & KEY.TPUSH) !== 0 && latIn !== 0 && stance !== 'butterfly';
-    const latMax = stance === 'butterfly' ? G.butterflySlideSpeed : tpush ? G.tPushSpeed : G.shuffleSpeed;
+    const latMax = (stance === 'butterfly' ? G.butterflySlideSpeed : tpush ? G.tPushSpeed : G.shuffleSpeed) * (covering ? 0.45 : 1);
     const latAcc = stance === 'butterfly' ? G.butterflySlideAccel : tpush ? G.tPushAccel : G.shuffleAccel;
     let vf = g.vx * g.fx + g.vy * g.fy;
     let vl = g.vx * g.rx + g.vy * g.ry;
@@ -156,7 +160,7 @@ export function updateGoalie(g: GoalieState, input: InputState, track: boolean, 
     const stepLen = (hand === GLOVE ? G.gloveSpeed : G.blockerSpeed) * DT;
     const o = hand * 6;
     const tl = hand === active ? clamp(aimLat, range[0] * s, range[1] * s) : rest.c[1] * s;
-    const tz = hand === active ? clamp(aimH, G.handMinZ * s, maxZ) : rest.c[2] * s;
+    const tz = covering ? G.handMinZ * s : hand === active ? clamp(aimH, G.handMinZ * s, maxZ) : rest.c[2] * s;
     g.local[o] = approach(g.local[o], rest.c[0] * s, stepLen);
     g.local[o + 1] = approach(g.local[o + 1], tl, stepLen);
     g.local[o + 2] = approach(g.local[o + 2], tz, stepLen);

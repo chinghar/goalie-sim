@@ -6,7 +6,7 @@ import { useStore, type CameraMode } from './store';
 
 const BIT: Partial<Record<KeyAction, number>> = {
   left: KEY.LEFT, right: KEY.RIGHT, out: KEY.OUT, in: KEY.IN, tpush: KEY.TPUSH, butterfly: KEY.BUTTERFLY,
-  postL: KEY.POST_L, postR: KEY.POST_R, lookDown: KEY.LOOK_DOWN,
+  postL: KEY.POST_L, postR: KEY.POST_R, lookDown: KEY.LOOK_DOWN, cover: KEY.COVER,
 };
 const CAM: Partial<Record<KeyAction, CameraMode>> = { cam1: 'goalie', cam2: 'shooter', cam3: 'overhead', cam4: 'puck' };
 

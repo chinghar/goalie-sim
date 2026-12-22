@@ -3,7 +3,7 @@
 
 import { KEY } from '../sim/input';
 import { nextShot, replay, togglePause } from './actions';
-import { padLabel, type PadAction, type PadBindings } from './bindings';
+import { type PadAction } from './bindings';
 import { session } from './session';
 import { useStore } from './store';
 
@@ -13,17 +13,6 @@ const AIM_SCALE = 0.85; // right stick full deflection = this far toward the scr
 
 /** Standard-mapping button indices. */
 export const PAD = { A: 0, B: 1, X: 2, Y: 3, LB: 4, RB: 5, LT: 6, RT: 7, BACK: 8, START: 9, L3: 10, R3: 11, UP: 12, DOWN: 13 } as const;
-
-/** The pad hint line for the current bindings. */
-export function padHints(pad: PadBindings): (readonly [string, string])[] {
-  const list = (a: PadAction) => (pad[a].length ? pad[a].map(padLabel).join(' or ') : 'No button');
-  return [
-    ['Left stick', 'shuffle and move out / in'], ['Right stick', 'glove / blocker'],
-    [list('tpush'), 'T-push'], [list('butterfly'), 'butterfly'], [`${list('postL')} / ${list('postR')}`, 'post'],
-    [list('stand'), 'stand / crouch'], [list('lookDown'), 'look down'], [list('replay'), 'replay'], [list('next'), 'next shot'],
-    ['Start', 'pause'],
-  ];
-}
 
 /** Set by the Controls panel while it waits for a button; called with each newly pressed button. */
 export const padCapture: { fn: ((button: number) => void) | null } = { fn: null };
@@ -68,6 +57,7 @@ function poll(): void {
   if (held('postL')) k |= KEY.POST_L;
   if (held('postR')) k |= KEY.POST_R;
   if (held('lookDown')) k |= KEY.LOOK_DOWN;
+  if (held('cover')) k |= KEY.COVER;
   session.padKeys = st.screen === 'play' ? k : 0;
   // Right stick aims like the mouse (absolute: centered stick = hands at rest).
   if (st.device === 'gamepad') {

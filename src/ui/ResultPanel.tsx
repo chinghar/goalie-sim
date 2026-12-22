@@ -58,7 +58,7 @@ export function ResultPanel() {
         <br />
         {result.contactPart && (
           <>
-            {result.rebound ? `Rebound off the ${PART[result.contactPart]}, ${Math.round(result.reboundMph)} mph` : `Caught in the ${PART[result.contactPart]}`}
+            {result.covered ? 'Covered puck (whistle — no rebound)' : result.rebound ? `Rebound off the ${PART[result.contactPart]}, ${Math.round(result.reboundMph)} mph` : `Caught in the ${PART[result.contactPart]}`}
             <br />
           </>
         )}

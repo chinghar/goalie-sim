@@ -104,7 +104,7 @@ export const PLAY_PRESETS: Record<PlayPresetId, Play> = {
     name: 'Shootout',
     carrier: 'A1',
     skaters: [
-      { id: 'A1', team: 'att', path: [{ x: 2, y: 0, t: 0 }, { x: 40, y: -6, t: 1.6 }, { x: 62, y: 4, t: 2.6 }, { x: 76, y: -2, t: 3.4 }, { x: 80, y: 0, t: 3.7 }] },
+      { id: 'A1', team: 'att', path: [{ x: 2, y: 0, t: 0 }, { x: 40, y: -6, t: 1.6 }, { x: 62, y: 4, t: 2.6 }, { x: 76, y: -2, t: 3.3 }, { x: 81, y: 0, t: 3.75 }, { x: 84, y: 2, t: 4.15 }] },
     ],
     events: [
       { kind: 'fake', t: 3.0, by: 'A1', chance: 0.3 },

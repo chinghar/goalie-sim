@@ -4,7 +4,7 @@ import {
 } from './config';
 import type { SimEvent } from './events';
 import { createGoalie, updateGoalie, type GoalieState } from './goalie';
-import type { InputState } from './input';
+import { KEY, type InputState } from './input';
 import { boardBounce, integratePuck, launchPuck, makePuck, PUCK_REST_Z, type Puck } from './puck';
 import { createRng } from './rng';
 import type { Scenario } from './scenario';
@@ -36,6 +36,8 @@ export interface ShotResult {
   xg: number;
   /** The goalie stopped it without catching it; speed (mph) it came off the equipment. */
   rebound: boolean;
+  /** The goalie smothered/covered a loose puck to stop play. */
+  covered?: boolean;
   reboundMph: number;
   /** A tip or deflection changed the puck's direction. */
   redirected: boolean;
@@ -68,6 +70,7 @@ export interface Sim {
   resolvedTick: number;
   contactPart: number; // index into PART_NAMES, -1 if none
   caught: boolean;
+  covered: boolean;
   reboundSpeed: number; // ft/s off the goalie after the first touch
   redirected: boolean;
   input: InputState;
@@ -141,7 +144,7 @@ export function createSim(scenario: Scenario, seed: number, opts: SimOptions = {
     hasGoalie: !opts.noGoalie,
     puck: makePuck(shot.start.x, shot.start.y),
     phase: 'ready', outcome: null, firstContact: null, pendingTick: -1, resolvedTick: -1, contactPart: -1,
-    caught: false, reboundSpeed: 0, redirected: false,
+    caught: false, covered: false, reboundSpeed: 0, redirected: false,
     input: { keys: 0, aimLat: 0, aimH: 0 },
     releaseInput: { keys: 0, aimLat: 0, aimH: 0 },
     reactionInput: { keys: 0, aimLat: 0, aimH: 0 },
@@ -179,6 +182,9 @@ function carry(sim: Sim, t: number): void {
   if (shot.oneTimer) {
     const passStart = shot.releaseTick - shot.passTicks;
     f = t <= passStart ? 0 : (t - passStart) / shot.passTicks;
+  } else if (sim.scenario.preset === 'breakaway') {
+    // Shootout / breakaway: skate continuously right through windup and release in stride.
+    f = t < shot.readyTicks ? 0 : (t - shot.readyTicks) / Math.max(1, shot.releaseTick - shot.readyTicks);
   } else {
     f = t < shot.readyTicks ? 0 : (t - shot.readyTicks) / Math.max(1, shot.approachTicks);
   }
@@ -248,6 +254,27 @@ function scramble(sim: Sim, t: number): void {
   }
 }
 
+/** Try to smother/cover a loose puck near the goalie to stop play and prevent rebounds. */
+function tryCover(sim: Sim, t: number): void {
+  if (!sim.hasGoalie || sim.caught || sim.outcome) return;
+  const g = sim.goalie, pk = sim.puck, C = sim.cfg.goalie.cover;
+  if ((sim.input.keys & KEY.COVER) === 0 && g.coverTicks <= 0) return;
+  if (sim.contactPart < 0 && !pk.onIce) return;
+  if (pk.x >= RINK.goalLineX || pk.z > C.maxZ) return;
+  const sp2 = pk.vx * pk.vx + pk.vy * pk.vy + pk.vz * pk.vz;
+  if (sp2 > C.maxSpeedFps * C.maxSpeedFps) return;
+  const r2 = C.reachFt * C.reachFt;
+  const gx = pk.x - g.x, gy = pk.y - g.y;
+  const lx = pk.x - g.world[GLOVE * 3]!, ly = pk.y - g.world[GLOVE * 3 + 1]!;
+  if (gx * gx + gy * gy > r2 && lx * lx + ly * ly > r2) return;
+  sim.caught = true;
+  sim.covered = true;
+  pk.vx = 0; pk.vy = 0; pk.vz = 0;
+  if (!sim.firstContact) { sim.firstContact = 'save'; sim.contactPart = GLOVE; }
+  resolve(sim, 'save', t);
+  sim.events.push({ tick: t, kind: 'puck', strength: 0.5 });
+}
+
 /** Advance exactly one tick (1/240 s) with the given input. */
 export function step(sim: Sim, input: InputState): void {
   if (sim.phase === 'done') return;
@@ -294,8 +321,9 @@ export function step(sim: Sim, input: InputState): void {
 
   if (!sim.caught) {
     flightTick(sim, t);
+    tryCover(sim, t);
     if (shot.play && t > shot.releaseTick) playGlide(sim, t);
-    if (sim.rebounders.length) scramble(sim, t);
+    if (sim.rebounders.length && !sim.caught) scramble(sim, t);
   } else {
     if (shot.play && t > shot.releaseTick) playGlide(sim, t);
     // Caught: the puck rides in the glove.
@@ -509,6 +537,7 @@ export function getResult(sim: Sim): ShotResult | null {
     angleDeg: s.angleDeg,
     xg: s.xg,
     rebound: sim.contactPart >= 0 && !sim.caught,
+    covered: sim.covered,
     reboundMph: sim.reboundSpeed / MPH_TO_FPS,
     redirected: sim.redirected,
     flightSeconds: s.predicted ? ghostSeconds(sim) : null,
