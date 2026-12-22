@@ -42,6 +42,8 @@ export interface Settings {
   trackpadReach: number;
   /** Mask view: out-of-focus cage bars and mask rim over the goalie camera. */
   maskView: boolean;
+  /** Compact top-right crease radar and peripheral post-edge cues. */
+  creaseRadar: boolean;
   /** Experimental webcam head tracking strength (0.3..1). Active state itself is never persisted. */
   headTrackStrength: number;
   /** Gear designer: colours of the player's pads, glove, blocker, mask and chest (palette keys). */
@@ -161,6 +163,7 @@ export const useStore = create<UIState>()(
         trackpadAim: false,
         trackpadReach: 0.5,
         maskView: false,
+        creaseRadar: true,
         headTrackStrength: 0.7,
         gear: { ...GEAR_CLASSIC },
         challengeName: '',
@@ -230,6 +233,7 @@ export const useStore = create<UIState>()(
           trackpadAim: typeof ps?.trackpadAim === 'boolean' ? ps.trackpadAim : cur.settings.trackpadAim,
           trackpadReach: ok(ps?.trackpadReach, 0.3, 1) ? ps!.trackpadReach : cur.settings.trackpadReach,
           maskView: typeof ps?.maskView === 'boolean' ? ps.maskView : cur.settings.maskView,
+          creaseRadar: typeof ps?.creaseRadar === 'boolean' ? ps.creaseRadar : cur.settings.creaseRadar,
           headTrackStrength: ok(ps?.headTrackStrength, 0.3, 1) ? ps!.headTrackStrength : cur.settings.headTrackStrength,
           level: LEVELS.includes(ps?.level as Level) ? ps!.level : cur.settings.level,
           gear: sanitizeGear(ps?.gear),

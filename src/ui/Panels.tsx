@@ -137,6 +137,11 @@ function SettingsPanel() {
       </div>
       <p className={css.note}>Out-of-focus cage bars, as seen through a goalie mask. The middle stays clear.</p>
       <div className={css.row}>
+        <span className={css.label}>Crease radar</span>
+        <Segmented value={s.creaseRadar ? 'on' : 'off'} options={ON_OFF} onChange={(v) => setSettings({ creaseRadar: v === 'on' })} />
+      </div>
+      <p className={css.note}>Top-right crease map and post-edge cues so you always know where the net is behind you.</p>
+      <div className={css.row}>
         <span className={css.label}>Head tracking (experimental)</span>
         <Segmented
           value={headTrack === 'off' ? 'off' : 'on'}
