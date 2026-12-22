@@ -43,6 +43,7 @@ export function attachInput(target: HTMLElement): () => void {
     else if (act === 'replay') replay();
     else if (act === 'next') nextShot();
     else if (act === 'stand') session.stand = !session.stand;
+    else if (e.code === 'KeyV' && !st.replayActive) st.setSettings({ liveCamera: st.settings.liveCamera === 'crease' ? 'firstPerson' : 'crease' });
     else if (act && CAM[act] && st.replayActive) st.set({ camera: CAM[act] });
   };
   const up = (e: KeyboardEvent) => {

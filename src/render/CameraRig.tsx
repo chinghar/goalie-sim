@@ -33,7 +33,7 @@ export function CameraRig() {
         const cx = Math.min(RINK.halfLength - 1.5, v[S_GOALIE] + ca * C.backFt - (h ? sa * h.leanY : 0));
         const cy = v[S_GOALIE + 1] + sa * C.backFt + (h ? ca * h.leanY : 0);
         toThree(cx, cy, e[2] + C.upFt + (h ? h.leanZ : 0), camera.position);
-        toThree(v[S_GOALIE] - ca * C.lookAheadFt, v[S_GOALIE + 1] - sa * C.lookAheadFt, 2.2, look);
+        toThree(v[S_GOALIE] - ca * C.lookAheadFt, v[S_GOALIE + 1] - sa * C.lookAheadFt, 1.85, look);
         camera.lookAt(look);
         return;
       }

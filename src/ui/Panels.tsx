@@ -15,7 +15,7 @@ const GearPanel = lazy(() => import('./GearPanel').then((m) => ({ default: m.Gea
 const ht = () => import('./headTrack');
 const COLOR_MODES = [['standard', 'Standard'], ['redGreen', 'Red-green'], ['blueYellow', 'Blue-yellow']] as const;
 const ON_OFF = [['on', 'On'], ['off', 'Off']] as const;
-const LIVE_CAM = [['firstPerson', 'First person'], ['crease', 'Crease view']] as const;
+const LIVE_CAM = [['crease', 'Goalie POV'], ['firstPerson', 'First person']] as const;
 const ARENAS = [['pro', 'Pro'], ['barn', 'Barn'], ['practice', 'Practice'], ['night', 'Night'], ['rotate', 'Rotate']] as const;
 const feetInches = (ft: number) => {
   const inches = Math.round(ft * 12);
@@ -136,7 +136,7 @@ function SettingsPanel() {
         <span className={css.label}>Live camera</span>
         <Segmented value={s.liveCamera} options={LIVE_CAM} onChange={(liveCamera) => setSettings({ liveCamera })} />
       </div>
-      <p className={css.note}>Crease view sits behind your shoulders so you can see the net posts and your coverage.</p>
+      <p className={css.note}>Goalie POV shows the net posts, your pads, five-hole, and hands. Press V to switch anytime.</p>
       <div className={css.row}>
         <span className={css.label}>Mask view</span>
         <Segmented value={s.maskView ? 'on' : 'off'} options={ON_OFF} onChange={(v) => setSettings({ maskView: v === 'on' })} />

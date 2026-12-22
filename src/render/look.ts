@@ -133,8 +133,8 @@ export const LOOK = {
   arenas: ARENAS,
   /** Experimental webcam head tracking: camera-only eye lean (ft) and look angle (rad). */
   headTrack: { maxLeanFt: 0.45, maxDropFt: 0.25, maxYawRad: 0.22, maxPitchRad: 0.14, deadzone: 0.04, smooth: 0.22, lostDecay: 0.12 },
-  /** Over-the-shoulder / behind-net live camera showing the goal frame, goalie body, and crease coverage. */
-  creaseCam: { backFt: 6.8, upFt: 2.2, lookAheadFt: 24, fovDeg: 74 },
+  /** Tight behind-the-mask live Goalie POV showing the goal posts, pads, five-hole, and hands. */
+  creaseCam: { backFt: 5.8, upFt: 1.95, lookAheadFt: 22, fovDeg: 76 },
 };
 
 // Gear designer: generic palette and original preset designs for the player's goalie gear. Settings store keys only.

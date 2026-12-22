@@ -9,7 +9,7 @@ const dir = 'test-results/screens/';
 
 test('mask view: shows on the goalie camera only', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
-  await seed(page, { maskView: true });
+  await seed(page, { maskView: true, liveCamera: 'firstPerson' });
   await page.goto('/');
   await expect(mask(page)).toHaveCount(0);
   await page.getByRole('button', { name: 'Face a shot' }).click();
@@ -29,7 +29,7 @@ test('mask view: shows on the goalie camera only', async ({ page }) => {
 test.describe('phone', () => {
   test.use({ isMobile: true, hasTouch: true, viewport: { width: 390, height: 844 } });
   test('mask view: phone', async ({ page }) => {
-    await seed(page, { maskView: true });
+    await seed(page, { maskView: true, liveCamera: 'firstPerson' });
     await page.goto('/');
     await page.getByRole('button', { name: 'Face a shot' }).click();
     await expect(mask(page)).toBeVisible();
@@ -43,7 +43,7 @@ test.describe('phone', () => {
 });
 
 test('mask view: Low graphics', async ({ page }) => {
-  await seed(page, { maskView: true, quality: 'low' });
+  await seed(page, { maskView: true, quality: 'low', liveCamera: 'firstPerson' });
   await page.goto('/');
   await page.getByRole('button', { name: 'Face a shot' }).click();
   await expect(mask(page)).toBeVisible();
@@ -54,6 +54,7 @@ test('mask view: Low graphics', async ({ page }) => {
 // the shader counts: the top-right corner (stands, outside the oval; the glove fills the top-left) is less sharp.
 test('mask view: edge blur on Medium', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
+  await seed(page, { liveCamera: 'firstPerson' });
   await page.goto('/');
   await page.getByRole('button', { name: 'Face a shot' }).click();
   await page.waitForTimeout(600);
