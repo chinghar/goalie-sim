@@ -1,6 +1,6 @@
 # Goalie POV, 5v5 Presence & Wraparound Tracking (Milestone 6, part 17) — design
 
-Status: draft (awaiting owner approval).
+Status: approved by the owner 2026-12-22 ("1").
 
 ## Intent
 

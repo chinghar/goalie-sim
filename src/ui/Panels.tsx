@@ -15,6 +15,7 @@ const GearPanel = lazy(() => import('./GearPanel').then((m) => ({ default: m.Gea
 const ht = () => import('./headTrack');
 const COLOR_MODES = [['standard', 'Standard'], ['redGreen', 'Red-green'], ['blueYellow', 'Blue-yellow']] as const;
 const ON_OFF = [['on', 'On'], ['off', 'Off']] as const;
+const LIVE_CAM = [['firstPerson', 'First person'], ['crease', 'Crease view']] as const;
 const ARENAS = [['pro', 'Pro'], ['barn', 'Barn'], ['practice', 'Practice'], ['night', 'Night'], ['rotate', 'Rotate']] as const;
 const feetInches = (ft: number) => {
   const inches = Math.round(ft * 12);
@@ -131,6 +132,11 @@ function SettingsPanel() {
         <input type="range" min={60} max={100} step={1} value={s.a11y.fovDeg}
           onChange={(e) => setA11y({ fovDeg: Number(e.target.value) })} aria-label="Field of view in degrees" />
       </div>
+      <div className={css.row}>
+        <span className={css.label}>Live camera</span>
+        <Segmented value={s.liveCamera} options={LIVE_CAM} onChange={(liveCamera) => setSettings({ liveCamera })} />
+      </div>
+      <p className={css.note}>Crease view sits behind your shoulders so you can see the net posts and your coverage.</p>
       <div className={css.row}>
         <span className={css.label}>Mask view</span>
         <Segmented value={s.maskView ? 'on' : 'off'} options={ON_OFF} onChange={(v) => setSettings({ maskView: v === 'on' })} />

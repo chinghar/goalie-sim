@@ -84,9 +84,9 @@ export function writeSnapshot(sim: Sim, b: Float64Array): void {
     const passTick = sh.releaseTick - sh.passTicks;
     const anim = k.role === 'passer' ? (t - passTick + 30) / 60 : (t - sh.releaseTick) / 30;
     b[o + 5] = anim < 0 ? 0 : anim > 1 ? 1 : anim;
-    if (sh.blade && (k.role === 'tip' || k.role === 'defender')) {
+    if (sh.blade && (k.role === 'tip' || k.role === 'defender') && (k.x - sh.blade.x) * (k.x - sh.blade.x) + (k.y - sh.blade.y) * (k.y - sh.blade.y) < 36) {
       b[o + 6] = sh.blade.x; b[o + 7] = sh.blade.y; b[o + 8] = sh.blade.z;
-    } else if (k.role === 'passer') {
+    } else if (k.role === 'passer' && sh.oneTimer && (k.x - sh.start.x) * (k.x - sh.start.x) + (k.y - sh.start.y) * (k.y - sh.start.y) < 36) {
       b[o + 6] = sh.start.x; b[o + 7] = sh.start.y; b[o + 8] = 0.05 + 1.5 * b[o + 5] * b[o + 5];
     } else {
       b[o + 6] = k.x + k.faceCos * 1.8; b[o + 7] = k.y + k.faceSin * 1.8; b[o + 8] = 0.05;

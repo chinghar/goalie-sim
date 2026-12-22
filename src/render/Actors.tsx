@@ -52,7 +52,7 @@ export function Goalie() {
     const yaw = Math.PI + v[S_GOALIE + 2];
     const st = useStore.getState();
     const shapedNow = st.settings.quality !== 'low';
-    const firstPerson = !st.replayActive || st.camera === 'goalie';
+    const firstPerson = (!st.replayActive && st.settings.liveCamera !== 'crease') || (st.replayActive && st.camera === 'goalie');
     for (let i = 0; i < PART_COUNT; i++) {
       const m = refs.current[i];
       if (!m) continue;

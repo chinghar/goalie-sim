@@ -148,7 +148,7 @@ export const FULL_GAME = {
   ppPlayChance: 0.5, // power-play shots: the Power play play, else a preset shot with a screen or tip
   /** Even-strength shot kinds, by weight: presets and plays. */
   mix: { point: 3, slot: 3, oneTimer: 2, breakaway: 0.5, twoOnOne: 1.5, crossIce: 1.5, wraparound: 1, scramble: 1.5 },
-  traffic: { none: 6, screen: 2, tip: 1, deflection: 1 }, // even-strength preset shots
+  traffic: { none: 4, screen: 2, tip: 2, deflection: 2 }, // even-strength preset shots
 };
 
 /** Friend challenges (Milestone 6 part 12). Changing `shots` or `kinds` alters existing links' shots: bump CHALLENGE_VERSION in src/challenge/challenge.ts. */
@@ -205,7 +205,9 @@ export const DEFAULT_CONFIG = {
   },
   /** Other skaters: screens, tips, deflections, the one-timer passer. */
   traffic: {
-    chance: { easy: 0, medium: 0.25, hard: 0.45 } as Record<Difficulty, number>,
+    chance: { easy: 0.15, medium: 0.45, hard: 0.65 } as Record<Difficulty, number>,
+    /** Split when traffic triggers: screen, tip, remainder = deflection (40%). */
+    weights: { screen: 0.25, tip: 0.35 },
     bodyRadius: 0.75,
     bodyHeight: 5.6,
     bodyRestitution: 0.25,
@@ -241,10 +243,10 @@ export const DEFAULT_CONFIG = {
     stopDecel: 35,
     postMoveSpeed: 8,
     postAnchorDepth: 0.7,
-    yawRate: 5, // rad/s
+    yawRate: 7, // rad/s
     lookDownMax: 1.25, // rad of extra head pitch while looking down (F)
     lookDownRate: 5, // rad/s
-    maxYaw: 1.2, // rad either side of square to center ice
+    maxYaw: 1.55, // rad either side of square to center ice (tracks wraparounds to the post)
     dropSpeed: 7, // ft/s a body part moves into butterfly or post
     recoverSpeed: 4, // ft/s a body part moves back to the ready stance
     recoverDelay: 0.12, // s before recovery starts after a release

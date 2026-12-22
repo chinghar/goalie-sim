@@ -266,8 +266,9 @@ export function resolveShot(cfg: SimConfig, sc: Scenario, rng: Rng): ResolvedSho
   const speedMph = clamp(sc.speedMph ?? (t.minMph + (t.maxMph - t.minMph) * rSpeedU) * diff.speedScale * lv.speedScale, cfg.minMph, cfg.maxMph);
   const release = sc.release ?? rRelease;
   const oneTimer = sc.preset === 'oneTimer';
-  const kinds = ['screen', 'tip', 'deflection'] as const;
-  const autoTraffic: Traffic = sc.preset === 'breakaway' || rTrafficU >= T.chance[sc.difficulty] ? 'none' : kinds[Math.floor(rTrafficKind * 3)];
+  const autoTraffic: Traffic = sc.preset === 'breakaway' || rTrafficU >= T.chance[sc.difficulty]
+    ? 'none'
+    : rTrafficKind < T.weights.screen ? 'screen' : rTrafficKind < T.weights.screen + T.weights.tip ? 'tip' : 'deflection';
   let traffic = sc.traffic ?? autoTraffic;
   const mc = T.motionChance[sc.difficulty];
   const puckMotion: PuckMotion = sc.puckMotion ?? (rMotionU < mc[0] ? 'wobble' : rMotionU < mc[0] + mc[1] ? 'knuckle' : 'clean');
@@ -341,6 +342,43 @@ export function resolveShot(cfg: SimConfig, sc: Scenario, rng: Rng): ResolvedSho
   // Traffic that could not be placed on this path (e.g. a shot too high to tip) is dropped.
   if ((traffic === 'tip' || traffic === 'deflection') && !blade) traffic = 'none';
   if (traffic === 'screen' && skaters.every((k) => k.role !== 'screen')) traffic = 'none';
+
+  // Realistic 5v5 zone presence on non-breakaway presets (up to 9 other skaters: 4 teammates + 5 defenders).
+  // Kept well clear of the shot corridor so ambient skaters never accidentally block clean shots.
+  if (sc.preset !== 'breakaway') {
+    const sy = release.y >= 0 ? 1 : -1;
+    const candidates: { role: SkaterRole; x: number; y: number }[] = [
+      { role: 'defender', x: 80, y: -sy * 7 },
+      { role: 'defender', x: 75, y: sy * 12 },
+      { role: 'defender', x: 66, y: -sy * 14 },
+      { role: 'defender', x: 64, y: sy * 18 },
+      { role: 'defender', x: 58, y: -sy * 6 },
+      { role: 'passer', x: 78, y: -sy * 13 },
+      { role: 'passer', x: 68, y: -sy * 20 },
+      { role: 'passer', x: 54, y: -sy * 16 },
+      { role: 'passer', x: 52, y: sy * 16 },
+    ];
+    const segDx = gx - release.x, segDy = target.y - release.y;
+    const segLen2 = segDx * segDx + segDy * segDy || 1;
+    let attCount = skaters.filter((k) => k.role !== 'defender').length;
+    let defCount = skaters.filter((k) => k.role === 'defender').length;
+    for (const c of candidates) {
+      if (skaters.length >= 9) break;
+      if (c.role === 'defender' && defCount >= 5) continue;
+      if (c.role !== 'defender' && attCount >= 4) continue;
+      const proj = clamp(((c.x - release.x) * segDx + (c.y - release.y) * segDy) / segLen2, 0, 1);
+      const lx = release.x + segDx * proj, ly = release.y + segDy * proj;
+      const dlx = c.x - lx, dly = c.y - ly;
+      if (dlx * dlx + dly * dly < 12.25) continue; // >= 3.5 ft clear of shot line
+      const drx = c.x - release.x, dry = c.y - release.y;
+      if (drx * drx + dry * dry < 25) continue; // >= 5 ft from shooter
+      if (skaters.some((k) => { const dx = c.x - k.x, dy = c.y - k.y; return dx * dx + dy * dy < 16; })) continue; // >= 4 ft from other skaters
+      const f = face(c.x, c.y, release.x, release.y);
+      skaters.push({ role: c.role, x: c.x, y: c.y, faceCos: f.c, faceSin: f.s });
+      if (c.role === 'defender') defCount++;
+      else attCount++;
+    }
+  }
 
   // Where it goes with no goalie: the launch with spin and swerve, or the redirect off the blade.
   let pk: Puck;
