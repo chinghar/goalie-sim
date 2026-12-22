@@ -19,6 +19,7 @@ import { ShootoutScreen } from './ShootoutScreen';
 import { Stats } from './StatsScreen';
 import { TouchControls } from './TouchControls';
 import { MaskView } from './MaskView';
+import { CreaseRadar } from './CreaseRadar';
 import { Tutorial } from './Tutorial';
 import { Vignette } from './Vignette';
 
@@ -78,6 +79,7 @@ export function App() {
           <Captions />
           <DrillPrompt />
           {!embed?.error && <Hud />}
+          <CreaseRadar />
           <ResultPanel />
           <Suspense fallback={null}><GameCard /></Suspense>
           <Suspense fallback={null}><ChallengeCard /></Suspense>

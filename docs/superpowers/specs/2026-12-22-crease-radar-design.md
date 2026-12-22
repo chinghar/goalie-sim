@@ -1,6 +1,6 @@
 # Crease Bearing & Spatial Awareness (Milestone 6, part 16) — design
 
-Status: draft (awaiting owner approval).
+Status: approved by the owner 2026-12-22 ("1").
 
 ## Intent
 
