@@ -14,6 +14,7 @@ export function CameraRig() {
   useFrame(() => {
     const v = session.view;
     const st = useStore.getState();
+    if (st.vrActive) return; // WebXR headset + VrRig control the camera in VR
     const mode = st.replayActive ? st.camera : 'goalie';
     const fov = mode === 'goalie' ? st.settings.a11y.fovDeg : REPLAY_FOV;
     if (camera.fov !== fov) {

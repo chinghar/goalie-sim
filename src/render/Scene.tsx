@@ -13,6 +13,7 @@ import { ClipTap } from './ClipTap';
 import { Rink } from './Rink';
 
 const BroadcastStage = lazy(() => import('./broadcast/BroadcastStage'));
+const VrRig = lazy(() => import('./VrRig').then((m) => ({ default: m.VrRig })));
 
 /** Only guards the lazy broadcast chunk: a failed load falls back to the Low scene instead of unmounting the app. */
 class ChunkGuard extends Component<{ fallback: ReactNode; children: ReactNode }, { failed: boolean }> {
@@ -44,6 +45,7 @@ function LowStage({ quality }: { quality: Quality }) {
 
 export function Scene() {
   const quality = useStore((s) => s.settings.quality);
+  const vrActive = useStore((s) => s.vrActive);
   useStore((s) => s.settings.arena); // re-render on change; currentArena resolves Rotate
   const arena = currentArena();
   const dprMax = typeof window === 'undefined' ? 1 : window.devicePixelRatio;
@@ -73,6 +75,7 @@ export function Scene() {
       <AnalysisOverlay />
       <ClipTap />
       <CameraRig />
+      {vrActive && <Suspense fallback={null}><VrRig /></Suspense>}
       <Driver />
     </Canvas>
   );
