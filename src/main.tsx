@@ -4,7 +4,7 @@ import { App } from './ui/App';
 import './ui/global.css';
 
 // Offline play after the first visit (production only; dev serves fresh files).
-if (import.meta.env.PROD && 'serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js');
+if (import.meta.env.PROD && 'serviceWorker' in navigator) navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`);
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
