@@ -206,13 +206,14 @@ export function startTutorial(): void {
 }
 
 export function replay(): void {
-  if (useStore.getState().prompt) return;
-  if (session.startReplay()) useStore.getState().set({ panel: null });
+  const st = useStore.getState();
+  if (st.prompt || st.challenge?.card) return;
+  if (session.startReplay()) st.set({ panel: null });
 }
 
 export function togglePause(): void {
   const st = useStore.getState();
-  if (st.screen !== 'play') return;
+  if (st.screen !== 'play' || st.challenge?.card) return;
   const open = st.panel === null;
   session.paused = open;
   st.set({ panel: open ? 'pause' : null });

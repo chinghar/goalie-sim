@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { toMenu } from './actions';
 import css from './app.module.css';
 import { useStore } from './store';
 
@@ -12,7 +13,6 @@ const WARMUP = 2;
  */
 export function Calibration() {
   const setSettings = useStore((s) => s.setSettings);
-  const set = useStore((s) => s.set);
   const [running, setRunning] = useState(false);
   const [flash, setFlash] = useState(false);
   const [result, setResult] = useState<number | null>(null);
@@ -71,7 +71,7 @@ export function Calibration() {
           <p>{result < 0 ? 'Not enough taps. Try again.' : `Measured offset: ${result} ms`}</p>
           <div className={css.btns} style={{ width: 360 }}>
             {result >= 0 && (
-              <button type="button" className={css.primary} onClick={() => { setSettings({ lagMs: result }); set({ screen: 'menu' }); }}>
+              <button type="button" className={css.primary} onClick={() => { setSettings({ lagMs: result }); toMenu(); }}>
                 Save
               </button>
             )}
@@ -79,7 +79,7 @@ export function Calibration() {
           </div>
         </>
       )}
-      <button type="button" className={css.link} style={{ marginTop: 20 }} onClick={() => set({ screen: 'menu' })}>Back</button>
+      <button type="button" className={css.link} style={{ marginTop: 20 }} onClick={toMenu}>Back</button>
     </div>
   );
 }

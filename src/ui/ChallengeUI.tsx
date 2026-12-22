@@ -36,7 +36,8 @@ export function ChallengeCard() {
   const ch = useStore((s) => s.challenge);
   const name = useStore((s) => s.settings.challengeName);
   const setSettings = useStore((s) => s.setSettings);
-  const [copied, setCopied] = useState(false);
+  const [copyMsg, setCopyMsg] = useState<string | null>(null);
+  const [fallbackLink, setFallbackLink] = useState<string | null>(null);
   const c = currentChallenge();
   if (!ch?.card || !c) return null;
 
@@ -93,7 +94,7 @@ export function ChallengeCard() {
               maxLength={CHALLENGE.nameMax}
               value={name}
               placeholder="Player"
-              onChange={(e) => { setSettings({ challengeName: e.target.value }); setCopied(false); }}
+              onChange={(e) => { setSettings({ challengeName: e.target.value }); setCopyMsg(null); setFallbackLink(null); }}
               style={{ width: '100%', padding: '6px 8px', marginTop: 4, background: '#0f1823', color: '#e8eef5', border: '1px solid #33465a', borderRadius: 6 }}
             />
           </div>
@@ -101,7 +102,18 @@ export function ChallengeCard() {
             <button
               type="button"
               className={css.primary}
-              onClick={() => void navigator.clipboard.writeText(challengeUrl(name)).then(() => setCopied(true), () => setCopied(false))}
+              onClick={() => {
+                const url = challengeUrl(name);
+                if (navigator.clipboard?.writeText) {
+                  void navigator.clipboard.writeText(url).then(
+                    () => { setCopyMsg('Link copied.'); setFallbackLink(null); },
+                    () => { setCopyMsg('Copy the link below.'); setFallbackLink(url); },
+                  );
+                } else {
+                  setCopyMsg('Copy the link below.');
+                  setFallbackLink(url);
+                }
+              }}
             >
               {c.rows.length > 0 ? 'Send it on' : 'Copy challenge link'}
             </button>
@@ -115,7 +127,17 @@ export function ChallengeCard() {
               </button>
             )}
           </div>
-          {copied && <p className={css.meta} role="status">Link copied.</p>}
+          {copyMsg && <p className={css.meta} role="status">{copyMsg}</p>}
+          {fallbackLink && (
+            <input
+              type="text"
+              readOnly
+              value={fallbackLink}
+              aria-label="Challenge link"
+              onFocus={(e) => e.currentTarget.select()}
+              style={{ width: '100%', padding: '6px 8px', marginTop: 4, background: '#0f1823', color: '#e8eef5', border: '1px solid #33465a', borderRadius: 6 }}
+            />
+          )}
         </>
       ) : (
         <p className={css.meta}>This challenge is full ({CHALLENGE.maxRows} players).</p>

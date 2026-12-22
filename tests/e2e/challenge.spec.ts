@@ -111,3 +111,44 @@ test('challenge: Tab does not open the scenario creator', async ({ page }) => {
   await page.waitForTimeout(300);
   await expect(page.getByText('Challenge · shot 4/10')).toBeVisible();
 });
+
+// Review fixes.
+test('challenge: N and Esc on intro card are ignored', async ({ page }) => {
+  const url = linkFor({ seed: 42, level: 'pro', difficulty: 'medium', rows: [{ name: 'Ann', r: 'SSSSSSSSSS', ms: 300 }] });
+  await page.goto(url);
+  await expect(page.getByTestId('challenge-card')).toBeVisible();
+  await page.keyboard.press('n');
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(200);
+  await expect(page.getByTestId('challenge-card')).toBeVisible();
+  await expect(page.getByTestId('pause')).toHaveCount(0);
+});
+
+test('challenge: Calibrate from pause clears the challenge', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Challenge a friend' }).click();
+  await expect(page.getByText('Challenge · shot 1/10')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Settings' }).click();
+  await page.getByRole('button', { name: 'Calibrate' }).click();
+  await page.getByRole('button', { name: 'Back' }).click();
+  await page.getByRole('button', { name: 'Face a shot' }).click();
+  await expect(page.getByText(/Free play ·/)).toBeVisible();
+  await expect(page.getByText(/Challenge ·/)).toHaveCount(0);
+});
+
+test('challenge: end card ignores Esc/R and falls back when clipboard is unavailable', async ({ page }) => {
+  await page.addInitScript(() => Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true }));
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Challenge a friend' }).click();
+  await playAllTen(page);
+  await expect(page.getByTestId('challenge-card')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('r');
+  await page.waitForTimeout(200);
+  await expect(page.getByTestId('pause')).toHaveCount(0);
+  await expect(page.getByTestId('replay-badge')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Copy challenge link' }).click();
+  await expect(page.getByText('Copy the link below.')).toBeVisible();
+  await expect(page.getByLabel('Challenge link')).toHaveValue(/#c=/);
+});

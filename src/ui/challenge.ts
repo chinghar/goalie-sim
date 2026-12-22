@@ -84,10 +84,11 @@ export function beginChallenge(): void {
 }
 
 export function nextChallengeStep(): void {
-  if (!challenge) return;
+  const st = useStore.getState();
+  if (!challenge || st.challenge?.card || !st.result) return;
   if (mine.length >= shots.length) {
     session.onLiveResult = null;
-    useStore.getState().set({ challenge: { card: 'end', mine } });
+    st.set({ challenge: { card: 'end', mine } });
     return;
   }
   face(mine.length);
