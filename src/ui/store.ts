@@ -13,6 +13,7 @@ import { defaultA11y, sanitizeA11y, type A11y } from './bindings';
 
 export type Quality = 'low' | 'medium' | 'high';
 export type CameraMode = 'goalie' | 'shooter' | 'overhead' | 'puck';
+export type LiveCamera = 'firstPerson' | 'crease';
 export type TimeScale = 1 | 0.5 | 0.25;
 
 export interface Settings {
@@ -42,6 +43,8 @@ export interface Settings {
   trackpadReach: number;
   /** Mask view: out-of-focus cage bars and mask rim over the goalie camera. */
   maskView: boolean;
+  /** Live camera POV: first person from eyes, or crease view showing the goal and goalie body. */
+  liveCamera: LiveCamera;
   /** Compact top-right crease radar and peripheral post-edge cues. */
   creaseRadar: boolean;
   /** Experimental webcam head tracking strength (0.3..1). Active state itself is never persisted. */
@@ -163,6 +166,7 @@ export const useStore = create<UIState>()(
         trackpadAim: false,
         trackpadReach: 0.5,
         maskView: false,
+        liveCamera: 'firstPerson',
         creaseRadar: true,
         headTrackStrength: 0.7,
         gear: { ...GEAR_CLASSIC },
@@ -233,6 +237,7 @@ export const useStore = create<UIState>()(
           trackpadAim: typeof ps?.trackpadAim === 'boolean' ? ps.trackpadAim : cur.settings.trackpadAim,
           trackpadReach: ok(ps?.trackpadReach, 0.3, 1) ? ps!.trackpadReach : cur.settings.trackpadReach,
           maskView: typeof ps?.maskView === 'boolean' ? ps.maskView : cur.settings.maskView,
+          liveCamera: (ps?.liveCamera === 'crease' ? 'crease' : 'firstPerson') as LiveCamera,
           creaseRadar: typeof ps?.creaseRadar === 'boolean' ? ps.creaseRadar : cur.settings.creaseRadar,
           headTrackStrength: ok(ps?.headTrackStrength, 0.3, 1) ? ps!.headTrackStrength : cur.settings.headTrackStrength,
           level: LEVELS.includes(ps?.level as Level) ? ps!.level : cur.settings.level,

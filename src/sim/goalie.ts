@@ -96,7 +96,13 @@ export function updateGoalie(g: GoalieState, input: InputState, track: boolean, 
     const stepLen = G.postMoveSpeed * DT;
     if (d <= stepLen) { g.x = ax; g.y = ay; } else { g.x += (dx / d) * stepLen; g.y += (dy / d) * stepLen; }
     g.vx = 0; g.vy = 0;
-    alphaTarget = 0;
+    if (track) {
+      const pdx = puckX - g.x, pdy = puckY - g.y;
+      const sameSide = (stance === 'postL' && pdy < 0) || (stance === 'postR' && pdy > 0);
+      alphaTarget = sameSide && pdx * pdx + pdy * pdy > 0.25
+        ? clamp(datan2(-pdy, -pdx), -G.maxYaw, G.maxYaw)
+        : 0;
+    }
   } else {
     let latIn = (k & KEY.RIGHT ? 1 : 0) - (k & KEY.LEFT ? 1 : 0);
     let fwdIn = (k & KEY.OUT ? 1 : 0) - (k & KEY.IN ? 1 : 0);
@@ -119,7 +125,7 @@ export function updateGoalie(g: GoalieState, input: InputState, track: boolean, 
     if (g.x < minX) { g.x = minX; g.vx = 0; } else if (g.x > maxX) { g.x = maxX; g.vx = 0; }
     if (g.y < -G.maxAbsY) { g.y = -G.maxAbsY; g.vy = 0; } else if (g.y > G.maxAbsY) { g.y = G.maxAbsY; g.vy = 0; }
     const dx = puckX - g.x, dy = puckY - g.y;
-    if (track && dx < -0.5) alphaTarget = clamp(datan2(-dy, -dx), -G.maxYaw, G.maxYaw);
+    if (track && dx * dx + dy * dy > 0.25) alphaTarget = clamp(datan2(-dy, -dx), -G.maxYaw, G.maxYaw);
   }
   g.alpha = approach(g.alpha, alphaTarget, G.yawRate * DT);
   g.look = approach(g.look, k & KEY.LOOK_DOWN ? G.lookDownMax : 0, G.lookDownRate * DT);

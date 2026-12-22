@@ -7,7 +7,7 @@ import type { Outcome } from '../sim/sim';
 // Friend challenges: one seed plans 10 shots; every player's results travel in the link. No browser APIs.
 
 /** Bump when a change alters the shots of an existing seed, or the link format. */
-export const CHALLENGE_VERSION = 1;
+export const CHALLENGE_VERSION = 2;
 
 export type Mark = 'S' | 'G' | 'M';
 export interface Row { name: string; r: string; ms: number }

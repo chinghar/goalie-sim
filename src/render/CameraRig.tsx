@@ -6,6 +6,7 @@ import { S_GOALIE, S_LOOK, S_SHOOTER } from '../sim/snapshot';
 import { session } from '../ui/session';
 import { useStore } from '../ui/store';
 import { FP_PITCH, REPLAY_FOV, toThree } from './coords';
+import { LOOK } from './look';
 
 /** Live: first person from the goalie's eyes. Replay: goalie, shooter or overhead camera. */
 export function CameraRig() {
@@ -16,7 +17,8 @@ export function CameraRig() {
     const st = useStore.getState();
     if (st.vrActive) return; // WebXR headset + VrRig control the camera in VR
     const mode = st.replayActive ? st.camera : 'goalie';
-    const fov = mode === 'goalie' ? st.settings.a11y.fovDeg : REPLAY_FOV;
+    const crease = mode === 'goalie' && !st.replayActive && st.settings.liveCamera === 'crease';
+    const fov = crease ? LOOK.creaseCam.fovDeg : mode === 'goalie' ? st.settings.a11y.fovDeg : REPLAY_FOV;
     if (camera.fov !== fov) {
       camera.fov = fov;
       camera.updateProjectionMatrix();
@@ -25,6 +27,16 @@ export function CameraRig() {
       const e = session.camEye; // view's eye, smoothed when steady camera is on
       const a = v[S_GOALIE + 2];
       const h = !st.replayActive && session.head.active ? session.head : null;
+      if (crease) {
+        const C = LOOK.creaseCam;
+        const ca = Math.cos(a), sa = Math.sin(a);
+        const cx = Math.min(RINK.halfLength - 1.5, v[S_GOALIE] + ca * C.backFt - (h ? sa * h.leanY : 0));
+        const cy = v[S_GOALIE + 1] + sa * C.backFt + (h ? ca * h.leanY : 0);
+        toThree(cx, cy, e[2] + C.upFt + (h ? h.leanZ : 0), camera.position);
+        toThree(v[S_GOALIE] - ca * C.lookAheadFt, v[S_GOALIE + 1] - sa * C.lookAheadFt, 2.2, look);
+        camera.lookAt(look);
+        return;
+      }
       // Goalie's local right vector in sim coords is (-sin(a), cos(a)).
       toThree(e[0] - (h ? Math.sin(a) * h.leanY : 0), e[1] + (h ? Math.cos(a) * h.leanY : 0), e[2] + (h ? h.leanZ : 0), camera.position);
       camera.rotation.order = 'YXZ';
