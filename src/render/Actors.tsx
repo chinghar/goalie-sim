@@ -30,6 +30,9 @@ const TRIM_BOXES: Partial<Record<PartName, [number, number, number, number, numb
 };
 /** Shaped gear carries its own vertex colors (Medium and High). */
 const GEAR_MAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55 });
+const GEAR_GHOST = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, transparent: true, opacity: 0.24, depthWrite: false });
+const JERSEY_GHOST = new THREE.MeshStandardMaterial({ color: '#2b3f5c', roughness: 0.8, transparent: true, opacity: 0.24, depthWrite: false });
+const MASK_GHOST = new THREE.MeshStandardMaterial({ color: '#dfe3e8', roughness: 0.4, metalness: 0.2, transparent: true, opacity: 0.24, depthWrite: false });
 const PART_MAT: Record<PartName, THREE.Material> = {
   padL: PAD, padR: PAD, torso: JERSEY, head: MASK, glove: TRIM, blocker: PAD, blade: STICK, paddle: STICK,
 };
@@ -45,6 +48,7 @@ export function Goalie() {
     const c = lowColors(gear);
     PAD.color.set(c.main); TRIM.color.set(c.trim); NAVY.color.set(c.accent);
     MASK.color.set(c.mask); JERSEY.color.set(c.jersey);
+    MASK_GHOST.color.set(c.mask); JERSEY_GHOST.color.set(c.jersey);
   }, [gear]);
   const refs = useRef<(THREE.Mesh | null)[]>(Array.from({ length: PART_COUNT }, () => null));
   useFrame(() => {
@@ -52,7 +56,8 @@ export function Goalie() {
     const yaw = Math.PI + v[S_GOALIE + 2];
     const st = useStore.getState();
     const shapedNow = st.settings.quality !== 'low';
-    const firstPerson = (!st.replayActive && st.settings.liveCamera !== 'crease') || (st.replayActive && st.camera === 'goalie');
+    const creaseLive = !st.replayActive && st.settings.liveCamera === 'crease';
+    const firstPerson = (!st.replayActive && !creaseLive) || (st.replayActive && st.camera === 'goalie');
     for (let i = 0; i < PART_COUNT; i++) {
       const m = refs.current[i];
       if (!m) continue;
@@ -62,8 +67,14 @@ export function Goalie() {
       m.scale.set(2 * v[o + 3], 2 * v[o + 5], 2 * v[o + 4]);
       // Pads swap to the lying variant when the lateral half extent exceeds the vertical (butterfly).
       if (shapedNow && i < 2) m.geometry = v[o + 4] > v[o + 5] ? shapes.lyingPad : shapes.parts.padL;
-      // In first person the head and torso are hidden, so looking down shows the pads.
-      if (i === HEAD || i === TORSO) m.visible = !firstPerson;
+      // First person hides head & torso; Goalie POV ghosts them so they never block low shots or the five-hole.
+      if (i === HEAD || i === TORSO) {
+        m.visible = !firstPerson;
+        m.material = creaseLive
+          ? (shapedNow ? GEAR_GHOST : i === HEAD ? MASK_GHOST : JERSEY_GHOST)
+          : (shapedNow ? GEAR_MAT : PART_MAT[PART_NAMES[i]!]);
+        m.castShadow = !creaseLive;
+      }
     }
   });
   return (
