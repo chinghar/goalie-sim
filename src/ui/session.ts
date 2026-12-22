@@ -1,3 +1,4 @@
+import type { WebGLRenderer } from 'three';
 import { crowdFrame, crowdReact } from '../audio/crowd';
 import { playEvent, setVolume } from '../audio/sfx';
 import { place, type Placement } from '../audio/spatial';
@@ -32,14 +33,18 @@ class Session {
   keys = 0;
   padKeys = 0;
   touchKeys = 0;
+  vrKeys = 0;
+  /** WebXR tracked-hand aim target (written in-place by VrRig when VR is active). */
+  vrAim = { active: false, lat: 0, h: 0 };
   stand = false;
   pointerX = 0;
   pointerY = 0;
   pointerMoved = false;
   aspect = 1.6;
   replaySpeed: 1 | 0.5 | 0.25 = 1;
-  /** The 3D view's canvas, for clip export (set by src/render/ClipTap.tsx). */
+  /** The 3D view's canvas and renderer, for clip export and WebXR VR (set by src/render/ClipTap.tsx). */
   glCanvas: HTMLCanvasElement | null = null;
+  gl: WebGLRenderer | null = null;
   /** Label saved with each live shot in the history (mode or drill); null to not record (tutorial). */
   recordAs: string | null = null;
   /** Called once per live shot when its result is known. */
@@ -142,9 +147,14 @@ class Session {
     const dirU = -sp + ny * cp;
     const t = AIM_PLANE_DIST / Math.max(0.2, dirF);
     const inp = this.input;
-    inp.keys = this.keys | this.padKeys | this.touchKeys | (this.stand ? KEY.STAND : 0);
-    inp.aimLat = this.pointerMoved ? Math.round((eyeL + dirL * t) * AIM_UNITS_PER_FT) : 0;
-    inp.aimH = this.pointerMoved ? Math.round(Math.max(0, eyeZ + dirU * t) * AIM_UNITS_PER_FT) : 0;
+    inp.keys = this.keys | this.padKeys | this.touchKeys | this.vrKeys | (this.stand ? KEY.STAND : 0);
+    if (this.vrAim.active) {
+      inp.aimLat = this.vrAim.lat;
+      inp.aimH = this.vrAim.h;
+    } else {
+      inp.aimLat = this.pointerMoved ? Math.round((eyeL + dirL * t) * AIM_UNITS_PER_FT) : 0;
+      inp.aimH = this.pointerMoved ? Math.round(Math.max(0, eyeZ + dirU * t) * AIM_UNITS_PER_FT) : 0;
+    }
     // World direction of the aim ray, for puck tracking.
     this.aimDir[0] = g.fx * dirF + g.rx * dirL;
     this.aimDir[1] = g.fy * dirF + g.ry * dirL;

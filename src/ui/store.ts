@@ -123,6 +123,10 @@ interface UIState {
   /** Experimental webcam head tracking runtime state (never persisted). */
   headTrack: 'off' | 'starting' | 'on';
   headTrackError: string | null;
+  /** WebXR VR runtime state (never persisted). */
+  vrSupported: boolean;
+  vrActive: boolean;
+  vrError: string | null;
   /** The Daily Shootout shot being faced (practice shots are not recorded), or null outside the shootout. */
   shootout: { day: string; k: number; practice: boolean } | null;
   /** The Real Game Scenarios shot being faced (or the run just finished), or null outside it. */
@@ -193,6 +197,9 @@ export const useStore = create<UIState>()(
       embed: null,
       headTrack: 'off',
       headTrackError: null,
+      vrSupported: false,
+      vrActive: false,
+      vrError: null,
       shootout: null,
       realGame: null,
       setSettings: (p) => set((s) => ({ settings: { ...s.settings, ...p } })),

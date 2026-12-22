@@ -1,4 +1,4 @@
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, useEffect, useRef } from 'react';
 import { nextShot, openEditor, startTutorial } from './actions';
 import css from './app.module.css';
 import { ModeSelect } from './DrillUI';
@@ -8,12 +8,20 @@ import { useStore } from './store';
 import { currentScenario } from './actions';
 
 const GameMenu = lazy(() => import('./GameMenu').then((m) => ({ default: m.GameMenu })));
+const vr = () => import('./vr');
 
 export function Menu() {
   const settings = useStore((s) => s.settings);
   const setSettings = useStore((s) => s.setSettings);
   const set = useStore((s) => s.set);
   const notice = useStore((s) => s.notice);
+  const vrSupported = useStore((s) => s.vrSupported);
+  const vrError = useStore((s) => s.vrError);
+  const vrMod = useRef<{ enterVr: () => Promise<void> } | null>(null);
+  // Preload the tiny vr chunk only when a VR headset is supported so click keeps user activation.
+  useEffect(() => {
+    if (vrSupported) void vr().then((m) => { vrMod.current = m; });
+  }, [vrSupported]);
   const change = (p: Parameters<typeof setSettings>[0]) => {
     setSettings(p);
     session.preview(currentScenario());
@@ -25,6 +33,12 @@ export function Menu() {
       <button type="button" className={css.primary} onClick={() => nextShot(true)}>
         Face a shot
       </button>
+      {vrSupported && (
+        <button type="button" className={css.secondary} onClick={() => void (vrMod.current ? vrMod.current.enterVr() : vr().then((m) => m.enterVr()))}>
+          Enter VR
+        </button>
+      )}
+      {vrError && <p className={css.notice} role="status">{vrError}</p>}
       <Suspense fallback={null}><GameMenu /></Suspense>
       <button type="button" className={css.secondary} onClick={() => set({ screen: 'shootout', panel: null })}>
         Daily Shootout

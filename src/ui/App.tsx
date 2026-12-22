@@ -60,6 +60,10 @@ export function App() {
       }
     }
     if (!session.sim) session.preview(currentScenario());
+    if (!IS_EMBED) {
+      const xr = (navigator as unknown as { xr?: { isSessionSupported?: (m: string) => Promise<boolean> } }).xr;
+      void xr?.isSessionSupported?.('immersive-vr').then((ok) => { if (ok) useStore.getState().set({ vrSupported: true }); }, () => {});
+    }
   }, []);
   return (
     <div ref={wrap} className={css.app}>

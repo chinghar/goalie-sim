@@ -85,6 +85,10 @@ export function Finish({ grade = LOOK.grade }: { grade?: ArenaPreset['grade'] })
   }, [composer, size, dpr]);
 
   useFrame(() => {
+    if (gl.xr.isPresenting) {
+      gl.render(scene, camera);
+      return;
+    }
     composer.gp.uniforms.uMask.value = maskShown(useStore.getState()) ? 1 : 0;
     composer.c.render();
   }, 1);
