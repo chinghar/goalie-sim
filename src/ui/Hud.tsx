@@ -3,9 +3,8 @@ import css from './app.module.css';
 import { PRESET_LABEL, SPEEDS, Segmented } from './Segmented';
 import { playSpeed, useStore, type CameraMode } from './store';
 import { lazy, Suspense, useState } from 'react';
-import { openEditor } from './actions';
+import { openEditor, openSettings } from './actions';
 import { useDrillStatus } from './DrillUI';
-import { padHints } from './gamepad';
 import { keyLabel, unboundKeys, unboundPad, ACTION_LABEL, type KeyAction } from './bindings';
 import { useTouchActive } from './TouchControls';
 import { scorebugText } from '../realgames/scorebug';
@@ -30,7 +29,7 @@ export function Hud() {
   const dragged = useStore((s) => s.dragged);
   const { keys, pad } = settings.a11y;
   const unbound = device === 'gamepad' ? unboundPad(pad) : device === 'keyboard' ? unboundKeys(keys) : [];
-  const kl = (a: keyof typeof keys) => (keys[a].length ? [...new Set(keys[a].map(keyLabel))].join(' ') : '–');
+  const panel = useStore((s) => s.panel);
   const [replaySpeed, setReplaySpeed] = useState(session.replaySpeed);
   const mode = useDrillStatus();
   const shootout = useStore((s) => s.shootout);
@@ -82,15 +81,14 @@ export function Hud() {
       )}
       {touch && !dragged && !replayActive && <div className={css.touchHint}>Drag on the view to move the glove and blocker</div>}
       <div className={css.hintStack}>
-        {device === 'gamepad' && !touch && (
-          <div className={css.keys} data-testid="pad-hints">
-            {padHints(pad).map(([b, what], i) => <span key={b}>{i > 0 && ' · '}<b>{b}</b> {what}</span>)}
-          </div>
+        {!embed && !panel && !touch && (
+          <button type="button" className={css.hudSettingsBtn} onClick={openSettings} aria-label="Settings" title="Settings (Esc)" data-testid="hud-settings">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="3" />
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+            </svg>
+          </button>
         )}
-        {device !== 'gamepad' && !touch && <div className={css.keys} data-testid="key-hints">
-          <b>Mouse</b> glove / blocker · <b>{kl('left')} {kl('right')}</b> shuffle · <b>{kl('tpush')}</b> T-push · <b>{kl('out')} {kl('in')}</b> out / in · <b>{kl('butterfly')}</b> butterfly ·{' '}
-          <b>{kl('postL')} {kl('postR')}</b> post · <b>{kl('stand')}</b> stand / crouch · <b>{kl('lookDown')}</b> look down · <b>V</b> view · <b>{kl('replay')}</b> replay · <b>{kl('next')}</b> next{!embed && <> · <b>Esc</b> pause</>}
-        </div>}
         {unbound.length > 0 && !touch && (
           <div className={css.keys} style={{ color: '#ffb454', order: -1 }} role="status" data-testid="unbound-notice">
             No {device === 'gamepad' ? 'button' : 'key'} for: {unbound.map((a) => ACTION_LABEL[a]).join(', ')}. Set one in Settings, Controls.

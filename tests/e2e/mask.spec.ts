@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 // Mask view: the cage overlay shows on the goalie camera only, on phones, and on Low graphics.
 const seed = (page: Page, settings: object) => page.addInitScript((s) => {
-  if (!localStorage.getItem('goalie-sim')) localStorage.setItem('goalie-sim', JSON.stringify({ state: { settings: s }, version: 1 }));
+  if (!localStorage.getItem('goalie-sim')) localStorage.setItem('goalie-sim', JSON.stringify({ state: { settings: s }, version: 2 }));
 }, settings);
 const mask = (page: Page) => page.getByTestId('mask-view');
 const dir = 'test-results/screens/';

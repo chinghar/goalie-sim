@@ -47,13 +47,10 @@ test('gamepad: B starts the next shot, the right stick aims, hints switch to the
   await page.goto('/');
   await page.getByRole('button', { name: 'Face a shot' }).click();
   await expect(page.getByText(/Shot 1/)).toBeVisible();
-  // Press A (butterfly) to mark the pad as the active device.
+  // Press A (butterfly) to mark the pad as the active device (no bottom controls bar).
   await page.evaluate(() => { (window as unknown as { __pad: { buttons: { pressed: boolean }[] } }).__pad.buttons[0].pressed = true; });
-  await expect(page.getByTestId('pad-hints')).toBeVisible();
-  const box = (await page.getByTestId('pad-hints').boundingBox())!;
-  const vp = page.viewportSize()!;
-  expect(vp.height - (box.y + box.height)).toBeLessThan(40);
-  expect(box.x).toBeLessThan(40);
+  await expect(page.getByTestId('pad-hints')).toHaveCount(0);
+  await expect(page.getByTestId('hud-settings')).toBeVisible();
   await expect(page.getByTestId('outcome')).toBeVisible({ timeout: 20_000 });
   await page.evaluate(() => { (window as unknown as { __pad: { buttons: { pressed: boolean }[] } }).__pad.buttons[0].pressed = false; });
   await page.waitForTimeout(1300);

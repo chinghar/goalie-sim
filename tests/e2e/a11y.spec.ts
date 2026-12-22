@@ -25,8 +25,7 @@ test('remap: a rebound key works and the hints follow', async ({ page }) => {
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('goalie-sim')!).state.settings.a11y.keys.left);
   expect(saved).toEqual(['KeyJ']);
   await backToPlay(page);
-  await expect(page.getByTestId('key-hints')).toContainText('J');
-  await expect(page.getByTestId('key-hints')).not.toContainText('A D');
+  await expect(page.getByTestId('key-hints')).toHaveCount(0);
 
   // Tutorial: the shuffle step names J, and holding J completes it.
   await page.keyboard.press('Escape');
@@ -240,7 +239,7 @@ for (const [w, h] of [[1440, 900], [800, 600]] as const) {
     const notice = page.getByTestId('unbound-notice');
     await expect(notice).toBeVisible();
     await page.screenshot({ path: `test-results/screens/a11y-notice-captions-${w}.png` });
-    const [a, b, c] = await Promise.all([notice.boundingBox(), page.getByTestId('captions').boundingBox(), page.getByTestId('key-hints').boundingBox()]);
+    const [a, b, c] = await Promise.all([notice.boundingBox(), page.getByTestId('captions').boundingBox(), page.getByTestId('hud-settings').boundingBox()]);
     const hit = (p: typeof a, q: typeof a) => p!.x < q!.x + q!.width && q!.x < p!.x + p!.width && p!.y < q!.y + q!.height && q!.y < p!.y + p!.height;
     expect(hit(a, b)).toBe(false);
     expect(hit(a, c)).toBe(false);

@@ -216,7 +216,14 @@ export const useStore = create<UIState>()(
     }),
     {
       name: 'goalie-sim',
-      version: 1,
+      version: 2,
+      migrate: (persisted, ver) => {
+        if (ver < 2 && persisted && typeof persisted === 'object') {
+          const p = persisted as { settings?: Record<string, unknown> };
+          if (p.settings) delete p.settings.liveCamera;
+        }
+        return persisted as UIState;
+      },
       partialize: (s) => ({ settings: s.settings, setup: s.setup, play: s.play, imported: s.imported }),
       // Saved state from an older version may lack newer fields: keep the defaults for those.
       merge: (saved, cur) => {

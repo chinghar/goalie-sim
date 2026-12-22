@@ -14,11 +14,19 @@ test('live camera: Goalie POV is default, hides Mask view, toggles with V, and s
   await page.getByText('Mask view', { exact: true }).locator('..').getByRole('button', { name: 'On', exact: true }).click();
   await page.getByRole('button', { name: 'Back', exact: true }).click();
 
-  // Face a Slot shot: Mask view stays hidden in Goalie POV; capture standing + butterfly.
+  // Face a Slot shot: no bottom-left controls bar, Mask view hidden in Goalie POV; Settings icon pauses & opens Settings.
   await page.getByRole('button', { name: 'Face a shot' }).click();
+  await expect(page.getByTestId('key-hints')).toHaveCount(0);
   await expect(page.getByTestId('mask-view')).toHaveCount(0);
+  await expect(page.getByTestId('hud-settings')).toBeVisible();
   await page.waitForTimeout(700);
   await page.screenshot({ path: dir + 'pov-standing-1440.png' });
+
+  // Clicking the small Settings icon pauses the game and opens Settings.
+  await page.getByTestId('hud-settings').click();
+  await expect(page.getByRole('heading', { name: 'Settings' })).toBeVisible();
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  await page.getByRole('button', { name: 'Resume', exact: true }).click();
 
   // Drop into butterfly (Space) so pads & five-hole coverage are visible.
   await page.keyboard.down('Space');
