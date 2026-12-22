@@ -151,6 +151,17 @@ export const FULL_GAME = {
   traffic: { none: 6, screen: 2, tip: 1, deflection: 1 }, // even-strength preset shots
 };
 
+/** Friend challenges (Milestone 6 part 12). Changing `shots` or `kinds` alters existing links' shots: bump CHALLENGE_VERSION in src/challenge/challenge.ts. */
+export const CHALLENGE = {
+  shots: 10,
+  maxRows: 8, // players in one link
+  nameMax: 16, // code points
+  noReactionMs: 1000, // an on-net shot with no reaction counts this much in the tie-break
+  maxMs: 5000,
+  /** Shot kinds in order: presets, plus the 2-on-1 and cross-ice plays. */
+  kinds: ['point', 'slot', 'oneTimer', 'twoOnOne', 'slot', 'breakaway', 'point', 'crossIce', 'oneTimer', 'slot'] as const,
+};
+
 export const DEFAULT_CONFIG = {
   physics: {
     gravity: 32.174,

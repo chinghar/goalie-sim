@@ -4,7 +4,7 @@ First-person hockey goalie simulator in the browser. See `docs/FEATURES.md` (all
 
 ## Current milestone
 
-Milestone 6 part 11: Full-game mode (approved 2026-12-19), built client-only: no backend, database or login (owner's decision). Milestones 1-5 and Milestone 6 parts 1-10 are built. Do not start any later part of Milestone 6 without the owner's approval.
+Milestone 6 part 12: Friend challenges (approved 2026-12-19), built client-only: no backend, database or login (owner's decision). Milestones 1-5 and Milestone 6 parts 1-11 are built. Do not start any later part of Milestone 6 without the owner's approval.
 
 ## Critical rules
 
@@ -42,6 +42,7 @@ src/render/broadcast/ Medium and High look: arena, environment map, ice wear, cr
 src/ui/      React app, menus, HUD, input, session runner, Zustand store, CSS modules
 src/shootout/ Daily Shootout rules and processed real shootout data (no browser APIs)
 src/realgames/ Real game scenarios, segments, browse logic and processed real game data (no browser APIs)
+src/challenge/ Friend challenges: 10-shot planner, link codec and scoring (no browser APIs)
 src/audio/   Web Audio synthesized sounds
 tests/sim/   Vitest (simulation)
 tests/ui/    Vitest (stats, no browser)

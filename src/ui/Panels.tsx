@@ -41,11 +41,12 @@ export function Panels() {
 
 function Pause() {
   const set = useStore((s) => s.set);
+  const locked = useStore((s) => !!(s.game || s.challenge));
   return (
     <div className={css.panel} data-testid="pause">
       <h2>Paused</h2>
       <button type="button" className={css.primary} onClick={closePanels}>Resume</button>
-      <button type="button" className={css.secondary} onClick={() => set({ panel: 'setup' })}>Shot setup</button>
+      {!locked && <button type="button" className={css.secondary} onClick={() => set({ panel: 'setup' })}>Shot setup</button>}
       <button type="button" className={css.secondary} onClick={() => set({ panel: 'settings' })}>Settings</button>
       <button type="button" className={css.secondary} onClick={toMenu}>Main menu</button>
     </div>

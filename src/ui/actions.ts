@@ -92,6 +92,10 @@ export function nextShot(restart = false): void {
     void import('./fullgame').then((m) => m.nextGameStep());
     return;
   }
+  if (st.challenge) {
+    void import('./challenge').then((m) => m.nextChallengeStep());
+    return;
+  }
   if (st.shootout) {
     // Daily Shootout: back to the shootout screen (a shot left mid-way is settled there as a goal).
     session.paused = true;
@@ -145,7 +149,7 @@ const PLAY_MODES = new Set<ModeId>(['free', 'repeat', 'reading', 'pick']);
 /** Open the scenario creator (pauses any shot in progress). Starts from the 2-on-1 if there is no play yet. */
 export function openEditor(): void {
   const st = useStore.getState();
-  if (st.shootout || st.realGame || st.game) return;
+  if (st.shootout || st.realGame || st.game || st.challenge) return;
   session.paused = true;
   st.set({ screen: 'editor', panel: null, prompt: null, blackout: false, tutorialStep: null, play: st.play ?? structuredClone(PLAY_PRESETS.twoOnOne) });
 }
@@ -202,13 +206,14 @@ export function startTutorial(): void {
 }
 
 export function replay(): void {
-  if (useStore.getState().prompt) return;
-  if (session.startReplay()) useStore.getState().set({ panel: null });
+  const st = useStore.getState();
+  if (st.prompt || st.challenge?.card) return;
+  if (session.startReplay()) st.set({ panel: null });
 }
 
 export function togglePause(): void {
   const st = useStore.getState();
-  if (st.screen !== 'play') return;
+  if (st.screen !== 'play' || st.challenge?.card) return;
   const open = st.panel === null;
   session.paused = open;
   st.set({ panel: open ? 'pause' : null });
@@ -222,6 +227,6 @@ export function closePanels(): void {
 export function toMenu(): void {
   session.paused = true;
   session.onLiveResult = null;
-  useStore.getState().set({ screen: 'menu', panel: null, tutorialStep: null, prompt: null, blackout: false, shootout: null, realGame: null, game: null });
+  useStore.getState().set({ screen: 'menu', panel: null, tutorialStep: null, prompt: null, blackout: false, shootout: null, realGame: null, game: null, challenge: null });
   clearActiveRun();
 }

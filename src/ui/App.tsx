@@ -24,6 +24,7 @@ import { Tutorial } from './Tutorial';
 import { Vignette } from './Vignette';
 
 const GameCard = lazy(() => import('./GameUI').then((m) => ({ default: m.GameCard })));
+const ChallengeCard = lazy(() => import('./ChallengeUI').then((m) => ({ default: m.ChallengeCard })));
 const RealGamesScreen = lazy(() => import('./RealGamesScreen').then((m) => ({ default: m.RealGamesScreen })));
 
 export function App() {
@@ -39,12 +40,18 @@ export function App() {
     st.setProperty('--goal', LOOK.colorModes[colorMode].goal);
   }, [colorMode]);
   useEffect(() => {
-    // A shared play in the URL opens in the editor; the hash is then cleared so a reload keeps local edits.
-    const shared = decodeShare(location.hash);
-    if (shared) {
+    const hash = location.hash;
+    if (hash.startsWith('#c=')) {
       history.replaceState(null, '', location.pathname + location.search);
-      if (typeof shared === 'string') useStore.getState().set({ notice: `Couldn't open the shared play: ${shared}.` });
-      else applyShare(shared);
+      void import('./challenge').then((m) => m.openChallengeLink(hash));
+    } else {
+      // A shared play in the URL opens in the editor; the hash is then cleared so a reload keeps local edits.
+      const shared = decodeShare(hash);
+      if (shared) {
+        history.replaceState(null, '', location.pathname + location.search);
+        if (typeof shared === 'string') useStore.getState().set({ notice: `Couldn't open the shared play: ${shared}.` });
+        else applyShare(shared);
+      }
     }
     if (!session.sim) session.preview(currentScenario());
   }, []);
@@ -63,6 +70,7 @@ export function App() {
           <Hud />
           <ResultPanel />
           <Suspense fallback={null}><GameCard /></Suspense>
+          <Suspense fallback={null}><ChallengeCard /></Suspense>
           <DrillSummary />
           <TouchControls />
           <Tutorial />

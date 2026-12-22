@@ -18,7 +18,7 @@ import { makeRecord } from './stats';
 import { S_DISCRETE, S_EYE, S_GOALIE, S_SIZE, writeSnapshot } from '../sim/snapshot';
 import { LOOK } from '../render/look';
 import { smoothEye } from './comfort';
-import { useStore } from './store';
+import { playSpeed, useStore } from './store';
 
 const TRACK_COS = Math.cos((6 * Math.PI) / 180);
 
@@ -241,7 +241,7 @@ class Session {
     const st = useStore.getState();
     const result = getResult(sim)!;
     const analysis = analyzeShot(sim);
-    const timeScale = st.settings.timeScale;
+    const timeScale = playSpeed(st);
     st.set({ result, analysis, resultScale: timeScale });
     if (analysis && this.recordAs !== null) {
       const t = Date.now();

@@ -4,6 +4,7 @@ import { continueLabel, droppedThisVisit, loadGame } from './gameSave';
 
 // Full-game mode's part of the main menu (its own small chunk, to keep the entry download under its limit).
 const fg = () => import('./fullgame');
+const ch = () => import('./challenge');
 
 export function GameMenu() {
   const [saved] = useState(loadGame);
@@ -27,6 +28,7 @@ export function GameMenu() {
       )}
       {droppedThisVisit() && <p className={css.notice} role="status">Your saved game was from an older version and was removed.</p>}
       {saved.record.wins + saved.record.losses > 0 && <p className={css.meta}>Games: {saved.record.wins}–{saved.record.losses}</p>}
+      <button type="button" className={css.secondary} onClick={() => void ch().then((m) => m.startChallenge())}>Challenge a friend</button>
     </>
   );
 }
