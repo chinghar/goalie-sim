@@ -1,6 +1,6 @@
 # Static deploy + embeddable scenarios (Milestone 6, part 13) — design
 
-Status: draft (awaiting owner approval).
+Status: approved by the owner 2026-12-21 ("1").
 
 ## Intent
 
