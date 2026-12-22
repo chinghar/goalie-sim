@@ -28,7 +28,7 @@ The owner chose **GitHub Pages** for static hosting and **play-only embed mode**
 
 - Client-only, no new dependencies.
 - Local dev, production build, and Playwright tests keep `base: '/'` by default.
-- Entry download (`dist/assets/index-*.js`) stays under 1,354,000 B (now 1,353,611 B, ~389 B of room). If it does not fit, stop and ask the owner.
+- Entry download (`dist/assets/index-*.js`) stays under 1,355,000 B (raised from 1,354,000 B by the owner). If it does not fit, stop and ask the owner.
 - No NHL/team logos or claims that the site improves real goaltending.
 
 ## Design details

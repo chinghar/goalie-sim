@@ -7,7 +7,7 @@
 - `.github/workflows/deploy.yml`: GitHub Actions CI + GitHub Pages deploy on push to `main`.
 - `src/ui/playEdit.ts`: pure `embedSnippet(url)` helper.
 - `src/ui/embed.ts` (lazy): decodes `#s=`, builds the embedded scenario in memory (no persistence/history), runs shot 1 with shared seed and subsequent shots with fresh seeds, and handles damaged/missing links.
-- Entry hooks (`store.ts`, `App.tsx`, `Hud.tsx`, `ResultPanel.tsx`, `actions.ts`, `Editor.tsx`): kept minimal to respect the 1,354,000 B entry limit.
+- Entry hooks (`store.ts`, `App.tsx`, `Hud.tsx`, `ResultPanel.tsx`, `actions.ts`, `Editor.tsx`): kept minimal to respect the 1,355,000 B entry limit (raised by the owner).
 
 **Spec:** `docs/superpowers/specs/2026-12-21-deploy-embed-design.md`
 

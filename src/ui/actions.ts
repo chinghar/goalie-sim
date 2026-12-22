@@ -88,6 +88,10 @@ function onResult(result: ShotResult, analysis: Analysis | null): void {
 export function nextShot(restart = false): void {
   unlockAudio();
   const st = useStore.getState();
+  if (st.embed) {
+    void import('./embed').then((m) => m.nextEmbedShot());
+    return;
+  }
   if (st.game) {
     void import('./fullgame').then((m) => m.nextGameStep());
     return;
@@ -149,7 +153,7 @@ const PLAY_MODES = new Set<ModeId>(['free', 'repeat', 'reading', 'pick']);
 /** Open the scenario creator (pauses any shot in progress). Starts from the 2-on-1 if there is no play yet. */
 export function openEditor(): void {
   const st = useStore.getState();
-  if (st.shootout || st.realGame || st.game || st.challenge) return;
+  if (st.shootout || st.realGame || st.game || st.challenge || st.embed) return;
   session.paused = true;
   st.set({ screen: 'editor', panel: null, prompt: null, blackout: false, tutorialStep: null, play: st.play ?? structuredClone(PLAY_PRESETS.twoOnOne) });
 }
@@ -207,13 +211,13 @@ export function startTutorial(): void {
 
 export function replay(): void {
   const st = useStore.getState();
-  if (st.prompt || st.challenge?.card) return;
+  if (st.prompt || st.challenge?.card || st.embed?.error) return;
   if (session.startReplay()) st.set({ panel: null });
 }
 
 export function togglePause(): void {
   const st = useStore.getState();
-  if (st.screen !== 'play' || st.challenge?.card) return;
+  if (st.screen !== 'play' || st.challenge?.card || st.embed) return;
   const open = st.panel === null;
   session.paused = open;
   st.set({ panel: open ? 'pause' : null });

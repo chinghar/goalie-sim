@@ -7,7 +7,7 @@ import { nextShot, playFromEditor, toMenu } from './actions';
 import { parseShots } from './importShots';
 import { parsePlayText } from './textPlay';
 import css from './app.module.css';
-import { addSkater, blankPlay, deleteSaved, encodeShare, loadSaved, mirrorPlay, remixPlay, removeSkater, savePlay } from './playEdit';
+import { addSkater, blankPlay, deleteSaved, embedSnippet, encodeShare, loadSaved, mirrorPlay, remixPlay, removeSkater, savePlay } from './playEdit';
 import { useStore } from './store';
 
 const JOB_LABEL: Record<DefenderJob, string> = { path: 'Follow path', block: 'Block the shot', lane: 'Cover the passing lane', netFront: 'Stand in front of the net' };
@@ -252,9 +252,9 @@ export function Editor() {
   const attackers = play.skaters.filter((s) => s.team === 'att').map((s) => s.id);
   const end = Math.max(2, ...play.skaters.flatMap((s) => s.path.map((w) => w.t)), ...play.events.map((e) => e.t)) + 0.5;
 
-  const share = () => {
+  const shareHash = () => {
     const st = useStore.getState();
-    const hash = encodeShare({
+    return encodeShare({
       play,
       shot: {
         shotType: st.setup.shotType === 'auto' ? null : st.setup.shotType,
@@ -264,9 +264,18 @@ export function Editor() {
       },
       seed,
     });
-    const url = `${location.origin}${location.pathname}#${hash}`;
+  };
+
+  const share = () => {
+    const url = `${location.origin}${location.pathname}#${shareHash()}`;
     setLink(url);
     navigator.clipboard?.writeText(url).then(() => setMsg('Link copied.'), () => setMsg('Copy the link below.'));
+  };
+
+  const embed = () => {
+    const code = embedSnippet(`${location.origin}${location.pathname}?embed=1#${shareHash()}`);
+    setLink(code);
+    navigator.clipboard?.writeText(code).then(() => setMsg('Embed code copied.'), () => setMsg('Copy the embed code below.'));
   };
 
   return (
@@ -330,6 +339,7 @@ export function Editor() {
           <button type="button" className={css.small} onClick={() => replace(mirrorPlay(play))}>Mirror</button>
           <button type="button" className={css.small} onClick={() => setSeed((s) => s + 1)}>Preview another</button>
           <button type="button" className={css.small} onClick={share} disabled={!!error}>Copy link</button>
+          <button type="button" className={css.small} onClick={embed} disabled={!!error}>Copy embed</button>
           <button type="button" className={css.small} onClick={() => { if (savePlay(play)) { setSaved(loadSaved()); setMsg(`Saved "${play.name}" on this device.`); } else setMsg('Could not save (storage full or blocked).'); }} disabled={!!error}>Save</button>
           {saved.some((s) => s.name === play.name) && <button type="button" className={css.small} onClick={() => { deleteSaved(play.name); setSaved(loadSaved()); }}>Delete saved</button>}
           <button type="button" className={css.small} onClick={toMenu}>Menu</button>

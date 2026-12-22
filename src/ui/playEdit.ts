@@ -36,6 +36,12 @@ export function encodeShare(s: Shared): string {
   return 's=' + toBase64Url(JSON.stringify({ v: 1, play: s.play, shot: s.shot, seed: s.seed }));
 }
 
+/** Play-only iframe snippet for a shared scenario URL. */
+export function embedSnippet(url: string): string {
+  const src = url.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
+  return `<iframe src="${src}" width="800" height="500" style="border:0" allowfullscreen loading="lazy" title="Goalie Sim"></iframe>`;
+}
+
 const finite = (v: unknown, lo: number, hi: number): v is number => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi;
 
 /** Read a share hash. Returns null when the hash holds no share, or an error message when it is broken. */

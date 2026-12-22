@@ -30,6 +30,7 @@ const RealGamesScreen = lazy(() => import('./RealGamesScreen').then((m) => ({ de
 export function App() {
   const screen = useStore((s) => s.screen);
   const panel = useStore((s) => s.panel);
+  const embed = useStore((s) => s.embed);
   const wrap = useRef<HTMLDivElement>(null);
   useEffect(() => attachInput(wrap.current!), []);
   useEffect(() => attachGamepad(), []);
@@ -41,7 +42,9 @@ export function App() {
   }, [colorMode]);
   useEffect(() => {
     const hash = location.hash;
-    if (hash.startsWith('#c=')) {
+    if (new URLSearchParams(location.search).get('embed') === '1') {
+      void import('./embed').then((m) => m.openEmbed(hash));
+    } else if (hash.startsWith('#c=')) {
       history.replaceState(null, '', location.pathname + location.search);
       void import('./challenge').then((m) => m.openChallengeLink(hash));
     } else {
@@ -71,6 +74,13 @@ export function App() {
           <ResultPanel />
           <Suspense fallback={null}><GameCard /></Suspense>
           <Suspense fallback={null}><ChallengeCard /></Suspense>
+          {embed?.error && (
+            <div className={css.panel} data-testid="embed-error">
+              <h2>Goalie Sim</h2>
+              <p className={css.meta}>Couldn't open the embedded scenario: {embed.error}.</p>
+              <a className={css.link} href={embed.openUrl} target="_blank" rel="noopener">Open Goalie Sim</a>
+            </div>
+          )}
           <DrillSummary />
           <TouchControls />
           <Tutorial />
