@@ -266,17 +266,15 @@ export function Editor() {
     });
   };
 
-  const share = () => {
-    const url = `${location.origin}${location.pathname}#${shareHash()}`;
-    setLink(url);
-    navigator.clipboard?.writeText(url).then(() => setMsg('Link copied.'), () => setMsg('Copy the link below.'));
+  const copyText = (text: string, ok: string, fail: string) => {
+    setLink(text);
+    if (navigator.clipboard?.writeText) void navigator.clipboard.writeText(text).then(() => setMsg(ok), () => setMsg(fail));
+    else setMsg(fail);
   };
 
-  const embed = () => {
-    const code = embedSnippet(`${location.origin}${location.pathname}?embed=1#${shareHash()}`);
-    setLink(code);
-    navigator.clipboard?.writeText(code).then(() => setMsg('Embed code copied.'), () => setMsg('Copy the embed code below.'));
-  };
+  const share = () => copyText(`${location.origin}${location.pathname}#${shareHash()}`, 'Link copied.', 'Copy the link below.');
+
+  const embed = () => copyText(embedSnippet(`${location.origin}${location.pathname}?embed=1#${shareHash()}`), 'Embed code copied.', 'Copy the embed code below.');
 
   return (
     <div className={css.editor} data-testid="editor">

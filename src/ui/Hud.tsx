@@ -89,7 +89,7 @@ export function Hud() {
         )}
         {device !== 'gamepad' && !touch && <div className={css.keys} data-testid="key-hints">
           <b>Mouse</b> glove / blocker · <b>{kl('left')} {kl('right')}</b> shuffle · <b>{kl('tpush')}</b> T-push · <b>{kl('out')} {kl('in')}</b> out / in · <b>{kl('butterfly')}</b> butterfly ·{' '}
-          <b>{kl('postL')} {kl('postR')}</b> post · <b>{kl('stand')}</b> stand / crouch · <b>{kl('lookDown')}</b> look down · <b>{kl('replay')}</b> replay · <b>{kl('next')}</b> next · <b>Esc</b> pause
+          <b>{kl('postL')} {kl('postR')}</b> post · <b>{kl('stand')}</b> stand / crouch · <b>{kl('lookDown')}</b> look down · <b>{kl('replay')}</b> replay · <b>{kl('next')}</b> next{!embed && <> · <b>Esc</b> pause</>}
         </div>}
         {unbound.length > 0 && !touch && (
           <div className={css.keys} style={{ color: '#ffb454', order: -1 }} role="status" data-testid="unbound-notice">

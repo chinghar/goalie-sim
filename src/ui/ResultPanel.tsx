@@ -52,7 +52,7 @@ export function ResultPanel() {
           .filter(Boolean).join(' · ')}
       </p>
       <NetDiagram y={result.netY} z={result.netZ} width={238} guess={guess} />
-      <DrillResult />
+      {!embed && <DrillResult />}
       <p className={css.meta}>
         Location: {result.netY !== null && result.netZ !== null ? describeSpot(result.netY, result.netZ) : 'short of the net'}
         <br />

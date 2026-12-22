@@ -43,10 +43,25 @@ test('embed: Copy embed in Editor, play embedded scenario, Try again, Replay', a
   expect(hist).toBeNull();
 });
 
-test('embed: damaged or missing hash shows an error card', async ({ page }) => {
+test('embed: damaged or missing hash shows an error card without HUD', async ({ page }) => {
   await page.goto('/?embed=1#s=%%%');
   await expect(page.getByTestId('embed-error')).toContainText("Couldn't open the embedded scenario: the link is damaged.");
   await expect(page.getByRole('link', { name: 'Open Goalie Sim' })).toBeVisible();
+  await expect(page.getByTestId('key-hints')).toHaveCount(0);
   await page.goto('/?embed=1');
   await expect(page.getByTestId('embed-error')).toContainText("Couldn't open the embedded scenario: no scenario in the link.");
+});
+
+test('embed: persisted pick mode does not leak drill text into embed results', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('goalie-sim', JSON.stringify({ state: { settings: { mode: 'pick' } }, version: 1 }));
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Scenario creator' }).click();
+  await page.getByRole('button', { name: 'Copy embed' }).click();
+  const html = await page.getByLabel('Share link').inputValue();
+  const src = html.match(/src="([^"]+)"/)![1]!;
+  await page.goto(src);
+  await outcome(page);
+  await expect(page.getByTestId('result')).not.toContainText('You picked:');
 });

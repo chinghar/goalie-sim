@@ -97,13 +97,14 @@ export function TouchControls() {
   // The result sheet (upright phone) and drill prompts take the bottom of the screen; their own buttons cover what is needed then.
   const resultShown = useStore((s) => s.result !== null && s.tutorialStep === null);
   const prompt = useStore((s) => s.prompt);
+  const embed = useStore((s) => s.embed);
   if (!active || panel || prompt || (upright && resultShown)) return null;
   return (
     <div className={css.touch} data-testid="touch-controls">
       <Stick />
       <div className={css.touchRight}>
         <div className={css.touchRow}>
-          <Tap label="Pause" onTap={togglePause} />
+          {!embed && <Tap label="Pause" onTap={togglePause} />}
           <Tap label="Replay" onTap={replay} />
           <Tap label="Next" onTap={() => nextShot()} />
         </div>
