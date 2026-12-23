@@ -9,6 +9,7 @@ import { arenaEnvironment } from './envmap';
 import { Crowd } from './Crowd';
 import { Finish } from './Finish';
 import { Ice } from './Ice';
+import { ImpactParticles } from './ImpactParticles';
 
 const TONE = { aces: THREE.ACESFilmicToneMapping, agx: THREE.AgXToneMapping } as const;
 
@@ -57,10 +58,12 @@ export default function BroadcastStage({ quality, arena }: { quality: 'medium' |
 
   return (
     <>
-      <hemisphereLight args={['#e3f1ff', '#4d5d6e', p.light.hemisphere]} />
+      <fog attach="fog" args={['#060a10', 115, 310]} />
+      <hemisphereLight args={['#dcecff', '#2d3b4d', p.light.hemisphere]} />
       <KeyLight shadows={quality === 'high'} intensity={p.light.key} />
       <Ice quality={quality} wearScale={p.wearScale} />
       {crowd > 0 && <Crowd count={crowd} />}
+      <ImpactParticles />
       <Rink quality={quality} arena />
       {(['boards', 'stands', 'roof', 'glass', 'net'] as const).map((k) => (
         <mesh key={k} geometry={parts[k].g} material={parts[k].m} renderOrder={k === 'glass' || k === 'net' ? 2 : 0} />

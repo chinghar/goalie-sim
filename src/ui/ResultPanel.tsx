@@ -43,8 +43,12 @@ export function ResultPanel() {
     const ms = (result.reactionTicks / 240) * 1000 - lagMs * scale;
     reaction = `${Math.max(0, Math.round(ms))} ms${scale !== 1 ? ` (sim time, ${scale}x)` : ''}`;
   }
+  const accentClass = result.outcome === 'save' ? css.resultSave
+    : result.outcome === 'goal' ? css.resultGoal
+    : result.outcome === 'post' || result.outcome === 'crossbar' ? css.resultPost
+    : '';
   return (
-    <div className={touch ? css.resultTop : css.result} data-testid="result">
+    <div className={`${touch ? css.resultTop : css.result} ${accentClass}`} data-testid="result">
       <p className={`${css.outcome} ${css[result.outcome]}`} data-testid="outcome">{LABEL[result.outcome]}</p>
       <p className={css.meta}>
         {[result.oneTimer ? 'One-timer' : '', TYPE[result.shotType], `${Math.round(result.speedMph)} mph`, `${result.handedness === 'L' ? 'left' : 'right'}-handed`,

@@ -2,6 +2,8 @@ import { useFrame } from '@react-three/fiber';
 import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
 import { toThree } from '../coords';
+import { FEEDBACK, prefersReducedMotion } from '../feedbackConfig';
+import { feedbackState } from '../feedbackState';
 import { box, merge } from '../gear';
 import { LOOK } from '../look';
 import { SEAT_STRIDE, seatLayout } from './seats';
@@ -19,18 +21,21 @@ function figureGeometry() {
 /** One draw call of spectators: per-instance shirt colour, idle sway in the vertex shader. */
 export function Crowd({ count }: { count: number }) {
   const uTime = useMemo(() => ({ value: 0 }), []);
+  const uFlash = useMemo(() => ({ value: 0 }), []);
   const { mesh, geo, mat } = useMemo(() => {
     const geo = figureGeometry();
     const mat = new THREE.MeshLambertMaterial({ vertexColors: true, color: new THREE.Color(C.shade, C.shade, C.shade) });
     mat.onBeforeCompile = (sh) => {
       sh.uniforms.uTime = uTime;
-      sh.vertexShader = 'uniform float uTime;\n' + sh.vertexShader
+      sh.uniforms.uFlash = uFlash;
+      sh.vertexShader = 'uniform float uTime;\nuniform float uFlash;\n' + sh.vertexShader
         .replace('#include <color_vertex>', `#include <color_vertex>
-          vColor.rgb = mix(vColor.rgb, color.rgb, step(${HEAD_Y.toFixed(2)}, position.y));`)
+          vColor.rgb = mix(vColor.rgb, color.rgb, step(${HEAD_Y.toFixed(2)}, position.y));
+          vColor.rgb += vec3(0.42, 0.14, 0.14) * uFlash;`)
         .replace('#include <begin_vertex>', `#include <begin_vertex>
           float ph = instanceMatrix[3].x * 0.7 + instanceMatrix[3].z * 1.3;
           transformed.z += sin(uTime * 1.5 + ph) * 0.06 * position.y;
-          transformed.y += sin(uTime * 2.3 + ph * 2.0) * 0.04;`);
+          transformed.y += sin(uTime * 2.3 + ph * 2.0) * 0.04 + uFlash * 0.35;`);
     };
     const mesh = new THREE.InstancedMesh(geo, mat, count);
     const seats = seatLayout(count);
@@ -45,9 +50,19 @@ export function Crowd({ count }: { count: number }) {
     }
     mesh.frustumCulled = false;
     return { mesh, geo, mat };
-  }, [count, uTime]);
+  }, [count, uTime, uFlash]);
 
   useEffect(() => () => { mesh.dispose(); geo.dispose(); mat.dispose(); }, [mesh, geo, mat]);
-  useFrame((s) => { uTime.value = s.clock.elapsedTime; });
+  useFrame((s) => {
+    uTime.value = s.clock.elapsedTime;
+    if (feedbackState.kind === 'goal' && !prefersReducedMotion()) {
+      const elapsed = performance.now() - feedbackState.t0;
+      uFlash.value = elapsed >= 0 && elapsed < FEEDBACK.crowdFlash.durationMs
+        ? Math.sin((elapsed / FEEDBACK.crowdFlash.durationMs) * Math.PI) * FEEDBACK.crowdFlash.boost
+        : 0;
+    } else if (uFlash.value !== 0) {
+      uFlash.value = 0;
+    }
+  });
   return <primitive object={mesh} />;
 }

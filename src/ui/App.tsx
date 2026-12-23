@@ -14,11 +14,9 @@ import { Panels } from './Panels';
 import { ResultPanel } from './ResultPanel';
 import { session } from './session';
 import { useStore } from './store';
-import { ShootoutScreen } from './ShootoutScreen';
 import { TouchControls } from './TouchControls';
 import { MaskView } from './MaskView';
 import { CreaseRadar } from './CreaseRadar';
-import { Tutorial } from './Tutorial';
 import { Vignette } from './Vignette';
 
 const GameCard = lazy(() => import('./GameUI').then((m) => ({ default: m.GameCard })));
@@ -27,6 +25,8 @@ const Calibration = lazy(() => import('./Calibration').then((m) => ({ default: m
 const Stats = lazy(() => import('./StatsScreen').then((m) => ({ default: m.Stats })));
 const Editor = lazy(() => import('./Editor').then((m) => ({ default: m.Editor })));
 const RealGamesScreen = lazy(() => import('./RealGamesScreen').then((m) => ({ default: m.RealGamesScreen })));
+const ShootoutScreen = lazy(() => import('./ShootoutScreen').then((m) => ({ default: m.ShootoutScreen })));
+const Tutorial = lazy(() => import('./Tutorial').then((m) => ({ default: m.Tutorial })));
 const IS_EMBED = new URLSearchParams(location.search).get('embed') === '1';
 
 export function App() {
@@ -92,13 +92,13 @@ export function App() {
           )}
           <DrillSummary />
           {!embed?.error && <TouchControls />}
-          <Tutorial />
+          <Suspense fallback={null}><Tutorial /></Suspense>
         </>
       )}
       {screen === 'calibrate' && <Suspense fallback={null}><Calibration /></Suspense>}
       {screen === 'stats' && <Suspense fallback={null}><Stats /></Suspense>}
       {screen === 'editor' && <Suspense fallback={null}><Editor /></Suspense>}
-      {screen === 'shootout' && <ShootoutScreen />}
+      {screen === 'shootout' && <Suspense fallback={null}><ShootoutScreen /></Suspense>}
       {screen === 'realgames' && <Suspense fallback={null}><RealGamesScreen /></Suspense>}
       {panel && <Panels />}
     </div>

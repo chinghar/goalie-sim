@@ -21,7 +21,15 @@ export function Ice({ quality, wearScale = 1 }: { quality: 'medium' | 'high'; we
     canvas.width = 2 * hl * k;
     canvas.height = 2 * hw * k;
     const c = canvas.getContext('2d')!;
-    c.fillStyle = '#ffffff';
+    // Subtle overhead arena spotlight falloff: crisp white in the attacking zone & center, gently cooler at the perimeter.
+    const grad = c.createRadialGradient(
+      canvas.width * 0.68, canvas.height * 0.5, canvas.height * 0.15,
+      canvas.width * 0.55, canvas.height * 0.5, canvas.width * 0.62,
+    );
+    grad.addColorStop(0, '#ffffff');
+    grad.addColorStop(0.65, '#f2f7fc');
+    grad.addColorStop(1, '#dde8f2');
+    c.fillStyle = grad;
     c.fillRect(0, 0, canvas.width, canvas.height);
     c.strokeStyle = L.wearColor;
     c.lineCap = 'round';
