@@ -10,6 +10,8 @@ import { Crowd } from './Crowd';
 import { Finish } from './Finish';
 import { Ice } from './Ice';
 import { ImpactParticles } from './ImpactParticles';
+import { SkaterShadows } from './SkaterShadows';
+import { SkateSpray } from './SkateSpray';
 
 const TONE = { aces: THREE.ACESFilmicToneMapping, agx: THREE.AgXToneMapping } as const;
 
@@ -56,12 +58,47 @@ export default function BroadcastStage({ quality, arena }: { quality: 'medium' |
     };
   }, [gl, scene, p]);
 
+  const beamTex = useMemo(() => {
+    if (typeof document === 'undefined') return null;
+    const c = document.createElement('canvas');
+    c.width = 64; c.height = 128;
+    const ctx = c.getContext('2d');
+    if (!ctx) return null;
+    // Soft vertical fade from overhead fixture down toward the ice so cones have zero hard edges.
+    const g = ctx.createLinearGradient(0, 0, 0, 128);
+    g.addColorStop(0, 'rgba(205, 232, 255, 0.45)');
+    g.addColorStop(0.35, 'rgba(205, 232, 255, 0.16)');
+    g.addColorStop(1, 'rgba(205, 232, 255, 0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 64, 128);
+    const tex = new THREE.CanvasTexture(c);
+    tex.needsUpdate = true;
+    return tex;
+  }, []);
+
+  useEffect(() => () => { beamTex?.dispose(); }, [beamTex]);
+
   return (
     <>
       <fog attach="fog" args={['#060a10', 115, 310]} />
-      <hemisphereLight args={['#dcecff', '#2d3b4d', p.light.hemisphere]} />
+      <hemisphereLight args={['#e6f2ff', '#455c75', p.light.hemisphere]} />
       <KeyLight shadows={quality === 'high'} intensity={p.light.key} />
+      {/* Cool broadcast rim light from the far zone for crisp skater & helmet silhouette separation. */}
+      <directionalLight position={[-55, 42, 0]} intensity={0.45} color="#a8d4ff" />
       <Ice quality={quality} wearScale={p.wearScale} />
+      <SkaterShadows />
+      <SkateSpray />
+      {/* Subtle soft-faded volumetric arena haze descending from overhead LED banks. */}
+      {arena !== 'practice' && beamTex && (
+        <group>
+          {[-25, 25, 60].map((bx) => (
+            <mesh key={bx} position={[bx, 25, 0]} renderOrder={3}>
+              <coneGeometry args={[34, 46, 20, 1, true]} />
+              <meshBasicMaterial map={beamTex} color="#cde6ff" transparent opacity={0.055} depthWrite={false} side={THREE.DoubleSide} blending={THREE.AdditiveBlending} />
+            </mesh>
+          ))}
+        </group>
+      )}
       {crowd > 0 && <Crowd count={crowd} />}
       <ImpactParticles />
       <Rink quality={quality} arena />

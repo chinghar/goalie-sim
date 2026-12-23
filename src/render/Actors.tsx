@@ -7,7 +7,7 @@ import { session } from '../ui/session';
 import { useStore } from '../ui/store';
 import { toThree } from './coords';
 import { prefersReducedMotion, PUCK_VISUAL } from './feedbackConfig';
-import { forearmGeometry, torsoGeometry, upperArmGeometry } from './figure';
+import { forearmGeometry, shinGeometry, torsoGeometry, upperArmGeometry } from './figure';
 import { gearShapes } from './gear';
 import { gearColors, LOOK, lowColors } from './look';
 import { applyPose, makeRig, solveArmIK } from './rig';
@@ -31,8 +31,8 @@ const TRIM_BOXES: Partial<Record<PartName, [number, number, number, number, numb
   padR: [[0.51, 0.15, 0, 0.02, 0.06, 1.0], [0.51, -0.25, 0, 0.02, 0.06, 1.0], [0, 0.505, 0, 0.45, 0.02, 0.9]],
   head: [[0.51, 0, 0, 0.02, 0.5, 0.8]],
 };
-/** Shaped gear carries its own vertex colors (Medium and High). */
-const GEAR_MAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55 });
+/** Shaped gear carries its own vertex colors (Medium and High): semi-gloss pro leather/composite finish. */
+const GEAR_MAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.08 });
 const GEAR_GHOST = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, transparent: true, opacity: 0.24, depthWrite: false });
 const JERSEY_GHOST = new THREE.MeshStandardMaterial({ color: '#2b3f5c', roughness: 0.8, transparent: true, opacity: 0.24, depthWrite: false });
 const MASK_GHOST = new THREE.MeshStandardMaterial({ color: '#dfe3e8', roughness: 0.4, metalness: 0.2, transparent: true, opacity: 0.24, depthWrite: false });
@@ -310,10 +310,10 @@ const SH = {
   pants: new THREE.MeshStandardMaterial({ color: '#23262b', roughness: 0.8 }),
   helmet: new THREE.MeshStandardMaterial({ color: '#15171a', roughness: 0.35 }),
   skin: new THREE.MeshStandardMaterial({ color: '#c9d0d8', roughness: 0.7 }),
-  stick: new THREE.MeshStandardMaterial({ color: '#d8c49a', roughness: 0.6 }),
-  tape: new THREE.MeshStandardMaterial({ color: '#f5f5f5', roughness: 0.6 }),
+  stick: new THREE.MeshStandardMaterial({ color: '#1b1f27', roughness: 0.38, metalness: 0.25 }),
+  tape: new THREE.MeshStandardMaterial({ color: '#edf1f5', roughness: 0.72 }),
 };
-const FIG_MAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 });
+const FIG_MAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.48, metalness: 0.08 });
 /** Shooter body point in one snapshot: puck carry point minus the carry offset. Right of facing (fc, fs) is (fs, -fc). */
 // Last sim and tick seen by one player's smoothing: the pose eases per elapsed sim tick, never per frame.
 type Clock = { sim: unknown; tick: number };
@@ -585,8 +585,8 @@ function Skater({ slot }: { slot: number }) {
     raw: newMotion(), smooth: newSkateSmooth(), clock: newClock(),
   }), [shaped]);
   const figs = useMemo(() => ({
-    attack: { torso: torsoGeometry(LOOK.figure.attack), upper: upperArmGeometry(LOOK.figure.attack), fore: forearmGeometry(LOOK.figure.attack) },
-    defend: { torso: torsoGeometry(LOOK.figure.defend), upper: upperArmGeometry(LOOK.figure.defend), fore: forearmGeometry(LOOK.figure.defend) },
+    attack: { torso: torsoGeometry(LOOK.figure.attack), upper: upperArmGeometry(LOOK.figure.attack), fore: forearmGeometry(LOOK.figure.attack), shin: shinGeometry(LOOK.figure.attack) },
+    defend: { torso: torsoGeometry(LOOK.figure.defend), upper: upperArmGeometry(LOOK.figure.defend), fore: forearmGeometry(LOOK.figure.defend), shin: shinGeometry(LOOK.figure.defend) },
   }), []);
   const tmp = useMemo(() => ({
     hands: new THREE.Vector3(), botHand: new THREE.Vector3(), tip: new THREE.Vector3(), dir: new THREE.Vector3(), local: new THREE.Vector3(),
@@ -611,6 +611,7 @@ function Skater({ slot }: { slot: number }) {
         j.geometry = set.torso;
         rig.armL.upperMesh.geometry = rig.armR.upperMesh.geometry = set.upper;
         rig.armL.forearmMesh.geometry = rig.armR.forearmMesh.geometry = set.fore;
+        rig.legL.shinMesh.geometry = rig.legR.shinMesh.geometry = set.shin;
       }
       // Skating pose from the last two sim ticks; phase advances with distance travelled.
       const p = session.prev, c = session.cur;

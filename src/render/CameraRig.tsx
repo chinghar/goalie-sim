@@ -2,7 +2,7 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { useMemo } from 'react';
 import * as THREE from 'three';
 import { DEFAULT_CONFIG, NET, PUCK, RINK } from '../sim/config';
-import { S_GOALIE, S_LOOK, S_SHOOTER } from '../sim/snapshot';
+import { S_GOALIE, S_LOOK, S_PUCK, S_SHOOTER } from '../sim/snapshot';
 import { session } from '../ui/session';
 import { useStore } from '../ui/store';
 import { FP_PITCH, REPLAY_FOV, toThree } from './coords';
@@ -61,7 +61,11 @@ export function CameraRig() {
         const cx = Math.min(RINK.halfLength - 1.5, v[S_GOALIE] + ca * C.backFt - (h ? sa * h.leanY : 0));
         const cy = v[S_GOALIE + 1] + sa * C.backFt + (h ? ca * h.leanY : 0);
         toThree(cx, cy, e[2] + C.upFt + (h ? h.leanZ : 0), camera.position);
-        toThree(v[S_GOALIE] - ca * C.lookAheadFt, v[S_GOALIE + 1] - sa * C.lookAheadFt, 1.85, look);
+        // Subtle puck-aware look bias (+/- 1.2 ft) for natural sports-broadcast framing without interfering with aim.
+        const puckBiasY = !st.settings.a11y.steadyCamera && !prefersReducedMotion()
+          ? Math.max(-1.2, Math.min(1.2, (v[S_PUCK + 1] - v[S_GOALIE + 1]) * 0.08))
+          : 0;
+        toThree(v[S_GOALIE] - ca * C.lookAheadFt, v[S_GOALIE + 1] - sa * C.lookAheadFt + puckBiasY, 1.85, look);
         camera.lookAt(look);
         applyShake(camera, st.settings.a11y.steadyCamera);
         return;
