@@ -148,7 +148,7 @@ export function watchBestSave(): void {
   // Right after the last result the play is still settling and a replay cannot start yet: retry for up to 3 s.
   const tryStart = (left: number): void => {
     session.lastReplay = b;
-    if (session.startReplay()) useStore.getState().set({ panel: null });
+    if (session.startReplay(true)) useStore.getState().set({ panel: null });
     else if (left > 0) setTimeout(() => tryStart(left - 1), 100);
   };
   tryStart(30);

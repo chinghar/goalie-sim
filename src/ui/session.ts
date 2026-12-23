@@ -101,10 +101,11 @@ class Session {
     useStore.getState().set({ result: null, analysis: null, replayActive: false, replayResult: null, camera: 'goalie', clip: 'idle', clipFile: null });
   }
 
-  /** Replay the last shot. `restart` also restarts a replay that is still running (clip export). */
+  /** Replay the last shot. Works as soon as the shot has an outcome, and `restart` also restarts a running replay. */
   startReplay(restart = false): boolean {
     const r = this.lastReplay;
-    if (!r || !this.sim || (this.sim.phase !== 'done' && !(restart && this.mode === 'replay')) || this.mode === 'idle') return false;
+    const ready = !!this.sim && (this.sim.outcome !== null || this.sim.phase === 'done' || (restart && this.mode === 'replay'));
+    if (!r || !ready || this.mode === 'idle') return false;
     const sim = createSim(r.scenario, r.seed);
     const cursor = createCursor(r.inputs);
     // Start 1.5 s before release.
@@ -113,6 +114,7 @@ class Session {
     this.sim = sim;
     this.cursor = cursor;
     this.mode = 'replay';
+    this.paused = false;
     this.reset();
     this.eventIdx = sim.events.length;
     useStore.getState().set({ replayActive: true, replayResult: null });

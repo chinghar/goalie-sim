@@ -212,7 +212,7 @@ export function startTutorial(): void {
 export function replay(): void {
   const st = useStore.getState();
   if (st.prompt || st.challenge?.card || st.embed?.error) return;
-  if (session.startReplay()) st.set({ panel: null });
+  if (session.startReplay(true)) st.set({ panel: null });
 }
 
 export function togglePause(): void {
