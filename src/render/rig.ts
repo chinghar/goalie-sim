@@ -1,19 +1,30 @@
 import * as THREE from 'three';
 import type { Pose, LegPose } from './skate';
-import { armGeometry, footGeometry, helmetGeometry, shinGeometry, thighGeometry, torsoGeometry } from './figure';
+import { footGeometry, forearmGeometry, helmetGeometry, shinGeometry, thighGeometry, torsoGeometry, upperArmGeometry } from './figure';
 
-// Jointed skater: pelvis at hip height carries the torso and two legs (hip, knee, ankle). Rig-local X forward, Y up, Z right.
-// Zero pose draws the old rigid figure. No React, no per-call allocation in applyPose.
+// Jointed skater: pelvis at hip height carries the torso, two 2-bone legs (hip, knee, ankle, blade)
+// and two 2-bone arms (shoulder, elbow, hand) solved via analytical 2-bone IK.
+// Rig-local X forward, Y up, Z right. No React, no per-call allocation in applyPose / solveArmIK.
 
 export type Leg = { hip: THREE.Object3D; knee: THREE.Object3D; ankle: THREE.Object3D; blade: THREE.Object3D };
+export type Arm = {
+  shoulder: THREE.Object3D;
+  upperMesh: THREE.Mesh;
+  elbow: THREE.Object3D;
+  forearmMesh: THREE.Mesh;
+  hand: THREE.Object3D;
+};
 export type Rig = {
   root: THREE.Group; pelvis: THREE.Group; torso: THREE.Group;
-  torsoMesh: THREE.Mesh; helmet: THREE.Mesh; armL: THREE.Mesh; armR: THREE.Mesh;
+  torsoMesh: THREE.Mesh; helmet: THREE.Mesh;
+  armL: Arm; armR: Arm;
   shoulderL: THREE.Vector3; shoulderR: THREE.Vector3; // torso-local
   legL: Leg; legR: Leg;
 };
 
 const HIP_Y = 2.6, HIP_Z = 0.35, THIGH = 1.25, SHIN = 0.95, BLADE_Y = -0.4, BLADE_X = 0.1;
+export const UPPER_ARM_LEN = 0.78;
+export const FOREARM_LEN = 0.76;
 
 function makeLeg(pelvis: THREE.Object3D, material: THREE.Material, side: -1 | 1): Leg {
   const mesh = (g: THREE.BufferGeometry, parent: THREE.Object3D) => {
@@ -29,6 +40,25 @@ function makeLeg(pelvis: THREE.Object3D, material: THREE.Material, side: -1 | 1)
   return { hip, knee, ankle, blade };
 }
 
+function makeArm(torso: THREE.Object3D, jersey: string, material: THREE.Material, x: number, y: number, z: number): Arm {
+  const shoulder = new THREE.Object3D();
+  shoulder.position.set(x, y - HIP_Y, z);
+  torso.add(shoulder);
+  const upperMesh = new THREE.Mesh(upperArmGeometry(jersey), material);
+  upperMesh.castShadow = true;
+  shoulder.add(upperMesh);
+  const elbow = new THREE.Object3D();
+  elbow.position.set(0, -UPPER_ARM_LEN, 0);
+  shoulder.add(elbow);
+  const forearmMesh = new THREE.Mesh(forearmGeometry(jersey), material);
+  forearmMesh.castShadow = true;
+  elbow.add(forearmMesh);
+  const hand = new THREE.Object3D();
+  hand.position.set(0, -FOREARM_LEN, 0);
+  elbow.add(hand);
+  return { shoulder, upperMesh, elbow, forearmMesh, hand };
+}
+
 export function makeRig(jersey: string, material: THREE.Material, kind: 'shooter' | 'skater'): Rig {
   const shooter = kind === 'shooter';
   const tx = shooter ? 0.1 : 0.05, hx = shooter ? 0.4 : 0.2, sx = shooter ? 0.3 : 0.17, sy = shooter ? 4.25 : 4.3;
@@ -41,13 +71,13 @@ export function makeRig(jersey: string, material: THREE.Material, kind: 'shooter
     return m;
   };
   const torsoMesh = part(torsoGeometry(jersey), tx, 3.55, 0);
-  torsoMesh.rotation.z = shooter ? -0.25 : -0.15;
+  torsoMesh.rotation.z = shooter ? -0.2 : -0.14;
   const helmet = part(helmetGeometry(), hx, 4.85, 0);
-  const armL = part(armGeometry(jersey), sx, sy, -0.62);
-  const armR = part(armGeometry(jersey), sx, sy, 0.62);
+  const armL = makeArm(torso, jersey, material, sx, sy, -0.62);
+  const armR = makeArm(torso, jersey, material, sx, sy, 0.62);
   return {
     root, pelvis, torso, torsoMesh, helmet, armL, armR,
-    shoulderL: armL.position.clone(), shoulderR: armR.position.clone(),
+    shoulderL: armL.shoulder.position.clone(), shoulderR: armR.shoulder.position.clone(),
     legL: makeLeg(pelvis, material, -1), legR: makeLeg(pelvis, material, 1),
   };
 }
@@ -72,9 +102,69 @@ export function applyPose(rig: Rig, pose: Pose): void {
   rig.pelvis.position.set(0, 0, pose.shift);
   rig.pelvis.rotation.x = pose.roll;
   rig.torso.rotation.set(0, pose.twist, -pose.lean);
+  // Keep head up facing the net even under a 30-45° forward skating lean.
+  rig.helmet.rotation.z = pose.lean * 0.72;
   rig.root.updateWorldMatrix(true, false);
   inv.copy(rig.root.matrixWorld).invert();
   rig.pelvis.updateMatrixWorld(true);
   rig.pelvis.position.y = -Math.min(bladeY(rig.legL), bladeY(rig.legR));
   rig.pelvis.updateMatrixWorld(true);
+}
+
+// Pre-allocated scratch vectors for zero-allocation 2-bone analytical arm IK.
+const _DOWN = new THREE.Vector3(0, -1, 0);
+const _toT = new THREE.Vector3();
+const _dir = new THREE.Vector3();
+const _pole = new THREE.Vector3();
+const _bend = new THREE.Vector3();
+const _upperDir = new THREE.Vector3();
+const _foreDir = new THREE.Vector3();
+const _qInv = new THREE.Quaternion();
+
+/**
+ * Analytical 2-bone Law-of-Cosines IK for one arm (0 = left, 1 = right).
+ * Places the glove cleanly at `targetTorsoLocal` with elbows bending naturally outward/back.
+ */
+export function solveArmIK(rig: Rig, k: 0 | 1, targetTorsoLocal: THREE.Vector3): void {
+  const arm = k === 0 ? rig.armL : rig.armR;
+  const shPos = k === 0 ? rig.shoulderL : rig.shoulderR;
+  const side = k === 0 ? -1 : 1;
+
+  _toT.subVectors(targetTorsoLocal, shPos);
+  const rawDist = _toT.length();
+  const L1 = UPPER_ARM_LEN;
+  const L2 = FOREARM_LEN;
+  const minD = Math.abs(L1 - L2) + 0.04;
+  const maxD = L1 + L2 - 0.015;
+  const d = Math.max(minD, Math.min(maxD, rawDist));
+
+  if (rawDist < 1e-5) _dir.set(0, -1, 0);
+  else _dir.copy(_toT).divideScalar(rawDist);
+
+  // Pole vector points outward and slightly back/down so elbows never invert.
+  _pole.set(-0.38, -0.42, side * 0.85);
+  _bend.copy(_pole).addScaledVector(_dir, -_pole.dot(_dir));
+  if (_bend.lengthSq() < 1e-5) _bend.set(0, 0, side);
+  else _bend.normalize();
+
+  // Law of cosines for shoulder angle alpha between _dir and upper arm.
+  const cosA = Math.max(-1, Math.min(1, (L1 * L1 + d * d - L2 * L2) / (2 * L1 * d)));
+  const sinA = Math.sqrt(Math.max(0, 1 - cosA * cosA));
+
+  // Upper arm direction in torso-local space.
+  _upperDir.copy(_dir).multiplyScalar(cosA).addScaledVector(_bend, sinA).normalize();
+  arm.shoulder.quaternion.setFromUnitVectors(_DOWN, _upperDir);
+
+  // Forearm direction from elbow to clamped hand target, transformed into shoulder-local space.
+  _foreDir.copy(_dir).multiplyScalar(d).addScaledVector(_upperDir, -L1);
+  if (_foreDir.lengthSq() < 1e-6) _foreDir.copy(_upperDir);
+  else _foreDir.normalize();
+
+  _qInv.copy(arm.shoulder.quaternion).invert();
+  _foreDir.applyQuaternion(_qInv).normalize();
+  arm.elbow.quaternion.setFromUnitVectors(_DOWN, _foreDir);
+
+  // Subtle stretch only if target exceeds natural reach (keeps hands glued to stick even in extreme slap windups).
+  const stretch = rawDist > maxD ? Math.min(1.22, rawDist / maxD) : 1;
+  arm.shoulder.scale.set(1, stretch, 1);
 }

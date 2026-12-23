@@ -9,6 +9,7 @@ import { FP_PITCH, REPLAY_FOV, toThree } from './coords';
 import { FEEDBACK, prefersReducedMotion } from './feedbackConfig';
 import { feedbackState } from './feedbackState';
 import { LOOK } from './look';
+import { skaterDebugRef } from './skaterDebugState';
 
 /** Subtle damped camera shake offset (ft) for save/goal/post impacts, respecting reduced motion & steady camera. */
 function applyShake(cam: THREE.PerspectiveCamera, steady: boolean): void {
@@ -32,6 +33,17 @@ export function CameraRig() {
     const v = session.view;
     const st = useStore.getState();
     if (st.vrActive) return; // WebXR headset + VrRig control the camera in VR
+    // Optional ?debugSkater=1 side-view camera tracking the shooter laterally for stride & shot inspection.
+    if (skaterDebugRef.sideCam && skaterDebugRef.rig) {
+      if (camera.fov !== 46) { camera.fov = 46; camera.updateProjectionMatrix(); }
+      skaterDebugRef.rig.pelvis.getWorldPosition(look);
+      const fc = v[S_SHOOTER + 2], fs = v[S_SHOOTER + 3];
+      // Stand 10.5 ft to the shooter's side (perpendicular to facing) at waist height.
+      camera.position.set(look.x + fs * 10.5 - fc * 1.2, 3.0, look.z + fc * 10.5 + fs * 1.2);
+      look.y = 2.6;
+      camera.lookAt(look);
+      return;
+    }
     const mode = st.replayActive ? st.camera : 'goalie';
     const crease = mode === 'goalie' && !st.replayActive && st.settings.liveCamera === 'crease';
     const fov = crease ? LOOK.creaseCam.fovDeg : mode === 'goalie' ? st.settings.a11y.fovDeg : REPLAY_FOV;

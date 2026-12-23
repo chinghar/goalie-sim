@@ -27,7 +27,9 @@ const Editor = lazy(() => import('./Editor').then((m) => ({ default: m.Editor })
 const RealGamesScreen = lazy(() => import('./RealGamesScreen').then((m) => ({ default: m.RealGamesScreen })));
 const ShootoutScreen = lazy(() => import('./ShootoutScreen').then((m) => ({ default: m.ShootoutScreen })));
 const Tutorial = lazy(() => import('./Tutorial').then((m) => ({ default: m.Tutorial })));
+const SkaterDebugHud = lazy(() => import('../render/SkaterDebug').then((m) => ({ default: m.SkaterDebugHud })));
 const IS_EMBED = new URLSearchParams(location.search).get('embed') === '1';
+const DEBUG_SKATER = new URLSearchParams(location.search).get('debugSkater') === '1';
 
 export function App() {
   const screen = useStore((s) => s.screen);
@@ -93,6 +95,7 @@ export function App() {
           <DrillSummary />
           {!embed?.error && <TouchControls />}
           <Suspense fallback={null}><Tutorial /></Suspense>
+          {DEBUG_SKATER && <Suspense fallback={null}><SkaterDebugHud /></Suspense>}
         </>
       )}
       {screen === 'calibrate' && <Suspense fallback={null}><Calibration /></Suspense>}

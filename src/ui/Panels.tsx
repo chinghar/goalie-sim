@@ -100,10 +100,6 @@ function SettingsPanel() {
         <input type="range" min={0} max={100} step={5} value={Math.round(s.volume * 100)}
           onChange={(e) => setSettings({ volume: Number(e.target.value) / 100 })} aria-label="Volume" />
       </div>
-      <div className={css.row}>
-        <span className={css.label}>Teammate callouts</span>
-        <Segmented value={s.callouts ? 'on' : 'off'} options={ON_OFF} onChange={(v) => setSettings({ callouts: v === 'on' })} />
-      </div>
       <h3 className={css.label} style={{ marginTop: 14 }}>Accessibility</h3>
       <button type="button" className={css.secondary} onClick={() => set({ panel: 'controls' })}>Controls…</button>
       <button type="button" className={css.secondary} onClick={() => set({ panel: 'gear' })}>Gear…</button>

@@ -7,11 +7,13 @@ import { session } from '../ui/session';
 import { useStore } from '../ui/store';
 import { toThree } from './coords';
 import { prefersReducedMotion, PUCK_VISUAL } from './feedbackConfig';
-import { armGeometry, torsoGeometry } from './figure';
+import { forearmGeometry, torsoGeometry, upperArmGeometry } from './figure';
 import { gearShapes } from './gear';
 import { gearColors, LOOK, lowColors } from './look';
-import { applyPose, makeRig, type Rig } from './rig';
+import { applyPose, makeRig, solveArmIK } from './rig';
 import { jumped, motionFrom, newMotion, newPose, newSkateSmooth, skatePose, smoothMotion, type Motion, type SkateSmooth } from './skate';
+import { skaterDebugRef } from './skaterDebugState';
+import { makeHockeyStick, STICK_SPEC } from './stick';
 import { newStride, stepStride } from './stride';
 
 const unitBox = new THREE.BoxGeometry(1, 1, 1);
@@ -312,16 +314,6 @@ const SH = {
   tape: new THREE.MeshStandardMaterial({ color: '#f5f5f5', roughness: 0.6 }),
 };
 const FIG_MAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 });
-const DOWN = new THREE.Vector3(0, -1, 0);
-const ARM_REACH = 1.42; // shoulder-to-glove length
-/** Point one arm of a rig from its shoulder at a hand point given in the rig torso's local frame; stretch clamped. */
-function aimArm(rig: Rig, k: 0 | 1, hand: THREE.Vector3, dir: THREE.Vector3, max: number): void {
-  const arm = k === 0 ? rig.armL : rig.armR;
-  dir.subVectors(hand, k === 0 ? rig.shoulderL : rig.shoulderR);
-  const len = dir.length();
-  arm.quaternion.setFromUnitVectors(DOWN, dir.divideScalar(len));
-  arm.scale.y = Math.min(max, Math.max(LOOK.skate.armStretchMin, len / ARM_REACH));
-}
 /** Shooter body point in one snapshot: puck carry point minus the carry offset. Right of facing (fc, fs) is (fs, -fc). */
 // Last sim and tick seen by one player's smoothing: the pose eases per elapsed sim tick, never per frame.
 type Clock = { sim: unknown; tick: number };
@@ -339,10 +331,11 @@ function shooterBody(b: Float64Array, axis: 0 | 1): number {
   const ps = b[S_SHOOTER + 7] === 3 ? -hand : hand;
   return axis === 0 ? b[S_SHOOTER] - fc * carryForward - fs * ps * carryLateral : b[S_SHOOTER + 1] + fc * ps * carryLateral;
 }
-const HANDS_FWD = 0.7, HANDS_UP = 3.0, HANDS_LAT = 0.45;
+const HANDS_FWD = 0.72, HANDS_UP = 3.05, HANDS_LAT = 0.42;
 const { carryForward, carryLateral } = DEFAULT_CONFIG.shooter;
 
 const ease = (t: number) => t * t * (3 - 2 * t);
+const STICK_DOWN = new THREE.Vector3(0, -1, 0);
 
 export function Shooter() {
   const root = useRef<THREE.Group>(null);
@@ -355,17 +348,36 @@ export function Shooter() {
   const legR = useRef<THREE.Mesh>(null);
   const shaped = useStore((s) => s.settings.quality) !== 'low';
   const stride = useMemo(() => newStride(), []);
-  // The rig is built only on Medium and High; Low draws box players.
-  const skate = useMemo(() => (shaped ? { rig: makeRig(LOOK.figure.attack, FIG_MAT, 'shooter'), motion: newMotion(), raw: newMotion(), smooth: newSkateSmooth(), clock: newClock(), pose: newPose() } : null), [shaped]);
-  const tmp = useMemo(() => ({ hand: new THREE.Vector3(), dir: new THREE.Vector3(), down: new THREE.Vector3() }), []);
+  // The rig and curved flexing hockey stick are built on Medium and High; Low draws box players.
+  const skate = useMemo(() => (shaped ? {
+    rig: makeRig(LOOK.figure.attack, FIG_MAT, 'shooter'),
+    stick: makeHockeyStick(),
+    motion: newMotion(), raw: newMotion(), smooth: newSkateSmooth(), clock: newClock(), pose: newPose(),
+    prevSpeed: 0, stopAmt: 0,
+  } : null), [shaped]);
+  const tmp = useMemo(() => ({
+    topHand: new THREE.Vector3(), botHand: new THREE.Vector3(),
+    heel: new THREE.Vector3(), butt: new THREE.Vector3(), dir: new THREE.Vector3(), q: new THREE.Quaternion(),
+  }), []);
 
-  // Stick rest pose for each (hand side, puck side): direction from the hands to the puck.
+  useEffect(() => {
+    if (!skate) return;
+    skaterDebugRef.rig = skate.rig;
+    skaterDebugRef.stick = skate.stick;
+    return () => {
+      skate.stick.dispose();
+      if (skaterDebugRef.rig === skate.rig) skaterDebugRef.rig = null;
+      if (skaterDebugRef.stick === skate.stick) skaterDebugRef.stick = null;
+    };
+  }, [skate]);
+
+  // Low-quality fallback stick rest pose.
   const rest = useMemo(() => {
     const out: { q: THREE.Quaternion; len: number }[] = [];
     for (const hand of [-1, 1]) for (const ps of [-1, 1]) {
       const d = new THREE.Vector3(carryForward - HANDS_FWD, 0.05 - HANDS_UP, ps * carryLateral - hand * HANDS_LAT);
       const len = d.length();
-      out.push({ q: new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, -1, 0), d.normalize()), len });
+      out.push({ q: new THREE.Quaternion().setFromUnitVectors(STICK_DOWN, d.normalize()), len });
     }
     return out;
   }, []);
@@ -373,10 +385,10 @@ export function Shooter() {
   useFrame(() => {
     const v = session.view;
     const g = root.current;
-    if (!g || !torso.current || !swing.current || !aim.current || !shaft.current || !blade.current) return;
+    if (!g || !torso.current) return;
     const fc = v[S_SHOOTER + 2], fs = v[S_SHOOTER + 3];
     const phase = v[S_SHOOTER + 4], prog = v[S_SHOOTER + 5];
-    const hand = v[S_SHOOTER + 6];
+    const hand: -1 | 1 = v[S_SHOOTER + 6] >= 0 ? 1 : -1;
     const backhand = v[S_SHOOTER + 7] === 3;
     const type = v[S_SHOOTER + 7];
     const ps = backhand ? -hand : hand; // side the puck is carried on
@@ -384,50 +396,117 @@ export function Shooter() {
     toThree(bx, by, 0, g.position);
     g.rotation.y = Math.atan2(fs, fc);
 
-    // Stick orientation.
-    const r = rest[(hand > 0 ? 2 : 0) + (ps > 0 ? 1 : 0)];
-    aim.current.position.set(0, 0, hand * HANDS_LAT);
-    aim.current.quaternion.copy(r.q);
-    shaft.current.scale.set(1, r.len, 1);
-    shaft.current.position.set(0, -r.len / 2, 0);
-    blade.current.position.set(0.25, -r.len + 0.08, 0);
-
-    // Windup and release, readable from the crease: slap lifts high, wrist and backhand drag back, snap is short.
-    const liftMax = type === 2 ? -1.9 : type === 1 ? -0.7 : -0.3;
-    const dragMax = type === 2 ? -0.1 : type === 1 ? -0.25 : -0.7;
-    let w = 0, follow = 0;
-    if (phase === 2) w = ease(prog);
-    else if (phase === 3) { w = 1 - ease(Math.min(1, prog * 6)); follow = ease(Math.min(1, prog * 4)); }
-    swing.current.rotation.set(0, ps * dragMax * w + ps * 0.6 * follow, liftMax * w + (type === 2 ? 1.2 : 0.9) * follow);
-    torso.current.rotation.y = -ps * 0.35 * w + ps * 0.3 * follow;
+    // 4-phase shooting envelope blended over the skating stride (Load -> Drive -> Release -> Follow-through).
+    const maxFlex = type === 2 ? 1.0 : type === 1 ? 0.85 : 0.62;
+    const liftMax = type === 2 ? -1.45 : type === 1 ? -0.62 : -0.28;
+    const dragMax = type === 2 ? -0.18 : type === 1 ? -0.32 : -0.68;
+    let load = 0, drive = 0, follow = 0, flex = 0;
+    if (phase === 2) {
+      if (prog < 0.72) {
+        load = ease(prog / 0.72);
+      } else {
+        const d = ease((prog - 0.72) / 0.28);
+        load = 1 - d * 0.55;
+        drive = d;
+        flex = d * maxFlex;
+      }
+    } else if (phase === 3) {
+      const rel = ease(Math.min(1, prog / 0.18));
+      flex = (1 - rel) * maxFlex;
+      const hold = prog < 0.38 ? ease(prog / 0.38) : 1 - ease(Math.min(1, (prog - 0.38) / 0.62));
+      follow = hold;
+    }
 
     if (!skate) {
-      // Low: legs swing while skating in (a one-timer shooter stands and waits for the pass).
-      if (!legL.current || !legR.current) return;
+      // Low graphics fallback.
+      if (!swing.current || !aim.current || !shaft.current || !blade.current || !legL.current || !legR.current) return;
+      const r = rest[(hand > 0 ? 2 : 0) + (ps > 0 ? 1 : 0)];
+      aim.current.position.set(0, 0, hand * HANDS_LAT);
+      aim.current.quaternion.copy(r.q);
+      shaft.current.scale.set(1, r.len, 1);
+      shaft.current.position.set(0, -r.len / 2, 0);
+      blade.current.position.set(0.25, -r.len + 0.08, 0);
+      swing.current.rotation.set(0, ps * dragMax * load + ps * 0.6 * follow, liftMax * load + (type === 2 ? 1.1 : 0.85) * follow);
+      torso.current.rotation.y = -ps * 0.35 * load + ps * 0.32 * follow;
       const swingLeg = phase === 1 && v[S_SHOOTER + 8] === 1 ? Math.sin(prog * 14) * 0.35 : 0;
       legL.current.rotation.z = swingLeg;
       legR.current.rotation.z = -swingLeg;
       return;
     }
-    // Skating pose from the last two sim ticks; the rig torso adds the windup twist. Sticks stay on the torso group.
-    const { rig, motion, pose } = skate;
+
+    // Skating pose from the last two sim ticks; momentum + hockey stop detection.
+    const { rig, stick, motion, pose } = skate;
     const p = session.prev, c = session.cur;
     const x0 = shooterBody(p, 0), y0 = shooterBody(p, 1), x1 = shooterBody(c, 0), y1 = shooterBody(c, 1);
     motionFrom(x0, y0, p[S_SHOOTER + 2], p[S_SHOOTER + 3], x1, y1, c[S_SHOOTER + 2], c[S_SHOOTER + 3], skate.raw);
-    smoothTicks(skate.clock, skate.smooth, skate.raw, jumped(x0, y0, x1, y1), motion);
-    skatePose(stepStride(stride, bx, by), motion, pose);
-    pose.twist += torso.current.rotation.y;
-    applyPose(rig, pose);
-    torso.current.updateWorldMatrix(false, false);
+    const didJump = jumped(x0, y0, x1, y1);
+    smoothTicks(skate.clock, skate.smooth, skate.raw, didJump, motion);
+    if (didJump) { skate.prevSpeed = motion.speed; skate.stopAmt = 0; }
+    const decel = (skate.prevSpeed - motion.speed) / (DT * 4);
+    const targetStop = motion.speed > 2.5 && decel > 10 ? Math.min(1, (decel - 10) / 18) : 0;
+    skate.stopAmt += (targetStop - skate.stopAmt) * 0.2;
+    skate.prevSpeed = motion.speed;
+    motion.stop = skate.stopAmt;
 
-    // Arms reach the stick's hand points (top hand at the grip, lower hand 1 ft down the shaft).
-    for (let k = 0; k < 2; k++) {
-      tmp.hand.set(0, 0, hand * HANDS_LAT);
-      if ((k === 0 ? -1 : 1) !== hand) tmp.hand.addScaledVector(tmp.down.set(0, -1, 0).applyQuaternion(r.q), 1);
-      tmp.hand.applyQuaternion(swing.current.quaternion).add(swing.current.position);
-      rig.torso.worldToLocal(torso.current.localToWorld(tmp.hand));
-      aimArm(rig, k === 0 ? 0 : 1, tmp.hand, tmp.dir, LOOK.skate.shooterArmStretchMax);
-    }
+    const stridePhase = stepStride(stride, bx, by);
+    skatePose(stridePhase, motion, pose);
+
+    // Blend shooting weight transfer and torso windup over the gliding stride.
+    pose.shift += -ps * 0.22 * load + ps * 0.26 * (drive + follow * 0.6);
+    pose.twist += -ps * 0.42 * load + ps * (0.28 * drive + 0.36 * follow);
+    pose.lean += 0.1 * drive;
+    applyPose(rig, pose);
+
+    // Position the realistic curved L-shaped stick: top hand sits naturally in front of the waist/hip,
+    // shaft leans forward/sideways at ~45° so the 135° blade rests flat on the ice (y >= 0.02) at the puck.
+    const sway = -pose.twist * 0.3;
+    const buttX = 0.85 - 0.16 * load + 0.24 * drive + 0.3 * follow;
+    const buttY = 2.68 - 0.18 * drive + 0.18 * follow;
+    const buttZ = -hand * 0.42 + sway * 0.35 + ps * (0.14 * drive);
+    tmp.butt.set(buttX, buttY, buttZ);
+
+    // Target heel point along the ice (forward & to the puck side so shaft angle ≈ 45° and butt stays at waist height).
+    const heelX = carryForward + 1.05 - 0.65 * load + 0.35 * drive + 0.55 * follow;
+    const heelY = Math.max(0.02, 0.03 + (type === 2 ? 1.85 : 0.42) * Math.max(0, load - drive * 0.8) + 0.65 * follow);
+    const heelZ = ps * (carryLateral + 0.55) + sway * 0.2 - ps * 0.22 * follow;
+    tmp.heel.set(heelX, heelY, heelZ);
+
+    // Orient stick shaft from butt end toward heel, placing butt end at waist height so hands stay natural.
+    tmp.dir.subVectors(tmp.heel, tmp.butt);
+    const dLen = tmp.dir.length();
+    if (dLen > 1e-4) tmp.dir.divideScalar(dLen);
+    else tmp.dir.set(0.65, -0.75, 0).normalize();
+
+    stick.root.position.copy(tmp.butt);
+    // Guarantee heel never dips below y = 0.02 above the ice.
+    const heelEndY = stick.root.position.y + tmp.dir.y * STICK_SPEC.shaftLen;
+    if (heelEndY < 0.02) stick.root.position.y += 0.02 - heelEndY;
+    stick.root.quaternion.setFromUnitVectors(STICK_DOWN, tmp.dir);
+    // Wrist roll on release & follow-through + subtle windup angle.
+    stick.root.rotateY(ps * (dragMax * 0.35 * load + 0.55 * follow));
+    stick.root.rotateZ(liftMax * 0.18 * load + 0.22 * follow);
+    stick.update(flex, hand);
+    stick.root.updateMatrixWorld(true);
+
+    // Solve 2-bone arm IK: top hand (butt end) = opposite of shot hand; bottom hand (36% down) = shot hand.
+    const topArmIdx: 0 | 1 = hand > 0 ? 0 : 1;
+    const botArmIdx: 0 | 1 = hand > 0 ? 1 : 0;
+    tmp.topHand.copy(stick.topHand);
+    stick.root.localToWorld(tmp.topHand);
+    rig.torso.worldToLocal(tmp.topHand);
+    tmp.botHand.copy(stick.bottomHand);
+    stick.root.localToWorld(tmp.botHand);
+    rig.torso.worldToLocal(tmp.botHand);
+
+    solveArmIK(rig, topArmIdx, tmp.topHand);
+    solveArmIK(rig, botArmIdx, tmp.botHand);
+
+    // Publish lightweight telemetry for optional ?debugSkater=1 overlay.
+    skaterDebugRef.phase = phase;
+    skaterDebugRef.prog = prog;
+    skaterDebugRef.speed = motion.speed;
+    skaterDebugRef.flex = flex;
+    skaterDebugRef.stop = skate.stopAmt;
   });
 
   const sticks = (
@@ -448,7 +527,8 @@ export function Shooter() {
     return (
       <group ref={root}>
         {skate && <primitive object={skate.rig.root} />}
-        <group ref={torso}>{sticks}</group>
+        {skate && <primitive object={skate.stick.root} />}
+        <group ref={torso} />
       </group>
     );
   }
@@ -505,11 +585,11 @@ function Skater({ slot }: { slot: number }) {
     raw: newMotion(), smooth: newSkateSmooth(), clock: newClock(),
   }), [shaped]);
   const figs = useMemo(() => ({
-    attack: { torso: torsoGeometry(LOOK.figure.attack), arm: armGeometry(LOOK.figure.attack) },
-    defend: { torso: torsoGeometry(LOOK.figure.defend), arm: armGeometry(LOOK.figure.defend) },
+    attack: { torso: torsoGeometry(LOOK.figure.attack), upper: upperArmGeometry(LOOK.figure.attack), fore: forearmGeometry(LOOK.figure.attack) },
+    defend: { torso: torsoGeometry(LOOK.figure.defend), upper: upperArmGeometry(LOOK.figure.defend), fore: forearmGeometry(LOOK.figure.defend) },
   }), []);
   const tmp = useMemo(() => ({
-    hands: new THREE.Vector3(), tip: new THREE.Vector3(), dir: new THREE.Vector3(), local: new THREE.Vector3(),
+    hands: new THREE.Vector3(), botHand: new THREE.Vector3(), tip: new THREE.Vector3(), dir: new THREE.Vector3(), local: new THREE.Vector3(),
   }), []);
   useFrame(() => {
     const v = session.view;
@@ -529,7 +609,8 @@ function Skater({ slot }: { slot: number }) {
         walk.role = role;
         const set = role === 4 ? figs.defend : figs.attack;
         j.geometry = set.torso;
-        rig.armL.geometry = rig.armR.geometry = set.arm;
+        rig.armL.upperMesh.geometry = rig.armR.upperMesh.geometry = set.upper;
+        rig.armL.forearmMesh.geometry = rig.armR.forearmMesh.geometry = set.fore;
       }
       // Skating pose from the last two sim ticks; phase advances with distance travelled.
       const p = session.prev, c = session.cur;
@@ -538,16 +619,19 @@ function Skater({ slot }: { slot: number }) {
       skatePose(stepStride(walk.stride, v[o], v[o + 1]), walk.motion, walk.pose);
       applyPose(rig, walk.pose);
     } else j.material = role === 4 ? DEFENDER : SH.jersey;
-    // Stick: from the hands (in front of the chest) to the blade point.
-    toThree(v[o] + fc * 0.7, v[o + 1] + fs * 0.7, 3.0, tmp.hands);
-    if (rig) { // both arms reach the hands point
-      rig.torso.worldToLocal(tmp.local.copy(tmp.hands));
-      aimArm(rig, 0, tmp.local, tmp.dir, LOOK.skate.armStretchMax);
-      aimArm(rig, 1, tmp.local, tmp.dir, LOOK.skate.armStretchMax);
-    }
-    toThree(v[o + 6], v[o + 7], v[o + 8], tmp.tip);
+    // Stick: from the top hand (in front of the chest) to the blade point (clamped above ice).
+    toThree(v[o] + fc * 0.72, v[o + 1] + fs * 0.72, 2.95, tmp.hands);
+    toThree(v[o + 6], v[o + 7], Math.max(0.03, v[o + 8]), tmp.tip);
     tmp.dir.subVectors(tmp.tip, tmp.hands);
     const len = tmp.dir.length();
+    if (rig) {
+      // Top hand at butt end, bottom hand ~35% down the shaft solved via 2-bone arm IK.
+      rig.torso.worldToLocal(tmp.local.copy(tmp.hands));
+      solveArmIK(rig, 0, tmp.local);
+      tmp.botHand.copy(tmp.hands).lerp(tmp.tip, 0.35);
+      rig.torso.worldToLocal(tmp.local.copy(tmp.botHand));
+      solveArmIK(rig, 1, tmp.local);
+    }
     st.position.addVectors(tmp.hands, tmp.tip).multiplyScalar(0.5);
     st.scale.set(1, len, 1);
     st.quaternion.setFromUnitVectors(UP, tmp.dir.normalize());
