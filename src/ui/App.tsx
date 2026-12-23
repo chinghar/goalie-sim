@@ -10,7 +10,6 @@ import { Hud } from './Hud';
 import { attachGamepad } from './gamepad';
 import { attachInput } from './input';
 import { Menu } from './Menu';
-import { ResultPanel } from './ResultPanel';
 import { session } from './session';
 import { useStore } from './store';
 import { TouchControls } from './TouchControls';
@@ -18,6 +17,7 @@ import { MaskView } from './MaskView';
 import { CreaseRadar } from './CreaseRadar';
 import { Vignette } from './Vignette';
 
+const ResultPanel = lazy(() => import('./ResultPanel').then((m) => ({ default: m.ResultPanel })));
 const Panels = lazy(() => import('./Panels').then((m) => ({ default: m.Panels })));
 
 const GameCard = lazy(() => import('./GameUI').then((m) => ({ default: m.GameCard })));
@@ -83,7 +83,7 @@ export function App() {
           <DrillPrompt />
           {!embed?.error && <Hud />}
           <CreaseRadar />
-          <ResultPanel />
+          <Suspense fallback={null}><ResultPanel /></Suspense>
           <Suspense fallback={null}><GameCard /></Suspense>
           <Suspense fallback={null}><ChallengeCard /></Suspense>
           {embed?.error && (

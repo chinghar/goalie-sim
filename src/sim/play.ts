@@ -71,6 +71,16 @@ export interface CompiledPlay {
   covered: boolean;
   type: ShotType;
   release: { x: number; y: number };
+  /** Optional NHL possession scenario tag (e.g. 'twoOnOne', 'crossCrease', 'wraparound'). */
+  scenario?: string;
+  /** Optional shot style tag (e.g. 'quickRelease', 'point', 'highSlot', 'sharpAngle', 'wraparound'). */
+  shotStyle?: string;
+  /** Optional possession outcome hint if disrupted before a clean shot (e.g. 'intercepted'). */
+  intercepted?: boolean;
+  /** Optional forced traffic hint from the possession scenario (e.g. 'deflection', 'screen'). */
+  trafficHint?: 'screen' | 'tip' | 'deflection';
+  /** Optional target height bias (e.g. low pad rebound shot in a scramble scenario). */
+  lowReboundBias?: boolean;
 }
 
 // ---------------------------------------------------------------------------------------------

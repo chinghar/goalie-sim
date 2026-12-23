@@ -2,6 +2,7 @@ import { compileAi5v5 } from './ai5v5';
 import { DT, MPH_TO_FPS, NET, PUCK, RINK, TICK_HZ, type PuckMotion, type ShotType, type SimConfig, type Traffic } from './config';
 import { clamp, datan2, dcos, dexp, dsin, PI, TWO_PI } from './math';
 import { compilePlay, screened, type CompiledPlay, type Tendency } from './play';
+import { compilePossession, type PossessionScenario } from './possession';
 import { integratePuck, launchPuck, makePuck, PUCK_REST_Z, type Puck } from './puck';
 import { nextFloat, pick, range, type Rng } from './rng';
 import type { Scenario } from './scenario';
@@ -278,7 +279,9 @@ function resolvePlayShot(cfg: SimConfig, sc: Scenario, rng: Rng): ResolvedShot {
 
 /** Coordinated 5v5 offensive-zone possession: live steering, passes, rotations, and net-front traffic. */
 function resolveAi5v5Shot(cfg: SimConfig, sc: Scenario, rng: Rng): ResolvedShot {
-  const { play: cp } = compileAi5v5(cfg, sc.preset, sc.difficulty, rng, sc.shotType);
+  const cp = sc.possession
+    ? compilePossession(cfg, sc.possession as PossessionScenario, sc.difficulty, rng, { shotTypeOverride: sc.shotType }).play
+    : compileAi5v5(cfg, sc.preset, sc.difficulty, rng, sc.shotType).play;
   const diff = cfg.difficulty[sc.difficulty];
   const lv = cfg.level[sc.level ?? 'pro'];
   const T = cfg.traffic;
@@ -296,7 +299,8 @@ function resolveAi5v5Shot(cfg: SimConfig, sc: Scenario, rng: Rng): ResolvedShot 
   const handedness = sc.handedness ?? cp.hands[cp.shooter]!;
   const speedMph = clamp(sc.speedMph ?? (t.minMph + (t.maxMph - t.minMph) * rSpeedU) * diff.speedScale * lv.speedScale, cfg.minMph, cfg.maxMph);
   const release = cp.release;
-  const target = sc.target ?? { y: rTarget.y + noiseY, z: Math.max(0.1, rTarget.z + noiseZ) };
+  const rawTargetZ = Math.max(0.1, rTarget.z + noiseZ);
+  const target = sc.target ?? { y: rTarget.y + noiseY, z: cp.lowReboundBias ? clamp(rawTargetZ * 0.42, 0.12, 1.05) : rawTargetZ };
   const mc = T.motionChance[sc.difficulty];
   const puckMotion: PuckMotion = sc.puckMotion ?? (rMotionU < mc[0] ? 'wobble' : rMotionU < mc[0] + mc[1] ? 'knuckle' : 'clean');
   const forehand = type === 'backhand' ? -1 : 1;
@@ -314,6 +318,8 @@ function resolveAi5v5Shot(cfg: SimConfig, sc: Scenario, rng: Rng): ResolvedShot 
   let redirect: ResolvedShot['redirect'] = null;
   if (sc.traffic != null) {
     traffic = sc.traffic;
+  } else if (cp.trafficHint) {
+    traffic = cp.trafficHint;
   } else if (rTrafficU < T.chance[sc.difficulty]) {
     traffic = rTrafficKind < T.weights.screen ? 'screen' : rTrafficKind < T.weights.screen + T.weights.tip ? 'tip' : 'deflection';
   }
@@ -380,6 +386,7 @@ function resolveAi5v5Shot(cfg: SimConfig, sc: Scenario, rng: Rng): ResolvedShot 
 
 export function resolveShot(cfg: SimConfig, sc: Scenario, rng: Rng): ResolvedShot {
   if (sc.play) return resolvePlayShot(cfg, sc, rng);
+  if (sc.possession) return resolveAi5v5Shot(cfg, sc, rng);
   if ((sc.ai5v5 || (!sc.release && sc.traffic == null)) && sc.preset !== 'breakaway') return resolveAi5v5Shot(cfg, sc, rng);
   const preset = cfg.presets[sc.preset];
   const diff = cfg.difficulty[sc.difficulty];

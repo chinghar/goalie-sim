@@ -3,6 +3,7 @@
 import { DT, RINK, TICK_HZ, type Difficulty, type PresetId, type ShotType, type SimConfig } from './config';
 import { clamp } from './math';
 import type { CompiledPlay, Team } from './play';
+import { classifyShotStyle, type PossessionScenario } from './possession';
 import { nextFloat, pick, range, type Rng } from './rng';
 
 export type AttRole = 'C' | 'LW' | 'RW' | 'LD' | 'RD';
@@ -747,6 +748,16 @@ export function compileAi5v5(
   if (attByNet[0] !== undefined) rebound[attByNet[0]!] = true;
   if (attByNet[1] !== undefined) rebound[attByNet[1]!] = true;
 
+  const scenarioMap: Record<OffensivePattern, PossessionScenario> = {
+    cycle: 'sustainedPressure',
+    pointShot: 'pointShot',
+    crossIce: 'crossCrease',
+    netDrive: 'reboundScramble',
+    slotAttack: 'standardZone',
+  };
+  const scenario = scenarioMap[pattern];
+  const shotStyle = classifyShotStyle(scenario, type, oneTimer, false, relX, relY);
+
   // Trim buffers to exact releaseTick + 1.
   const used = releaseTick + 1;
   const play: CompiledPlay = {
@@ -767,6 +778,8 @@ export function compileAi5v5(
     covered: false,
     type,
     release: { x: relX, y: relY },
+    scenario,
+    shotStyle,
   };
 
   return { play, pattern, passCount, rotations, sawCrowd };

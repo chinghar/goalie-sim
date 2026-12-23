@@ -5,6 +5,8 @@ import { DEFAULT_CONFIG } from '../sim/config';
 import { stopGoalHorn, unlockAudio } from '../audio/sfx';
 import { validatePlay } from '../sim/play';
 import { PLAY_PRESETS } from '../sim/plays';
+import { pickPossessionScenario, type PossessionScenario } from '../sim/possession';
+import { createRng } from '../sim/rng';
 import { bestChoice, isRoutine, pickScript, planShot, RECORDED, ROUTINE_LENGTH, utcDay, type ModeId, type SaveChoice } from './drills';
 import type { Shared } from './playEdit';
 import { activeRun, clearActiveRun, faceRealShot, loadSeg, recordKey } from './realgames';
@@ -13,6 +15,7 @@ import { freshDrill, useStore } from './store';
 
 let drillSeed: number | null = null;
 let drillKey = '';
+let lastFreePossession: PossessionScenario | null = null;
 
 export function randomSeed(): number {
   return crypto.getRandomValues(new Uint32Array(1))[0];
@@ -134,6 +137,13 @@ export function nextShot(restart = false): void {
     if (drillSeed === null || restart || key !== drillKey) { drillSeed = seed; drillKey = key; }
     seed = drillSeed;
   }
+  const liveScenario = (mode === 'free' && !plan.scenario.play && !plan.scenario.release && plan.scenario.traffic == null && plan.scenario.preset !== 'breakaway')
+    ? (() => {
+      const nextPos = pickPossessionScenario(plan.scenario.preset, createRng(seed ^ 0x51a7), lastFreePossession);
+      lastFreePossession = nextPos;
+      return { ...plan.scenario, possession: nextPos };
+    })()
+    : plan.scenario;
   session.paused = false;
   session.freezeAtRelease = mode === 'reading' || mode === 'pick';
   session.track.active = mode === 'tracking';
@@ -143,7 +153,7 @@ export function nextShot(restart = false): void {
     s.set({ prompt: mode === 'reading' ? 'read' : 'pick', blackout: mode === 'reading' && s.settings.readingStyle === 'blackout' });
   };
   session.onLiveResult = onResult;
-  session.startShot(plan.scenario, seed, RECORDED.has(mode) ? mode : null);
+  session.startShot(liveScenario, seed, RECORDED.has(mode) ? mode : null);
   st.set({ screen: 'play', panel: null, shotCount: st.shotCount + 1, drill, prompt: null, guess: null, choice: null, blackout: false, trackPct: null, seedOnce: null });
 }
 

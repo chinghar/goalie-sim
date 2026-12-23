@@ -18,6 +18,16 @@ const TYPE = { wrist: 'Wrist shot', snap: 'Snap shot', slap: 'Slap shot', backha
 const TRAFFIC = { none: '', screen: 'screened', tip: 'tipped', deflection: 'deflected' } as const;
 const MOTION = { clean: '', wobble: 'wobbling', knuckle: 'knuckling' } as const;
 const PART = { padL: 'left pad', padR: 'right pad', torso: 'body', head: 'mask', glove: 'glove', blocker: 'blocker', blade: 'stick', paddle: 'stick' } as const;
+const SAVE_LABEL: Record<string, string> = {
+  glove: 'Glove save', blocker: 'Blocker save', pad: 'Pad save', butterfly: 'Butterfly save',
+  lateralPad: 'Lateral pad save', desperation: 'Desperation split save', chest: 'Chest save',
+  stick: 'Stick save', standing: 'Standing save', recovery: 'Recovery save',
+};
+const SCENARIO_LABEL: Record<string, string> = {
+  standardZone: 'Zone attack', twoOnOne: '2-on-1 rush', threeOnTwo: '3-on-2 rush', breakaway: 'Breakaway',
+  crossCrease: 'Cross-crease', pointShot: 'Point shot', reboundScramble: 'Rebound scramble',
+  deflectedShot: 'Deflection play', wraparound: 'Wraparound', sustainedPressure: 'Sustained cycle',
+};
 
 export function ResultPanel() {
   const result = useStore((s) => s.result);
@@ -50,18 +60,19 @@ export function ResultPanel() {
     <div className={`${touch ? css.resultTop : css.result} ${accentClass}`} data-testid="result">
       <p className={`${css.outcome} ${css[result.outcome]}`} data-testid="outcome">{LABEL[result.outcome]}</p>
       <p className={css.meta}>
-        {[result.oneTimer ? 'One-timer' : '', TYPE[result.shotType], `${Math.round(result.speedMph)} mph`, `${result.handedness === 'L' ? 'left' : 'right'}-handed`,
-          result.traffic !== 'none' && (result.traffic === 'screen' || result.redirected) ? TRAFFIC[result.traffic] : '', MOTION[result.puckMotion]]
+        {[result.scenario ? SCENARIO_LABEL[result.scenario] : '', result.shooterId, result.oneTimer ? 'One-timer' : '', TYPE[result.shotType], `${Math.round(result.speedMph)} mph`, `${result.handedness === 'L' ? 'left' : 'right'}-handed`,
+          result.screened ? 'screened' : (result.traffic !== 'none' && result.redirected ? TRAFFIC[result.traffic] : ''), result.blockedByDefender ? 'blocked by D' : '', MOTION[result.puckMotion]]
           .filter(Boolean).join(' · ')}
       </p>
       <NetDiagram y={result.netY} z={result.netZ} width={238} guess={guess} />
       {!embed && <DrillResult />}
       <p className={css.meta}>
-        Location: {result.netY !== null && result.netZ !== null ? describeSpot(result.netY, result.netZ) : 'short of the net'}
+        Location: {result.netY !== null && result.netZ !== null ? describeSpot(result.netY, result.netZ) : 'short of the net'} · {Math.round(result.distanceFt)} ft · {Math.round(result.angleDeg)}°
         <br />
         {result.contactPart && (
           <>
-            {result.covered ? 'Covered puck (whistle — no rebound)' : result.rebound ? `Rebound off the ${PART[result.contactPart]}, ${Math.round(result.reboundMph)} mph` : `Caught in the ${PART[result.contactPart]}`}
+            {[result.saveKind ? SAVE_LABEL[result.saveKind] : '', result.covered ? 'Covered (whistle)' : result.clearedByDefender ? 'Cleared by D' : result.controlled ? `Caught in ${PART[result.contactPart]}` : result.rebound ? `Rebound off ${PART[result.contactPart]} (${Math.round(result.reboundMph)} mph)` : '']
+              .filter(Boolean).join(' · ')}
             <br />
           </>
         )}
