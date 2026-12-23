@@ -6,7 +6,7 @@ import css from './app.module.css';
 import { padLabel } from './bindings';
 import { NetDiagram } from './NetDiagram';
 import { ModeSelect } from './DrillUI';
-import { DIFFS, LEVEL_OPTIONS, PRESETS, SPEEDS, Segmented } from './Segmented';
+import { DIFFS, PRESETS, SPEEDS, Segmented } from './Segmented';
 import { session } from './session';
 import { useStore } from './store';
 
@@ -88,10 +88,6 @@ function SettingsPanel() {
         <span className={css.label}>Difficulty</span>
         <Segmented value={s.difficulty} options={DIFFS} onChange={(difficulty) => setSettings({ difficulty })} />
       </div>
-      <div className={css.row}>
-        <span className={css.label}>Level</span>
-        <Segmented value={s.level} options={LEVEL_OPTIONS} onChange={(level) => setSettings({ level })} />
-      </div>
       <ModeSelect />
       <div className={css.row}>
         <span className={css.label}>Touch controls</span>
@@ -103,10 +99,6 @@ function SettingsPanel() {
         <span className={css.label}>Volume: {Math.round(s.volume * 100)}%</span>
         <input type="range" min={0} max={100} step={5} value={Math.round(s.volume * 100)}
           onChange={(e) => setSettings({ volume: Number(e.target.value) / 100 })} aria-label="Volume" />
-      </div>
-      <div className={css.row}>
-        <span className={css.label}>Crowd</span>
-        <Segmented value={s.crowd ? 'on' : 'off'} options={ON_OFF} onChange={(v) => setSettings({ crowd: v === 'on' })} />
       </div>
       <div className={css.row}>
         <span className={css.label}>Teammate callouts</span>
@@ -191,7 +183,7 @@ function SettingsPanel() {
         <button type="button" className={css.seg} onClick={() => set({ screen: 'calibrate', panel: null })}>Calibrate</button>
         <button type="button" className={css.seg} onClick={() => setSettings({ lagMs: 0 })}>Reset</button>
       </div>
-      <p className={css.note}>Height, difficulty, level and mode apply from the next shot.</p>
+      <p className={css.note}>Height, difficulty and mode apply from the next shot.</p>
       <button type="button" className={css.secondary} onClick={back}>Back</button>
     </div>
   );

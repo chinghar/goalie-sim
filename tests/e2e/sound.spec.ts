@@ -25,11 +25,10 @@ test('sound: callout is spoken and captioned; settings persist', async ({ page }
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Settings' }).click();
   await page.getByLabel('Volume').fill('40');
-  await page.getByText('Crowd', { exact: true }).locator('..').getByRole('button', { name: 'Off' }).click();
   await page.getByText('Teammate callouts', { exact: true }).locator('..').getByRole('button', { name: 'Off' }).click();
   await page.screenshot({ path: 'test-results/screens/sound-settings.png' });
   await page.reload();
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('goalie-sim')!).state.settings);
-  expect(saved).toMatchObject({ volume: 0.4, crowd: false, callouts: false });
+  expect(saved).toMatchObject({ volume: 0.4, callouts: false });
   expect(errors).toEqual([]);
 });

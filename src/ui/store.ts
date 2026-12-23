@@ -1,7 +1,7 @@
 import { ARENA_IDS, GEAR_CLASSIC, sanitizeGear, type ArenaId, type GearSetting } from '../render/look';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import { DEFAULT_CONFIG, LEVELS, SHOT_TYPES, type Difficulty, type Level, type PresetId, type PuckMotion, type ShotType, type Traffic } from '../sim/config';
+import { DEFAULT_CONFIG, SHOT_TYPES, type Difficulty, type Level, type PresetId, type PuckMotion, type ShotType, type Traffic } from '../sim/config';
 import type { Analysis } from '../sim/analysis';
 import { validatePlay, type Play } from '../sim/play';
 import type { ImportedShot } from './importShots';
@@ -219,11 +219,19 @@ export const useStore = create<UIState>()(
     }),
     {
       name: 'goalie-sim',
-      version: 2,
+      version: 3,
       migrate: (persisted, ver) => {
-        if (ver < 2 && persisted && typeof persisted === 'object') {
+        if (persisted && typeof persisted === 'object') {
           const p = persisted as { settings?: Record<string, unknown> };
-          if (p.settings) delete p.settings.liveCamera;
+          if (p.settings) {
+            if (ver < 2) delete p.settings.liveCamera;
+            if (ver < 3) {
+              p.settings.level = 'pro';
+              p.settings.crowd = true;
+              const a11y = p.settings.a11y as Record<string, unknown> | undefined;
+              if (a11y && typeof a11y === 'object') delete a11y.colorMode;
+            }
+          }
         }
         return persisted as UIState;
       },
@@ -242,7 +250,7 @@ export const useStore = create<UIState>()(
         const settings = {
           ...cur.settings, ...ps,
           volume: ok(ps?.volume, 0, 1) ? ps!.volume : cur.settings.volume,
-          crowd: typeof ps?.crowd === 'boolean' ? ps.crowd : cur.settings.crowd,
+          crowd: true,
           callouts: typeof ps?.callouts === 'boolean' ? ps.callouts : cur.settings.callouts,
           trackpadAim: typeof ps?.trackpadAim === 'boolean' ? ps.trackpadAim : cur.settings.trackpadAim,
           trackpadReach: ok(ps?.trackpadReach, 0.3, 1) ? ps!.trackpadReach : cur.settings.trackpadReach,
@@ -250,7 +258,7 @@ export const useStore = create<UIState>()(
           liveCamera: (ps?.liveCamera === 'firstPerson' ? 'firstPerson' : 'crease') as LiveCamera,
           creaseRadar: typeof ps?.creaseRadar === 'boolean' ? ps.creaseRadar : cur.settings.creaseRadar,
           headTrackStrength: ok(ps?.headTrackStrength, 0.3, 1) ? ps!.headTrackStrength : cur.settings.headTrackStrength,
-          level: LEVELS.includes(ps?.level as Level) ? ps!.level : cur.settings.level,
+          level: 'pro' as Level,
           gear: sanitizeGear(ps?.gear),
           challengeName: typeof ps?.challengeName === 'string' ? ps.challengeName : cur.settings.challengeName,
           arena: ps?.arena === 'rotate' || ARENA_IDS.includes(ps?.arena as ArenaId) ? ps!.arena! : 'pro',

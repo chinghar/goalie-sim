@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useRef } from 'react';
 import { nextShot, openEditor, startTutorial } from './actions';
 import css from './app.module.css';
 import { ModeSelect } from './DrillUI';
-import { DIFFS, LEVEL_OPTIONS, PRESETS, Segmented } from './Segmented';
+import { DIFFS, PRESETS, Segmented } from './Segmented';
 import { session } from './session';
 import { useStore } from './store';
 import { currentScenario } from './actions';
@@ -50,10 +50,6 @@ export function Menu() {
         <div className={css.row}>
           <span className={css.label}>Difficulty</span>
           <Segmented value={settings.difficulty} options={DIFFS} onChange={(difficulty) => change({ difficulty })} />
-        </div>
-        <div className={css.row}>
-          <span className={css.label}>Level</span>
-          <Segmented value={settings.level} options={LEVEL_OPTIONS} onChange={(level) => change({ level })} />
         </div>
       </div>
 
