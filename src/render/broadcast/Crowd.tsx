@@ -2,6 +2,7 @@ import { useFrame } from '@react-three/fiber';
 import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
 import { RINK } from '../../sim/config';
+import { session } from '../../ui/session';
 import { toThree } from '../coords';
 import { FEEDBACK, prefersReducedMotion } from '../feedbackConfig';
 import { feedbackState } from '../feedbackState';
@@ -102,22 +103,17 @@ export function Crowd({ count }: { count: number }) {
 
   useFrame((s) => {
     uTime.value = s.clock.elapsedTime;
-    if (feedbackState.kind === 'goal' && !prefersReducedMotion()) {
+    if (feedbackState.kind === 'goal' && !prefersReducedMotion() && !session.paused) {
       const elapsed = performance.now() - feedbackState.t0;
       uFlash.value = elapsed >= 0 && elapsed < FEEDBACK.crowdFlash.durationMs
         ? Math.sin((elapsed / FEEDBACK.crowdFlash.durationMs) * Math.PI) * FEEDBACK.crowdFlash.boost
         : 0;
-      const cheerMs = FEEDBACK.crowdFlash.cheerMs;
-      if (elapsed >= 0 && elapsed < cheerMs) {
+      if (elapsed >= 0) {
         uGoalAge.value = elapsed * 0.001;
-        const u = elapsed / cheerMs;
-        // Fast 120ms eruption, sustained celebration, smooth fade-out over the last 35%.
+        // Fast 120ms eruption, then sustain the cheering sections until nextShot / replay / pause clears feedbackState.
         const attack = Math.min(1, elapsed / 120);
-        const decay = u > 0.65 ? Math.max(0, 1 - (u - 0.65) / 0.35) : 1;
-        uCheer.value = attack * decay * decay;
-      } else {
-        uGoalAge.value = -1;
-        uCheer.value = 0;
+        const swell = 0.88 + 0.12 * Math.sin(elapsed * 0.003);
+        uCheer.value = attack * swell;
       }
     } else if (uFlash.value !== 0 || uCheer.value !== 0) {
       uFlash.value = 0;
