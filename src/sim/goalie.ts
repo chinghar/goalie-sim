@@ -149,18 +149,22 @@ export function updateGoalie(g: GoalieState, input: InputState, track: boolean, 
     }
   }
 
-  // Hands: the one on the aimed side tracks the aim; the other returns to rest.
+  // Hands: active side tracks 1:1; off-hand cooperates by tracking 60% of vertical aim height.
   const aimLat = input.aimLat / AIM_UNITS_PER_FT;
   const aimH = input.aimH / AIM_UNITS_PER_FT;
   const maxZ = (pose.head.c[2] + G.handAboveHead) * s;
+  const clampedH = clamp(aimH, G.handMinZ * s, maxZ);
+  const aiming = input.aimLat !== 0 || input.aimH !== 0;
   const active = aimLat < -G.handDeadzone ? GLOVE : aimLat > G.handDeadzone ? BLOCKER : -1;
   for (let hand = GLOVE; hand <= BLOCKER; hand++) {
     const rest = hand === GLOVE ? pose.glove : pose.blocker;
     const range = hand === GLOVE ? G.gloveLatRange : G.blockerLatRange;
     const stepLen = (hand === GLOVE ? G.gloveSpeed : G.blockerSpeed) * DT;
     const o = hand * 6;
+    const restZ = rest.c[2] * s;
     const tl = hand === active ? clamp(aimLat, range[0] * s, range[1] * s) : rest.c[1] * s;
-    const tz = covering ? G.handMinZ * s : hand === active ? clamp(aimH, G.handMinZ * s, maxZ) : rest.c[2] * s;
+    const coopZ = clamp(restZ + (clampedH - restZ) * 0.6, G.handMinZ * s, maxZ);
+    const tz = covering ? G.handMinZ * s : !aiming ? restZ : hand === active || active < 0 ? clampedH : coopZ;
     g.local[o] = approach(g.local[o], rest.c[0] * s, stepLen);
     g.local[o + 1] = approach(g.local[o + 1], tl, stepLen);
     g.local[o + 2] = approach(g.local[o + 2], tz, stepLen);

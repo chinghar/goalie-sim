@@ -250,9 +250,9 @@ export const DEFAULT_CONFIG = {
     dropSpeed: 7, // ft/s a body part moves into butterfly or post
     recoverSpeed: 4, // ft/s a body part moves back to the ready stance
     recoverDelay: 0.12, // s before recovery starts after a release
-    gloveSpeed: 14,
-    blockerSpeed: 11,
-    handDeadzone: 0.35, // |aim lateral| below this: both hands rest
+    gloveSpeed: 17,
+    blockerSpeed: 14,
+    handDeadzone: 0.08, // |aim lateral| below this: both hands track vertical height together
     gloveLatRange: [-2.6, 0.4] as const,
     blockerLatRange: [-0.4, 2.4] as const,
     handMinZ: 0.3,

@@ -1,7 +1,7 @@
 // Sounds synthesized with Web Audio: no audio files.
 import type { Placement } from './spatial';
 
-type Kind = 'stick' | 'puck' | 'post' | 'skate' | 'net' | 'board';
+type Kind = 'stick' | 'puck' | 'post' | 'skate' | 'net' | 'board' | 'whistle';
 
 let ctx: AudioContext | null = null;
 let master: GainNode | null = null;
@@ -129,5 +129,52 @@ export function playEvent(kind: Kind, strength: number, at?: Placement): void {
     case 'net': // puck into the mesh
       noiseBurst(c, 'bandpass', 900, 0.8, 0.35, 0.01, 0.25, 400);
       break;
+    case 'whistle': { // referee pea-whistle: dual-tone with fast trill
+      const g = env(c, 0.22 * s + 0.08, 0.015, 0.42);
+      const lfo = c.createOscillator(), lfoG = c.createGain();
+      lfo.frequency.value = 28; lfoG.gain.value = 0.08 * s + 0.03;
+      lfo.connect(lfoG); lfoG.connect(g.gain);
+      for (const f of [2820, 3120]) {
+        const o = c.createOscillator();
+        o.frequency.value = f;
+        o.connect(g);
+        o.start(); o.stop(c.currentTime + 0.48);
+      }
+      lfo.start(); lfo.stop(c.currentTime + 0.48);
+      break;
+    }
   }
+}
+
+let horn: { oscs: OscillatorNode[]; gain: GainNode } | null = null;
+
+/** Start the sustained arena goal horn; lasts until stopGoalHorn() is called. */
+export function startGoalHorn(): void {
+  const c = ctx;
+  if (!c || !master || c.state !== 'running') return;
+  stopGoalHorn();
+  const lp = c.createBiquadFilter();
+  lp.type = 'lowpass'; lp.frequency.value = 520; lp.Q.value = 1.4;
+  const g = c.createGain();
+  g.gain.setValueAtTime(0.0001, c.currentTime);
+  g.gain.exponentialRampToValueAtTime(0.36, c.currentTime + 0.08);
+  lp.connect(g); g.connect(master);
+  const oscs = [116.5, 146.8, 185.0].map((f) => {
+    const o = c.createOscillator();
+    o.type = 'sawtooth'; o.frequency.value = f;
+    o.connect(lp); o.start();
+    return o;
+  });
+  horn = { oscs, gain: g };
+}
+
+/** Fade out and stop the goal horn cleanly. */
+export function stopGoalHorn(): void {
+  if (!horn || !ctx) { horn = null; return; }
+  const h = horn; horn = null;
+  const t = ctx.currentTime;
+  h.gain.gain.cancelScheduledValues(t);
+  h.gain.gain.setValueAtTime(Math.max(0.0001, h.gain.gain.value), t);
+  h.gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.14);
+  for (const o of h.oscs) { try { o.stop(t + 0.16); } catch { /* already stopped */ } }
 }

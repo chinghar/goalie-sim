@@ -1,6 +1,6 @@
 import type { WebGLRenderer } from 'three';
 import { crowdFrame, crowdReact } from '../audio/crowd';
-import { playEvent, setVolume } from '../audio/sfx';
+import { playEvent, setVolume, startGoalHorn, stopGoalHorn } from '../audio/sfx';
 import { place, type Placement } from '../audio/spatial';
 import { say } from '../audio/voice';
 import { currentArena } from './arena';
@@ -124,6 +124,7 @@ class Session {
     this.notified = false;
     this.callout.rebound = false;
     clearCaptions();
+    stopGoalHorn();
     writeSnapshot(this.sim!, this.cur);
     this.prev.set(this.cur);
     this.view.set(this.cur);
@@ -204,8 +205,8 @@ class Session {
       }
       for (; this.eventIdx < sim.events.length; this.eventIdx++) {
         const e = sim.events[this.eventIdx];
-        // Goalie skates sit at the listener; everything else happens where the puck is.
-        const atGoalie = e.kind === 'skate' && e.tick !== sim.shot.readyTicks;
+        // Goalie skates sit at the listener; skater/puck events are spatially placed.
+        const atGoalie = e.kind === 'skate' && e.strength >= 0.45 && e.tick !== sim.shot.readyTicks;
         const g = sim.goalie;
         playEvent(e.kind, e.strength, atGoalie ? undefined : place(sim.puck.x - g.x, sim.puck.y - g.y, g.fx, g.fy, g.rx, g.ry, this.placed));
         pushCaption(CAPTION[e.kind], performance.now());
@@ -218,6 +219,10 @@ class Session {
       if (sim.outcome && !this.notified) {
         this.notified = true;
         if (settings.crowd) crowdReact(sim.outcome, LOOK.arenas[currentArena()].crowdNoise);
+        if (this.mode === 'live' && sim.outcome === 'goal') {
+          startGoalHorn();
+          pushCaption('[goal horn]', performance.now());
+        }
         const st = useStore.getState();
         if (this.mode === 'live') this.liveResult(sim);
         else st.set({ replayResult: getResult(sim) });
