@@ -11,11 +11,11 @@ const BASE = {
   },
   dpr: { low: 1, mediumMax: 1.25, highMax: 2 }, // pixel ratio per quality tier
   arena: {
-    boards: '#f4f6f8', kick: '#e3b62f', cap: '#cfd5db', stanchion: '#222830',
-    ads: ['#2c5f8e', '#8c3340', '#2f6a52', '#b9bec6'], // plain colour blocks, no marks
-    glass: '#cfe6f5', glassOpacity: 0.09, netting: '#1a1f26', nettingOpacity: 0.4,
-    seatA: '#4a76b8', seatB: '#3b64a0', aisle: '#4a505a', riser: '#252c37', concourse: '#1a2029', wall: '#141a22',
-    roof: '#07090c', bank: '#fff4de', scoreboard: '#12161b', scoreboardFace: '#1d2733',
+    boards: '#eef2f6', kick: '#d9ad2b', cap: '#c4cbd4', stanchion: '#181e26',
+    ads: ['#1f4569', '#6e2532', '#224f3e', '#8e96a2'], // subdued broadcast board blocks
+    glass: '#cfe6f5', glassOpacity: 0.08, netting: '#12171e', nettingOpacity: 0.36,
+    seatA: '#1d2d44', seatB: '#162336', aisle: '#1c222b', riser: '#0e131a', concourse: '#080c12', wall: '#06090e',
+    roof: '#040609', bank: '#d4e4f7', scoreboard: '#0c1016', scoreboardFace: '#141d29',
     boardBlockFt: 18, boardGapFt: 2, glassBlockFt: 9, stanchionFt: 0.35,
     endGlassHeight: 12, netHeight: 8, // glass behind the goals is taller, with netting above it
     roofHeight: 52, bankHeight: 48, bankXs: [-75, -50, -25, 0, 25, 50, 75], bankWidth: 4, bankLength: 74,
@@ -25,20 +25,20 @@ const BASE = {
     rows: 16, rowRise: 1.5, rowDepth: 2.8, firstRowOffset: 5, firstRowHeight: 2.5,
     aisleEveryFt: 26, aisleWidthFt: 3.5, concourseDepth: 10, wallHeight: 16,
   },
-  // Spectators: counts per quality tier, generic muted shirt colours, no team colours.
+  // Spectators: counts per quality tier, subdued night-game shirt colours so the bowl never competes with the puck.
   crowd: {
-    medium: 3000, high: 5000, skin: '#c8a085', shade: 0.65, // material dimmer: the arena lights wash out far shirts
-    palette: ['#3a4856', '#5a3a3a', '#46583a', '#6a5e48', '#2f3848', '#6e6a62', '#4a3a5a', '#2a4038', '#6a4a2e', '#7a7f88'],
+    medium: 3000, high: 5000, skin: '#9c7b66', shade: 0.42, // deep bowl shadow keeps focus on the ice
+    palette: ['#283645', '#42282a', '#2f3f2a', '#4a4134', '#1f2836', '#4a4844', '#342842', '#1d302a', '#4a3320', '#525864'],
   },
   ice: {
-    roughness: 0.12, wearAlpha: 0.22, wearColor: '#7e8a96', wearPxPerFt: 8, // faint grey scuffs on white ice
+    roughness: 0.09, wearAlpha: 0.25, wearColor: '#768696', wearPxPerFt: 8, // crisp sheen with subtle blade scuffs
     creaseStrokes: 260, slotStrokes: 240, rinkStrokes: 160, // fixed pattern, heaviest at the nets
-    reflectorOpacity: 0.88, reflectorSize: 512, // ice layer opacity over the High reflection, reflection texture size
+    reflectorOpacity: 0.86, reflectorSize: 512, // ice layer opacity over the High reflection, reflection texture size
   },
-  light: { hemisphere: 0.8, key: 1.2, environment: 1.0, exposure: 0.8 },
+  light: { hemisphere: 0.62, key: 1.55, environment: 0.85, exposure: 0.84 },
   msaa: 4, // samples on the composer target (Medium and High)
-  // Colour grade in linear light before tone mapping: slightly cool whites, gentle contrast, faint vignette.
-  grade: { whites: [0.97, 0.99, 1.03], contrast: 1.06, saturation: 1.08, vignette: 0.18 },
+  // Colour grade in linear light before tone mapping: crisp night-game broadcast whites, punchy contrast, framing vignette.
+  grade: { whites: [0.96, 0.99, 1.04], contrast: 1.1, saturation: 1.06, vignette: 0.26 },
   toneMapping: 'aces' as 'aces' | 'agx',
   // Mask view (src/ui/MaskView.tsx): out-of-focus cage bars and mask rim over the goalie camera. Screen coords 0..1.
   // No bar and no rim inside the clear oval (centre 0.5, 0.5; radii as fractions of width and height).

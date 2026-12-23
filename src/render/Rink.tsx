@@ -1,12 +1,15 @@
-import { useMemo } from 'react';
+import { useFrame } from '@react-three/fiber';
+import { useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { NET, RINK } from '../sim/config';
 import type { Quality } from '../ui/store';
+import { FEEDBACK, prefersReducedMotion } from './feedbackConfig';
+import { feedbackState } from './feedbackState';
 
-const ICE = '#eef4f8';
-const RED = '#c8202f';
-const BLUE = '#1f4fa8';
-const CREASE = '#7cc0f0';
+const ICE = '#e6eff7';
+const RED = '#c41e2e';
+const BLUE = '#1a4999';
+const CREASE = '#72b8e8';
 
 export function roundedRect(hl: number, hw: number, r: number, segs: number): THREE.Vector2[] {
   const pts: THREE.Vector2[] = [];
@@ -117,18 +120,24 @@ export function Rink({ quality, arena = false }: { quality: Quality; arena?: boo
     };
   }, [quality]);
 
-  const lineMat = (color: string) => <meshStandardMaterial color={color} roughness={0.5} polygonOffset polygonOffsetFactor={-1} />;
+  const lineMat = (color: string, opacity = 0.86) => (
+    <meshStandardMaterial color={color} roughness={0.18} metalness={0.02} transparent opacity={opacity} polygonOffset polygonOffsetFactor={-1} />
+  );
   return (
     <group>
       {!arena && (
         <mesh geometry={geo.ice} receiveShadow>
-          <meshStandardMaterial color={ICE} roughness={0.25} metalness={0} />
+          <meshStandardMaterial color={ICE} roughness={0.14} metalness={0} />
         </mesh>
       )}
-      {geo.red.map((g, i) => <mesh key={`r${i}`} geometry={g}>{lineMat(RED)}</mesh>)}
-      {geo.blue.map((g, i) => <mesh key={`b${i}`} geometry={g}>{lineMat(BLUE)}</mesh>)}
-      {geo.creaseRed.map((g, i) => <mesh key={`cr${i}`} geometry={g}>{lineMat(RED)}</mesh>)}
-      {geo.creaseFill.map((g, i) => <mesh key={`cf${i}`} geometry={g}>{lineMat(CREASE)}</mesh>)}
+      {geo.red.map((g, i) => <mesh key={`r${i}`} geometry={g}>{lineMat(RED, 0.88)}</mesh>)}
+      {geo.blue.map((g, i) => <mesh key={`b${i}`} geometry={g}>{lineMat(BLUE, 0.86)}</mesh>)}
+      {geo.creaseRed.map((g, i) => <mesh key={`cr${i}`} geometry={g}>{lineMat(RED, 0.92)}</mesh>)}
+      {geo.creaseFill.map((g, i) => (
+        <mesh key={`cf${i}`} geometry={g}>
+          <meshStandardMaterial color={CREASE} roughness={0.14} metalness={0.02} polygonOffset polygonOffsetFactor={-1} />
+        </mesh>
+      ))}
       {!arena && (
         <mesh geometry={geo.boards}>
           <meshStandardMaterial color="#f4f6f8" roughness={0.6} />
@@ -181,25 +190,110 @@ function Net({ side }: { side: 1 | -1 }) {
     grid.setAttribute('position', new THREE.Float32BufferAttribute(lines, 3));
     return { fill, grid };
   }, []);
-  const { halfWidth: hw, height: h, postRadius: pr } = NET;
+  const { halfWidth: hw, height: h, depth: d, shelfDepth: sd, postRadius: pr } = NET;
+  const meshGroupRef = useRef<THREE.Group>(null);
+  const lampRef = useRef<THREE.MeshStandardMaterial>(null);
+  const lampLightRef = useRef<THREE.PointLight>(null);
+
+  useFrame(() => {
+    if (side !== 1) return;
+    const isGoal = feedbackState.kind === 'goal';
+    const elapsed = isGoal ? performance.now() - feedbackState.t0 : -1;
+    // Net mesh ripple (< 360ms) on goal impact.
+    const mg = meshGroupRef.current;
+    if (mg) {
+      if (isGoal && !prefersReducedMotion() && elapsed >= 0 && elapsed < FEEDBACK.netRipple.durationMs) {
+        const u = elapsed / FEEDBACK.netRipple.durationMs;
+        const env = (1 - u) * (1 - u);
+        const wave = Math.sin(u * FEEDBACK.netRipple.frequency) * FEEDBACK.netRipple.amplitudeFt * env;
+        mg.position.x = Math.max(0, wave * 0.45);
+        mg.scale.set(1 + wave * 0.08, 1, 1 + Math.abs(wave) * 0.04);
+      } else if (mg.position.x !== 0 || mg.scale.x !== 1) {
+        mg.position.x = 0;
+        mg.scale.set(1, 1, 1);
+      }
+    }
+    // Red goal light pulse (< 380ms) behind the net.
+    const lm = lampRef.current;
+    const pl = lampLightRef.current;
+    if (lm && pl) {
+      if (isGoal && elapsed >= 0 && elapsed < FEEDBACK.goalLight.durationMs) {
+        const u = elapsed / FEEDBACK.goalLight.durationMs;
+        const pulse = Math.sin(u * Math.PI) * (prefersReducedMotion() ? 0.55 : 1);
+        lm.emissiveIntensity = 0.25 + pulse * 3.2;
+        pl.intensity = pulse * FEEDBACK.goalLight.intensity;
+      } else if (pl.intensity !== 0) {
+        lm.emissiveIntensity = 0.15;
+        pl.intensity = 0;
+      }
+    }
+  });
+
   return (
     <group position={[side * RINK.goalLineX, 0, 0]} rotation-y={side === 1 ? 0 : Math.PI}>
       {[-1, 1].map((s) => (
         <mesh key={s} position={[0, (h + pr) / 2, -s * (hw + pr)]} castShadow>
           <cylinderGeometry args={[pr, pr, h + pr, 12]} />
-          <meshStandardMaterial color="#d3202d" roughness={0.35} metalness={0.3} />
+          <meshStandardMaterial color="#cc1f2c" roughness={0.24} metalness={0.35} />
         </mesh>
       ))}
       <mesh position={[0, h + pr, 0]} rotation-x={Math.PI / 2} castShadow>
         <cylinderGeometry args={[pr, pr, 2 * (hw + 2 * pr), 12]} />
-        <meshStandardMaterial color="#d3202d" roughness={0.35} metalness={0.3} />
+        <meshStandardMaterial color="#cc1f2c" roughness={0.24} metalness={0.35} />
       </mesh>
-      <mesh geometry={mesh.fill}>
-        <meshStandardMaterial color="#ffffff" transparent opacity={0.12} side={THREE.DoubleSide} depthWrite={false} />
+      {/* Top shelf connected frame & bottom base frame for real 3D net depth. */}
+      <mesh position={[sd, h + pr * 0.65, 0]} rotation-x={Math.PI / 2}>
+        <cylinderGeometry args={[pr * 0.6, pr * 0.6, 2 * hw, 10]} />
+        <meshStandardMaterial color="#b31b27" roughness={0.32} metalness={0.3} />
       </mesh>
-      <lineSegments geometry={mesh.grid}>
-        <lineBasicMaterial color="#ffffff" transparent opacity={0.7} />
-      </lineSegments>
+      {[-1, 1].map((s) => (
+        <mesh key={`top${s}`} position={[sd * 0.5, h + pr * 0.65, -s * hw]} rotation-z={Math.PI / 2}>
+          <cylinderGeometry args={[pr * 0.6, pr * 0.6, sd, 10]} />
+          <meshStandardMaterial color="#b31b27" roughness={0.32} metalness={0.3} />
+        </mesh>
+      ))}
+      <mesh position={[d, pr * 0.7, 0]} rotation-x={Math.PI / 2}>
+        <cylinderGeometry args={[pr * 0.7, pr * 0.7, 2 * hw * 0.95, 10]} />
+        <meshStandardMaterial color="#b31b27" roughness={0.32} metalness={0.3} />
+      </mesh>
+      {[-1, 1].map((s) => (
+        <mesh key={`base${s}`} position={[d * 0.5, pr * 0.7, -s * hw * 0.975]} rotation-z={Math.PI / 2}>
+          <cylinderGeometry args={[pr * 0.65, pr * 0.65, d, 10]} />
+          <meshStandardMaterial color="#b31b27" roughness={0.32} metalness={0.3} />
+        </mesh>
+      ))}
+      {/* White nylon bottom skirt padding around the back of the net. */}
+      <mesh position={[d - 0.04, 0.22, 0]}>
+        <boxGeometry args={[0.14, 0.44, 2 * hw * 0.94]} />
+        <meshStandardMaterial color="#dce4ec" roughness={0.65} />
+      </mesh>
+      {/* Subtle dark ground shadow inside the net floor. */}
+      <mesh rotation-x={-Math.PI / 2} position={[d * 0.5, 0.011, 0]}>
+        <planeGeometry args={[d, 2 * hw * 0.96]} />
+        <meshBasicMaterial color="#091320" transparent opacity={0.14} depthWrite={false} />
+      </mesh>
+      <group ref={meshGroupRef}>
+        <mesh geometry={mesh.fill}>
+          <meshStandardMaterial color="#e6eef7" transparent opacity={0.08} side={THREE.DoubleSide} depthWrite={false} />
+        </mesh>
+        <lineSegments geometry={mesh.grid}>
+          <lineBasicMaterial color="#d8e4f0" transparent opacity={0.48} />
+        </lineSegments>
+      </group>
+      {/* Red goal light mounted behind the playable net. */}
+      {side === 1 && (
+        <group position={[d + 1.6, h + 0.55, 0]}>
+          <mesh>
+            <cylinderGeometry args={[0.24, 0.28, 0.22, 12]} />
+            <meshStandardMaterial color="#141922" roughness={0.5} metalness={0.4} />
+          </mesh>
+          <mesh position={[0, 0.26, 0]}>
+            <cylinderGeometry args={[0.2, 0.22, 0.34, 12]} />
+            <meshStandardMaterial ref={lampRef} color="#6b0f18" emissive="#ff2a38" emissiveIntensity={0.15} roughness={0.2} />
+          </mesh>
+          <pointLight ref={lampLightRef} position={[0, 0.35, 0]} color="#ff2a38" intensity={0} distance={22} decay={2} />
+        </group>
+      )}
     </group>
   );
 }

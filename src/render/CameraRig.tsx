@@ -6,7 +6,23 @@ import { S_GOALIE, S_LOOK, S_SHOOTER } from '../sim/snapshot';
 import { session } from '../ui/session';
 import { useStore } from '../ui/store';
 import { FP_PITCH, REPLAY_FOV, toThree } from './coords';
+import { FEEDBACK, prefersReducedMotion } from './feedbackConfig';
+import { feedbackState } from './feedbackState';
 import { LOOK } from './look';
+
+/** Subtle damped camera shake offset (ft) for save/goal/post impacts, respecting reduced motion & steady camera. */
+function applyShake(cam: THREE.PerspectiveCamera, steady: boolean): void {
+  const k = feedbackState.kind;
+  if (k === 'none' || steady || prefersReducedMotion()) return;
+  const dur = k === 'goal' ? FEEDBACK.shake.goalMs : k === 'post' ? FEEDBACK.shake.postMs : FEEDBACK.shake.saveMs;
+  const elapsed = performance.now() - feedbackState.t0;
+  if (elapsed < 0 || elapsed >= dur) return;
+  const amp = (k === 'goal' ? FEEDBACK.shake.goalAmpFt : k === 'post' ? FEEDBACK.shake.postAmpFt : FEEDBACK.shake.saveAmpFt) * (1 - elapsed / dur);
+  const t = elapsed * 0.085;
+  cam.position.x += Math.sin(t * 2.1) * amp * 0.6;
+  cam.position.y += Math.cos(t * 2.7) * amp;
+  cam.position.z += Math.sin(t * 1.9 + 1.1) * amp;
+}
 
 /** Live: first person from the goalie's eyes. Replay: goalie, shooter or overhead camera. */
 export function CameraRig() {
@@ -35,6 +51,7 @@ export function CameraRig() {
         toThree(cx, cy, e[2] + C.upFt + (h ? h.leanZ : 0), camera.position);
         toThree(v[S_GOALIE] - ca * C.lookAheadFt, v[S_GOALIE + 1] - sa * C.lookAheadFt, 1.85, look);
         camera.lookAt(look);
+        applyShake(camera, st.settings.a11y.steadyCamera);
         return;
       }
       // Goalie's local right vector in sim coords is (-sin(a), cos(a)).
@@ -42,6 +59,7 @@ export function CameraRig() {
       camera.rotation.order = 'YXZ';
       // Sim facing angle is PI + alpha; a Three camera looks down -Z, so subtract PI/2.
       camera.rotation.set(-(FP_PITCH + v[S_LOOK]) + (h ? h.pitch : 0), Math.PI + a - Math.PI / 2 + (h ? h.yaw : 0), 0);
+      applyShake(camera, st.settings.a11y.steadyCamera);
       return;
     }
     if (mode === 'puck') {

@@ -1,11 +1,12 @@
 import { useFrame } from '@react-three/fiber';
 import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
-import { DEFAULT_CONFIG, HEAD, PART_COUNT, TORSO, PART_NAMES, PUCK, type PartName } from '../sim/config';
+import { DEFAULT_CONFIG, DT, HEAD, PART_COUNT, TORSO, PART_NAMES, PUCK, RINK, type PartName } from '../sim/config';
 import { MAX_SKATERS, S_GOALIE, S_PARTS, S_PUCK, S_PUCK_TILT, S_SHOOTER, S_SKATERS, SKATER_FIELDS } from '../sim/snapshot';
 import { session } from '../ui/session';
 import { useStore } from '../ui/store';
 import { toThree } from './coords';
+import { prefersReducedMotion, PUCK_VISUAL } from './feedbackConfig';
 import { armGeometry, torsoGeometry } from './figure';
 import { gearShapes } from './gear';
 import { gearColors, LOOK, lowColors } from './look';
@@ -92,19 +93,213 @@ export function Goalie() {
 }
 
 const puckGeo = new THREE.CylinderGeometry(PUCK.radius, PUCK.radius, PUCK.halfThickness * 2, 24);
-const puckMat = new THREE.MeshStandardMaterial({ color: '#050505', roughness: 0.6 });
+const puckMat = new THREE.MeshStandardMaterial({ color: '#0a0e14', roughness: 0.28, metalness: 0.18 });
+const puckRimGeo = new THREE.RingGeometry(PUCK.radius * 0.72, PUCK.radius * 1.04, 24);
+puckRimGeo.rotateX(-Math.PI / 2);
+const puckRimMat = new THREE.MeshBasicMaterial({ color: '#cce6ff', transparent: true, opacity: 0.72, side: THREE.DoubleSide });
+const puckShadowGeo = new THREE.PlaneGeometry(2, 2);
+puckShadowGeo.rotateX(-Math.PI / 2);
+
+function makeShadowTexture(): THREE.CanvasTexture | null {
+  if (typeof document === 'undefined') return null;
+  const c = document.createElement('canvas');
+  c.width = 64;
+  c.height = 64;
+  const ctx = c.getContext('2d');
+  if (!ctx) return null;
+  const g = ctx.createRadialGradient(32, 32, 3, 32, 32, 30);
+  g.addColorStop(0, 'rgba(4, 10, 18, 0.92)');
+  g.addColorStop(0.55, 'rgba(6, 14, 24, 0.45)');
+  g.addColorStop(1, 'rgba(6, 14, 24, 0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 64, 64);
+  const tex = new THREE.CanvasTexture(c);
+  tex.needsUpdate = true;
+  return tex;
+}
+
+const PUCK_SHADOW_TEX = makeShadowTexture();
 
 export function Puck() {
-  const ref = useRef<THREE.Mesh>(null);
-  useFrame(() => {
+  const groupRef = useRef<THREE.Group>(null);
+  const shadowRef = useRef<THREE.Mesh>(null);
+  const shadowMat = useMemo(
+    () => new THREE.MeshBasicMaterial({
+      map: PUCK_SHADOW_TEX ?? undefined,
+      color: '#050a12',
+      transparent: true,
+      opacity: PUCK_VISUAL.shadowBaseOpacity,
+      depthWrite: false,
+    }),
+    [],
+  );
+
+  // Pre-allocated ribbon trail geometry (zero per-frame allocations).
+  const trail = useMemo(() => {
+    const N = PUCK_VISUAL.trailPoints;
+    const pos = new Float32Array(N * 2 * 3);
+    const col = new Float32Array(N * 2 * 4);
+    const idx = new Uint16Array((N - 1) * 6);
+    for (let i = 0; i < N - 1; i++) {
+      const b = i * 2, o = i * 6;
+      idx[o] = b; idx[o + 1] = b + 1; idx[o + 2] = b + 2;
+      idx[o + 3] = b + 1; idx[o + 4] = b + 3; idx[o + 5] = b + 2;
+    }
+    const geo = new THREE.BufferGeometry();
+    const posAttr = new THREE.BufferAttribute(pos, 3);
+    posAttr.setUsage(THREE.DynamicDrawUsage);
+    const colAttr = new THREE.BufferAttribute(col, 4);
+    colAttr.setUsage(THREE.DynamicDrawUsage);
+    geo.setAttribute('position', posAttr);
+    geo.setAttribute('color', colAttr);
+    geo.setIndex(new THREE.BufferAttribute(idx, 1));
+    const mat = new THREE.MeshBasicMaterial({
+      vertexColors: true,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    const baseCol = new THREE.Color(PUCK_VISUAL.trailColor);
+    const hist = new Float32Array(N * 3); // world Three.js xyz ring, index 0 = newest
+    return {
+      N, pos, col, geo, posAttr, colAttr, mat, baseCol, hist,
+      count: 0, lastSim: null as unknown, lastTick: -1,
+      p0: new THREE.Vector3(), dir: new THREE.Vector3(), camDir: new THREE.Vector3(), side: new THREE.Vector3(),
+    };
+  }, []);
+
+  useEffect(() => () => {
+    shadowMat.dispose();
+    trail.geo.dispose();
+    trail.mat.dispose();
+  }, [shadowMat, trail]);
+
+  useFrame((state) => {
     const v = session.view;
-    const m = ref.current;
-    if (!m) return;
-    toThree(v[S_PUCK], v[S_PUCK + 1], v[S_PUCK + 2], m.position);
-    // Wobble tilt (zero for a clean puck).
-    m.rotation.set(v[S_PUCK_TILT], 0, v[S_PUCK_TILT + 1]);
+    const g = groupRef.current;
+    if (!g) return;
+    const sx = v[S_PUCK], sy = v[S_PUCK + 1], sz = v[S_PUCK + 2];
+    toThree(sx, sy, sz, g.position);
+    g.rotation.set(v[S_PUCK_TILT], 0, v[S_PUCK_TILT + 1]);
+
+    // Subtle visual-only distance scale: 1.0x near the crease, gently larger at blue-line range.
+    const dist = Math.max(0, RINK.goalLineX - sx);
+    const tDist = Math.min(1, Math.max(0, (dist - PUCK_VISUAL.distScaleStartFt) / (PUCK_VISUAL.distScaleEndFt - PUCK_VISUAL.distScaleStartFt)));
+    const visScale = 1 + tDist * PUCK_VISUAL.distScaleMaxAdd;
+    g.scale.setScalar(visScale);
+
+    // Ice contact shadow directly beneath the puck: widens and softens as height sz grows.
+    const sh = shadowRef.current;
+    if (sh) {
+      const h = Math.max(0, sz);
+      sh.position.set(g.position.x, 0.016, g.position.z);
+      const r = PUCK_VISUAL.shadowBaseRadius * visScale * (1 + h * PUCK_VISUAL.shadowHeightExpand);
+      sh.scale.set(r, 1, r);
+      shadowMat.opacity = Math.max(PUCK_VISUAL.shadowMinOpacity, PUCK_VISUAL.shadowBaseOpacity - h * PUCK_VISUAL.shadowHeightFade);
+    }
+
+    // Short speed-reactive motion trail (skipped when reduced-motion is enabled).
+    const sim = session.sim;
+    const tick = sim ? sim.tick : 0;
+    const prev = session.prev, cur = session.cur;
+    const dvx = (cur[S_PUCK] - prev[S_PUCK]) / DT;
+    const dvy = (cur[S_PUCK + 1] - prev[S_PUCK + 1]) / DT;
+    const dvz = (cur[S_PUCK + 2] - prev[S_PUCK + 2]) / DT;
+    const speed = Math.sqrt(dvx * dvx + dvy * dvy + dvz * dvz);
+
+    const jumpedDist = trail.count > 0
+      ? Math.hypot(g.position.x - trail.hist[0], g.position.y - trail.hist[1], g.position.z - trail.hist[2])
+      : 0;
+    if (sim !== trail.lastSim || tick < trail.lastTick || jumpedDist > 8 || session.mode === 'idle') {
+      trail.count = 0;
+      trail.lastSim = sim;
+      trail.lastTick = tick;
+    } else if (tick !== trail.lastTick) {
+      trail.lastTick = tick;
+    }
+
+    const reduced = prefersReducedMotion();
+    if (reduced || speed < PUCK_VISUAL.trailMinSpeedFtS || session.mode === 'idle') {
+      if (trail.count > 0 && (reduced || session.mode === 'idle')) trail.count = 0;
+      trail.mat.opacity = Math.max(0, trail.mat.opacity - 0.08);
+      return;
+    }
+
+    // Shift history back by 1 and push newest position at index 0.
+    const N = trail.N;
+    const nextCount = Math.min(N, trail.count + 1);
+    for (let i = nextCount - 1; i > 0; i--) {
+      trail.hist[i * 3] = trail.hist[(i - 1) * 3];
+      trail.hist[i * 3 + 1] = trail.hist[(i - 1) * 3 + 1];
+      trail.hist[i * 3 + 2] = trail.hist[(i - 1) * 3 + 2];
+    }
+    trail.hist[0] = g.position.x;
+    trail.hist[1] = g.position.y;
+    trail.hist[2] = g.position.z;
+    trail.count = nextCount;
+
+    if (nextCount < 2) {
+      trail.mat.opacity = 0;
+      return;
+    }
+
+    const speedT = Math.min(1, Math.max(0, (speed - PUCK_VISUAL.trailMinSpeedFtS) / (PUCK_VISUAL.trailFullSpeedFtS - PUCK_VISUAL.trailMinSpeedFtS)));
+    trail.mat.opacity = PUCK_VISUAL.trailMaxOpacity * (0.35 + 0.65 * speedT);
+
+    const camPos = state.camera.position;
+    for (let i = 0; i < N; i++) {
+      const idx = Math.min(i, nextCount - 1);
+      const px = trail.hist[idx * 3], py = trail.hist[idx * 3 + 1], pz = trail.hist[idx * 3 + 2];
+      const nextIdx = Math.min(idx + 1, nextCount - 1);
+      const prevIdx = Math.max(idx - 1, 0);
+      trail.dir.set(
+        trail.hist[prevIdx * 3] - trail.hist[nextIdx * 3],
+        trail.hist[prevIdx * 3 + 1] - trail.hist[nextIdx * 3 + 1],
+        trail.hist[prevIdx * 3 + 2] - trail.hist[nextIdx * 3 + 2],
+      );
+      if (trail.dir.lengthSq() < 1e-6) trail.dir.set(1, 0, 0);
+      else trail.dir.normalize();
+      trail.camDir.set(camPos.x - px, camPos.y - py, camPos.z - pz).normalize();
+      trail.side.crossVectors(trail.dir, trail.camDir);
+      if (trail.side.lengthSq() < 1e-6) trail.side.set(0, 1, 0);
+      else trail.side.normalize();
+
+      const frac = 1 - i / (N - 1);
+      const halfW = PUCK_VISUAL.trailMaxWidthFt * visScale * frac * frac;
+      const v0 = i * 6;
+      trail.pos[v0] = px + trail.side.x * halfW;
+      trail.pos[v0 + 1] = py + trail.side.y * halfW;
+      trail.pos[v0 + 2] = pz + trail.side.z * halfW;
+      trail.pos[v0 + 3] = px - trail.side.x * halfW;
+      trail.pos[v0 + 4] = py - trail.side.y * halfW;
+      trail.pos[v0 + 5] = pz - trail.side.z * halfW;
+
+      const fade = frac * frac;
+      const c0 = i * 8;
+      trail.col[c0] = trail.baseCol.r;
+      trail.col[c0 + 1] = trail.baseCol.g;
+      trail.col[c0 + 2] = trail.baseCol.b;
+      trail.col[c0 + 3] = fade;
+      trail.col[c0 + 4] = trail.baseCol.r;
+      trail.col[c0 + 5] = trail.baseCol.g;
+      trail.col[c0 + 6] = trail.baseCol.b;
+      trail.col[c0 + 7] = fade;
+    }
+    trail.posAttr.needsUpdate = true;
+    trail.colAttr.needsUpdate = true;
   });
-  return <mesh ref={ref} geometry={puckGeo} material={puckMat} castShadow />;
+
+  return (
+    <>
+      <group ref={groupRef}>
+        <mesh geometry={puckGeo} material={puckMat} castShadow />
+        <mesh geometry={puckRimGeo} material={puckRimMat} position={[0, PUCK.halfThickness + 0.004, 0]} />
+      </group>
+      <mesh ref={shadowRef} geometry={puckShadowGeo} material={shadowMat} renderOrder={2} />
+      <mesh geometry={trail.geo} material={trail.mat} frustumCulled={false} renderOrder={3} />
+    </>
+  );
 }
 
 // Shooter: built in its own frame (X forward, Y up, Z to its right).

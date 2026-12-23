@@ -54,8 +54,15 @@ export function Hud() {
   const result = useStore((s) => s.result);
   const speed = playSpeed({ challenge, settings });
   const run = realGame ? activeRun() : null;
+  const flashClass = !replayActive && result
+    ? result.outcome === 'save' ? css.flashSave
+      : result.outcome === 'goal' ? css.flashGoal
+      : result.outcome === 'post' || result.outcome === 'crossbar' ? css.flashPost
+      : null
+    : null;
   return (
     <>
+      {flashClass && <div key={`${shotCount}-${result?.outcome}`} className={flashClass} aria-hidden="true" />}
       <div className={css.hudTop}>
         <span>
           {/* Re-read each shot (shotCount changes): the running scenario may be a play. */}

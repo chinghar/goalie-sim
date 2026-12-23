@@ -18,6 +18,7 @@ import { addRecord, sessionFor } from './history';
 import { makeRecord } from './stats';
 import { S_DISCRETE, S_EYE, S_GOALIE, S_SIZE, writeSnapshot } from '../sim/snapshot';
 import { LOOK } from '../render/look';
+import { clearFeedback, feedbackState, triggerFeedback } from '../render/feedbackState';
 import { smoothEye } from './comfort';
 import { playSpeed, useStore } from './store';
 
@@ -124,6 +125,7 @@ class Session {
     this.notified = false;
     this.callout.rebound = false;
     clearCaptions();
+    clearFeedback();
     stopGoalHorn();
     writeSnapshot(this.sim!, this.cur);
     this.prev.set(this.cur);
@@ -218,6 +220,7 @@ class Session {
       }
       if (sim.outcome && !this.notified) {
         this.notified = true;
+        triggerFeedback(sim.outcome, sim.puck.x, sim.puck.y, sim.puck.z);
         if (settings.crowd) crowdReact(sim.outcome, LOOK.arenas[currentArena()].crowdNoise);
         if (this.mode === 'live' && sim.outcome === 'goal') {
           startGoalHorn();
@@ -228,6 +231,8 @@ class Session {
         else st.set({ replayResult: getResult(sim) });
       }
     }
+    // Brief visual-only hit-stop on save impact: freezes interpolated view for ~36ms after outcome is locked in.
+    if (feedbackState.hitStopUntil > performance.now()) return;
     const a = this.acc / DT;
     const p = this.prev, c = this.cur, v = this.view;
     for (let i = 0; i < S_SIZE; i++) v[i] = p[i] + (c[i] - p[i]) * a;
