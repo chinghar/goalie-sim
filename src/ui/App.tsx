@@ -3,7 +3,6 @@ import { Scene } from '../render/Scene';
 import { applyShare, currentScenario } from './actions';
 import { decodeShare } from './playEdit';
 import { Captions } from './CaptionLine';
-import { Calibration } from './Calibration';
 import { DrillPrompt, DrillSummary } from './DrillUI';
 import css from './app.module.css';
 import { LOOK } from '../render/look';
@@ -16,7 +15,6 @@ import { ResultPanel } from './ResultPanel';
 import { session } from './session';
 import { useStore } from './store';
 import { ShootoutScreen } from './ShootoutScreen';
-import { Stats } from './StatsScreen';
 import { TouchControls } from './TouchControls';
 import { MaskView } from './MaskView';
 import { CreaseRadar } from './CreaseRadar';
@@ -25,6 +23,8 @@ import { Vignette } from './Vignette';
 
 const GameCard = lazy(() => import('./GameUI').then((m) => ({ default: m.GameCard })));
 const ChallengeCard = lazy(() => import('./ChallengeUI').then((m) => ({ default: m.ChallengeCard })));
+const Calibration = lazy(() => import('./Calibration').then((m) => ({ default: m.Calibration })));
+const Stats = lazy(() => import('./StatsScreen').then((m) => ({ default: m.Stats })));
 const Editor = lazy(() => import('./Editor').then((m) => ({ default: m.Editor })));
 const RealGamesScreen = lazy(() => import('./RealGamesScreen').then((m) => ({ default: m.RealGamesScreen })));
 const IS_EMBED = new URLSearchParams(location.search).get('embed') === '1';
@@ -95,8 +95,8 @@ export function App() {
           <Tutorial />
         </>
       )}
-      {screen === 'calibrate' && <Calibration />}
-      {screen === 'stats' && <Stats />}
+      {screen === 'calibrate' && <Suspense fallback={null}><Calibration /></Suspense>}
+      {screen === 'stats' && <Suspense fallback={null}><Stats /></Suspense>}
       {screen === 'editor' && <Suspense fallback={null}><Editor /></Suspense>}
       {screen === 'shootout' && <ShootoutScreen />}
       {screen === 'realgames' && <Suspense fallback={null}><RealGamesScreen /></Suspense>}

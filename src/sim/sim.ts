@@ -170,6 +170,7 @@ function resolve(sim: Sim, outcome: Outcome, tick: number): void {
   sim.outcome = outcome;
   sim.resolvedTick = tick;
   sim.phase = 'resolved';
+  if (outcome !== 'goal') sim.events.push({ tick, kind: 'whistle', strength: sim.caught ? 0.85 : 0.6 });
 }
 
 const nrm = new Float64Array(3);
@@ -303,6 +304,10 @@ export function step(sim: Sim, input: InputState): void {
       sim.phase = 'approach';
       if (t === shot.readyTicks && !shot.oneTimer) sim.events.push({ tick: t, kind: 'skate', strength: 0.4 });
     } else sim.phase = 'windup';
+    // Periodic skate-blade scrapes while skaters move and pass before the shot.
+    if (t >= shot.readyTicks && t > 0 && t % 96 === 0 && (shot.play || !shot.oneTimer)) {
+      sim.events.push({ tick: t, kind: 'skate', strength: 0.28 });
+    }
     if (shot.oneTimer && t === shot.releaseTick - shot.passTicks) sim.events.push({ tick: t, kind: 'stick', strength: 0.35 });
     if (shot.play) playTick(sim, t);
     else carry(sim, t);

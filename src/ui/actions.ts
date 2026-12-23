@@ -2,7 +2,7 @@ import { makeScenario, type Scenario } from '../sim/scenario';
 import type { Analysis } from '../sim/analysis';
 import type { ShotResult } from '../sim/sim';
 import { DEFAULT_CONFIG } from '../sim/config';
-import { unlockAudio } from '../audio/sfx';
+import { stopGoalHorn, unlockAudio } from '../audio/sfx';
 import { validatePlay } from '../sim/play';
 import { PLAY_PRESETS } from '../sim/plays';
 import { bestChoice, isRoutine, pickScript, planShot, RECORDED, ROUTINE_LENGTH, utcDay, type ModeId, type SaveChoice } from './drills';
@@ -219,6 +219,7 @@ export function togglePause(): void {
   const st = useStore.getState();
   if (st.screen !== 'play' || st.challenge?.card || st.embed) return;
   const open = st.panel === null;
+  if (open) stopGoalHorn();
   session.paused = open;
   st.set({ panel: open ? 'pause' : null });
 }
@@ -226,6 +227,7 @@ export function togglePause(): void {
 export function openSettings(): void {
   const st = useStore.getState();
   if (st.screen !== 'play' || st.challenge?.card || st.embed) return;
+  stopGoalHorn();
   session.paused = true;
   st.set({ panel: 'settings' });
 }
@@ -236,6 +238,7 @@ export function closePanels(): void {
 }
 
 export function toMenu(): void {
+  stopGoalHorn();
   session.paused = true;
   session.onLiveResult = null;
   useStore.getState().set({ screen: 'menu', panel: null, tutorialStep: null, prompt: null, blackout: false, shootout: null, realGame: null, game: null, challenge: null });

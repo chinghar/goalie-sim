@@ -2,7 +2,7 @@ import { session } from './session';
 import css from './app.module.css';
 import { PRESET_LABEL, SPEEDS, Segmented } from './Segmented';
 import { playSpeed, useStore, type CameraMode } from './store';
-import { lazy, Suspense, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { openEditor, openSettings } from './actions';
 import { useDrillStatus } from './DrillUI';
 import { keyLabel, unboundKeys, unboundPad, ACTION_LABEL, type KeyAction } from './bindings';
@@ -30,6 +30,20 @@ export function Hud() {
   const { keys, pad } = settings.a11y;
   const unbound = device === 'gamepad' ? unboundPad(pad) : device === 'keyboard' ? unboundKeys(keys) : [];
   const panel = useStore((s) => s.panel);
+  const handRef = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (touch || replayActive || panel) return;
+    let raf = 0;
+    const tick = () => {
+      if (handRef.current) {
+        const px = session.pointerX;
+        handRef.current.textContent = px < -0.05 ? 'L · Glove' : px > 0.05 ? 'R · Blocker' : 'Both hands';
+      }
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [touch, replayActive, panel]);
   const [replaySpeed, setReplaySpeed] = useState(session.replaySpeed);
   const mode = useDrillStatus();
   const shootout = useStore((s) => s.shootout);
@@ -82,12 +96,15 @@ export function Hud() {
       {touch && !dragged && !replayActive && <div className={css.touchHint}>Drag on the view to move the glove and blocker</div>}
       <div className={css.hintStack}>
         {!embed && !panel && !touch && (
-          <button type="button" className={css.hudSettingsBtn} onClick={openSettings} aria-label="Settings" title="Settings (Esc)" data-testid="hud-settings">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <circle cx="12" cy="12" r="3" />
-              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
-            </svg>
-          </button>
+          <div className={css.hudBottomRow}>
+            <button type="button" className={css.hudSettingsBtn} onClick={openSettings} aria-label="Settings" title="Settings (Esc)" data-testid="hud-settings">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="3" />
+                <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+              </svg>
+            </button>
+            {!replayActive && <span ref={handRef} className={css.handPill} data-testid="hand-indicator">Both hands</span>}
+          </div>
         )}
         {unbound.length > 0 && !touch && (
           <div className={css.keys} style={{ color: '#ffb454', order: -1 }} role="status" data-testid="unbound-notice">

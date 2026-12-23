@@ -2,7 +2,7 @@
 import type { SimEventKind } from '../sim/events';
 
 export const CAPTION: Record<SimEventKind, string> = {
-  stick: '[stick]', puck: '[pads]', post: '[post]', skate: '[skates]', board: '[boards]', net: '[net]',
+  stick: '[stick]', puck: '[pads]', post: '[post]', skate: '[skates]', board: '[boards]', net: '[net]', whistle: '[whistle]',
 };
 export const CAPTION_MS = 1200;
 const SIZE = 3;
