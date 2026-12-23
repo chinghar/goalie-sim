@@ -129,11 +129,13 @@ export function standsGeometry(A: ArenaPreset['colors'] = LOOK.arena): THREE.Buf
   faces.push(
     { o0: rowOffset(S.rows), h0: top, o1: back, h1: top, color: all(A.concourse) },
     { o0: back, h0: top, o1: back, h1: top + S.wallHeight, color: all(A.wall) },
+    // Subtle dark-blue LED arena ribbon fascia ringing the upper bowl concourse.
+    { o0: rowOffset(S.rows) - 0.1, h0: top + 0.2, o1: rowOffset(S.rows) - 0.1, h1: top + 1.5, color: all('#163152') },
   );
   return sweep(segs, faces);
 }
 
-/** Dark roof slab, bright light banks over the ice, and a blank scoreboard block. */
+/** Dark roof slab, steel rafters/trusses, housed LED light banks, and a 4-sided broadcast jumbotron. */
 export function roofGeometry(A: ArenaPreset['colors'] = LOOK.arena): THREE.BufferGeometry {
   const out = rowOffset(S.rows) + S.concourseDepth;
   const outline = ring(1e9, 0).map((s) => new THREE.Vector2(s.a.x + s.a.nx * out, s.a.z + s.a.nz * out));
@@ -141,11 +143,31 @@ export function roofGeometry(A: ArenaPreset['colors'] = LOOK.arena): THREE.Buffe
   slab.rotateX(-Math.PI / 2);
   slab.translate(0, A.roofHeight, 0);
   const pieces: Piece[] = [{ g: slab, color: A.roof }];
-  for (const x of A.bankXs) pieces.push(box(A.bankWidth, 0.6, A.bankLength, x, A.bankHeight, 0, A.bank));
+  // Steel arena roof trusses spanning across the bowl & longitudinal catwalk rails
+  const trussCol = '#141a24';
+  const trussY = A.roofHeight - 1.4;
+  for (const x of [-80, -55, -30, 0, 30, 55, 80]) {
+    pieces.push(box(1.1, 1.4, 150, x, trussY, 0, trussCol));
+  }
+  for (const z of [-28, 28]) {
+    pieces.push(box(180, 0.9, 1.0, 0, trussY - 1.1, z, '#19212e'));
+  }
+  // Housed overhead LED light banks
+  for (const x of A.bankXs) {
+    pieces.push(box(A.bankWidth + 0.9, 0.85, A.bankLength + 1.2, x, A.bankHeight + 0.35, 0, '#121821'));
+    pieces.push(box(A.bankWidth, 0.45, A.bankLength, x, A.bankHeight, 0, A.bank));
+  }
+  // 4-sided center-ice broadcast jumbotron with dark frame, glowing LED rings, and display screens
   const sb = A.bankHeight - 12;
-  pieces.push(box(16, 7, 16, 0, sb, 0, A.scoreboard));
-  for (const [dx, dz, w, d] of [[8.05, 0, 0.1, 13], [-8.05, 0, 0.1, 13], [0, 8.05, 13, 0.1], [0, -8.05, 13, 0.1]]) {
-    pieces.push(box(w, 4.5, d, dx, sb, dz, A.scoreboardFace));
+  pieces.push(box(17, 7.6, 17, 0, sb, 0, A.scoreboard));
+  pieces.push(box(17.6, 0.55, 17.6, 0, sb + 3.9, 0, '#234a78'));
+  pieces.push(box(17.6, 0.55, 17.6, 0, sb - 3.9, 0, '#234a78'));
+  for (const [dx, dz, w, d] of [[8.55, 0, 0.14, 13.6], [-8.55, 0, 0.14, 13.6], [0, 8.55, 13.6, 0.14], [0, -8.55, 13.6, 0.14]]) {
+    pieces.push(box(w, 4.8, d, dx, sb, dz, A.scoreboardFace));
+  }
+  // Jumbotron support cables up to the roof truss
+  for (const sx of [-6, 6]) for (const sz of [-6, 6]) {
+    pieces.push(box(0.28, 12, 0.28, sx, sb + 9.5, sz, '#1a222f'));
   }
   return merge(pieces);
 }

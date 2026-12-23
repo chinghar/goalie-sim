@@ -86,12 +86,17 @@ export function Crowd({ count }: { count: number }) {
     };
 
     const mesh = new THREE.InstancedMesh(geo, mat, count);
-    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1);
+    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), sc = new THREE.Vector3();
     const col = new THREE.Color();
     for (let i = 0; i < count; i++) {
       const o = i * SEAT_STRIDE;
       toThree(seats[o], seats[o + 1], seats[o + 2], p);
-      m.compose(p, q.setFromAxisAngle(up, seats[o + 3]), one);
+      // Procedural per-spectator body variation (height, shoulder breadth, slight seated yaw offset).
+      const hVar = 0.88 + hash01(i * 3.1 + 7) * 0.24;
+      const wVar = 0.90 + hash01(i * 5.7 + 13) * 0.20;
+      const yawJitter = (hash01(i * 2.3 + 3) - 0.5) * 0.24;
+      sc.set(wVar, hVar, wVar);
+      m.compose(p, q.setFromAxisAngle(up, seats[o + 3] + yawJitter), sc);
       mesh.setMatrixAt(i, m);
       mesh.setColorAt(i, col.set(C.palette[seats[o + 4]]));
     }

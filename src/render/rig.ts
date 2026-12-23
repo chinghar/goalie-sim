@@ -6,7 +6,7 @@ import { footGeometry, forearmGeometry, helmetGeometry, shinGeometry, thighGeome
 // and two 2-bone arms (shoulder, elbow, hand) solved via analytical 2-bone IK.
 // Rig-local X forward, Y up, Z right. No React, no per-call allocation in applyPose / solveArmIK.
 
-export type Leg = { hip: THREE.Object3D; knee: THREE.Object3D; ankle: THREE.Object3D; blade: THREE.Object3D };
+export type Leg = { hip: THREE.Object3D; knee: THREE.Object3D; shinMesh: THREE.Mesh; ankle: THREE.Object3D; blade: THREE.Object3D };
 export type Arm = {
   shoulder: THREE.Object3D;
   upperMesh: THREE.Mesh;
@@ -26,18 +26,21 @@ const HIP_Y = 2.6, HIP_Z = 0.35, THIGH = 1.25, SHIN = 0.95, BLADE_Y = -0.4, BLAD
 export const UPPER_ARM_LEN = 0.78;
 export const FOREARM_LEN = 0.76;
 
-function makeLeg(pelvis: THREE.Object3D, material: THREE.Material, side: -1 | 1): Leg {
+function makeLeg(pelvis: THREE.Object3D, jersey: string, material: THREE.Material, side: -1 | 1): Leg {
   const mesh = (g: THREE.BufferGeometry, parent: THREE.Object3D) => {
     const m = new THREE.Mesh(g, material);
     m.castShadow = true;
     parent.add(m);
+    return m;
   };
   const hip = new THREE.Object3D(); hip.position.set(0, 0, side * HIP_Z); pelvis.add(hip);
   const knee = new THREE.Object3D(); knee.position.y = -THIGH; hip.add(knee);
   const ankle = new THREE.Object3D(); ankle.position.y = -SHIN; knee.add(ankle);
   const blade = new THREE.Object3D(); blade.position.set(BLADE_X, BLADE_Y, 0); ankle.add(blade);
-  mesh(thighGeometry(), hip); mesh(shinGeometry(), knee); mesh(footGeometry(), ankle);
-  return { hip, knee, ankle, blade };
+  mesh(thighGeometry(), hip);
+  const shinMesh = mesh(shinGeometry(jersey), knee);
+  mesh(footGeometry(), ankle);
+  return { hip, knee, shinMesh, ankle, blade };
 }
 
 function makeArm(torso: THREE.Object3D, jersey: string, material: THREE.Material, x: number, y: number, z: number): Arm {
@@ -78,7 +81,7 @@ export function makeRig(jersey: string, material: THREE.Material, kind: 'shooter
   return {
     root, pelvis, torso, torsoMesh, helmet, armL, armR,
     shoulderL: armL.shoulder.position.clone(), shoulderR: armR.shoulder.position.clone(),
-    legL: makeLeg(pelvis, material, -1), legR: makeLeg(pelvis, material, 1),
+    legL: makeLeg(pelvis, jersey, material, -1), legR: makeLeg(pelvis, jersey, material, 1),
   };
 }
 
