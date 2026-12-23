@@ -106,6 +106,7 @@ export async function saveClip(): Promise<void> {
     rec.onstop = () => {
       const outcome = useStore.getState().replayResult?.outcome ?? result!.outcome;
       if (keep && chunks.length) deliver(new File(chunks, clipFileName(outcome, new Date(), mime!), { type: mime!.split(';')[0] }));
+      else useStore.getState().set({ clip: 'idle' });
     };
     rec.stop();
     if (!keep) useStore.getState().set({ clip: 'idle' });
