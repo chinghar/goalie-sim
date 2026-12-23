@@ -34,7 +34,7 @@ function weighted<K extends string>(r: Rng, w: Record<K, number>): K {
 function scenarioFor(kind: Kind, traffic: Traffic | null, level: Level, difficulty: Difficulty): GameScenario {
   const isPreset = PRESETS.has(kind);
   const { goalieHeightFt: _h, ...base } = makeScenario(isPreset ? (kind as PresetId) : 'slot', difficulty);
-  return { ...base, level, traffic, ai5v5: isPreset && kind !== 'breakaway', play: isPreset ? null : PLAY_PRESETS[kind as PlayPresetId] };
+  return { ...base, level, traffic, ai5v5: isPreset, play: isPreset ? null : PLAY_PRESETS[kind as PlayPresetId] };
 }
 
 /** Shot times for one period: `c` whole seconds, sorted, at least minGapS apart, clear of the period's edges. */

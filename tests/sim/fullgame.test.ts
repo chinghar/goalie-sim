@@ -48,6 +48,7 @@ test('kinds', () => {
       expect(run).toBeLessThanOrEqual(3);
       expect(s.scenario.level).toBe('youth');
       expect(s.scenario.difficulty).toBe('hard');
+      expect(s.scenario.preset).not.toBe('breakaway');
       if (s.scenario.play) expect(s.scenario.preset).toBe('slot');
       if (s.pp) expect(s.scenario.play?.name === 'Power play' || ['screen', 'tip'].includes(s.scenario.traffic ?? '')).toBe(true);
     });
