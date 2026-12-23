@@ -1,8 +1,8 @@
 import { DT } from '../sim/config';
 import { LOOK } from './look';
 
-/** Skater motion read from two sim snapshots. travel: 0 forward, + to the player's left. turn: + turning left. */
-export type Motion = { speed: number; travel: number; turn: number };
+/** Skater motion read from two sim snapshots. travel: 0 forward, + to the player's left. turn: + turning left. stop: 0..1 hockey-stop intensity. */
+export type Motion = { speed: number; travel: number; turn: number; stop?: number };
 /** flex: hip forward(+)/back; abduct: leg out to its own side; twist: toe out; knee: bend; ankle: shin lean over the skate. */
 export type LegPose = { flex: number; abduct: number; twist: number; knee: number; ankle: number };
 /** shift: pelvis offset ft, + right; lean: torso pitch; roll: side lean, + right side down; twist: torso yaw, + left. */
@@ -69,10 +69,13 @@ function leg(o: LegPose, u: number, wSt: number, wGl: number, wSr: number, amp: 
   o.abduct = wSt * K.standAbduct + wGl * K.glideAbduct + wSr * K.pushAbduct * amp * u * (1 - cross * (1 - K.crossPushKeep));
   // Backward the push is a C: heel out (twist < 0) with the knees bent. cross pulls the recovering outside leg inside the midline.
   o.abduct -= wSr * cross * K.crossAbduct * amp * (1 - u);
-  o.twist = -wB * wSr * K.backTwist * amp * u;
+  // Forward push angles the pushing skate outward (V-track); backward push is a C with heel out (twist < 0).
+  o.twist = wSr * (1 - wB) * 0.32 * amp * u - wB * wSr * K.backTwist * amp * u;
   o.knee = wSt * K.standKnee + wGl * K.glideKnee + wSr * (K.strideKnee * (1 - e) + K.pushKnee * e + wB * K.backKnee);
   o.ankle = wSt * K.standAnkle + wGl * K.glideAnkle + wSr * (K.strideAnkle * (1 - e) + K.pushAnkle * e);
 }
+
+const GRAVITY_FT_S2 = 32.174; // 9.81 m/s^2 in ft/s^2
 
 /** Pose from stride phase and motion alone: no state, no clock. One cycle is a left push then a right push. */
 export function skatePose(phase: number, m: Motion, out: Pose): Pose {
@@ -91,6 +94,18 @@ export function skatePose(phase: number, m: Motion, out: Pose): Pose {
   out.shift = wSr * K.shiftFt * amp * s;
   out.twist = -wSr * K.twistRad * amp * s;
   out.lean = (K.leanStand + (K.leanTop - K.leanStand) * amp) * (1 - wB) + K.backLean * wB;
-  out.roll = -wTurn * Math.max(-K.rollMax, Math.min(K.rollMax, K.rollPerSpeedTurn * m.speed * m.turn));
+  // Centripetal turn lean: atan(v^2 / (r * g)) = atan((v * turnRate) / g), clamped to rollMax.
+  const bank = Math.atan((m.speed * m.turn) / GRAVITY_FT_S2);
+  out.roll = -wTurn * Math.max(-K.rollMax, Math.min(K.rollMax, bank));
+  // Hockey stop: both skates carve sideways to travel and body leans back against the stop.
+  const stp = m.stop ?? 0;
+  if (stp > 0.01) {
+    out.legL.twist += 0.92 * stp;
+    out.legR.twist -= 0.92 * stp;
+    out.legL.knee = Math.min(1.5, out.legL.knee + 0.2 * stp);
+    out.legR.knee = Math.min(1.5, out.legR.knee + 0.2 * stp);
+    out.lean = Math.max(0.12, out.lean - 0.42 * stp);
+    out.roll += 0.28 * stp;
+  }
   return out;
 }

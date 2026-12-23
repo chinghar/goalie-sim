@@ -14,6 +14,8 @@ import { Rink } from './Rink';
 
 const BroadcastStage = lazy(() => import('./broadcast/BroadcastStage'));
 const VrRig = lazy(() => import('./VrRig').then((m) => ({ default: m.VrRig })));
+const SkaterDebugOverlay = lazy(() => import('./SkaterDebug').then((m) => ({ default: m.SkaterDebugOverlay })));
+const DEBUG_SKATER = typeof location !== 'undefined' && new URLSearchParams(location.search).get('debugSkater') === '1';
 
 /** Only guards the lazy broadcast chunk: a failed load falls back to the Low scene instead of unmounting the app. */
 class ChunkGuard extends Component<{ fallback: ReactNode; children: ReactNode }, { failed: boolean }> {
@@ -75,6 +77,7 @@ export function Scene() {
       <AnalysisOverlay />
       <ClipTap />
       <CameraRig />
+      {DEBUG_SKATER && <Suspense fallback={null}><SkaterDebugOverlay /></Suspense>}
       {vrActive && <Suspense fallback={null}><VrRig /></Suspense>}
       <Driver />
     </Canvas>

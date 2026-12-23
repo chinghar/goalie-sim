@@ -2,7 +2,6 @@ import type { WebGLRenderer } from 'three';
 import { crowdFrame, crowdReact } from '../audio/crowd';
 import { playEvent, setVolume, startGoalHorn, stopGoalHorn } from '../audio/sfx';
 import { place, type Placement } from '../audio/spatial';
-import { say } from '../audio/voice';
 import { currentArena } from './arena';
 import { calloutAfterStep } from './callouts';
 import { CAPTION, clearCaptions, pushCaption } from './captions';
@@ -217,10 +216,7 @@ class Session {
         pushCaption(CAPTION[e.kind], performance.now());
       }
       const call = calloutAfterStep(sim, this.callout);
-      if (call && settings.callouts) {
-        if (this.mode === 'live') say(call, settings.volume); // replays caption it but stay quiet
-        pushCaption(call, performance.now());
-      }
+      if (call) pushCaption(call, performance.now());
       if (sim.outcome && !this.notified) {
         this.notified = true;
         triggerFeedback(sim.outcome, sim.puck.x, sim.puck.y, sim.puck.z);

@@ -25,6 +25,10 @@ const foot = (): Piece[] => [
 ];
 /** Pivot at the shoulder, hanging down, ending in a glove. */
 const arm = (jersey: string): Piece[] => [capsule(0.12, 0.9, 0, -0.65, 0, jersey), ball(0.17, 0, -1.25, 0, F.glove)];
+/** Upper arm: pivot at shoulder, 0.78 ft down to elbow. */
+const upperArm = (jersey: string): Piece[] => [capsule(0.125, 0.54, 0, -0.39, 0, jersey), ball(0.13, 0, -0.78, 0, jersey)];
+/** Forearm + hockey glove: pivot at elbow, 0.76 ft down to grip center. */
+const forearm = (jersey: string): Piece[] => [capsule(0.11, 0.44, 0, -0.32, 0, jersey), box(0.24, 0.28, 0.22, 0, -0.72, 0, F.glove, 0.06)];
 
 const cache = new Map<string, THREE.BufferGeometry>();
 const once = (key: string, f: () => Piece[]) => {
@@ -34,6 +38,8 @@ const once = (key: string, f: () => Piece[]) => {
 };
 export const torsoGeometry = (jersey: string) => once('torso' + jersey, () => torso(jersey));
 export const armGeometry = (jersey: string) => once('arm' + jersey, () => arm(jersey));
+export const upperArmGeometry = (jersey: string) => once('upperArm' + jersey, () => upperArm(jersey));
+export const forearmGeometry = (jersey: string) => once('forearm' + jersey, () => forearm(jersey));
 export const helmetGeometry = () => once('helmet', helmet);
 export const thighGeometry = () => once('thigh', thigh);
 export const shinGeometry = () => once('shin', shin);

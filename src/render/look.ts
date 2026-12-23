@@ -71,18 +71,18 @@ const BASE = {
   skate: {
     standBelow: 0.5, glideFrom: 2, strideFrom: 6, strideFull: 10, // speed bands: full stand below standBelow, glide from glideFrom, stride from strideFrom, full by strideFull
     topSpeed: 16, // stride amplitude and lean stop growing here
-    standKnee: 1.0, standFlex: 0.5, standAbduct: 0.12, standAnkle: 0.45,
-    glideKnee: 1.15, glideFlex: 0.55, glideAbduct: 0.12, glideAnkle: 0.55,
-    strideKnee: 1.25, pushKnee: 0.55, // knee bend of the weight leg and of the pushing leg
-    pushAbduct: 0.7, pushBack: 0.4, strideFlex: 0.6, strideAnkle: 0.6, pushAnkle: 0.2,
-    leanStand: 0.25, leanTop: 0.7, // torso forward pitch
-    rollMax: 0.3, rollPerSpeedTurn: 0.01, // side lean in a turn: roll = -rollPerSpeedTurn * speed * turn, capped
-    crossoverTurn: 1.0, crossoverFull: 2.2, crossAbduct: 0.3, crossPushKeep: 0.6, // turn rate (rad/s) where the outside leg starts and finishes crossing over; how far inside it recovers; share of its push kept
-    backFrom: 1.6, backFull: 1.95, backLean: 0.15, backTwist: 0.4, backKnee: 0.2, backPushFwd: 0.1, // backward: travel angle band, upright torso, heel-out C-push, extra knee bend, forward swing of the pushing leg
-    smoothTau: 0.15, turnTau: 0.35, // s: time constants of the per-tick smoothing of speed and travel, and of turn rate
-    shiftFt: 0.25, twistRad: 0.15, // pelvis shift toward the weight leg, shoulder counter-rotation
-    armStretchMin: 0.75, armStretchMax: 1.3, // arm length scale range when reaching for the stick hands
-    shooterArmStretchMax: 1.6, // the shooter's gloves reach the stick through every windup and follow-through (needs 1.57)
+    standKnee: 1.02, standFlex: 0.52, standAbduct: 0.14, standAnkle: 0.48,
+    glideKnee: 1.18, glideFlex: 0.58, glideAbduct: 0.14, glideAnkle: 0.56,
+    strideKnee: 1.3, pushKnee: 0.42, // deep weight-leg knee bend, full extension at push release
+    pushAbduct: 0.72, pushBack: 0.46, strideFlex: 0.64, strideAnkle: 0.62, pushAnkle: 0.12, // toe leaves ice last
+    leanStand: 0.44, leanTop: 0.74, // 25-42 deg forward torso lean, head stays up facing net
+    rollMax: 0.36, rollPerSpeedTurn: 0.01, // centripetal turn bank clamped to rollMax
+    crossoverTurn: 1.0, crossoverFull: 2.2, crossAbduct: 0.32, crossPushKeep: 0.58,
+    backFrom: 1.6, backFull: 1.95, backLean: 0.18, backTwist: 0.42, backKnee: 0.22, backPushFwd: 0.1,
+    smoothTau: 0.15, turnTau: 0.58,
+    shiftFt: 0.28, twistRad: 0.16,
+    armStretchMin: 0.75, armStretchMax: 1.3,
+    shooterArmStretchMax: 1.6,
   },
 } as const;
 
