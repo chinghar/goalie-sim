@@ -137,10 +137,10 @@ export function nextShot(restart = false): void {
     if (drillSeed === null || restart || key !== drillKey) { drillSeed = seed; drillKey = key; }
     seed = drillSeed;
   }
-  const liveScenario = (mode === 'free' && !plan.scenario.play && !plan.scenario.release && plan.scenario.traffic == null && plan.scenario.preset !== 'breakaway')
+  const liveScenario = (!plan.scenario.play && !plan.scenario.release && !plan.scenario.possession && plan.scenario.preset !== 'breakaway' && mode !== 'imported')
     ? (() => {
-      const nextPos = pickPossessionScenario(plan.scenario.preset, createRng(seed ^ 0x51a7), lastFreePossession);
-      lastFreePossession = nextPos;
+      const nextPos = pickPossessionScenario(plan.scenario.preset, createRng(seed ^ 0x51a7), mode === 'free' ? lastFreePossession : null);
+      if (mode === 'free') lastFreePossession = nextPos;
       return { ...plan.scenario, possession: nextPos };
     })()
     : plan.scenario;

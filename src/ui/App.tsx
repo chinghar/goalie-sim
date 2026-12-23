@@ -13,10 +13,10 @@ import { Menu } from './Menu';
 import { session } from './session';
 import { useStore } from './store';
 import { TouchControls } from './TouchControls';
-import { MaskView } from './MaskView';
 import { CreaseRadar } from './CreaseRadar';
 import { Vignette } from './Vignette';
 
+const MaskView = lazy(() => import('./MaskView').then((m) => ({ default: m.MaskView })));
 const ResultPanel = lazy(() => import('./ResultPanel').then((m) => ({ default: m.ResultPanel })));
 const Panels = lazy(() => import('./Panels').then((m) => ({ default: m.Panels })));
 
@@ -78,7 +78,7 @@ export function App() {
       {screen === 'play' && (
         <>
           <Vignette />
-          <MaskView />
+          <Suspense fallback={null}><MaskView /></Suspense>
           <Captions />
           <DrillPrompt />
           {!embed?.error && <Hud />}

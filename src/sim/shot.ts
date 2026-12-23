@@ -385,8 +385,8 @@ function resolveAi5v5Shot(cfg: SimConfig, sc: Scenario, rng: Rng): ResolvedShot 
 }
 
 export function resolveShot(cfg: SimConfig, sc: Scenario, rng: Rng): ResolvedShot {
-  if (sc.play) return resolvePlayShot(cfg, sc, rng);
   if (sc.possession) return resolveAi5v5Shot(cfg, sc, rng);
+  if (sc.play) return resolvePlayShot(cfg, sc, rng);
   if ((sc.ai5v5 || (!sc.release && sc.traffic == null)) && sc.preset !== 'breakaway') return resolveAi5v5Shot(cfg, sc, rng);
   const preset = cfg.presets[sc.preset];
   const diff = cfg.difficulty[sc.difficulty];

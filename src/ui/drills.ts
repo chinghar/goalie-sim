@@ -67,11 +67,6 @@ function targetFor(kind: Template['target']): Scenario['target'] {
   return null;
 }
 
-/** Random release point anywhere in the attacking zone between the top of the circles and the goal line. */
-function zoneRelease(): { x: number; y: number } {
-  return { x: rand(52, 80), y: rand(-24, 24) };
-}
-
 function weighted(w: readonly number[]): number {
   let total = 0;
   for (const x of w) total += x;
@@ -121,9 +116,9 @@ export function planShot(mode: ModeId, base: Scenario, i: number, now: number, i
     case 'adaptive':
       return { scenario: { ...adaptive(base), play: null }, seed: null };
     case 'angle':
-      return { scenario: { ...base, preset: 'slot', release: zoneRelease(), traffic: 'none', play: null }, seed: null };
+      return { scenario: { ...base, preset: 'slot', release: null, traffic: 'none', ai5v5: true, play: null }, seed: null };
     case 'tracking':
-      return { scenario: { ...base, release: zoneRelease(), traffic: 'screen', play: null }, seed: null };
+      return { scenario: { ...base, preset: 'point', release: null, traffic: 'screen', ai5v5: true, play: null }, seed: null };
     default:
       return { scenario: base, seed: null };
   }

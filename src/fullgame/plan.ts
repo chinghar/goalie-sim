@@ -1,6 +1,7 @@
 import { FULL_GAME as G, type Difficulty, type Level, type PresetId, type Traffic } from '../sim/config';
 import { dexp } from '../sim/math';
 import { PLAY_PRESETS, type PlayPresetId } from '../sim/plays';
+import type { PossessionScenario } from '../sim/possession';
 import { createRng, nextFloat, type Rng } from '../sim/rng';
 import { makeScenario, type Scenario } from '../sim/scenario';
 
@@ -31,10 +32,30 @@ function weighted<K extends string>(r: Rng, w: Record<K, number>): K {
   return keys[keys.length - 1]!;
 }
 
-function scenarioFor(kind: Kind, traffic: Traffic | null, level: Level, difficulty: Difficulty): GameScenario {
+const KIND_POSSESSION: Partial<Record<Kind, PossessionScenario>> = {
+  twoOnOne: 'twoOnOne',
+  crossIce: 'crossCrease',
+  wraparound: 'wraparound',
+  scramble: 'reboundScramble',
+  powerPlay: 'sustainedPressure',
+};
+
+const FULL_GAME_5V5_POOL: Record<'point' | 'slot' | 'oneTimer', readonly PossessionScenario[]> = {
+  point: ['pointShot', 'deflectedShot', 'reboundScramble', 'sustainedPressure'],
+  oneTimer: ['crossCrease', 'sustainedPressure', 'pointShot'],
+  slot: ['standardZone', 'crossCrease', 'pointShot', 'reboundScramble', 'deflectedShot', 'wraparound', 'sustainedPressure'],
+};
+
+function scenarioFor(kind: Kind, traffic: Traffic | null, level: Level, difficulty: Difficulty, shotSeed?: number): GameScenario {
   const isPreset = PRESETS.has(kind);
-  const { goalieHeightFt: _h, ...base } = makeScenario(isPreset ? (kind as PresetId) : 'slot', difficulty);
-  return { ...base, level, traffic, ai5v5: isPreset, play: isPreset ? null : PLAY_PRESETS[kind as PlayPresetId] };
+  const preset: PresetId = isPreset ? (kind as PresetId) : 'slot';
+  const { goalieHeightFt: _h, ...base } = makeScenario(preset, difficulty);
+  let possession: PossessionScenario | null = KIND_POSSESSION[kind] ?? null;
+  if (!possession && isPreset && preset !== 'breakaway' && shotSeed !== undefined) {
+    const pool = FULL_GAME_5V5_POOL[preset];
+    possession = pool[Math.floor(nextFloat(createRng(shotSeed ^ 0x51a7)) * pool.length)]!;
+  }
+  return { ...base, level, traffic, ai5v5: isPreset, possession, play: isPreset ? null : PLAY_PRESETS[kind as PlayPresetId] };
 }
 
 /** Shot times for one period: `c` whole seconds, sorted, at least minGapS apart, clear of the period's edges. */
@@ -86,7 +107,8 @@ export function planGame(seed: number, level: Level, difficulty: Difficulty): Ga
       if (runOk(kind)) break;
     }
     kinds.push(kind);
-    return { k, period: periodOf(t), t, pp, scenario: scenarioFor(kind, traffic, level, difficulty), seed: u32(seeds) };
+    const shotSeed = u32(seeds);
+    return { k, period: periodOf(t), t, pp, scenario: scenarioFor(kind, traffic, level, difficulty, shotSeed), seed: shotSeed };
   });
 
   // Your team's goals: Poisson count (inverse transform), at whole seconds after the first shot, never on a shot.

@@ -1,5 +1,6 @@
 import { CHALLENGE as C, LEVELS, type Difficulty, type Level, type PresetId } from '../sim/config';
 import { PLAY_PRESETS, type PlayPresetId } from '../sim/plays';
+import { pickPossessionScenario, type PossessionScenario } from '../sim/possession';
 import { createRng, nextFloat } from '../sim/rng';
 import { makeScenario, type Scenario } from '../sim/scenario';
 import type { Outcome } from '../sim/sim';
@@ -19,15 +20,31 @@ const PRESETS = new Set<string>(['point', 'slot', 'oneTimer', 'breakaway']);
 const MARKS = new RegExp(`^[SGM]{${C.shots}}$`);
 const DAMAGED = 'the link is damaged';
 
-function scenarioFor(kind: string, level: Level, difficulty: Difficulty): ChallengeScenario {
-  const preset = PRESETS.has(kind);
-  const { goalieHeightFt: _h, ...base } = makeScenario(preset ? (kind as PresetId) : 'slot', difficulty);
-  return { ...base, level, traffic: null, play: preset ? null : PLAY_PRESETS[kind as PlayPresetId] };
+const CHALLENGE_POSSESSION: Record<string, PossessionScenario> = {
+  twoOnOne: 'twoOnOne',
+  crossIce: 'crossCrease',
+  wraparound: 'wraparound',
+  scramble: 'reboundScramble',
+  powerPlay: 'sustainedPressure',
+};
+
+function scenarioFor(kind: string, level: Level, difficulty: Difficulty, shotSeed: number): ChallengeScenario {
+  const isPreset = PRESETS.has(kind);
+  const preset: PresetId = isPreset ? (kind as PresetId) : 'slot';
+  const { goalieHeightFt: _h, ...base } = makeScenario(preset, difficulty);
+  let possession: PossessionScenario | null = CHALLENGE_POSSESSION[kind] ?? null;
+  if (!possession && isPreset && preset !== 'breakaway') {
+    possession = pickPossessionScenario(preset, createRng(shotSeed ^ 0x51a7));
+  }
+  return { ...base, level, traffic: null, ai5v5: isPreset && preset !== 'breakaway', possession, play: isPreset ? null : PLAY_PRESETS[kind as PlayPresetId] };
 }
 
 export function planChallenge(seed: number, level: Level, difficulty: Difficulty): { scenario: ChallengeScenario; seed: number }[] {
   const r = createRng(seed);
-  return C.kinds.map((kind) => ({ scenario: scenarioFor(kind, level, difficulty), seed: Math.floor(nextFloat(r) * 4294967296) >>> 0 }));
+  return C.kinds.map((kind) => {
+    const shotSeed = Math.floor(nextFloat(r) * 4294967296) >>> 0;
+    return { scenario: scenarioFor(kind, level, difficulty, shotSeed), seed: shotSeed };
+  });
 }
 
 export function markOf(outcome: Outcome): Mark {
