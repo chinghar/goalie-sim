@@ -312,7 +312,9 @@ function resolveAi5v5Shot(cfg: SimConfig, sc: Scenario, rng: Rng): ResolvedShot 
   let traffic: Traffic = 'none';
   let blade: ResolvedShot['blade'] = null;
   let redirect: ResolvedShot['redirect'] = null;
-  if (rTrafficU < T.chance[sc.difficulty]) {
+  if (sc.traffic != null) {
+    traffic = sc.traffic;
+  } else if (rTrafficU < T.chance[sc.difficulty]) {
     traffic = rTrafficKind < T.weights.screen ? 'screen' : rTrafficKind < T.weights.screen + T.weights.tip ? 'tip' : 'deflection';
   }
   if (traffic === 'tip' || traffic === 'deflection') {
@@ -378,7 +380,7 @@ function resolveAi5v5Shot(cfg: SimConfig, sc: Scenario, rng: Rng): ResolvedShot 
 
 export function resolveShot(cfg: SimConfig, sc: Scenario, rng: Rng): ResolvedShot {
   if (sc.play) return resolvePlayShot(cfg, sc, rng);
-  if (!sc.release && sc.traffic == null && sc.preset !== 'breakaway') return resolveAi5v5Shot(cfg, sc, rng);
+  if ((sc.ai5v5 || (!sc.release && sc.traffic == null)) && sc.preset !== 'breakaway') return resolveAi5v5Shot(cfg, sc, rng);
   const preset = cfg.presets[sc.preset];
   const diff = cfg.difficulty[sc.difficulty];
   const lv = cfg.level[sc.level ?? 'pro'];

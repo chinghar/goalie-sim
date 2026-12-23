@@ -23,6 +23,8 @@ export interface Scenario {
   play?: Play | null;
   /** Shooter level; missing or null means Pro (old replays play back unchanged). */
   level?: Level | null;
+  /** Run the coordinated 5v5 offensive-zone AI even when traffic is explicitly specified (e.g. Full game, drills). */
+  ai5v5?: boolean;
 }
 
 export function makeScenario(preset: PresetId = 'slot', difficulty: Difficulty = 'medium'): Scenario {

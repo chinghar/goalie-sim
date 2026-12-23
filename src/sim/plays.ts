@@ -9,8 +9,8 @@ export const PLAY_PRESETS: Record<PlayPresetId, Play> = {
     name: '2-on-1',
     carrier: 'A1',
     skaters: [
-      { id: 'A1', team: 'att', path: [{ x: 40, y: -14, t: 0 }, { x: 62, y: -12, t: 1.6 }, { x: 70, y: -10, t: 2.4 }] },
-      { id: 'A2', team: 'att', path: [{ x: 38, y: 12, t: 0 }, { x: 64, y: 9, t: 1.7 }, { x: 74, y: 5, t: 2.5 }] },
+      { id: 'A1', team: 'att', path: [{ x: 40, y: -14, t: 0 }, { x: 62, y: -12, t: 1.6 }, { x: 74, y: -9, t: 2.7 }] },
+      { id: 'A2', team: 'att', path: [{ x: 38, y: 12, t: 0 }, { x: 64, y: 9, t: 1.7 }, { x: 77, y: 5, t: 2.8 }] },
       { id: 'D1', team: 'def', job: 'lane', path: [{ x: 62, y: 0, t: 0 }] },
       { id: 'D2', team: 'def', path: [{ x: 26, y: -6, t: 0 }, { x: 52, y: -4, t: 2.3 }] },
     ],
@@ -68,7 +68,7 @@ export const PLAY_PRESETS: Record<PlayPresetId, Play> = {
     name: 'Wraparound',
     carrier: 'A1',
     skaters: [
-      { id: 'A1', team: 'att', path: [{ x: 76, y: -26, t: 0 }, { x: 90, y: -16, t: 0.9 }, { x: 95, y: -6, t: 1.5 }, { x: 95.5, y: 2, t: 2.0 }, { x: 88.5, y: 7, t: 2.45 }] },
+      { id: 'A1', team: 'att', path: [{ x: 76, y: -26, t: 0 }, { x: 90, y: -16, t: 0.9 }, { x: 95, y: -6, t: 1.5 }, { x: 95.5, y: 2, t: 2.0 }, { x: 88.5, y: 7, t: 2.45 }, { x: 85, y: 10, t: 2.75 }] },
       { id: 'A2', team: 'att', path: [{ x: 74, y: -6, t: 0 }, { x: 79, y: -4, t: 2.2 }] },
       { id: 'A3', team: 'att', path: [{ x: 70, y: 14, t: 0 }, { x: 76, y: 12, t: 2.2 }] },
       { id: 'A4', team: 'att', path: [{ x: 52, y: -16, t: 0 }, { x: 54, y: -14, t: 2.2 }] },
@@ -86,7 +86,7 @@ export const PLAY_PRESETS: Record<PlayPresetId, Play> = {
     name: 'Net-front scramble',
     carrier: 'A1',
     skaters: [
-      { id: 'A1', team: 'att', path: [{ x: 52, y: -15, t: 0 }, { x: 55, y: -13, t: 1.0 }] },
+      { id: 'A1', team: 'att', path: [{ x: 52, y: -15, t: 0 }, { x: 56, y: -13, t: 1.45 }] },
       { id: 'A2', team: 'att', rebound: true, path: [{ x: 80, y: 7, t: 0 }, { x: 82, y: 5, t: 1.2 }] },
       { id: 'A3', team: 'att', rebound: true, path: [{ x: 79, y: -8, t: 0 }, { x: 82, y: -6, t: 1.2 }] },
       { id: 'A4', team: 'att', path: [{ x: 68, y: 18, t: 0 }, { x: 71, y: 16, t: 1.2 }] },

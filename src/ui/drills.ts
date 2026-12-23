@@ -110,7 +110,7 @@ export function planShot(mode: ModeId, base: Scenario, i: number, now: number, i
     case 'warmup': {
       if (i >= WARMUP.length) return null;
       const t = WARMUP[i];
-      return { scenario: { ...base, preset: t.preset, difficulty: t.difficulty, shotType: t.shotType, target: targetFor(t.target), speedMph: null, release: null, traffic: 'none', puckMotion: null, play: null }, seed: null };
+      return { scenario: { ...base, preset: t.preset, difficulty: t.difficulty, shotType: t.shotType, target: targetFor(t.target), speedMph: null, release: null, traffic: 'none', ai5v5: t.preset !== 'breakaway', puckMotion: null, play: null }, seed: null };
     }
     case 'daily': {
       if (i >= ROUTINE_LENGTH) return null;

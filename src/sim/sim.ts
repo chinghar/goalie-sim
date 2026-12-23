@@ -183,11 +183,9 @@ function carry(sim: Sim, t: number): void {
   if (shot.oneTimer) {
     const passStart = shot.releaseTick - shot.passTicks;
     f = t <= passStart ? 0 : (t - passStart) / shot.passTicks;
-  } else if (sim.scenario.preset === 'breakaway') {
-    // Shootout / breakaway: skate continuously right through windup and release in stride.
-    f = t < shot.readyTicks ? 0 : (t - shot.readyTicks) / Math.max(1, shot.releaseTick - shot.readyTicks);
   } else {
-    f = t < shot.readyTicks ? 0 : (t - shot.readyTicks) / Math.max(1, shot.approachTicks);
+    // Skate smoothly all the way through windup and release in stride (no dead stop before shooting).
+    f = t < shot.readyTicks ? 0 : (t - shot.readyTicks) / Math.max(1, shot.releaseTick - shot.readyTicks);
   }
   if (f > 1) f = 1;
   pk.x = shot.start.x + (shot.release.x - shot.start.x) * f;
