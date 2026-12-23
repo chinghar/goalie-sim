@@ -20,7 +20,9 @@
 .modeGrid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
 .modeGrid .secondary { margin-top: 0; padding: 9px 8px; font-size: 13px; }
 .modeSpan { grid-column: 1 / -1; }
-.row { display: flex; gap: 6px; margin-top: 12px; align-items: center; flex-wrap: wrap; }
+.menuSection { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border); }
+.sectionLabel { font-family: var(--font-mono); font-size: 10px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-muted); margin-bottom: 4px; }
+.row { display: flex; gap: 6px; margin-top: 10px; align-items: center; flex-wrap: wrap; }
 .label { width: 100%; font-size: 12px; font-weight: 600; color: var(--text-muted); letter-spacing: 0.01em; }
 .seg { flex: 1; padding: 6px 6px; border-radius: 8px; border: 1px solid var(--border); background: transparent;
   color: #cfdbe8; cursor: pointer; font-size: 13px; white-space: nowrap;
