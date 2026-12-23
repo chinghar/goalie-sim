@@ -29,8 +29,8 @@ export function Menu() {
   return (
     <div className={css.menu}>
       <h1 className={css.title}>Goalie Sim</h1>
-      <p className={css.sub}>Face shots in first person from the crease. No signup.</p>
-      <button type="button" className={css.primary} onClick={() => nextShot(true)}>
+      <p className={css.sub}>Read 5v5 attacks, track shots, and protect the crease.</p>
+      <button type="button" className={css.primary} onClick={() => { set({ activePlay: null }); nextShot(true); }}>
         Face a shot
       </button>
       {vrSupported && (
@@ -39,34 +39,43 @@ export function Menu() {
         </button>
       )}
       {vrError && <p className={css.notice} role="status">{vrError}</p>}
-      <div className={css.modeGrid}>
-        <Suspense fallback={null}><GameMenu /></Suspense>
-        <button type="button" className={css.secondary} onClick={() => set({ screen: 'shootout', panel: null })}>
-          Daily Shootout
-        </button>
-        <button type="button" className={css.secondary} onClick={() => set({ screen: 'realgames', panel: null })}>
-          Real games
-        </button>
-        <button type="button" className={css.secondary} onClick={startTutorial}>
-          Controls tutorial
-        </button>
-        <button type="button" className={css.secondary} onClick={openEditor}>
-          Scenario creator
-        </button>
+
+      <div className={css.menuSection}>
+        <div className={css.sectionLabel}>Quick setup</div>
+        <ModeSelect />
+        <div className={css.row}>
+          <span className={css.label}>Shot</span>
+          <Segmented value={settings.preset} options={PRESETS} onChange={(preset) => change({ preset })} />
+        </div>
+        <div className={css.row}>
+          <span className={css.label}>Difficulty</span>
+          <Segmented value={settings.difficulty} options={DIFFS} onChange={(difficulty) => change({ difficulty })} />
+        </div>
+        <div className={css.row}>
+          <span className={css.label}>Level</span>
+          <Segmented value={settings.level} options={LEVEL_OPTIONS} onChange={(level) => change({ level })} />
+        </div>
       </div>
-      <ModeSelect />
-      <div className={css.row}>
-        <span className={css.label}>Shot</span>
-        <Segmented value={settings.preset} options={PRESETS} onChange={(preset) => change({ preset })} />
+
+      <div className={css.menuSection}>
+        <div className={css.sectionLabel}>Game modes</div>
+        <div className={css.modeGrid}>
+          <Suspense fallback={null}><GameMenu /></Suspense>
+          <button type="button" className={css.secondary} onClick={() => set({ screen: 'shootout', panel: null })}>
+            Daily Shootout
+          </button>
+          <button type="button" className={css.secondary} onClick={() => set({ screen: 'realgames', panel: null })}>
+            Real games
+          </button>
+          <button type="button" className={css.secondary} onClick={openEditor}>
+            Scenario creator
+          </button>
+          <button type="button" className={css.secondary} onClick={startTutorial}>
+            Controls tutorial
+          </button>
+        </div>
       </div>
-      <div className={css.row}>
-        <span className={css.label}>Difficulty</span>
-        <Segmented value={settings.difficulty} options={DIFFS} onChange={(difficulty) => change({ difficulty })} />
-      </div>
-      <div className={css.row}>
-        <span className={css.label}>Level</span>
-        <Segmented value={settings.level} options={LEVEL_OPTIONS} onChange={(level) => change({ level })} />
-      </div>
+
       <div className={css.links}>
         <button type="button" className={css.link} onClick={() => set({ panel: 'setup' })}>Shot setup</button>
         <button type="button" className={css.link} onClick={() => set({ panel: 'settings' })}>Settings</button>

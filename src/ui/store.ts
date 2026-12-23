@@ -113,8 +113,10 @@ interface UIState {
   blackout: boolean;
   /** Puck-tracking share for the last shot, 0..100. */
   trackPct: number | null;
-  /** Scripted play used for the next shots (Milestone 3), or null for the preset shooter. */
+  /** Scenario creator draft (persisted). */
   play: Play | null;
+  /** Active custom play currently being faced from the Scenario creator (never persisted; cleared on menu / Free play). */
+  activePlay: Play | null;
   /** Seed for the next shot only (from a share link), or null. */
   seedOnce: number | null;
   /** A one-line message for the player (e.g. a broken share link), or null. */
@@ -196,6 +198,7 @@ export const useStore = create<UIState>()(
       blackout: false,
       trackPct: null,
       play: null,
+      activePlay: null,
       seedOnce: null,
       notice: null,
       imported: [],

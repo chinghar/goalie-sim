@@ -31,7 +31,7 @@ export function currentScenario(): Scenario {
     traffic: setup.traffic === 'auto' ? null : setup.traffic,
     puckMotion: setup.puckMotion === 'auto' ? null : setup.puckMotion,
     goalieHeightFt: settings.heightFt,
-    play: useStore.getState().play,
+    play: useStore.getState().activePlay,
   };
 }
 
@@ -164,7 +164,7 @@ export function playFromEditor(): string | null {
   const v = st.play ? validatePlay(st.play) : 'no play';
   if (typeof v === 'string') return v;
   if (!PLAY_MODES.has(st.settings.mode)) st.setSettings({ mode: 'free' });
-  st.set({ play: v });
+  st.set({ play: v, activePlay: v });
   nextShot(true);
   return null;
 }
@@ -241,6 +241,6 @@ export function toMenu(): void {
   stopGoalHorn();
   session.paused = true;
   session.onLiveResult = null;
-  useStore.getState().set({ screen: 'menu', panel: null, tutorialStep: null, prompt: null, blackout: false, shootout: null, realGame: null, game: null, challenge: null });
+  useStore.getState().set({ screen: 'menu', panel: null, activePlay: null, tutorialStep: null, prompt: null, blackout: false, shootout: null, realGame: null, game: null, challenge: null });
   clearActiveRun();
 }
