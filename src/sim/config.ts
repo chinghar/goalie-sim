@@ -146,8 +146,8 @@ export const FULL_GAME = {
   homeShootoutChance: 0.32,
   maxRun: 3, // no more than 3 shots of one kind in a row
   ppPlayChance: 0.5, // power-play shots: the Power play play, else a preset shot with a screen or tip
-  /** Even-strength shot kinds, by weight: presets and plays. */
-  mix: { point: 3, slot: 3, oneTimer: 2, breakaway: 0.5, twoOnOne: 1.5, crossIce: 1.5, wraparound: 1, scramble: 1.5 },
+  /** Even-strength shot kinds in the 3 regulation periods (5v5 and 2v2 only; no 1-on-0 breakaways). */
+  mix: { point: 3, slot: 3, oneTimer: 2, twoOnOne: 2, crossIce: 1.5, wraparound: 1, scramble: 1.5 },
   traffic: { none: 4, screen: 2, tip: 2, deflection: 2 }, // even-strength preset shots
 };
 
