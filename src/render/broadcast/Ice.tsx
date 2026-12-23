@@ -37,20 +37,26 @@ export function Ice({ quality, wearScale = 1 }: { quality: 'medium' | 'high'; we
     c.fillStyle = grad;
     c.fillRect(0, 0, w, h);
 
-    // 2) Varying roughness canvas: dark = ultra-glossy fresh ice (0.08), lighter = scuffed crease/slot (0.28)
+    // 2) Varying roughness + bump canvas: glossy zamboni lanes (0.08) vs. scuffed crease/slot/circles (0.28)
     const rCanvas = document.createElement('canvas');
     rCanvas.width = w >> 1;
     rCanvas.height = h >> 1;
     const rc = rCanvas.getContext('2d')!;
-    rc.fillStyle = '#181818'; // ~0.09 base roughness
+    rc.fillStyle = '#181818';
     rc.fillRect(0, 0, rCanvas.width, rCanvas.height);
+    // Subtle longitudinal Zamboni resurfacing passes for realistic specular ice sheen variation
+    for (let lane = 0; lane < 8; lane++) {
+      rc.fillStyle = lane % 2 === 0 ? 'rgba(255,255,255,0.035)' : 'rgba(0,0,0,0.025)';
+      const ly = (lane / 8) * rCanvas.height;
+      rc.fillRect(0, ly, rCanvas.width, rCanvas.height / 8);
+    }
 
     c.strokeStyle = L.wearColor;
     c.lineCap = 'round';
     c.lineWidth = 1;
-    rc.strokeStyle = '#686868';
+    rc.strokeStyle = '#787878';
     rc.lineCap = 'round';
-    rc.lineWidth = 1.5;
+    rc.lineWidth = 1.6;
 
     for (const s of wearStrokes(wearScale)) {
       c.globalAlpha = L.wearAlpha * s.alpha;
@@ -61,7 +67,7 @@ export function Ice({ quality, wearScale = 1 }: { quality: 'medium' | 'high'; we
       c.lineTo(px + dx, py + dy);
       c.stroke();
 
-      rc.globalAlpha = 0.22 * s.alpha;
+      rc.globalAlpha = 0.25 * s.alpha;
       rc.beginPath();
       rc.moveTo((px - dx) * 0.5, (py - dy) * 0.5);
       rc.lineTo((px + dx) * 0.5, (py + dy) * 0.5);
@@ -74,14 +80,18 @@ export function Ice({ quality, wearScale = 1 }: { quality: 'medium' | 'high'; we
     map.anisotropy = 4;
 
     const roughMap = new THREE.CanvasTexture(rCanvas);
-    roughMap.anisotropy = 2;
+    roughMap.anisotropy = 4;
 
-    const material = new THREE.MeshStandardMaterial({
+    const material = new THREE.MeshPhysicalMaterial({
       map,
       roughnessMap: roughMap,
+      bumpMap: roughMap,
+      bumpScale: 0.018,
       color: '#ecf3f9',
-      roughness: 1.0, // modulated by roughnessMap (0.09 fresh .. 0.30 scuffed)
+      roughness: 0.95, // modulated by roughMap (0.09 fresh .. 0.30 scuffed)
       metalness: 0.04,
+      clearcoat: 0.72,
+      clearcoatRoughness: 0.09,
       transparent: quality === 'high',
       opacity: quality === 'high' ? L.reflectorOpacity : 1,
     });

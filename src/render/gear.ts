@@ -38,13 +38,22 @@ function roundedBox(w: number, h: number, d: number, r: number) {
   return g;
 }
 
-/** Merge colored pieces into one vertex-colored geometry, keeping their own coordinates. */
+/** Merge colored pieces into one vertex-colored geometry, preserving UVs for PBR micro-textures. */
 export function merge(pieces: Piece[]): THREE.BufferGeometry {
   const geos = pieces.map(({ g, color }) => {
     const n = g.index ? g.toNonIndexed() : g;
-    n.deleteAttribute('uv');
+    const count = n.attributes.position.count;
+    if (!n.attributes.uv) {
+      const pos = n.attributes.position;
+      const uvs = new Float32Array(count * 2);
+      for (let i = 0; i < count; i++) {
+        uvs[i * 2] = pos.getX(i) + pos.getZ(i);
+        uvs[i * 2 + 1] = pos.getY(i);
+      }
+      n.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+    }
     const c = new THREE.Color(color);
-    const arr = new Float32Array(n.attributes.position.count * 3);
+    const arr = new Float32Array(count * 3);
     for (let i = 0; i < arr.length; i += 3) { arr[i] = c.r; arr[i + 1] = c.g; arr[i + 2] = c.b; }
     n.setAttribute('color', new THREE.BufferAttribute(arr, 3));
     return n;
@@ -69,16 +78,24 @@ function build(pieces: Piece[]): THREE.BufferGeometry {
 export type GearColors = { main: string; trim: string; accent: string; mask: string; jersey: string; dark: string; stripes: boolean };
 
 function pad(c: GearColors): Piece[] {
-  const { main: W, trim: G, accent: A } = c;
-  const ps: Piece[] = [box(0.6, 1.095, 0.98, 0, 0.0475, -0.04, W, 0.18)];
-  // Knee roll: a grey bulge across the front and back faces, with tall ridges either side of it.
-  ps.push(capsule(0.2, 0.55, 0.38, 0.12, 0, G, 1, 1.4), capsule(0.2, 0.55, -0.38, 0.12, 0, G, 1, 1.4));
-  for (const x of [0.36, -0.36]) for (const z of [-0.32, -0.11, 0.11, 0.32]) ps.push(box(0.14, 0.7, 0.1, x, -0.1, z, G, 0.04));
-  // Side-seam bands (face the sky when the pad lies flat), and a small accent boot strip.
-  for (const y of [-0.3, 0, 0.3]) ps.push(box(0.5, 0.08, 0.14, 0, y, -0.46, c.stripes ? A : G));
-  ps.push(box(0.5, 0.06, 0.3, 0, -0.47, 0, A));
-  // Stripes design: two accent bands across the front and back faces, above and below the knee roll.
-  if (c.stripes) for (const y of [0.38, -0.32]) for (const x of [0.31, -0.31]) ps.push(box(0.02, 0.07, 0.9, x, y, -0.04, A));
+  const { main: W, trim: G, accent: A, dark: D } = c;
+  const ps: Piece[] = [
+    // Main sculpted leg pad face + tapered thigh-rise bevel
+    box(0.58, 1.095, 0.98, 0, 0.0475, -0.04, W, 0.16),
+    box(0.52, 0.24, 0.92, -0.04, 0.48, -0.04, W, 0.08),
+  ];
+  // Quilted knee-roll segments & outer calf gusset ridges
+  ps.push(capsule(0.2, 0.55, 0.36, 0.12, 0, G, 1, 1.4), capsule(0.2, 0.55, -0.36, 0.12, 0, G, 1, 1.4));
+  for (const x of [0.35, -0.35]) for (const z of [-0.32, -0.11, 0.11, 0.32]) ps.push(box(0.14, 0.72, 0.1, x, -0.1, z, G, 0.04));
+  // Pro leather buckle straps on outer gusset + inner knee landing block
+  for (const y of [-0.3, 0, 0.3]) {
+    ps.push(box(0.52, 0.08, 0.14, 0, y, -0.47, c.stripes ? A : G));
+    ps.push(box(0.14, 0.09, 0.06, -0.22, y, -0.53, D));
+  }
+  // Boot channel + toe bridge + accent cuff
+  ps.push(box(0.54, 0.07, 0.34, 0, -0.47, 0, A));
+  ps.push(box(0.32, 0.12, 0.44, -0.18, -0.44, 0.04, D, 0.04));
+  if (c.stripes) for (const y of [0.38, -0.32]) for (const x of [0.305, -0.305]) ps.push(box(0.025, 0.075, 0.9, x, y, -0.04, A));
   return ps;
 }
 /** The same pad lying on its side (butterfly): length along the lateral axis, face still toward +X. */
@@ -86,16 +103,22 @@ function lyingPad(c: GearColors): Piece[] {
   const r = new THREE.Matrix4().makeRotationX(Math.PI / 2);
   return pad(c).map(({ g, color }) => ({ g: g.applyMatrix4(r), color }));
 }
-const glove = ({ main: W, trim: G, accent: A }: GearColors): Piece[] => [
-  box(0.3, 0.8, 0.9, 0, 0.1, 0, G, 0.1), // thin catching face
-  ball(0.35, 0, 0.1, 0, W, 1.3, 1.2, 1.2), // pocket, proud of both faces
-  box(0.5, 0.3, 0.8, 0.05, -0.4, 0, A, 0.08), // cuff
-  capsule(0.1, 0.5, 0.2, 0.15, 0.4, W, 1, 1),
+const glove = ({ main: W, trim: G, accent: A, dark: D }: GearColors): Piece[] => [
+  box(0.3, 0.82, 0.92, 0, 0.1, 0, G, 0.1), // catching perimeter frame
+  ball(0.35, 0, 0.1, 0, W, 1.28, 1.2, 1.2), // sculpted backhand & pocket
+  // Laced T-pocket web bars
+  box(0.14, 0.42, 0.07, 0.18, 0.24, 0.26, D),
+  box(0.14, 0.07, 0.38, 0.18, 0.38, 0.14, D),
+  box(0.52, 0.32, 0.82, 0.05, -0.4, 0, A, 0.08), // segmented wrist cuff
+  box(0.54, 0.06, 0.84, 0.05, -0.26, 0, W, 0.02), // cuff trim welt
+  capsule(0.1, 0.52, 0.2, 0.15, 0.42, W, 1, 1), // thumb roll
 ];
-const blocker = ({ main: W, trim: G, accent: A }: GearColors): Piece[] => [
-  box(0.5, 0.9, 0.9, 0, 0, 0, W, 0.1),
-  box(0.35, 0.7, 0.7, -0.3, 0.05, 0, G, 0.08), // raised face
-  box(0.6, 0.18, 0.95, 0, -0.45, 0, A, 0.05),
+const blocker = ({ main: W, trim: G, accent: A, dark: D }: GearColors): Piece[] => [
+  box(0.5, 0.92, 0.92, 0, 0, 0, W, 0.1), // main deflection board
+  box(0.34, 0.74, 0.74, -0.3, 0.05, 0, G, 0.08), // raised beveled face
+  box(0.12, 0.56, 0.36, 0.22, -0.04, 0.34, D, 0.04), // side finger-protection guard
+  box(0.6, 0.18, 0.96, 0, -0.45, 0, A, 0.05), // cuff & wrist guard
+  box(0.52, 0.05, 0.94, 0, 0.34, 0, A, 0.02), // top graphic stripe
 ];
 const blade = ({ dark: D }: GearColors): Piece[] => [
   box(1, 0.9, 0.6, 0, 0, 0, D, 0.1),

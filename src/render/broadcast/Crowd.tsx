@@ -13,11 +13,19 @@ import { SEAT_STRIDE, seatLayout } from './seats';
 const C = LOOK.crowd;
 const HEAD_Y = 2.25; // vertices at or above this height are the head (torso top is 2.2) (kept skin-coloured)
 
-/** Seated torso and head, origin on the tread, facing local +x, about 60 triangles. */
+/** Sculpted seated spectator: torso, shoulders, upper arms, neck, head, and subtle hair/cap silhouette (~90 tris). */
 function figureGeometry() {
-  const head = new THREE.SphereGeometry(0.4, 6, 4);
-  head.translate(0, 2.65, 0);
-  return merge([box(0.8, 2, 1.3, -0.1, 1.2, 0, '#ffffff'), { g: head, color: C.skin }]);
+  const head = new THREE.SphereGeometry(0.36, 7, 5);
+  head.translate(0, 2.58, 0);
+  const hair = new THREE.SphereGeometry(0.37, 7, 4, 0, Math.PI * 2, 0, Math.PI * 0.55);
+  hair.translate(-0.02, 2.66, 0);
+  return merge([
+    box(0.74, 1.75, 1.18, -0.08, 1.15, 0, '#ffffff', 0.16), // torso & jacket
+    box(0.45, 1.05, 0.24, 0.04, 1.15, -0.66, '#ffffff', 0.08), // left arm
+    box(0.45, 1.05, 0.24, 0.04, 1.15, 0.66, '#ffffff', 0.08),  // right arm
+    { g: head, color: C.skin },
+    { g: hair, color: '#2b221c' },
+  ]);
 }
 
 /** Deterministic hash in 0..1 for assigning cheering pockets and individual fan cadence. */

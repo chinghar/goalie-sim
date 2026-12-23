@@ -10,6 +10,7 @@ import { prefersReducedMotion, PUCK_VISUAL } from './feedbackConfig';
 import { forearmGeometry, shinGeometry, torsoGeometry, upperArmGeometry } from './figure';
 import { gearShapes } from './gear';
 import { gearColors, LOOK, lowColors } from './look';
+import { FABRIC_MAT, GOALIE_GEAR_MAT, GOALIE_GHOST_MAT } from './materials';
 import { applyPose, makeRig, solveArmIK } from './rig';
 import { jumped, motionFrom, newMotion, newPose, newSkateSmooth, skatePose, smoothMotion, type Motion, type SkateSmooth } from './skate';
 import { skaterDebugRef } from './skaterDebugState';
@@ -31,9 +32,9 @@ const TRIM_BOXES: Partial<Record<PartName, [number, number, number, number, numb
   padR: [[0.51, 0.15, 0, 0.02, 0.06, 1.0], [0.51, -0.25, 0, 0.02, 0.06, 1.0], [0, 0.505, 0, 0.45, 0.02, 0.9]],
   head: [[0.51, 0, 0, 0.02, 0.5, 0.8]],
 };
-/** Shaped gear carries its own vertex colors (Medium and High): semi-gloss pro leather/composite finish. */
-const GEAR_MAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.08 });
-const GEAR_GHOST = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, transparent: true, opacity: 0.24, depthWrite: false });
+/** Shaped goalie gear uses pebbled synthetic leather PBR material; ghosted head/torso stays translucent. */
+const GEAR_MAT = GOALIE_GEAR_MAT;
+const GEAR_GHOST = GOALIE_GHOST_MAT;
 const JERSEY_GHOST = new THREE.MeshStandardMaterial({ color: '#2b3f5c', roughness: 0.8, transparent: true, opacity: 0.24, depthWrite: false });
 const MASK_GHOST = new THREE.MeshStandardMaterial({ color: '#dfe3e8', roughness: 0.4, metalness: 0.2, transparent: true, opacity: 0.24, depthWrite: false });
 const PART_MAT: Record<PartName, THREE.Material> = {
@@ -313,7 +314,7 @@ const SH = {
   stick: new THREE.MeshStandardMaterial({ color: '#1b1f27', roughness: 0.38, metalness: 0.25 }),
   tape: new THREE.MeshStandardMaterial({ color: '#edf1f5', roughness: 0.72 }),
 };
-const FIG_MAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.48, metalness: 0.08 });
+const FIG_MAT = FABRIC_MAT;
 /** Shooter body point in one snapshot: puck carry point minus the carry offset. Right of facing (fc, fs) is (fs, -fc). */
 // Last sim and tick seen by one player's smoothing: the pose eases per elapsed sim tick, never per frame.
 type Clock = { sim: unknown; tick: number };

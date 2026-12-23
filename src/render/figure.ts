@@ -7,7 +7,6 @@ import { ball, box, capsule, merge, type Piece } from './gear';
 
 const F = LOOK.figure;
 const SKIN = '#d4aa8a';
-const VISOR = '#9ec5e8';
 const BOOT = '#14171d';
 const HOLDER = '#e6ecf2';
 const STEEL = '#cfd8e3';
@@ -46,18 +45,25 @@ const torso = (jersey: string): Piece[] => {
   ];
 };
 
-/** Detailed pro helmet: contoured shell, brow ridge, face/jaw beneath, ear guards, and curved tinted visor. */
+/** Head & face skin underneath the separate glossy helmet shell and translucent visor. */
 const helmet = (): Piece[] => [
-  // Head/face underneath
-  ball(0.35, 0.05, -0.08, 0, SKIN, 1.02, 1.06, 0.92),
-  // Pro helmet shell + brow ridge + rear occipital pad
-  ball(0.41, -0.02, 0.05, 0, F.helmet, 1.08, 0.96, 1.0),
-  box(0.26, 0.12, 0.62, 0.24, 0.14, 0, F.helmet, 0.04),
-  box(0.24, 0.32, 0.84, -0.14, -0.06, 0, F.helmet, 0.08),
-  // Curved half-shield visor
-  box(0.1, 0.26, 0.68, 0.38, -0.01, 0, VISOR, 0.04),
-  // Chinstrap
+  ball(0.34, 0.06, -0.08, 0, SKIN, 1.02, 1.06, 0.92),
+  // Chinstrap & ear loops
   box(0.16, 0.05, 0.54, 0.18, -0.32, 0, '#111419', 0.02),
+];
+
+/** Glossy polycarbonate pro helmet shell with brow vents & rear occipital guard (uses HELMET_SHELL_MAT). */
+const helmetShell = (): Piece[] => [
+  ball(0.415, -0.02, 0.06, 0, '#ffffff', 1.09, 0.96, 1.0),
+  box(0.26, 0.12, 0.62, 0.24, 0.15, 0, '#ffffff', 0.04),
+  box(0.24, 0.34, 0.84, -0.14, -0.06, 0, '#ffffff', 0.08),
+  // Top crown ventilation ridge
+  box(0.46, 0.07, 0.24, -0.04, 0.42, 0, '#ffffff', 0.03),
+];
+
+/** Curved polycarbonate half-shield visor (uses translucent reflective VISOR_GLASS_MAT). */
+const visorGlass = (): Piece[] => [
+  box(0.08, 0.24, 0.68, 0.39, -0.01, 0, '#ffffff', 0.03),
 ];
 
 /** Pivot at the hip, 1.25 ft down to the knee: padded hockey pants upper + tapered thigh + knee pad shell. */
@@ -81,17 +87,21 @@ const shin = (jersey: string = F.attack): Piece[] => {
   ];
 };
 
-/** Pivot at the ankle: pro carbon skate boot, tendon guard, white Tuuk blade holder, and polished steel runner (bottom at y = -0.4). */
+/** Pivot at the ankle: pro carbon skate boot, laces, tendon guard, and white Tuuk blade holder. Steel runner is a separate metallic mesh. */
 const foot = (): Piece[] => [
-  // Carbon skate boot & toe cap
+  // Carbon skate boot & reinforced toe cap
   box(0.76, 0.26, 0.31, 0.12, -0.11, 0, BOOT, 0.09),
   box(0.26, 0.18, 0.29, 0.46, -0.15, 0, '#0c0e12', 0.07),
-  // Rear tendon guard & tongue
+  // Rear tendon guard & felt tongue with white skate laces
   box(0.14, 0.24, 0.22, -0.24, 0.04, 0, '#222832', 0.04),
   box(0.16, 0.14, 0.2, 0.24, 0.04, 0, '#d8e0e8', 0.04),
+  box(0.28, 0.05, 0.18, 0.26, -0.02, 0, '#eef3f8', 0.02),
   // White blade holder (Tuuk)
   box(0.78, 0.11, 0.16, 0.11, -0.27, 0, HOLDER, 0.03),
-  // Polished stainless steel runner (bottom at y = -0.40)
+];
+
+/** Polished stainless steel runner (bottom at y = -0.40, rendered with STEEL_RUNNER_MAT). */
+const steelRunner = (): Piece[] => [
   box(0.96, 0.08, 0.045, 0.1, -0.36, 0, STEEL),
 ];
 
@@ -108,16 +118,18 @@ const upperArm = (jersey: string): Piece[] => {
   ];
 };
 
-/** Forearm + pro hockey glove: pivot at elbow, 0.76 ft down to grip center, with cuff roll & padded backhand. */
+/** Forearm + pro hockey glove: pivot at elbow, 0.76 ft down to grip center, with cuff roll, thumb lock & segmented backhand finger rolls. */
 const forearm = (jersey: string): Piece[] => {
   const ac = accentFor(jersey);
   return [
     capsule(0.125, 0.34, 0, -0.24, 0, jersey),
-    // Hockey glove cuff
-    box(0.27, 0.18, 0.27, 0, -0.48, 0, F.glove, 0.06),
-    box(0.28, 0.05, 0.28, 0, -0.44, 0, ac, 0.02),
-    // Padded glove body & thumb
-    box(0.26, 0.28, 0.24, 0.02, -0.68, 0, F.glove, 0.07),
+    // Flared hockey glove cuff + accent welt
+    box(0.28, 0.18, 0.28, 0, -0.48, 0, F.glove, 0.06),
+    box(0.29, 0.05, 0.29, 0, -0.44, 0, ac, 0.02),
+    // Segmented backhand padding & finger rolls + thumb lock
+    box(0.26, 0.16, 0.24, 0.02, -0.62, 0, F.glove, 0.06),
+    box(0.24, 0.14, 0.23, 0.03, -0.74, 0, '#16191f', 0.05),
+    box(0.1, 0.16, 0.1, 0.12, -0.68, 0.09, F.glove, 0.03),
   ];
 };
 
@@ -132,6 +144,9 @@ export const armGeometry = (jersey: string) => once('arm' + jersey, () => arm(je
 export const upperArmGeometry = (jersey: string) => once('upperArm' + jersey, () => upperArm(jersey));
 export const forearmGeometry = (jersey: string) => once('forearm' + jersey, () => forearm(jersey));
 export const helmetGeometry = () => once('helmet', helmet);
+export const helmetShellGeometry = () => once('helmetShell', helmetShell);
+export const visorGlassGeometry = () => once('visorGlass', visorGlass);
 export const thighGeometry = () => once('thigh', thigh);
 export const shinGeometry = (jersey: string = F.attack) => once('shin' + jersey, () => shin(jersey));
 export const footGeometry = () => once('foot', foot);
+export const steelRunnerGeometry = () => once('steelRunner', steelRunner);

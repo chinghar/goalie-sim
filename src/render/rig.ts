@@ -1,6 +1,10 @@
 import * as THREE from 'three';
 import type { Pose, LegPose } from './skate';
-import { footGeometry, forearmGeometry, helmetGeometry, shinGeometry, thighGeometry, torsoGeometry, upperArmGeometry } from './figure';
+import {
+  footGeometry, forearmGeometry, helmetGeometry, helmetShellGeometry, shinGeometry,
+  steelRunnerGeometry, thighGeometry, torsoGeometry, upperArmGeometry, visorGlassGeometry,
+} from './figure';
+import { HELMET_SHELL_MAT, STEEL_RUNNER_MAT, VISOR_GLASS_MAT } from './materials';
 
 // Jointed skater: pelvis at hip height carries the torso, two 2-bone legs (hip, knee, ankle, blade)
 // and two 2-bone arms (shoulder, elbow, hand) solved via analytical 2-bone IK.
@@ -40,6 +44,9 @@ function makeLeg(pelvis: THREE.Object3D, jersey: string, material: THREE.Materia
   mesh(thighGeometry(), hip);
   const shinMesh = mesh(shinGeometry(jersey), knee);
   mesh(footGeometry(), ankle);
+  const steel = new THREE.Mesh(steelRunnerGeometry(), STEEL_RUNNER_MAT);
+  steel.castShadow = true;
+  ankle.add(steel);
   return { hip, knee, shinMesh, ankle, blade };
 }
 
@@ -76,6 +83,12 @@ export function makeRig(jersey: string, material: THREE.Material, kind: 'shooter
   const torsoMesh = part(torsoGeometry(jersey), tx, 3.55, 0);
   torsoMesh.rotation.z = shooter ? -0.2 : -0.14;
   const helmet = part(helmetGeometry(), hx, 4.85, 0);
+  // Separate glossy polycarbonate helmet shell + translucent reflective visor attached to the head.
+  const shell = new THREE.Mesh(helmetShellGeometry(), HELMET_SHELL_MAT);
+  shell.castShadow = true;
+  helmet.add(shell);
+  const visor = new THREE.Mesh(visorGlassGeometry(), VISOR_GLASS_MAT);
+  helmet.add(visor);
   const armL = makeArm(torso, jersey, material, sx, sy, -0.62);
   const armR = makeArm(torso, jersey, material, sx, sy, 0.62);
   return {

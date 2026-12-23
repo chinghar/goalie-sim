@@ -10,7 +10,6 @@ import { Hud } from './Hud';
 import { attachGamepad } from './gamepad';
 import { attachInput } from './input';
 import { Menu } from './Menu';
-import { Panels } from './Panels';
 import { ResultPanel } from './ResultPanel';
 import { session } from './session';
 import { useStore } from './store';
@@ -18,6 +17,8 @@ import { TouchControls } from './TouchControls';
 import { MaskView } from './MaskView';
 import { CreaseRadar } from './CreaseRadar';
 import { Vignette } from './Vignette';
+
+const Panels = lazy(() => import('./Panels').then((m) => ({ default: m.Panels })));
 
 const GameCard = lazy(() => import('./GameUI').then((m) => ({ default: m.GameCard })));
 const ChallengeCard = lazy(() => import('./ChallengeUI').then((m) => ({ default: m.ChallengeCard })));
@@ -103,7 +104,7 @@ export function App() {
       {screen === 'editor' && <Suspense fallback={null}><Editor /></Suspense>}
       {screen === 'shootout' && <Suspense fallback={null}><ShootoutScreen /></Suspense>}
       {screen === 'realgames' && <Suspense fallback={null}><RealGamesScreen /></Suspense>}
-      {panel && <Panels />}
+      {panel && <Suspense fallback={null}><Panels /></Suspense>}
     </div>
   );
 }

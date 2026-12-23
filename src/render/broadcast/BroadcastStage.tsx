@@ -58,6 +58,69 @@ export default function BroadcastStage({ quality, arena }: { quality: 'medium' |
     };
   }, [gl, scene, p]);
 
+  // Procedural sports-broadcast dasher ad strip + center-ice jumbotron display texture.
+  const broadcastTex = useMemo(() => {
+    if (typeof document === 'undefined') return { ads: null, jumbotron: null };
+    const ac = document.createElement('canvas');
+    ac.width = 1024; ac.height = 128;
+    const ax = ac.getContext('2d');
+    if (ax) {
+      const panels = [
+        { bg: '#183a61', fg: '#f1f5f9', acc: '#38bdf8', text: 'PRO ICE' },
+        { bg: '#6e1d2a', fg: '#f8fafc', acc: '#f59e0b', text: 'ARENA LIVE' },
+        { bg: '#1a4236', fg: '#f1f5f9', acc: '#34d399', text: 'APEX HOCKEY' },
+        { bg: '#1e293b', fg: '#e2e8f0', acc: '#38bdf8', text: 'GOAL LINE' },
+      ];
+      const pw = ac.width / panels.length;
+      panels.forEach((p, i) => {
+        const x0 = i * pw;
+        ax.fillStyle = p.bg;
+        ax.fillRect(x0 + 6, 8, pw - 12, ac.height - 16);
+        ax.fillStyle = p.acc;
+        ax.fillRect(x0 + 6, 8, pw - 12, 10);
+        ax.fillStyle = p.fg;
+        ax.font = '800 38px "Barlow Condensed", system-ui, sans-serif';
+        ax.textAlign = 'center';
+        ax.textBaseline = 'middle';
+        ax.fillText(p.text, x0 + pw / 2, ac.height / 2 + 6);
+        // Subtle puck scuff marks on dasher panels
+        ax.fillStyle = 'rgba(10, 14, 20, 0.25)';
+        ax.fillRect(x0 + 28 + i * 19, 86, 18, 5);
+        ax.fillRect(x0 + 160 - i * 14, 42, 12, 4);
+      });
+    }
+    const ads = new THREE.CanvasTexture(ac);
+    ads.colorSpace = THREE.SRGBColorSpace;
+    ads.wrapS = THREE.RepeatWrapping;
+    ads.repeat.set(3, 1);
+    ads.anisotropy = 4;
+
+    const jc = document.createElement('canvas');
+    jc.width = 256; jc.height = 128;
+    const jx = jc.getContext('2d');
+    if (jx) {
+      jx.fillStyle = '#070e18';
+      jx.fillRect(0, 0, 256, 128);
+      jx.fillStyle = '#1e3a5f';
+      jx.fillRect(0, 0, 256, 22);
+      jx.fillStyle = '#38bdf8';
+      jx.fillRect(0, 22, 256, 4);
+      jx.fillStyle = '#f8fafc';
+      jx.font = '800 28px "Barlow Condensed", system-ui, sans-serif';
+      jx.textAlign = 'center';
+      jx.fillText('NIGHT GAME LIVE', 128, 62);
+      jx.fillStyle = '#94a3b8';
+      jx.font = '700 18px "JetBrains Mono", monospace';
+      jx.fillText('GOALIE SIM ARENA', 128, 96);
+    }
+    const jumbotron = new THREE.CanvasTexture(jc);
+    jumbotron.colorSpace = THREE.SRGBColorSpace;
+    jumbotron.anisotropy = 4;
+    return { ads, jumbotron };
+  }, []);
+
+  useEffect(() => () => { broadcastTex.ads?.dispose(); broadcastTex.jumbotron?.dispose(); }, [broadcastTex]);
+
   const beamTex = useMemo(() => {
     if (typeof document === 'undefined') return null;
     const c = document.createElement('canvas');
@@ -105,6 +168,27 @@ export default function BroadcastStage({ quality, arena }: { quality: 'medium' |
       {(['boards', 'stands', 'roof', 'glass', 'net'] as const).map((k) => (
         <mesh key={k} geometry={parts[k].g} material={parts[k].m} renderOrder={k === 'glass' || k === 'net' ? 2 : 0} />
       ))}
+      {/* Crisp procedural broadcast advertising banners along the side dasher boards + illuminated jumbotron displays. */}
+      {arena !== 'practice' && broadcastTex.ads && (
+        <group>
+          {[-1, 1].map((sz) => (
+            <mesh key={`ad${sz}`} position={[0, 2.3, sz * 42.44]} rotation-y={sz === 1 ? Math.PI : 0}>
+              <planeGeometry args={[134, 1.75]} />
+              <meshStandardMaterial map={broadcastTex.ads} roughness={0.42} metalness={0.05} polygonOffset polygonOffsetFactor={-2} />
+            </mesh>
+          ))}
+        </group>
+      )}
+      {broadcastTex.jumbotron && (
+        <group position={[0, a.bankHeight - 12, 0]}>
+          {([[8.72, 0, Math.PI / 2], [-8.72, 0, -Math.PI / 2], [0, 8.72, 0], [0, -8.72, Math.PI]] as const).map(([x, z, ry], i) => (
+            <mesh key={`jb${i}`} position={[x, 0, z]} rotation-y={ry}>
+              <planeGeometry args={[13.4, 4.7]} />
+              <meshBasicMaterial map={broadcastTex.jumbotron} toneMapped={false} />
+            </mesh>
+          ))}
+        </group>
+      )}
       <Finish grade={p.grade} />
     </>
   );

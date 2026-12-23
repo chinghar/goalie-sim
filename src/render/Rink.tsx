@@ -105,9 +105,24 @@ export function Rink({ quality, arena = false }: { quality: Quality; arena?: boo
       blue.push(rect(s * RINK.blueLineX - 0.5, -hw, s * RINK.blueLineX + 0.5, hw));
       for (const y of [-22, 22]) {
         red.push(ring(s * 69, y, 14.83, 15), disc(s * 69, y, 1), disc(s * 20, y, 1));
+        // Faceoff circle exterior hashmarks (2 pairs per circle)
+        for (const hx of [-2.8, 2.8]) {
+          red.push(rect(s * 69 + hx - 0.09, y + 15, s * 69 + hx + 0.09, y + 17));
+          red.push(rect(s * 69 + hx - 0.09, y - 17, s * 69 + hx + 0.09, y - 15));
+        }
+      }
+      // NHL goalie trapezoid lines behind the goal line (from y = ±11 at goal line to y = ±14 at end boards)
+      for (const ty of [-1, 1] as const) {
+        const trap = new THREE.Shape();
+        trap.moveTo(gx, ty * 11 - 0.09);
+        trap.lineTo(s * hl, ty * 14 - 0.09);
+        trap.lineTo(s * hl, ty * 14 + 0.09);
+        trap.lineTo(gx, ty * 11 + 0.09);
+        trap.closePath();
+        red.push(trap);
       }
     }
-    blue.push(ring(0, 0, 14.83, 15), disc(0, 0, 0.5));
+    blue.push(ring(0, 0, 14.83, 15), ring(0, 0, 10.6, 11.4), disc(0, 0, 0.5));
     const creaseRed = [crease(1, 0.17), crease(-1, 0.17)];
     const creaseFill = [crease(1, 0), crease(-1, 0)];
     return {
