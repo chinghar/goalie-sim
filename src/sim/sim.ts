@@ -3,7 +3,7 @@ import {
   type PartName, type PuckMotion, type ShotType, type SimConfig, type Traffic,
 } from './config';
 import type { SimEvent } from './events';
-import { createGoalie, updateGoalie, type GoalieState } from './goalie';
+import { createGoalie, updateGoalie, type GoalieShotContext, type GoalieState } from './goalie';
 import { KEY, type InputState } from './input';
 import type { PossessionScenario, ShotStyle } from './possession';
 import { boardBounce, integratePuck, launchPuck, makePuck, PUCK_REST_Z, type Puck } from './puck';
@@ -103,6 +103,10 @@ export interface Sim {
   covered: boolean;
   reboundSpeed: number; // ft/s off the goalie after the first touch
   redirected: boolean;
+  /** Tick when a tip or deflection occurred (-1 if none), used for realistic goalie re-read latency. */
+  redirectTick: number;
+  /** Whether KEY.COVER (G) was already held at release (pre-holding incurs human read latency). */
+  preHeldCover: boolean;
   input: InputState;
   releaseInput: InputState;
   /** Input at the first reaction (the goalie's first move after release). */
@@ -187,7 +191,7 @@ export function createSim(scenario: Scenario, seed: number, opts: SimOptions = {
     hasGoalie: !opts.noGoalie,
     puck: makePuck(shot.start.x, shot.start.y),
     phase: 'ready', outcome: null, firstContact: null, pendingTick: -1, resolvedTick: -1, contactPart: -1,
-    caught: false, covered: false, reboundSpeed: 0, redirected: false,
+    caught: false, covered: false, reboundSpeed: 0, redirected: false, redirectTick: -1, preHeldCover: false,
     input: { keys: 0, aimLat: 0, aimH: 0 },
     releaseInput: { keys: 0, aimLat: 0, aimH: 0 },
     reactionInput: { keys: 0, aimLat: 0, aimH: 0 },
@@ -240,6 +244,7 @@ function resolve(sim: Sim, outcome: Outcome, tick: number): void {
 
 const nrm = new Float64Array(3);
 const vel = new Float64Array(3);
+const shotCtx: GoalieShotContext = { inFlightShot: false, canRead: false, predLat: 0, predZ: 2 };
 
 /** Puck position before release: carried by the shooter, or passed across for a one-timer. */
 function carry(sim: Sim, t: number): void {
@@ -343,6 +348,8 @@ function scramble(sim: Sim, t: number): void {
 function tryCover(sim: Sim, t: number): void {
   if (!sim.hasGoalie || sim.caught || sim.outcome) return;
   const g = sim.goalie, pk = sim.puck, C = sim.cfg.goalie.cover;
+  // During a fast incoming shot before first contact, G is a glove reaction — never a loose-puck cover.
+  if (t >= sim.shot.releaseTick && sim.contactPart < 0 && pk.vx > sim.cfg.goalie.gloveReact.minInFlightVx) return;
   if ((sim.input.keys & KEY.COVER) === 0 && g.coverTicks <= 0) return;
   if (sim.contactPart < 0 && !pk.onIce) return;
   if (pk.x >= RINK.goalLineX || pk.z > C.maxZ) return;
@@ -367,7 +374,34 @@ export function step(sim: Sim, input: InputState): void {
   const { cfg, shot, puck: pk } = sim;
   sim.input.keys = input.keys; sim.input.aimLat = input.aimLat; sim.input.aimH = input.aimH;
 
-  if (sim.hasGoalie) updateGoalie(sim.goalie, sim.input, t < shot.releaseTick, pk.x, pk.y, cfg, sim.events, t);
+  if (t === shot.releaseTick) {
+    sim.preHeldCover = (input.keys & KEY.COVER) !== 0;
+  } else if (t > shot.releaseTick && (input.keys & KEY.COVER) === 0) {
+    sim.preHeldCover = false;
+  }
+
+  // Context-sensitive G shot context (zero allocations).
+  // Requires a fresh G press after release (holding G before release won't auto-snap the glove).
+  const GR = cfg.goalie.gloveReact;
+  const inFlightShot = t >= shot.releaseTick && sim.contactPart < 0 && !sim.caught && !sim.outcome && pk.vx > GR.minInFlightVx;
+  shotCtx.inFlightShot = inFlightShot;
+  if (inFlightShot) {
+    const screenDelay = shot.traffic === 'screen' ? Math.round(GR.screenDelaySeconds * TICK_HZ) : 0;
+    const baseReady = !sim.preHeldCover && t >= shot.releaseTick + screenDelay;
+    const redirReady = sim.redirectTick < 0 || t >= sim.redirectTick + Math.round(GR.redirectDelaySeconds * TICK_HZ);
+    shotCtx.canRead = baseReady && redirReady;
+    const g = sim.goalie;
+    const dtPlane = Math.max(0, Math.min(0.7, (g.x - pk.x) / pk.vx));
+    const predX = pk.x + pk.vx * dtPlane;
+    const predY = pk.y + pk.vy * dtPlane;
+    const predZ = Math.max(0.1, pk.z + pk.vz * dtPlane - 0.5 * cfg.physics.gravity * dtPlane * dtPlane);
+    shotCtx.predLat = (predX - g.x) * g.rx + (predY - g.y) * g.ry;
+    shotCtx.predZ = predZ;
+  } else {
+    shotCtx.canRead = false;
+  }
+
+  if (sim.hasGoalie) updateGoalie(sim.goalie, sim.input, t < shot.releaseTick, pk.x, pk.y, cfg, sim.events, t, shotCtx);
 
   // Reaction: first input change after release.
   if (t === shot.releaseTick) {
@@ -534,6 +568,7 @@ function flightTick(sim: Sim, t: number): void {
     launchPuck(pk, vel[0], vel[1], vel[2]);
     if (pk.z > PUCK_REST_Z + 1e-6) pk.onIce = false;
     sim.redirected = true;
+    sim.redirectTick = t;
     sim.events.push({ tick: t, kind: 'stick', strength: 0.3 });
     return;
   }
@@ -551,15 +586,30 @@ function flightTick(sim: Sim, t: number): void {
     firstTouch(sim, 'save', t);
     sim.events.push({ tick: t, kind: 'puck', strength: Math.min(1, speed / 140) });
     if (i === GLOVE && !sim.outcome) {
-      pk.x = cx; pk.y = cy; pk.z = cz;
-      pk.vx = 0; pk.vy = 0; pk.vz = 0;
-      sim.caught = true;
-      resolve(sim, sim.firstContact!, t);
-      return;
+      // Pocket catch vs. outer-rim/cuff deflection: a set, quiet glove catches cleanly, while a lunging/stretching glove
+      // deflects shots that clip the outer edge/cuff into a live rebound.
+      const gb = g.boxes[i]!;
+      const dl = (cx - gb.cx) * gb.rx + (cy - gb.cy) * gb.ry;
+      const dz = cz - gb.cz;
+      const edgeDist = Math.max(Math.abs(dl) / Math.max(0.05, gb.hl), Math.abs(dz) / Math.max(0.05, gb.hz));
+      const handSpeed = Math.sqrt(pvx * pvx + pvy * pvy + pvz * pvz);
+      const stretching = handSpeed >= 3.5 || g.gloveReactTicks > 0;
+      const pocketLimit = handSpeed >= cfg.equipment.gloveStretchSpeed ? 0.48 : cfg.equipment.glovePocketFrac;
+      if (!stretching || edgeDist <= pocketLimit) {
+        pk.x = cx; pk.y = cy; pk.z = cz;
+        pk.vx = 0; pk.vy = 0; pk.vz = 0;
+        sim.caught = true;
+        resolve(sim, sim.firstContact!, t);
+        return;
+      }
+      boxNormal(gb, cx, cy, cz, nrm);
+      e = cfg.equipment.gloveRim.e;
+      mu = cfg.equipment.gloveRim.mu;
+    } else {
+      boxNormal(g.boxes[i], cx, cy, cz, nrm);
+      const q = cfg.equipment[PART_NAMES[i]];
+      e = q.e; mu = q.mu;
     }
-    boxNormal(g.boxes[i], cx, cy, cz, nrm);
-    const q = cfg.equipment[PART_NAMES[i]];
-    e = q.e; mu = q.mu;
   } else if (bestKind === 2) {
     capsuleNormal(sim.frame[bestIdx], cx, cy, cz, nrm);
     e = cfg.physics.frameRestitution; mu = 0;

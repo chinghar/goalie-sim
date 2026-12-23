@@ -104,17 +104,30 @@ function SettingsPanel() {
       <button type="button" className={css.secondary} onClick={() => set({ panel: 'controls' })}>Controls…</button>
       <button type="button" className={css.secondary} onClick={() => set({ panel: 'gear' })}>Gear…</button>
       <div className={css.row}>
-        <span className={css.label}>Trackpad aim</span>
-        <Segmented value={s.trackpadAim ? 'on' : 'off'} options={ON_OFF} onChange={(v) => setSettings({ trackpadAim: v === 'on' })} />
+        <span className={css.label}>Glove &amp; blocker</span>
+        <Segmented value={s.handControl} options={[['auto', 'G button'], ['manual', 'Mouse / Touch']] as const} onChange={(handControl) => setSettings({ handControl })} />
       </div>
-      {s.trackpadAim && (
-        <div className={css.field}>
-          <span className={css.label}>Trackpad reach: {Math.round(s.trackpadReach * 100)}%</span>
-          <input type="range" min={30} max={100} step={5} value={Math.round(s.trackpadReach * 100)}
-            onChange={(e) => setSettings({ trackpadReach: Number(e.target.value) / 100 })} aria-label="Trackpad reach" />
-        </div>
+      <p className={css.note}>
+        {s.handControl === 'auto'
+          ? 'Press G to react with your glove/blocker on shots, or to cover loose rebounds near the crease.'
+          : 'Move your mouse or trackpad to aim the glove (left) and blocker (right) manually.'}
+      </p>
+      {s.handControl === 'manual' && (
+        <>
+          <div className={css.row}>
+            <span className={css.label}>Trackpad aim</span>
+            <Segmented value={s.trackpadAim ? 'on' : 'off'} options={ON_OFF} onChange={(v) => setSettings({ trackpadAim: v === 'on' })} />
+          </div>
+          {s.trackpadAim && (
+            <div className={css.field}>
+              <span className={css.label}>Trackpad reach: {Math.round(s.trackpadReach * 100)}%</span>
+              <input type="range" min={30} max={100} step={5} value={Math.round(s.trackpadReach * 100)}
+                onChange={(e) => setSettings({ trackpadReach: Number(e.target.value) / 100 })} aria-label="Trackpad reach" />
+            </div>
+          )}
+          <p className={css.note}>For laptop trackpads: a short swipe reaches the whole net.</p>
+        </>
       )}
-      <p className={css.note}>For laptop trackpads: a short swipe reaches the whole net.</p>
       <div className={css.field}>
         <span className={css.label}>Field of view: {s.a11y.fovDeg}°</span>
         <input type="range" min={60} max={100} step={1} value={s.a11y.fovDeg}

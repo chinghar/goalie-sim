@@ -14,6 +14,7 @@ import { defaultA11y, sanitizeA11y, type A11y } from './bindings';
 export type Quality = 'low' | 'medium' | 'high';
 export type CameraMode = 'goalie' | 'shooter' | 'overhead' | 'puck';
 export type LiveCamera = 'firstPerson' | 'crease';
+export type HandControl = 'auto' | 'manual';
 export type TimeScale = 1 | 0.5 | 0.25;
 
 export interface Settings {
@@ -38,6 +39,8 @@ export interface Settings {
   callouts: boolean;
   /** Arena preset (Medium and High), or a different one each time the game opens. */
   arena: ArenaId | 'rotate';
+  /** Hand control: positioning + G reaction button (auto, default), or manual mouse/touch aim. */
+  handControl: HandControl;
   /** Trackpad aim: a smaller central area of the screen (reach 0.3..1) moves the glove its full range. Mouse pointers only. */
   trackpadAim: boolean;
   trackpadReach: number;
@@ -165,6 +168,7 @@ export const useStore = create<UIState>()(
         crowd: true,
         callouts: true,
         arena: 'pro',
+        handControl: 'auto',
         trackpadAim: false,
         trackpadReach: 0.5,
         maskView: false,
@@ -219,7 +223,7 @@ export const useStore = create<UIState>()(
     }),
     {
       name: 'goalie-sim',
-      version: 3,
+      version: 4,
       migrate: (persisted, ver) => {
         if (persisted && typeof persisted === 'object') {
           const p = persisted as { settings?: Record<string, unknown> };
@@ -231,6 +235,7 @@ export const useStore = create<UIState>()(
               const a11y = p.settings.a11y as Record<string, unknown> | undefined;
               if (a11y && typeof a11y === 'object') delete a11y.colorMode;
             }
+            if (ver < 4) p.settings.handControl = 'auto';
           }
         }
         return persisted as UIState;
@@ -252,6 +257,7 @@ export const useStore = create<UIState>()(
           volume: ok(ps?.volume, 0, 1) ? ps!.volume : cur.settings.volume,
           crowd: true,
           callouts: typeof ps?.callouts === 'boolean' ? ps.callouts : cur.settings.callouts,
+          handControl: (ps?.handControl === 'manual' ? 'manual' : 'auto') as HandControl,
           trackpadAim: typeof ps?.trackpadAim === 'boolean' ? ps.trackpadAim : cur.settings.trackpadAim,
           trackpadReach: ok(ps?.trackpadReach, 0.3, 1) ? ps!.trackpadReach : cur.settings.trackpadReach,
           maskView: typeof ps?.maskView === 'boolean' ? ps.maskView : cur.settings.maskView,

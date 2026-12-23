@@ -7,6 +7,17 @@ import { KEY, type InputState } from './input';
 import { makeBox, type Box } from './shapes';
 import type { SimEvent } from './events';
 
+export interface GoalieShotContext {
+  /** True when a live incoming shot is flying toward the net (G triggers glove/blocker reaction, not cover). */
+  inFlightShot: boolean;
+  /** True when the shot is readable (past initial pre-hold / screen / deflection latency). */
+  canRead: boolean;
+  /** Projected puck lateral position in goalie-local coordinates (ft, negative = glove, positive = blocker). */
+  predLat: number;
+  /** Projected puck height at the goalie's plane (ft). */
+  predZ: number;
+}
+
 export interface GoalieState {
   x: number; y: number; vx: number; vy: number;
   /** Yaw offset from square to center ice (facing -x). */
@@ -18,6 +29,11 @@ export interface GoalieState {
   wasDown: boolean;
   recoverTicks: number;
   coverTicks: number;
+  /** Active context-sensitive G glove/blocker snap timer and latched target. */
+  gloveReactTicks: number;
+  gloveTargetHand: number;
+  gloveTargetLat: number;
+  gloveTargetZ: number;
   pushing: boolean;
   /** Extra head pitch down, radians (0 = looking at the play). */
   look: number;
@@ -36,7 +52,9 @@ export function createGoalie(cfg: SimConfig, heightFt: number): GoalieState {
   const g: GoalieState = {
     x: RINK.goalLineX - G.startDepth, y: 0, vx: 0, vy: 0, alpha: 0,
     fx: -1, fy: 0, rx: 0, ry: 1, s,
-    stance: 'crouch', wasDown: false, recoverTicks: 0, coverTicks: 0, pushing: false, look: 0,
+    stance: 'crouch', wasDown: false, recoverTicks: 0, coverTicks: 0,
+    gloveReactTicks: 0, gloveTargetHand: -1, gloveTargetLat: 0, gloveTargetZ: 0,
+    pushing: false, look: 0,
     local: new Float64Array(PART_COUNT * 6),
     world: new Float64Array(PART_COUNT * 3),
     prevWorld: new Float64Array(PART_COUNT * 3),
@@ -71,7 +89,17 @@ function writeWorld(g: GoalieState): void {
 }
 
 /** Advance the goalie one tick from input. While `track` is set, the goalie squares up to the puck at puckX/Y. */
-export function updateGoalie(g: GoalieState, input: InputState, track: boolean, puckX: number, puckY: number, cfg: SimConfig, events: SimEvent[], tick: number): void {
+export function updateGoalie(
+  g: GoalieState,
+  input: InputState,
+  track: boolean,
+  puckX: number,
+  puckY: number,
+  cfg: SimConfig,
+  events: SimEvent[],
+  tick: number,
+  shotCtx?: GoalieShotContext | null,
+): void {
   const G = cfg.goalie;
   const s = g.s;
   const k = input.keys;
@@ -84,9 +112,33 @@ export function updateGoalie(g: GoalieState, input: InputState, track: boolean, 
   g.stance = stance;
   const recovering = g.recoverTicks > 0;
   if (recovering) g.recoverTicks--;
-  if ((k & KEY.COVER) !== 0 && g.coverTicks === 0) g.coverTicks = Math.round(G.cover.commitSeconds * TICK_HZ);
-  const covering = g.coverTicks > 0;
-  if (covering) g.coverTicks--;
+  // Context-sensitive G (KEY.COVER): during an incoming shot in flight it snaps the glove/blocker;
+  // on a loose puck or rebound near the crease it covers/smothers the puck.
+  const inFlight = !!shotCtx?.inFlightShot;
+  if ((k & KEY.COVER) !== 0) {
+    if (inFlight) {
+      if (shotCtx!.canRead) {
+        g.gloveReactTicks = Math.round(G.gloveReact.commitSeconds * TICK_HZ);
+        g.gloveTargetHand = shotCtx!.predLat <= 0 ? GLOVE : BLOCKER;
+        g.gloveTargetLat = shotCtx!.predLat;
+        g.gloveTargetZ = shotCtx!.predZ;
+      }
+    } else if (g.coverTicks === 0) {
+      g.coverTicks = Math.round(G.cover.commitSeconds * TICK_HZ);
+    }
+  }
+  if (g.gloveReactTicks > 0) {
+    g.gloveReactTicks--;
+    if (inFlight && shotCtx!.canRead && (k & KEY.COVER) !== 0) {
+      g.gloveTargetHand = shotCtx!.predLat <= 0 ? GLOVE : BLOCKER;
+      g.gloveTargetLat = shotCtx!.predLat;
+      g.gloveTargetZ = shotCtx!.predZ;
+    }
+  } else {
+    g.gloveTargetHand = -1;
+  }
+  const covering = g.coverTicks > 0 && !inFlight;
+  if (g.coverTicks > 0) g.coverTicks--;
 
   // Movement
   let alphaTarget = g.alpha;
@@ -149,13 +201,17 @@ export function updateGoalie(g: GoalieState, input: InputState, track: boolean, 
     }
   }
 
-  // Hands: active side tracks 1:1; off-hand cooperates by tracking 60% of vertical aim height.
-  const aimLat = input.aimLat / AIM_UNITS_PER_FT;
-  const aimH = input.aimH / AIM_UNITS_PER_FT;
+  // Hands: manual aim (aimLat/aimH) when provided; otherwise context-sensitive G glove/blocker reaction.
+  const manualAim = input.aimLat !== 0 || input.aimH !== 0;
+  const reactActive = !manualAim && g.gloveReactTicks > 0 && g.gloveTargetHand >= 0;
+  const aimLat = manualAim ? input.aimLat / AIM_UNITS_PER_FT : reactActive ? g.gloveTargetLat : 0;
+  const aimH = manualAim ? input.aimH / AIM_UNITS_PER_FT : reactActive ? g.gloveTargetZ : 0;
   const maxZ = (pose.head.c[2] + G.handAboveHead) * s;
   const clampedH = clamp(aimH, G.handMinZ * s, maxZ);
-  const aiming = input.aimLat !== 0 || input.aimH !== 0;
-  const active = aimLat < -G.handDeadzone ? GLOVE : aimLat > G.handDeadzone ? BLOCKER : -1;
+  const aiming = manualAim || reactActive;
+  const active = manualAim
+    ? (aimLat < -G.handDeadzone ? GLOVE : aimLat > G.handDeadzone ? BLOCKER : -1)
+    : reactActive ? g.gloveTargetHand : -1;
   for (let hand = GLOVE; hand <= BLOCKER; hand++) {
     const rest = hand === GLOVE ? pose.glove : pose.blocker;
     const range = hand === GLOVE ? G.gloveLatRange : G.blockerLatRange;

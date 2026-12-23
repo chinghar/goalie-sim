@@ -33,16 +33,24 @@ export function Hud() {
   useEffect(() => {
     if (touch || replayActive || panel) return;
     let raf = 0;
+    const coverKey = keys.cover.length ? keyLabel(keys.cover[0]!) : 'G';
     const tick = () => {
       if (handRef.current) {
-        const px = session.pointerX;
-        handRef.current.textContent = px < -0.05 ? 'L · Glove' : px > 0.05 ? 'R · Blocker' : 'Both hands';
+        if (settings.handControl === 'auto') {
+          const sim = session.sim;
+          const loose = !!sim && sim.contactPart >= 0 && !sim.caught && !sim.outcome;
+          const react = !!sim && sim.goalie.gloveReactTicks > 0;
+          handRef.current.textContent = loose ? `${coverKey} · Cover puck` : react ? `${coverKey} · Glove active` : `${coverKey} · Glove / Cover`;
+        } else {
+          const px = session.pointerX;
+          handRef.current.textContent = px < -0.05 ? 'L · Glove' : px > 0.05 ? 'R · Blocker' : 'Both hands';
+        }
       }
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [touch, replayActive, panel]);
+  }, [touch, replayActive, panel, settings.handControl, keys.cover]);
   const [replaySpeed, setReplaySpeed] = useState(session.replaySpeed);
   const mode = useDrillStatus();
   const shootout = useStore((s) => s.shootout);

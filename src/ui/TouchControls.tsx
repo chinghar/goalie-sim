@@ -115,7 +115,7 @@ export function TouchControls() {
         </div>
         <div className={css.touchRow}>
           <Tap label="Stand" onTap={() => { session.stand = !session.stand; }} />
-          <Hold bit={KEY.COVER} label="Cover" />
+          <Hold bit={KEY.COVER} label="Glove / Cover" />
           <Hold bit={KEY.TPUSH} label="T-push" />
           <Hold bit={KEY.BUTTERFLY} label="Butterfly" />
         </div>

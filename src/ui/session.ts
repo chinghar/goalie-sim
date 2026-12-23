@@ -150,11 +150,16 @@ class Session {
     const dirL = this.pointerX * this.tanHalfV * this.aspect;
     const dirU = -sp + ny * cp;
     const t = AIM_PLANE_DIST / Math.max(0.2, dirF);
+    const settings = useStore.getState().settings;
     const inp = this.input;
     inp.keys = this.keys | this.padKeys | this.touchKeys | this.vrKeys | (this.stand ? KEY.STAND : 0);
     if (this.vrAim.active) {
       inp.aimLat = this.vrAim.lat;
       inp.aimH = this.vrAim.h;
+    } else if (settings.handControl === 'auto') {
+      // Positioning + G glove/cover reaction mode: hands stay ready until G is pressed.
+      inp.aimLat = 0;
+      inp.aimH = 0;
     } else {
       inp.aimLat = this.pointerMoved ? Math.round((eyeL + dirL * t) * AIM_UNITS_PER_FT) : 0;
       inp.aimH = this.pointerMoved ? Math.round(Math.max(0, eyeZ + dirU * t) * AIM_UNITS_PER_FT) : 0;

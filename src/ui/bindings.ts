@@ -33,7 +33,7 @@ const PAD_ACTIONS = Object.keys(DEFAULT_PAD) as PadAction[];
 
 export const ACTION_LABEL: Record<KeyAction, string> = {
   left: 'Shuffle left', right: 'Shuffle right', out: 'Come out', in: 'Go back', tpush: 'T-push', butterfly: 'Butterfly',
-  postL: 'Left post seal', postR: 'Right post seal', lookDown: 'Look down', stand: 'Stand up', cover: 'Cover puck', replay: 'Replay', next: 'Next shot',
+  postL: 'Left post seal', postR: 'Right post seal', lookDown: 'Look down', stand: 'Stand up', cover: 'Glove / Cover', replay: 'Replay', next: 'Next shot',
   cam1: 'Replay camera 1', cam2: 'Replay camera 2', cam3: 'Replay camera 3', cam4: 'Replay camera 4',
 };
 

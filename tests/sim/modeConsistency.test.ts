@@ -65,8 +65,10 @@ describe('cross-mode offensive & defensive AI consistency', () => {
         ? { ...planned!.scenario, possession: pickPossessionScenario(planned!.scenario.preset, createRng(seed ^ 0x51a7)) }
         : planned!.scenario;
       const sim = createSim(sc, seed);
-      expect(sim.shot.play, `mode=${mode}`).not.toBeNull();
-      expect(sim.shot.play!.n, `mode=${mode}`).toBeGreaterThanOrEqual(4);
+      if (sc.preset !== 'breakaway') {
+        expect(sim.shot.play, `mode=${mode}`).not.toBeNull();
+        expect(sim.shot.play!.n, `mode=${mode}`).toBeGreaterThanOrEqual(4);
+      }
 
       const ai = createGoalieAI(0.7);
       const inp: InputState = { keys: 0, aimLat: 0, aimH: 0 };

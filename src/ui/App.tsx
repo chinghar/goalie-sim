@@ -13,9 +13,9 @@ import { Menu } from './Menu';
 import { session } from './session';
 import { useStore } from './store';
 import { TouchControls } from './TouchControls';
-import { CreaseRadar } from './CreaseRadar';
 import { Vignette } from './Vignette';
 
+const CreaseRadar = lazy(() => import('./CreaseRadar').then((m) => ({ default: m.CreaseRadar })));
 const MaskView = lazy(() => import('./MaskView').then((m) => ({ default: m.MaskView })));
 const ResultPanel = lazy(() => import('./ResultPanel').then((m) => ({ default: m.ResultPanel })));
 const Panels = lazy(() => import('./Panels').then((m) => ({ default: m.Panels })));
@@ -82,7 +82,7 @@ export function App() {
           <Captions />
           <DrillPrompt />
           {!embed?.error && <Hud />}
-          <CreaseRadar />
+          <Suspense fallback={null}><CreaseRadar /></Suspense>
           <Suspense fallback={null}><ResultPanel /></Suspense>
           <Suspense fallback={null}><GameCard /></Suspense>
           <Suspense fallback={null}><ChallengeCard /></Suspense>

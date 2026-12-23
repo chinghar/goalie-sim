@@ -195,6 +195,12 @@ export const DEFAULT_CONFIG = {
     torso: { e: 0.08, mu: 0.6 },
     head: { e: 0.3, mu: 0.4 },
     glove: { e: 0, mu: 1 },
+    /** Outer rim/cuff of the glove deflects shots into a rebound instead of catching cleanly. */
+    gloveRim: { e: 0.28, mu: 0.45 },
+    /** Fraction of the glove box half-extents that counts as the clean catch pocket (rest is rim). */
+    glovePocketFrac: 0.72,
+    /** Hand stretch speed (ft/s) above which the catch pocket narrows to 0.50 (late desperate reach). */
+    gloveStretchSpeed: 12,
     blocker: { e: 0.45, mu: 0.3 },
     blade: { e: 0.5, mu: 0.3 },
     paddle: { e: 0.3, mu: 0.4 },
@@ -259,6 +265,14 @@ export const DEFAULT_CONFIG = {
     handAboveHead: 0.6,
     reactionAimThreshold: 0.08, // ft of aim movement that counts as a reaction
     cover: { reachFt: 3.6, maxZ: 0.8, maxSpeedFps: 38, commitSeconds: 0.35 },
+    /** Context-sensitive G glove/blocker reaction parameters when facing a shot in flight. */
+    gloveReact: {
+      commitSeconds: 0.4,
+      holdReadSeconds: 0.14,
+      screenDelaySeconds: 0.11,
+      redirectDelaySeconds: 0.11,
+      minInFlightVx: 8,
+    },
   },
   shooter: {
     readySeconds: 1.0,
