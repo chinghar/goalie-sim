@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { compileAi5v5, type OffensivePattern } from '../../src/sim/ai5v5';
 import { DEFAULT_CONFIG } from '../../src/sim/config';
+import { planGame } from '../../src/fullgame/plan';
 import { createRng } from '../../src/sim/rng';
 import { makeScenario } from '../../src/sim/scenario';
 import { createSim, step } from '../../src/sim/sim';
@@ -82,5 +83,16 @@ describe('coordinated 5v5 offensive-zone AI', () => {
     writeSnapshot(b, sb);
     expect(Array.from(sa)).toEqual(Array.from(sb));
     expect(a.shot.release.x !== c.shot.release.x || a.shot.release.y !== c.shot.release.y).toBe(true);
+  });
+
+  it('Full Game non-breakaway preset shots run the coordinated 10-skater 5v5 AI', () => {
+    const plan = planGame(7, 'pro', 'medium');
+    const presetShots = plan.shots.filter((s) => !s.scenario.play && s.scenario.preset !== 'breakaway');
+    expect(presetShots.length).toBeGreaterThan(5);
+    for (const s of presetShots.slice(0, 6)) {
+      const sim = createSim({ ...s.scenario, goalieHeightFt: DEFAULT_CONFIG.goalie.heightFt }, s.seed);
+      expect(sim.shot.play).not.toBeNull();
+      expect(sim.shot.play!.n).toBe(10);
+    }
   });
 });
