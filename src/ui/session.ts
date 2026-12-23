@@ -178,7 +178,8 @@ class Session {
     }
     const ph = sim && !this.paused ? sim.phase : 'done';
     const crowdLoud = LOOK.arenas[currentArena()].crowdNoise;
-    crowdFrame(crowdLoud > 0 && this.mode !== 'idle' && !this.paused, ph === 'flight' ? 1 : ph === 'windup' ? 0.7 : ph === 'approach' ? 0.3 : 0, crowdLoud);
+    const crowdTension = sim?.outcome === 'goal' ? 1.15 : ph === 'flight' ? 1 : ph === 'windup' ? 0.7 : ph === 'approach' ? 0.3 : 0;
+    crowdFrame(crowdLoud > 0 && this.mode !== 'idle' && !this.paused, crowdTension, crowdLoud);
     if (!sim || this.paused || this.mode === 'idle') return;
     const a11y = settings.a11y;
     if (a11y.fovDeg !== this.fovDeg) {
