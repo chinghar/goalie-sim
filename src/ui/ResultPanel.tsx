@@ -3,7 +3,6 @@ import { replay, nextShot } from './actions';
 import css from './app.module.css';
 import { describeSpot, NetDiagram } from './NetDiagram';
 import { DrillResult } from './DrillUI';
-import { Feedback } from './Feedback';
 import { isLastTurn } from './realgames';
 import { keyHint } from './bindings';
 import { useStore } from './store';
@@ -69,7 +68,6 @@ export function ResultPanel() {
         First reaction: <span data-testid="reaction">{reaction}</span>
         {lagMs > 0 && result.reactionTicks !== null && <span className={css.note}> (−{lagMs} ms input lag)</span>}
       </p>
-      <Feedback />
       {game?.note && <p className={css.meta} data-testid="game-note">{game.note}</p>}
       {challenge && <Suspense fallback={null}><ChallengeStrip /></Suspense>}
       {replayActive && (

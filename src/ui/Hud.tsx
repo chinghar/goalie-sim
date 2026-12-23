@@ -23,7 +23,6 @@ export function Hud() {
   const camera = useStore((s) => s.camera);
   const set = useStore((s) => s.set);
   const tutorial = useStore((s) => s.tutorialStep);
-  const level = session.sim?.scenario.level; // the running shot's level (the HUD re-renders on each shotCount)
   const device = useStore((s) => s.device);
   const touch = useTouchActive();
   const dragged = useStore((s) => s.dragged);
@@ -78,7 +77,6 @@ export function Hud() {
           ) : shootout ? `Daily Shootout${shootout.practice ? ' · practice (not recorded)' : ' · one attempt'}` : (
             <>
               {mode} · {session.sim?.scenario.play?.name ?? PRESET_LABEL[settings.preset]} · {settings.difficulty[0].toUpperCase() + settings.difficulty.slice(1)}
-              {level === 'youth' ? ' · Youth' : level === 'junior' ? ' · Junior' : ''}
               {tutorial === null && ` · Shot ${shotCount}`}
             </>
           )}

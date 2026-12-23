@@ -59,6 +59,7 @@ export const FEEDBACK = {
   crowdFlash: {
     durationMs: 320,
     boost: 0.42,
+    cheerMs: 1850,
   },
   /** Screen-edge HUD flash duration (ms). */
   hudFlashMs: 280,

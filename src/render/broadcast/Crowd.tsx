@@ -1,6 +1,7 @@
 import { useFrame } from '@react-three/fiber';
 import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
+import { RINK } from '../../sim/config';
 import { toThree } from '../coords';
 import { FEEDBACK, prefersReducedMotion } from '../feedbackConfig';
 import { feedbackState } from '../feedbackState';
@@ -18,28 +19,73 @@ function figureGeometry() {
   return merge([box(0.8, 2, 1.3, -0.1, 1.2, 0, '#ffffff'), { g: head, color: C.skin }]);
 }
 
-/** One draw call of spectators: per-instance shirt colour, idle sway in the vertex shader. */
+/** Deterministic hash in 0..1 for assigning cheering pockets and individual fan cadence. */
+function hash01(n: number): number {
+  const s = Math.sin(n * 127.1 + 311.7) * 43758.5453;
+  return s - Math.floor(s);
+}
+
+/**
+ * One draw call of spectators: per-instance shirt colour, idle sway, and sectioned
+ * goal-celebration cheering (fans in active pockets stand, jump, and ripple in a wave).
+ */
 export function Crowd({ count }: { count: number }) {
   const uTime = useMemo(() => ({ value: 0 }), []);
   const uFlash = useMemo(() => ({ value: 0 }), []);
+  const uGoalAge = useMemo(() => ({ value: -1 }), []);
+  const uCheer = useMemo(() => ({ value: 0 }), []);
+
   const { mesh, geo, mat } = useMemo(() => {
     const geo = figureGeometry();
+    const seats = seatLayout(count);
+    // Per-instance cheer metadata: x = cheer strength (0.12 seated stir .. 1.0 erupting section), y = wave delay (s), z = fan phase.
+    const cheerAttr = new Float32Array(count * 3);
+    const p = new THREE.Vector3();
+    for (let i = 0; i < count; i++) {
+      const o = i * SEAT_STRIDE;
+      toThree(seats[o], seats[o + 1], seats[o + 2], p);
+      // Divide the bowl into ~18 angular sections + upper/lower tiers so distinct sections erupt on a goal.
+      const ang = Math.atan2(p.z, p.x);
+      const sec = Math.floor(((ang + Math.PI) / (Math.PI * 2)) * 18);
+      const tier = p.y > 12 ? 1 : 0;
+      const secScore = hash01(sec * 13 + tier * 37 + 5);
+      const fanNoise = hash01(i * 1.37 + 19);
+      // ~55% of sections erupt strongly (with organic fan-level pockets); remaining sections stay mostly seated.
+      const active = secScore > 0.42
+        ? (fanNoise > 0.14 ? 0.72 + fanNoise * 0.28 : 0.2)
+        : (fanNoise > 0.84 ? 0.8 : 0.1);
+      // Wave ripples outward from the playable net (x = +goalLineX) across the bowl over ~0.45s.
+      const distNorm = Math.min(1, Math.max(0, (RINK.goalLineX - p.x) / (RINK.halfLength * 2)));
+      const waveDelay = distNorm * 0.42 + fanNoise * 0.08;
+      cheerAttr[i * 3] = active;
+      cheerAttr[i * 3 + 1] = waveDelay;
+      cheerAttr[i * 3 + 2] = fanNoise * Math.PI * 2;
+    }
+    geo.setAttribute('aCheer', new THREE.InstancedBufferAttribute(cheerAttr, 3));
+
     const mat = new THREE.MeshLambertMaterial({ vertexColors: true, color: new THREE.Color(C.shade, C.shade, C.shade) });
     mat.onBeforeCompile = (sh) => {
       sh.uniforms.uTime = uTime;
       sh.uniforms.uFlash = uFlash;
-      sh.vertexShader = 'uniform float uTime;\nuniform float uFlash;\n' + sh.vertexShader
+      sh.uniforms.uGoalAge = uGoalAge;
+      sh.uniforms.uCheer = uCheer;
+      sh.vertexShader = 'attribute vec3 aCheer;\nuniform float uTime;\nuniform float uFlash;\nuniform float uGoalAge;\nuniform float uCheer;\n' + sh.vertexShader
         .replace('#include <color_vertex>', `#include <color_vertex>
           vColor.rgb = mix(vColor.rgb, color.rgb, step(${HEAD_Y.toFixed(2)}, position.y));
-          vColor.rgb += vec3(0.42, 0.14, 0.14) * uFlash;`)
+          float wLit = uCheer * aCheer.x * smoothstep(0.0, 0.25, max(0.0, uGoalAge - aCheer.y));
+          vColor.rgb += vec3(0.42, 0.14, 0.14) * uFlash + vec3(0.30, 0.20, 0.14) * wLit;`)
         .replace('#include <begin_vertex>', `#include <begin_vertex>
-          float ph = instanceMatrix[3].x * 0.7 + instanceMatrix[3].z * 1.3;
-          transformed.z += sin(uTime * 1.5 + ph) * 0.06 * position.y;
-          transformed.y += sin(uTime * 2.3 + ph * 2.0) * 0.04 + uFlash * 0.35;`);
+          float ph = instanceMatrix[3].x * 0.7 + instanceMatrix[3].z * 1.3 + aCheer.z;
+          float wave = uCheer * aCheer.x * smoothstep(0.0, 0.28, max(0.0, uGoalAge - aCheer.y));
+          float standLift = wave * 0.52;
+          float jump = wave * abs(sin(uGoalAge * 10.5 + ph * 1.7)) * 0.58;
+          float pump = wave * sin(uGoalAge * 13.0 + ph) * 0.15 * position.y;
+          transformed.z += sin(uTime * 1.5 + ph) * 0.06 * position.y + pump;
+          transformed.y += sin(uTime * 2.3 + ph * 2.0) * 0.04 + standLift + jump + uFlash * 0.2;`);
     };
+
     const mesh = new THREE.InstancedMesh(geo, mat, count);
-    const seats = seatLayout(count);
-    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1);
+    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1);
     const col = new THREE.Color();
     for (let i = 0; i < count; i++) {
       const o = i * SEAT_STRIDE;
@@ -50,9 +96,10 @@ export function Crowd({ count }: { count: number }) {
     }
     mesh.frustumCulled = false;
     return { mesh, geo, mat };
-  }, [count, uTime, uFlash]);
+  }, [count, uTime, uFlash, uGoalAge, uCheer]);
 
   useEffect(() => () => { mesh.dispose(); geo.dispose(); mat.dispose(); }, [mesh, geo, mat]);
+
   useFrame((s) => {
     uTime.value = s.clock.elapsedTime;
     if (feedbackState.kind === 'goal' && !prefersReducedMotion()) {
@@ -60,9 +107,24 @@ export function Crowd({ count }: { count: number }) {
       uFlash.value = elapsed >= 0 && elapsed < FEEDBACK.crowdFlash.durationMs
         ? Math.sin((elapsed / FEEDBACK.crowdFlash.durationMs) * Math.PI) * FEEDBACK.crowdFlash.boost
         : 0;
-    } else if (uFlash.value !== 0) {
+      const cheerMs = FEEDBACK.crowdFlash.cheerMs;
+      if (elapsed >= 0 && elapsed < cheerMs) {
+        uGoalAge.value = elapsed * 0.001;
+        const u = elapsed / cheerMs;
+        // Fast 120ms eruption, sustained celebration, smooth fade-out over the last 35%.
+        const attack = Math.min(1, elapsed / 120);
+        const decay = u > 0.65 ? Math.max(0, 1 - (u - 0.65) / 0.35) : 1;
+        uCheer.value = attack * decay * decay;
+      } else {
+        uGoalAge.value = -1;
+        uCheer.value = 0;
+      }
+    } else if (uFlash.value !== 0 || uCheer.value !== 0) {
       uFlash.value = 0;
+      uGoalAge.value = -1;
+      uCheer.value = 0;
     }
   });
+
   return <primitive object={mesh} />;
 }

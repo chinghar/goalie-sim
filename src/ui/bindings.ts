@@ -41,7 +41,7 @@ const copyKeys = (k: KeyBindings): KeyBindings => Object.fromEntries(KEY_ACTIONS
 const copyPad = (p: PadBindings): PadBindings => Object.fromEntries(PAD_ACTIONS.map((a) => [a, [...p[a]]])) as PadBindings;
 
 export function defaultA11y(reduceMotion: boolean): A11y {
-  return { fovDeg: 75, steadyCamera: reduceMotion, vignette: reduceMotion, colorMode: 'standard', captions: false, keys: copyKeys(DEFAULT_KEYS), pad: copyPad(DEFAULT_PAD) };
+  return { fovDeg: 75, steadyCamera: reduceMotion, vignette: reduceMotion, colorMode: 'redGreen', captions: false, keys: copyKeys(DEFAULT_KEYS), pad: copyPad(DEFAULT_PAD) };
 }
 
 function rebind<A extends string, V>(map: Record<A, V[]>, action: A, value: V): { map: Record<A, V[]>; freed: A | null } {
