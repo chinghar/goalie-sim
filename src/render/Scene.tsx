@@ -8,11 +8,12 @@ import { CameraRig } from './CameraRig';
 import { FP_FOV } from './coords';
 import { KeyLight } from './KeyLight';
 import { LOOK } from './look';
-import { ClipTap } from './ClipTap';
 import { Rink } from './Rink';
 
 const BroadcastStage = lazy(() => import('./broadcast/BroadcastStage'));
 const AnalysisOverlay = lazy(() => import('./AnalysisOverlay').then((m) => ({ default: m.AnalysisOverlay })));
+const ClipTap = lazy(() => import('./ClipTap').then((m) => ({ default: m.ClipTap })));
+const FarGoalie = lazy(() => import('./FarGoalie').then((m) => ({ default: m.FarGoalie })));
 const VrRig = lazy(() => import('./VrRig').then((m) => ({ default: m.VrRig })));
 const SkaterDebugOverlay = lazy(() => import('./SkaterDebug').then((m) => ({ default: m.SkaterDebugOverlay })));
 const DEBUG_SKATER = typeof location !== 'undefined' && new URLSearchParams(location.search).get('debugSkater') === '1';
@@ -71,11 +72,12 @@ export function Scene() {
         </ChunkGuard>
       )}
       <Goalie />
+      <Suspense fallback={null}><FarGoalie /></Suspense>
       <Shooter />
       <Skaters />
       <Puck />
       <Suspense fallback={null}><AnalysisOverlay /></Suspense>
-      <ClipTap />
+      <Suspense fallback={null}><ClipTap /></Suspense>
       <CameraRig />
       {DEBUG_SKATER && <Suspense fallback={null}><SkaterDebugOverlay /></Suspense>}
       {vrActive && <Suspense fallback={null}><VrRig /></Suspense>}
