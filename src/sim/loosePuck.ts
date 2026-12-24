@@ -6,6 +6,7 @@
 import { DT, MPH_TO_FPS, NET, RINK, TICK_HZ, type SimConfig } from './config';
 import { clamp } from './math';
 import { clampPointToRink, SKATER_WALL_MARGIN } from './rinkBounds';
+import { createPuckPrediction, findBestIntercept, updatePuckPrediction, type PuckPrediction } from './puckPredict';
 import type { CompiledPlay } from './play';
 import { launchPuck, PUCK_REST_Z, type Puck } from './puck';
 import { redirectVelocity } from './shot';
@@ -28,12 +29,33 @@ export type LooseContext =
   | 'blocked'
   | 'openIce';
 
+export type PostShotState =
+  | 'creaseRebound'
+  | 'circleRetrieval'
+  | 'endBoardsMiss'
+  | 'boardRim'
+  | 'behindNet'
+  | 'highSlotDeflection'
+  | 'blueLineKeepIn'
+  | 'offensiveRecovery'
+  | 'defensiveBreakout';
+
 export interface LoosePuckState {
   n: number;
   context: LooseContext;
-  /** Predicted interception point for a moving loose puck. */
+  /** Rich post-shot gameplay state driven by physics, board-aware prediction, and possession. */
+  postShotState: PostShotState;
+  /** Current post-shot possession phase. */
+  possession: 'loose' | 'offense' | 'defense';
+  /** Board-aware puck trajectory prediction over the next 1.4 s. */
+  pred: PuckPrediction;
+  /** Predicted interception point for the primary pursuing skater. */
   interceptX: number;
   interceptY: number;
+  /** Per-skater board-aware interception point and ETA (s). */
+  skaterInterceptX: Float64Array;
+  skaterInterceptY: Float64Array;
+  eta: Float64Array;
   /** Current assigned role per skater index (0..n-1). */
   roles: LooseRole[];
   /** Movement target coordinates per skater index. */
@@ -71,6 +93,7 @@ const wallTmp = new Float64Array(4);
 const COMMIT_TICKS = Math.round(0.32 * TICK_HZ); // 0.32 s commitment window
 const HYSTERESIS_BONUS = 2.4; // new pursuer must be meaningfully better to steal role
 const velTmp = new Float64Array(3);
+const interceptTmp = new Float64Array(3);
 
 function dist(ax: number, ay: number, bx: number, by: number): number {
   const dx = ax - bx, dy = ay - by;
@@ -168,6 +191,40 @@ function pickPassTarget(passer: number, px: number, py: number, cp: CompiledPlay
   return best;
 }
 
+/** Pick an open defending teammate in a breakout lane toward the boards / blue line. */
+function pickBreakoutOutlet(defender: number, px: number, py: number, cp: CompiledPlay, pos: Float64Array): number {
+  let best = -1;
+  let bestScore = 1.5;
+  for (let j = 0; j < cp.n; j++) {
+    if (j === defender || cp.teams[j] !== 'def') continue;
+    const jo = j * 4;
+    const tx = pos[jo]!, ty = pos[jo + 1]!;
+    // Outlet must be closer to the blue line (exiting danger) and at a reasonable pass distance.
+    if (tx >= px - 4) continue;
+    const dPass = dist(px, py, tx, ty);
+    if (dPass < 8 || dPass > 56) continue;
+    let laneClear = 99;
+    let nearestAtt = 99;
+    for (let a = 0; a < cp.n; a++) {
+      if (cp.teams[a] !== 'att') continue;
+      const ao = a * 4;
+      const sd = segDist(pos[ao]!, pos[ao + 1]!, px, py, tx, ty);
+      if (sd < laneClear) laneClear = sd;
+      const da = dist(tx, ty, pos[ao]!, pos[ao + 1]!);
+      if (da < nearestAtt) nearestAtt = da;
+    }
+    if (laneClear < 2.2) continue;
+    // Prefer outlets near the boards / blue line with room to skate out.
+    const progressBonus = (px - tx) * 0.4;
+    const score = progressBonus + Math.min(10, nearestAtt) * 0.8 + Math.min(8, laneClear) * 0.6;
+    if (score > bestScore) {
+      bestScore = score;
+      best = j;
+    }
+  }
+  return best;
+}
+
 export function createLoosePuckState(cp: CompiledPlay, initVel: Float64Array | null): LoosePuckState {
   const n = cp.n;
   const vx = new Float64Array(n);
@@ -184,8 +241,14 @@ export function createLoosePuckState(cp: CompiledPlay, initVel: Float64Array | n
   return {
     n,
     context: 'openIce',
+    postShotState: 'creaseRebound',
+    possession: 'loose',
+    pred: createPuckPrediction(),
     interceptX: GX - 10,
     interceptY: 0,
+    skaterInterceptX: new Float64Array(n),
+    skaterInterceptY: new Float64Array(n),
+    eta: new Float64Array(n),
     roles: Array.from({ length: n }, () => 'support' as LooseRole),
     targetX: new Float64Array(n),
     targetY: new Float64Array(n),
@@ -214,19 +277,29 @@ export function classifyLooseContext(pk: Puck, blockedByDefender: boolean): Loos
   return 'openIce';
 }
 
-/** Predict where a moving loose puck will be in ~0.35 s, clamped to rink bounds. */
-function predictIntercept(pk: Puck, st: LoosePuckState): void {
-  const sp = Math.sqrt(pk.vx * pk.vx + pk.vy * pk.vy);
-  const lookS = sp > 28 ? 0.32 : sp > 10 ? 0.24 : 0.1;
-  const damp = pk.onIce ? 0.88 : 0.96;
-  st.interceptX = clamp(pk.x + pk.vx * lookS * damp, BLUE_X + 1, MAX_X);
-  st.interceptY = clamp(pk.y + pk.vy * lookS * damp, -MAX_Y, MAX_Y);
+/** Classify the rich post-shot state from physics, board-bounce prediction, and possession. */
+export function classifyPostShotState(
+  pk: Puck,
+  pred: PuckPrediction,
+  blockedByDefender: boolean,
+  possession: 'loose' | 'offense' | 'defense',
+): PostShotState {
+  if (possession === 'defense') return 'defensiveBreakout';
+  if (possession === 'offense') return 'offensiveRecovery';
+  if (pred.rimming) return 'boardRim';
+  if (pk.x > GX - 0.5) return 'behindNet';
+  if (pred.boardHit && pred.boardHitX > GX - 3 && pk.vx > 6) return 'endBoardsMiss';
+  if (pred.exitsZone || pk.x < BLUE_X + 22 || (pk.x < BLUE_X + 34 && pk.vx < -8)) return 'blueLineKeepIn';
+  if (pk.x > GX - 12 && Math.abs(pk.y) < 10.5) return 'creaseRebound';
+  if (blockedByDefender && pk.x >= GX - 30 && pk.x <= GX - 10 && Math.abs(pk.y) < 14) return 'highSlotDeflection';
+  if (pk.x >= GX - 28 && Math.abs(pk.y) >= 10.5) return 'circleRetrieval';
+  return 'highSlotDeflection';
 }
 
 /**
  * Score how well skater `i` can realistically recover the loose puck (lower = better).
- * Factors: ETA to predicted intercept, momentum/facing alignment, danger-exposure penalty
- * (crease defender should not abandon a net-front threat for a boards puck), and hysteresis.
+ * Uses each skater's board-aware predicted interception point + ETA, momentum/facing alignment,
+ * danger-exposure penalty (crease defender won't abandon net-front threat for boards/circle puck), and hysteresis.
  */
 function pursuitCost(
   i: number,
@@ -239,10 +312,16 @@ function pursuitCost(
 ): number {
   const o = i * 4;
   const x = pos[o]!, y = pos[o + 1]!, fc = pos[o + 2]!, fs = pos[o + 3]!;
-  const ix = st.interceptX, iy = st.interceptY;
+  findBestIntercept(st.pred, x, y, st.vx[i]!, st.vy[i]!, maxSpeed, interceptTmp);
+  const ix = clamp(interceptTmp[0]!, BLUE_X + 1, MAX_X);
+  const iy = clamp(interceptTmp[1]!, -MAX_Y, MAX_Y);
+  const eta = interceptTmp[2]!;
+  st.skaterInterceptX[i] = ix;
+  st.skaterInterceptY[i] = iy;
+  st.eta[i] = eta;
+
   const dx = ix - x, dy = iy - y;
   const d = Math.sqrt(dx * dx + dy * dy);
-  const eta = d / Math.max(4, maxSpeed);
 
   // Turning / momentum alignment: skating & facing toward intercept reduces cost.
   let alignBonus = 0;
@@ -250,12 +329,13 @@ function pursuitCost(
     const ux = dx / d, uy = dy / d;
     const faceDot = fc * ux + fs * uy; // -1..1
     const vDot = st.vx[i]! * ux + st.vy[i]! * uy;
-    alignBonus = faceDot * 0.28 + clamp(vDot / maxSpeed, -1, 1) * 0.35;
+    alignBonus = faceDot * 0.25 + clamp(vDot / maxSpeed, -1, 1) * 0.30;
   }
 
-  // Danger-exposure penalty: net-front defender guarding an active attacker shouldn't chase a low-danger boards/blue-line puck.
+  // Danger-exposure penalty: net-front defender guarding an active attacker shouldn't chase a boards/circle/behind-net puck.
   let dangerPenalty = 0;
-  if (isDef && (st.context === 'boards' || st.context === 'blueLine' || st.context === 'behindNet')) {
+  const ps = st.postShotState;
+  if (isDef && (ps === 'boardRim' || ps === 'endBoardsMiss' || ps === 'behindNet' || ps === 'circleRetrieval' || ps === 'blueLineKeepIn')) {
     if (x > GX - 13 && Math.abs(y) < 11) {
       for (let a = 0; a < cp.n; a++) {
         if (cp.teams[a] !== 'att') continue;
@@ -267,20 +347,45 @@ function pursuitCost(
       }
     }
   }
+  // Attacking net-front presence should not chase a puck out into the faceoff circle or blue line if a winger/D is closer.
+  if (!isDef && (ps === 'circleRetrieval' || ps === 'blueLineKeepIn' || ps === 'boardRim') && x > GX - 12 && Math.abs(y) < 8) {
+    dangerPenalty = 0.75;
+  }
 
   // Hysteresis bonus to keep existing primary pursuer stable unless clearly beaten.
   const hyst = i === currentPrimary ? HYSTERESIS_BONUS * 0.16 : 0;
   return eta - alignBonus + dangerPenalty - hyst;
 }
 
-/** Assign coordinated tactical roles for both teams with commitment window & hysteresis. */
-function updateRoles(cp: CompiledPlay, pos: Float64Array, pk: Puck, st: LoosePuckState, t: number, blockedByDefender: boolean): void {
+/** Assign coordinated tactical roles for both teams with board-aware prediction, commitment window & hysteresis. */
+function updateRoles(
+  cfg: SimConfig,
+  cp: CompiledPlay,
+  pos: Float64Array,
+  pk: Puck,
+  st: LoosePuckState,
+  t: number,
+  blockedByDefender: boolean,
+): void {
+  updatePuckPrediction(st.pred, pk, cfg.physics, t);
   const ctx = classifyLooseContext(pk, blockedByDefender);
   st.context = ctx;
-  predictIntercept(pk, st);
+  st.postShotState = classifyPostShotState(pk, st.pred, blockedByDefender, st.possession);
 
   const urgentReeval = ctx !== st.lastContext || st.primaryAtt < 0 || st.primaryDef < 0 || t >= st.commitUntil;
-  if (!urgentReeval) return;
+  if (!urgentReeval) {
+    // Keep primary pursuer's predicted intercept fresh without flipping roles inside the commitment window.
+    if (st.primaryAtt >= 0) {
+      const o = st.primaryAtt * 4;
+      findBestIntercept(st.pred, pos[o]!, pos[o + 1]!, st.vx[st.primaryAtt]!, st.vy[st.primaryAtt]!, 16.4, interceptTmp);
+      st.skaterInterceptX[st.primaryAtt] = clamp(interceptTmp[0]!, BLUE_X + 1, MAX_X);
+      st.skaterInterceptY[st.primaryAtt] = clamp(interceptTmp[1]!, -MAX_Y, MAX_Y);
+      st.eta[st.primaryAtt] = interceptTmp[2]!;
+      st.interceptX = st.skaterInterceptX[st.primaryAtt]!;
+      st.interceptY = st.skaterInterceptY[st.primaryAtt]!;
+    }
+    return;
+  }
 
   const prevAtt = st.primaryAtt;
   const prevDef = st.primaryDef;
@@ -308,6 +413,13 @@ function updateRoles(cp: CompiledPlay, pos: Float64Array, pk: Puck, st: LoosePuc
   if (prevDef >= 0 && bestDef !== prevDef) st.roleSwitches++;
   st.primaryAtt = bestAtt;
   st.primaryDef = bestDef;
+  if (bestAtt >= 0) {
+    st.interceptX = st.skaterInterceptX[bestAtt]!;
+    st.interceptY = st.skaterInterceptY[bestAtt]!;
+  } else {
+    st.interceptX = clamp(st.pred.endX, BLUE_X + 1, MAX_X);
+    st.interceptY = clamp(st.pred.endY, -MAX_Y, MAX_Y);
+  }
   st.lastContext = ctx;
   st.commitUntil = t + COMMIT_TICKS;
 
@@ -374,12 +486,28 @@ function computeTargets(cp: CompiledPlay, pos: Float64Array, st: LoosePuckState)
     let tx = ix, ty = iy;
 
     if (role === 'primaryPursuer') {
-      tx = ix;
-      ty = iy;
+      // Skate to this skater's own board-aware interception point (e.g. where a rimming puck emerges!).
+      tx = st.skaterInterceptX[i]! || ix;
+      ty = st.skaterInterceptY[i]! || iy;
     } else if (role === 'secondaryPursuer') {
       // Support contest slightly offset toward goal-side (def) or rebound lane (att) so they don't stack on identical coordinates.
       tx = clamp(ix + (isDef ? 2.2 : -1.8), BLUE_X + 4, MAX_X - 1);
       ty = clamp(iy - pkSide * 2.8, -MAX_Y + 2, MAX_Y - 2);
+    } else if (isDef && st.postShotState === 'defensiveBreakout') {
+      // Defensive breakout: wingers & partner accelerate into breakout lanes toward the blue line!
+      if (role === 'weakSide') {
+        tx = BLUE_X + 8;
+        ty = -pkSide * 24;
+      } else if (role === 'highCoverage') {
+        tx = BLUE_X + 5;
+        ty = pkSide * 20;
+      } else if (role === 'slotCoverage') {
+        tx = BLUE_X + 18;
+        ty = 0;
+      } else {
+        tx = GX - 10;
+        ty = -pkSide * 6;
+      }
     } else if (!isDef) {
       // Attacking non-pursuers: preserve offensive spacing and passing lanes.
       if (role === 'netFront') {
@@ -436,7 +564,7 @@ function computeTargets(cp: CompiledPlay, pos: Float64Array, st: LoosePuckState)
 }
 
 export interface LoosePuckStepOutcome {
-  action: 'none' | 'reboundShot' | 'reboundPass' | 'defenderClear';
+  action: 'none' | 'reboundShot' | 'reboundPass' | 'breakoutPass' | 'defenderClear';
   actor: number;
 }
 
@@ -457,12 +585,20 @@ export function stepLoosePuck(
   blockedByDefender: boolean,
 ): LoosePuckStepOutcome {
   const P = cfg.play;
-  if (st.passTarget >= 0 && t > st.passUntil) st.passTarget = -1;
-  updateRoles(cp, pos, pk, st, t, blockedByDefender);
-  if (st.passTarget >= 0 && st.passTarget < cp.n && cp.teams[st.passTarget] === 'att') {
+  if (st.passTarget >= 0 && t > st.passUntil) {
+    st.passTarget = -1;
+    st.possession = 'loose';
+  }
+  updateRoles(cfg, cp, pos, pk, st, t, blockedByDefender);
+  if (st.passTarget >= 0 && st.passTarget < cp.n) {
     // Keep the intended pass receiver actively skating into the incoming pass.
-    st.primaryAtt = st.passTarget;
-    st.roles[st.passTarget] = 'primaryPursuer';
+    if (cp.teams[st.passTarget] === 'att') {
+      st.primaryAtt = st.passTarget;
+      st.roles[st.passTarget] = 'primaryPursuer';
+    } else {
+      st.primaryDef = st.passTarget;
+      st.roles[st.passTarget] = 'primaryPursuer';
+    }
   }
   computeTargets(cp, pos, st);
 
@@ -631,6 +767,8 @@ export function stepLoosePuck(
             st.cooldown[i] = t + Math.round(0.65 * TICK_HZ);
             st.passTarget = target;
             st.passUntil = t + Math.round(0.95 * TICK_HZ);
+            st.possession = 'offense';
+            st.postShotState = 'offensiveRecovery';
             st.primaryAtt = target;
             st.commitUntil = t + Math.round(0.45 * TICK_HZ);
             st.airbornePeakZ = 0;
@@ -647,6 +785,8 @@ export function stepLoosePuck(
             pk.onIce = true;
             launchPuck(pk, (pdx / plen) * cycFps, (pdy / plen) * cycFps, 0);
             st.cooldown[i] = t + Math.round(0.65 * TICK_HZ);
+            st.possession = 'offense';
+            st.postShotState = 'offensiveRecovery';
             st.airbornePeakZ = 0;
             st.settledTicks = 10;
             return { action: 'reboundPass', actor: i };
@@ -665,6 +805,7 @@ export function stepLoosePuck(
         launchPuck(pk, velTmp[0]!, velTmp[1]!, velTmp[2]!);
         st.cooldown[i] = t + cdTicks;
         st.passTarget = -1;
+        st.possession = 'loose';
         st.airbornePeakZ = 0;
         st.settledTicks = 0;
         return { action: 'reboundShot', actor: i };
@@ -672,17 +813,48 @@ export function stepLoosePuck(
     }
   }
 
-  // Defenders: gain possession and clear out of danger (can sweep away low bouncing pucks sooner than attackers can shoot).
+  // Defenders: evaluate crease pressure vs. controlled breakout outlet pass or hard clear.
   const minClearDelay = pendingTick >= 0 ? 30 : 0;
   if (pk.z <= 0.52 && absVz <= 6.0 && (pendingTick < 0 || t - pendingTick > minClearDelay)) {
     for (let i = 0; i < n; i++) {
-      if (cp.teams[i] !== 'def') continue;
+      if (cp.teams[i] !== 'def' || t < st.cooldown[i]!) continue;
       const role = st.roles[i]!;
       const reach = role === 'primaryPursuer' || role === 'secondaryPursuer' ? P.reach * 0.94 : P.reach * 0.68;
       const o = i * 4;
       if (dist(pk.x, pk.y, pos[o]!, pos[o + 1]!) < reach) {
+        // Check nearest forechecking attacker distance to decide controlled breakout pass vs. immediate crease clear.
+        let nearestAtt = 99;
+        for (let a = 0; a < n; a++) {
+          if (cp.teams[a] !== 'att') continue;
+          const da = dist(pk.x, pk.y, pos[a * 4]!, pos[a * 4 + 1]!);
+          if (da < nearestAtt) nearestAtt = da;
+        }
+        const outsideCrease = pk.x <= GX - 10 || Math.abs(pk.y) >= 11;
+        if (outsideCrease && nearestAtt >= 5.5) {
+          const outlet = pickBreakoutOutlet(i, pk.x, pk.y, cp, pos);
+          if (outlet >= 0) {
+            const to = outlet * 4;
+            const dPass = dist(pk.x, pk.y, pos[to]!, pos[to + 1]!);
+            const passFps = clamp(28 + dPass * 0.5, 36, 52) * MPH_TO_FPS;
+            const pdx = pos[to]! - 4 - pk.x, pdy = pos[to + 1]! - pk.y;
+            const plen = Math.sqrt(pdx * pdx + pdy * pdy) || 1;
+            pk.z = PUCK_REST_Z;
+            pk.onIce = true;
+            launchPuck(pk, (pdx / plen) * passFps, (pdy / plen) * passFps, 0);
+            st.cooldown[i] = t + Math.round(0.65 * TICK_HZ);
+            st.passTarget = outlet;
+            st.passUntil = t + Math.round(0.95 * TICK_HZ);
+            st.possession = 'defense';
+            st.postShotState = 'defensiveBreakout';
+            st.airbornePeakZ = 0;
+            st.settledTicks = 0;
+            return { action: 'breakoutPass', actor: i };
+          }
+        }
         const side = pk.y >= 0 ? 1 : -1;
-        launchPuck(pk, -34, side * 40, 4);
+        launchPuck(pk, -38, side * 36, 3.5);
+        st.possession = 'defense';
+        st.postShotState = 'defensiveBreakout';
         st.airbornePeakZ = 0;
         st.settledTicks = 0;
         return { action: 'defenderClear', actor: i };

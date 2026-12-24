@@ -315,8 +315,8 @@ function scramble(sim: Sim, t: number): boolean {
     sim.shotInFlight = true;
     sim.pendingTick = t;
     sim.events.push({ tick: t, kind: 'stick', strength: 0.6 });
-  } else if (out.action === 'reboundPass') {
-    // Pass out of a bad angle / boards recovery keeps play live without falsely counting as a shot on goal.
+  } else if (out.action === 'reboundPass' || out.action === 'breakoutPass') {
+    // Offensive cycle pass or defensive breakout outlet keeps play live until a shot, cover, or zone exit.
     sim.shotInFlight = false;
     sim.events.push({ tick: t, kind: 'stick', strength: 0.4 });
   } else if (out.action === 'defenderClear') {

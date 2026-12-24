@@ -8,8 +8,8 @@ import { CameraRig } from './CameraRig';
 import { FP_FOV } from './coords';
 import { KeyLight } from './KeyLight';
 import { LOOK } from './look';
-import { Rink } from './Rink';
 
+const Rink = lazy(() => import('./Rink').then((m) => ({ default: m.Rink })));
 const BroadcastStage = lazy(() => import('./broadcast/BroadcastStage'));
 const AnalysisOverlay = lazy(() => import('./AnalysisOverlay').then((m) => ({ default: m.AnalysisOverlay })));
 const ClipTap = lazy(() => import('./ClipTap').then((m) => ({ default: m.ClipTap })));
@@ -41,7 +41,7 @@ function LowStage({ quality }: { quality: Quality }) {
       <directionalLight position={[-40, 60, 30]} intensity={0.7} color="#cfe3ff" />
       {/* Fill from behind the goalie so the equipment seen in first person isn't in shadow. */}
       <directionalLight position={[130, 25, 0]} intensity={0.8} color="#dbe9f7" />
-      <Rink quality={quality} />
+      <Suspense fallback={null}><Rink quality={quality} /></Suspense>
     </>
   );
 }

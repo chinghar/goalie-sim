@@ -49,6 +49,22 @@ export function AiDebugHud() {
         const pos = sim?.playPos;
 
         if (sim && cp && pos) {
+          // Board-aware predicted puck trajectory (cyan dotted path + amber board-hit/intercept marker)
+          if (lp && lp.pred.count > 1) {
+            ctx.strokeStyle = 'rgba(56, 189, 248, 0.55)';
+            ctx.setLineDash([2, 3]);
+            ctx.beginPath();
+            ctx.moveTo(toX(sim.puck.y), toY(sim.puck.x));
+            for (let k = 0; k < lp.pred.count; k += 2) {
+              ctx.lineTo(toX(lp.pred.ptsY[k]!), toY(lp.pred.ptsX[k]!));
+            }
+            ctx.stroke();
+            ctx.setLineDash([]);
+            if (lp.pred.boardHit) {
+              ctx.fillStyle = '#fb923c';
+              ctx.fillRect(toX(lp.pred.boardHitY) - 2.5, toY(lp.pred.boardHitX) - 2.5, 5, 5);
+            }
+          }
           // Predicted interception point
           if (lp && lp.primaryAtt >= 0) {
             const ix = toX(lp.interceptY), iy = toY(lp.interceptX);
@@ -83,7 +99,10 @@ export function AiDebugHud() {
             }
             ctx.fillStyle = '#f8fafc';
             ctx.font = '600 9px monospace';
-            ctx.fillText(role && lp.primaryAtt >= 0 ? ROLE_TAG[role] : cp.ids[i]!, px + 6, py + 3);
+            const tag = role && lp.primaryAtt >= 0
+              ? (isPursuer ? `${ROLE_TAG[role]} ${lp.eta[i]!.toFixed(1)}s` : ROLE_TAG[role])
+              : cp.ids[i]!;
+            ctx.fillText(tag, px + 6, py + 3);
           }
 
           // Puck
@@ -94,8 +113,10 @@ export function AiDebugHud() {
         }
 
         ctx.fillStyle = '#94a3b8';
-        ctx.font = '600 10px monospace';
-        const label = lp && lp.primaryAtt >= 0 ? `AI LOOSE: ${lp.context} (sw:${lp.roleSwitches})` : 'AI DEBUG (awaiting loose puck)';
+        ctx.font = '600 9.5px monospace';
+        const label = lp && lp.primaryAtt >= 0
+          ? `${lp.postShotState} · ${lp.possession} (sw:${lp.roleSwitches})`
+          : 'AI DEBUG (awaiting post-shot)';
         ctx.fillText(label, 8, 13);
       }
       raf = requestAnimationFrame(draw);

@@ -73,7 +73,7 @@ describe('cross-mode offensive & defensive AI consistency', () => {
       const ai = createGoalieAI(0.7);
       const inp: InputState = { keys: 0, aimLat: 0, aimH: 0 };
       let safety = 0;
-      while (sim.phase !== 'done' && safety++ < 2400) step(sim, stepGoalieAI(sim, ai, inp));
+      while (sim.phase !== 'done' && safety++ < 3200) step(sim, stepGoalieAI(sim, ai, inp));
       expect(getResult(sim)).not.toBeNull();
     }
   });
