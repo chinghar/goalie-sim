@@ -2,7 +2,6 @@ import { lazy, Suspense, useEffect, useRef } from 'react';
 import { Scene } from '../render/Scene';
 import { applyShare, currentScenario } from './actions';
 import { decodeShare } from './playEdit';
-import { Captions } from './CaptionLine';
 import { DrillPrompt, DrillSummary } from './DrillUI';
 import css from './app.module.css';
 import { LOOK } from '../render/look';
@@ -12,8 +11,9 @@ import { Menu } from './Menu';
 import { session } from './session';
 import { useStore } from './store';
 import { TouchControls } from './TouchControls';
-import { Vignette } from './Vignette';
 
+const Captions = lazy(() => import('./CaptionLine').then((m) => ({ default: m.Captions })));
+const Vignette = lazy(() => import('./Vignette').then((m) => ({ default: m.Vignette })));
 const Hud = lazy(() => import('./Hud').then((m) => ({ default: m.Hud })));
 const CreaseRadar = lazy(() => import('./CreaseRadar').then((m) => ({ default: m.CreaseRadar })));
 const MaskView = lazy(() => import('./MaskView').then((m) => ({ default: m.MaskView })));
@@ -29,8 +29,10 @@ const RealGamesScreen = lazy(() => import('./RealGamesScreen').then((m) => ({ de
 const ShootoutScreen = lazy(() => import('./ShootoutScreen').then((m) => ({ default: m.ShootoutScreen })));
 const Tutorial = lazy(() => import('./Tutorial').then((m) => ({ default: m.Tutorial })));
 const SkaterDebugHud = lazy(() => import('../render/SkaterDebug').then((m) => ({ default: m.SkaterDebugHud })));
+const AiDebugHud = lazy(() => import('../render/AiDebug').then((m) => ({ default: m.AiDebugHud })));
 const IS_EMBED = new URLSearchParams(location.search).get('embed') === '1';
 const DEBUG_SKATER = new URLSearchParams(location.search).get('debugSkater') === '1';
+const DEBUG_AI = new URLSearchParams(location.search).get('debugAI') === '1';
 
 export function App() {
   const screen = useStore((s) => s.screen);
@@ -77,9 +79,9 @@ export function App() {
       {screen === 'menu' && !panel && !IS_EMBED && <Menu />}
       {screen === 'play' && (
         <>
-          <Vignette />
+          <Suspense fallback={null}><Vignette /></Suspense>
           <Suspense fallback={null}><MaskView /></Suspense>
-          <Captions />
+          <Suspense fallback={null}><Captions /></Suspense>
           <DrillPrompt />
           {!embed?.error && <Suspense fallback={null}><Hud /></Suspense>}
           <Suspense fallback={null}><CreaseRadar /></Suspense>
@@ -97,6 +99,7 @@ export function App() {
           {!embed?.error && <TouchControls />}
           <Suspense fallback={null}><Tutorial /></Suspense>
           {DEBUG_SKATER && <Suspense fallback={null}><SkaterDebugHud /></Suspense>}
+          {DEBUG_AI && <Suspense fallback={null}><AiDebugHud /></Suspense>}
         </>
       )}
       {screen === 'calibrate' && <Suspense fallback={null}><Calibration /></Suspense>}
