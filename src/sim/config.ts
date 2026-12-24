@@ -286,8 +286,8 @@ export const DEFAULT_CONFIG = {
   },
   /** Scripted plays (Milestone 3): passes, defenders, rebounds, shooter skill. */
   play: {
-    passSpeed: 55, // ft/s a pass slides
-    defenderSpeed: 20, // ft/s a defender skates to its job spot
+    passSpeed: 62, // ft/s a pass slides
+    defenderSpeed: 25, // ft/s a defender skates to its job spot
     blockDist: 7, // ft out from the release point where a blocking defender sets up
     blockJitter: 1.2, // ft either side of the shot line a blocker ends up
     laneRadius: 2.5, // ft from the passing line that counts as a covered lane
@@ -295,7 +295,7 @@ export const DEFAULT_CONFIG = {
     netFrontDist: 7, // ft out from the goal line where a net-front defender stands
     netFrontOffset: 2.2, // ft to the side of the shot line (screens without standing in it)
     reach: 3.0, // ft from a rebound shooter's body to the puck that counts as in reach
-    rebounderSpeed: 24.5, // ft/s a rebound shooter skates to a loose puck
+    rebounderSpeed: 29.5, // ft/s a rebound shooter skates to a loose puck
     reboundShotMph: 45,
     reboundMaxPuckMph: 40, // a loose puck faster than this can't be shot
     scrambleSeconds: 1.6, // legacy non-continuous scramble window
@@ -338,17 +338,17 @@ export const DEFAULT_CONFIG = {
   presets: {
     point: {
       release: [64, 17], mirrorY: true, jitter: [3, 4],
-      approach: [-6, 0], approachJitterY: 0, approachSpeed: 11,
+      approach: [-6, 0], approachJitterY: 0, approachSpeed: 15,
       types: ['slap', 'wrist', 'snap'],
     },
     slot: {
       release: [72, 0], mirrorY: false, jitter: [4, 7],
-      approach: [-12, 0], approachJitterY: 8, approachSpeed: 22,
+      approach: [-12, 0], approachJitterY: 8, approachSpeed: 27,
       types: ['wrist', 'snap', 'backhand'],
     },
     breakaway: {
       release: [78, 0], mirrorY: false, jitter: [3, 5],
-      approach: [-38, 0], approachJitterY: 10, approachSpeed: 28,
+      approach: [-38, 0], approachJitterY: 10, approachSpeed: 33,
       types: ['wrist', 'snap', 'backhand'],
     },
     // One-timer: `approach` is the passer's offset from the release point (y flips to the far side), speed is the pass.

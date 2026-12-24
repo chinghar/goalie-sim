@@ -107,7 +107,7 @@ function makeAgents(pattern: OffensivePattern, side: 1 | -1, rng: Rng): { agents
       hand: nextFloat(rng) < 0.5 ? 'L' : 'R',
       x: clamp(x, BLUE_X + 4, MAX_X - 4), y: clamp(y, -MAX_Y + 2, MAX_Y - 2),
       vx: 0, vy: 0, fc: dx / d, fs: dy / d,
-      maxSpeed: role === 'LD' || role === 'RD' ? 21.5 : 24.0,
+      maxSpeed: role === 'LD' || role === 'RD' ? 26.8 : 29.5,
       repostX: 0, repostY: 0, repostTimer: 0,
     });
   }
@@ -121,7 +121,7 @@ function makeAgents(pattern: OffensivePattern, side: 1 | -1, rng: Rng): { agents
       hand: nextFloat(rng) < 0.5 ? 'L' : 'R',
       x: clamp(x, BLUE_X + 6, GX - 4), y: clamp(y, -MAX_Y + 3, MAX_Y - 3),
       vx: 0, vy: 0, fc: dx / d, fs: dy / d,
-      maxSpeed: role === 'D_LD' || role === 'D_RD' ? 20.8 : 22.2,
+      maxSpeed: role === 'D_LD' || role === 'D_RD' ? 26.0 : 27.5,
       repostX: 0, repostY: 0, repostTimer: 0,
     });
   }
@@ -685,8 +685,8 @@ export function compileAi5v5(
       }
 
       // Clamped smooth acceleration.
-      let ax = (desVx - a.vx) * 3.8;
-      let ay = (desVy - a.vy) * 3.8;
+      let ax = (desVx - a.vx) * 4.6;
+      let ay = (desVy - a.vy) * 4.6;
       const aMag = Math.sqrt(ax * ax + ay * ay);
       if (aMag > maxAccel) {
         ax *= maxAccel / aMag;

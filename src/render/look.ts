@@ -74,7 +74,7 @@ const BASE = {
   // Skating pose (src/render/skate.ts). Angles in radians, speeds in ft/s. Starting values, tuned against screenshots.
   skate: {
     standBelow: 0.5, glideFrom: 2, strideFrom: 6, strideFull: 11, // speed bands: full stand below standBelow, glide from glideFrom, stride from strideFrom, full by strideFull
-    topSpeed: 20, // NHL top skating speed where stride amplitude and lean peak
+    topSpeed: 21, // NHL top skating speed where stride amplitude and lean peak
     standKnee: 1.02, standFlex: 0.52, standAbduct: 0.14, standAnkle: 0.48,
     glideKnee: 1.18, glideFlex: 0.58, glideAbduct: 0.14, glideAnkle: 0.56,
     strideKnee: 1.3, pushKnee: 0.42, // deep weight-leg knee bend, full extension at push release

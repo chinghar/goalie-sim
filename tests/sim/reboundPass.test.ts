@@ -37,7 +37,11 @@ describe('loose-puck rebound shoot-vs-pass IQ', () => {
     const pk = makePuck(84, 27.5);
     pk.z = PUCK_REST_Z; pk.onIce = true;
 
-    const out = stepLoosePuck(DEFAULT_CONFIG, cp, pos, pk, 0, false, st, 200, -1, false);
+    // Step through realistic puck corralling & body-orientation prep (~0.15-0.35 s) before the pass releases.
+    let out = stepLoosePuck(DEFAULT_CONFIG, cp, pos, pk, 0, false, st, 200, -1, false);
+    for (let k = 1; k < 160 && out.action === 'none'; k++) {
+      out = stepLoosePuck(DEFAULT_CONFIG, cp, pos, pk, 0, false, st, 200 + k, -1, false);
+    }
     expect(out.action).toBe('reboundPass');
     expect(st.passTarget).toBe(slotTeammate);
     expect(pk.z).toBeCloseTo(PUCK_REST_Z, 4);

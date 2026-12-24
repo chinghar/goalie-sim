@@ -170,18 +170,18 @@ function buildRoster(scenario: PossessionScenario, side: 1 | -1, rng: Rng): { ag
 
   if (scenario === 'breakaway') {
     const agents: Agent[] = [
-      makeAgent('C', 'att', 'BREAK', 28 + jx(3), side * 3 + jy(3), 27.5, hand()),
-      makeAgent('D_LD', 'def', 'TRAIL', 16 + jx(2), side * 6 + jy(2), 24.5, hand()),
+      makeAgent('C', 'att', 'BREAK', 28 + jx(3), side * 3 + jy(3), 33.5, hand()),
+      makeAgent('D_LD', 'def', 'TRAIL', 16 + jx(2), side * 6 + jy(2), 29.5, hand()),
     ];
     return { agents, carrier: 0 };
   }
 
   if (scenario === 'twoOnOne') {
     const agents: Agent[] = [
-      makeAgent('LW', 'att', 'RUSH_CARRIER', 34 + jx(2), side * 14 + jy(2), 26.5, hand()),
-      makeAgent('RW', 'att', 'RUSH_WING', 32 + jx(2), -side * 12 + jy(2), 26.8, hand()),
-      makeAgent('D_LD', 'def', 'RUSH_D', 58 + jx(2), side * 1.5 + jy(1.5), 22.5, hand()),
-      makeAgent('D_C', 'def', 'BACKCHECK', 22 + jx(2), side * 4 + jy(2), 24.5, hand()),
+      makeAgent('LW', 'att', 'RUSH_CARRIER', 34 + jx(2), side * 14 + jy(2), 32.0, hand()),
+      makeAgent('RW', 'att', 'RUSH_WING', 32 + jx(2), -side * 12 + jy(2), 32.5, hand()),
+      makeAgent('D_LD', 'def', 'RUSH_D', 58 + jx(2), side * 1.5 + jy(1.5), 27.5, hand()),
+      makeAgent('D_C', 'def', 'BACKCHECK', 22 + jx(2), side * 4 + jy(2), 30.0, hand()),
     ];
     return { agents, carrier: 0 };
   }
@@ -189,11 +189,11 @@ function buildRoster(scenario: PossessionScenario, side: 1 | -1, rng: Rng): { ag
   if (scenario === 'threeOnTwo') {
     const midCarrier = nextFloat(rng) < 0.45;
     const agents: Agent[] = [
-      makeAgent('C', 'att', 'RUSH_MID', 34 + jx(2), jy(2.5), 25.8, hand()),
-      makeAgent('LW', 'att', 'RUSH_L', 36 + jx(2), 17 + jy(2), 26.2, hand()),
-      makeAgent('RW', 'att', 'RUSH_R', 36 + jx(2), -17 + jy(2), 26.2, hand()),
-      makeAgent('D_LD', 'def', 'RUSH_DL', 60 + jx(2), 8 + jy(1.5), 22.2, hand()),
-      makeAgent('D_RD', 'def', 'RUSH_DR', 60 + jx(2), -8 + jy(1.5), 22.2, hand()),
+      makeAgent('C', 'att', 'RUSH_MID', 34 + jx(2), jy(2.5), 31.5, hand()),
+      makeAgent('LW', 'att', 'RUSH_L', 36 + jx(2), 17 + jy(2), 32.0, hand()),
+      makeAgent('RW', 'att', 'RUSH_R', 36 + jx(2), -17 + jy(2), 32.0, hand()),
+      makeAgent('D_LD', 'def', 'RUSH_DL', 60 + jx(2), 8 + jy(1.5), 27.0, hand()),
+      makeAgent('D_RD', 'def', 'RUSH_DR', 60 + jx(2), -8 + jy(1.5), 27.0, hand()),
     ];
     return { agents, carrier: midCarrier ? 0 : (side > 0 ? 1 : 2) };
   }
@@ -201,15 +201,15 @@ function buildRoster(scenario: PossessionScenario, side: 1 | -1, rng: Rng): { ag
   if (scenario === 'powerPlay5v4') {
     // Authentic NHL 1-3-1 power-play umbrella (5 attackers) vs compact 4-skater PK box/diamond.
     const agents: Agent[] = [
-      makeAgent('PP_QB', 'att', 'PP_QB', 46 + jx(1.5), side * 2 + jy(2.0), 22.8, hand()),
-      makeAgent('PP_L', 'att', 'PP_FLANK_L', 70 + jx(1.5), 21 + jy(1.5), 25.0, 'R'), // right-shot one-timer on left flank
-      makeAgent('PP_R', 'att', 'PP_FLANK_R', 70 + jx(1.5), -21 + jy(1.5), 25.0, 'L'), // left-shot one-timer on right flank
-      makeAgent('PP_BUMP', 'att', 'PP_BUMPER', 70 + jx(1.5), jy(2.0), 24.4, hand()),
-      makeAgent('PP_NET', 'att', 'PP_NET', 81 + jx(1.0), -side * 2 + jy(1.2), 23.8, hand()),
-      makeAgent('PK_DL', 'def', 'PK_DL', 80 + jx(1.0), 8 + jy(1.2), 21.2, hand()),
-      makeAgent('PK_DR', 'def', 'PK_DR', 80 + jx(1.0), -8 + jy(1.2), 21.2, hand()),
-      makeAgent('PK_HL', 'def', 'PK_HIGH_L', 63 + jx(1.2), 11 + jy(1.5), 22.6, hand()),
-      makeAgent('PK_HR', 'def', 'PK_HIGH_R', 63 + jx(1.2), -11 + jy(1.5), 22.6, hand()),
+      makeAgent('PP_QB', 'att', 'PP_QB', 46 + jx(1.5), side * 2 + jy(2.0), 28.0, hand()),
+      makeAgent('PP_L', 'att', 'PP_FLANK_L', 70 + jx(1.5), 21 + jy(1.5), 30.5, 'R'), // right-shot one-timer on left flank
+      makeAgent('PP_R', 'att', 'PP_FLANK_R', 70 + jx(1.5), -21 + jy(1.5), 30.5, 'L'), // left-shot one-timer on right flank
+      makeAgent('PP_BUMP', 'att', 'PP_BUMPER', 70 + jx(1.5), jy(2.0), 29.8, hand()),
+      makeAgent('PP_NET', 'att', 'PP_NET', 81 + jx(1.0), -side * 2 + jy(1.2), 29.0, hand()),
+      makeAgent('PK_DL', 'def', 'PK_DL', 80 + jx(1.0), 8 + jy(1.2), 26.2, hand()),
+      makeAgent('PK_DR', 'def', 'PK_DR', 80 + jx(1.0), -8 + jy(1.2), 26.2, hand()),
+      makeAgent('PK_HL', 'def', 'PK_HIGH_L', 63 + jx(1.2), 11 + jy(1.5), 27.8, hand()),
+      makeAgent('PK_HR', 'def', 'PK_HIGH_R', 63 + jx(1.2), -11 + jy(1.5), 27.8, hand()),
     ];
     return { agents, carrier: nextFloat(rng) < 0.45 ? 0 : (side > 0 ? 1 : 2) };
   }
@@ -217,46 +217,46 @@ function buildRoster(scenario: PossessionScenario, side: 1 | -1, rng: Rng): { ag
   if (scenario === 'emptyNet6v5') {
     // 6-on-5 extra-attacker empty-net siege: 1-3-1 umbrella + 6th attacker crashing weak-side/net-front vs 5 defenders.
     const agents: Agent[] = [
-      makeAgent('PP_QB', 'att', 'PP_QB', 46 + jx(1.5), side * 3 + jy(2.0), 23.0, hand()),
-      makeAgent('PP_L', 'att', 'PP_FLANK_L', 69 + jx(1.5), 21 + jy(1.5), 25.2, 'R'),
-      makeAgent('PP_R', 'att', 'PP_FLANK_R', 69 + jx(1.5), -21 + jy(1.5), 25.2, 'L'),
-      makeAgent('PP_BUMP', 'att', 'PP_BUMPER', 69 + jx(1.5), -side * 3 + jy(1.8), 24.6, hand()),
-      makeAgent('PP_NET', 'att', 'PP_NET', 81 + jx(1.0), side * 3.5 + jy(1.0), 24.0, hand()),
-      makeAgent('PP_EX', 'att', 'PP_EXTRA', 80 + jx(1.2), -side * 7.5 + jy(1.2), 24.8, hand()),
-      makeAgent('D_LD', 'def', 'D_LD', 81 + jx(1.0), 7.5 + jy(1.0), 21.0, hand()),
-      makeAgent('D_RD', 'def', 'D_RD', 81 + jx(1.0), -7.5 + jy(1.0), 21.0, hand()),
-      makeAgent('D_C', 'def', 'D_C', 74 + jx(1.2), side * 2 + jy(1.2), 22.4, hand()),
-      makeAgent('D_LW', 'def', 'D_LW', 61 + jx(1.2), 14 + jy(1.2), 22.4, hand()),
-      makeAgent('D_RW', 'def', 'D_RW', 61 + jx(1.2), -14 + jy(1.2), 22.4, hand()),
+      makeAgent('PP_QB', 'att', 'PP_QB', 46 + jx(1.5), side * 3 + jy(2.0), 28.2, hand()),
+      makeAgent('PP_L', 'att', 'PP_FLANK_L', 69 + jx(1.5), 21 + jy(1.5), 30.8, 'R'),
+      makeAgent('PP_R', 'att', 'PP_FLANK_R', 69 + jx(1.5), -21 + jy(1.5), 30.8, 'L'),
+      makeAgent('PP_BUMP', 'att', 'PP_BUMPER', 69 + jx(1.5), -side * 3 + jy(1.8), 30.0, hand()),
+      makeAgent('PP_NET', 'att', 'PP_NET', 81 + jx(1.0), side * 3.5 + jy(1.0), 29.5, hand()),
+      makeAgent('PP_EX', 'att', 'PP_EXTRA', 80 + jx(1.2), -side * 7.5 + jy(1.2), 30.5, hand()),
+      makeAgent('D_LD', 'def', 'D_LD', 81 + jx(1.0), 7.5 + jy(1.0), 26.0, hand()),
+      makeAgent('D_RD', 'def', 'D_RD', 81 + jx(1.0), -7.5 + jy(1.0), 26.0, hand()),
+      makeAgent('D_C', 'def', 'D_C', 74 + jx(1.2), side * 2 + jy(1.2), 27.6, hand()),
+      makeAgent('D_LW', 'def', 'D_LW', 61 + jx(1.2), 14 + jy(1.2), 27.6, hand()),
+      makeAgent('D_RW', 'def', 'D_RW', 61 + jx(1.2), -14 + jy(1.2), 27.6, hand()),
     ];
     return { agents, carrier: nextFloat(rng) < 0.4 ? 0 : (side > 0 ? 1 : 2) };
   }
 
   // Full 5v5 offensive-zone formations (standardZone, crossCrease, pointShot, reboundScramble, deflectedShot, wraparound, sustainedPressure).
   const attInit: [string, number, number, number][] = [
-    ['C', 70 + jx(), side * 3 + jy(), 24.0],
-    ['LW', 74 + jx(), 19 + jy(), 24.4],
-    ['RW', 74 + jx(), -19 + jy(), 24.4],
-    ['LD', 47 + jx(), 17 + jy(), 21.5],
-    ['RD', 47 + jx(), -17 + jy(), 21.5],
+    ['C', 70 + jx(), side * 3 + jy(), 29.5],
+    ['LW', 74 + jx(), 19 + jy(), 30.2],
+    ['RW', 74 + jx(), -19 + jy(), 30.2],
+    ['LD', 47 + jx(), 17 + jy(), 26.8],
+    ['RD', 47 + jx(), -17 + jy(), 26.8],
   ];
   const defInit: [string, number, number, number][] = [
-    ['D_LD', 80 + jx(1.2), 8 + jy(1.2), 20.8],
-    ['D_RD', 80 + jx(1.2), -8 + jy(1.2), 20.8],
-    ['D_C', 73 + jx(1.2), side * 2 + jy(1.2), 22.2],
-    ['D_LW', 59 + jx(1.2), 15 + jy(1.2), 22.2],
-    ['D_RW', 59 + jx(1.2), -15 + jy(1.2), 22.2],
+    ['D_LD', 80 + jx(1.2), 8 + jy(1.2), 26.0],
+    ['D_RD', 80 + jx(1.2), -8 + jy(1.2), 26.0],
+    ['D_C', 73 + jx(1.2), side * 2 + jy(1.2), 27.6],
+    ['D_LW', 59 + jx(1.2), 15 + jy(1.2), 27.6],
+    ['D_RW', 59 + jx(1.2), -15 + jy(1.2), 27.6],
   ];
 
   if (scenario === 'wraparound') {
     const wIdx = side > 0 ? 1 : 2;
-    attInit[wIdx] = [attInit[wIdx]![0], 81 + jx(1.2), side * 24 + jy(1.5), 25.2];
+    attInit[wIdx] = [attInit[wIdx]![0], 81 + jx(1.2), side * 24 + jy(1.5), 31.2];
   } else if (scenario === 'pointShot' || scenario === 'deflectedShot') {
-    attInit[0] = ['C', 78 + jx(1.2), -side * 2 + jy(1.5), 23.6];
+    attInit[0] = ['C', 78 + jx(1.2), -side * 2 + jy(1.5), 29.0];
   } else if (scenario === 'reboundScramble') {
-    attInit[0] = ['C', 79 + jx(1.2), -side * 4 + jy(1.5), 24.2];
+    attInit[0] = ['C', 79 + jx(1.2), -side * 4 + jy(1.5), 29.8];
     const weakW = side > 0 ? 2 : 1;
-    attInit[weakW] = [attInit[weakW]![0], 77 + jx(1.2), -side * 9 + jy(1.5), 24.5];
+    attInit[weakW] = [attInit[weakW]![0], 77 + jx(1.2), -side * 9 + jy(1.5), 30.2];
   }
 
   const agents: Agent[] = [];
@@ -747,8 +747,8 @@ export function compilePossession(
   const fakes: { t0: number; t1: number }[] = [];
 
   const tgt = new Float64Array(2);
-  const maxAccel = 30.0;
-  const slowR = 5.2;
+  const maxAccel = 39.0;
+  const slowR = 4.4;
   const passSpeed = cfg.play.passSpeed;
 
   // Scenario-specific seeded tendencies (so repeated runs vary authentically).
@@ -1007,8 +1007,8 @@ export function compilePossession(
         desVy *= speedCap / desSpd;
       }
 
-      let ax = (desVx - a.vx) * 3.8;
-      let ay = (desVy - a.vy) * 3.8;
+      let ax = (desVx - a.vx) * 4.6;
+      let ay = (desVy - a.vy) * 4.6;
       const aMag = Math.sqrt(ax * ax + ay * ay);
       if (aMag > maxAccel) {
         ax *= maxAccel / aMag;
