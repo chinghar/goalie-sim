@@ -318,10 +318,10 @@ export const DEFAULT_CONFIG = {
     backhand: { windup: 0.38, minMph: 40, maxMph: 65, stickStrength: 0.4 },
   } as Record<ShotType, { windup: number; minMph: number; maxMph: number; stickStrength: number }>,
   difficulty: {
-    easy: { speedScale: 0.8, windupScale: 1.3, target: 'center', aimNoise: 0.15 },
-    medium: { speedScale: 1.0, windupScale: 1.0, target: 'uniform', aimNoise: 0.2 },
-    hard: { speedScale: 1.1, windupScale: 0.8, target: 'corners', aimNoise: 0.12 },
-  } as Record<Difficulty, { speedScale: number; windupScale: number; target: 'center' | 'uniform' | 'corners'; aimNoise: number }>,
+    easy: { speedScale: 0.8, windupScale: 1.3, target: 'center', aimNoise: 0.18, readChance: 0.4 },
+    medium: { speedScale: 1.0, windupScale: 1.0, target: 'corners', aimNoise: 0.14, readChance: 0.82 },
+    hard: { speedScale: 1.1, windupScale: 0.8, target: 'corners', aimNoise: 0.09, readChance: 0.94 },
+  } as Record<Difficulty, { speedScale: number; windupScale: number; target: 'center' | 'uniform' | 'corners'; aimNoise: number; readChance: number }>,
   /** Shooter level, on top of difficulty or play skill: speed and windup multiply, aim spread (ft) adds to the aim noise. */
   level: {
     youth: { speedScale: 0.55, windupScale: 1.4, aimSpreadFt: 0.35 }, // about 10-13 years old

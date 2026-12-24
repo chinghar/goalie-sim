@@ -122,7 +122,7 @@ export function ghostCross(cfg: SimConfig, x: number, y: number, vx: number, vy:
 }
 
 /** Launch velocity at `speed` that reaches the target, corrected for drag, gravity and spin by re-flying. */
-function solveLaunch(cfg: SimConfig, rx: number, ry: number, ty: number, tz: number, speed: number, spin: number): { vx: number; vy: number; vz: number } {
+export function solveLaunch(cfg: SimConfig, rx: number, ry: number, ty: number, tz: number, speed: number, spin: number): { vx: number; vy: number; vz: number } {
   const g = cfg.physics.gravity;
   let ay = ty, az = tz;
   let out = { vx: speed, vy: 0, vz: 0 };

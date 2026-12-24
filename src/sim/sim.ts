@@ -7,10 +7,10 @@ import { createGoalie, updateGoalie, type GoalieShotContext, type GoalieState } 
 import { KEY, type InputState } from './input';
 import type { PossessionScenario, ShotStyle } from './possession';
 import { boardBounce, integratePuck, launchPuck, makePuck, PUCK_REST_Z, type Puck } from './puck';
-import { createRng } from './rng';
+import { createRng, nextFloat, range } from './rng';
 import type { Scenario } from './scenario';
 import { boxNormal, capsuleNormal, makeCapsule, sweep, type Box, type Capsule } from './shapes';
-import { redirectVelocity, resolveShot, type ResolvedShot } from './shot';
+import { redirectVelocity, resolveShot, solveLaunch, type ResolvedShot } from './shot';
 
 export type Outcome = 'save' | 'goal' | 'post' | 'crossbar' | 'miss';
 export type Phase = 'ready' | 'approach' | 'windup' | 'flight' | 'resolved' | 'done';
@@ -309,9 +309,11 @@ function scramble(sim: Sim, t: number): void {
       pos[o + 2] = dx / d; pos[o + 3] = dy / d;
     }
     if (d < P.reach && pk.z < 0.6 && speed < P.reboundMaxPuckMph * MPH_TO_FPS && pk.x < RINK.goalLineX - 0.5) {
-      // Shoot low at the side the goalie is not on.
-      const ty = sim.goalie.y > 0 ? -(NET.halfWidth - 0.5) : NET.halfWidth - 0.5;
-      redirectVelocity(cfg, pk.x, pk.y, PUCK_REST_Z, P.reboundShotMph * MPH_TO_FPS, ty, 0.35, vel);
+      // Shoot at the open side of the net, elevating cleanly over a down goalie.
+      const ty = sim.goalie.y > 0 ? -(NET.halfWidth - 0.42) : NET.halfWidth - 0.42;
+      const gDown = sim.goalie.stance === 'butterfly' || sim.goalie.stance === 'postL' || sim.goalie.stance === 'postR';
+      const tz = gDown ? 1.85 : 0.35;
+      redirectVelocity(cfg, pk.x, pk.y, PUCK_REST_Z, P.reboundShotMph * MPH_TO_FPS, ty, tz, vel);
       pk.z = PUCK_REST_Z;
       launchPuck(pk, vel[0]!, vel[1]!, vel[2]!);
       sim.reboundShot[r] = 1;
@@ -365,6 +367,51 @@ function tryCover(sim: Sim, t: number): void {
   if (!sim.firstContact) { sim.firstContact = 'save'; sim.contactPart = GLOVE; }
   resolve(sim, 'save', t);
   sim.events.push({ tick: t, kind: 'puck', strength: 0.5 });
+}
+
+/**
+ * Pro shooter open-net read at release: inspects the goalie's live position & stance and biases aim
+ * toward open corners / high-xG spots, punishing stagnant or off-angle positioning while staying 100% deterministic.
+ */
+function proAimAtRelease(sim: Sim): void {
+  const { cfg, shot, scenario, goalie: g } = sim;
+  if (!sim.hasGoalie || scenario.target != null || shot.blade || shot.play?.lowReboundBias || scenario.play?.shooter.tendency === 'low') return;
+  const diff = cfg.difficulty[scenario.difficulty];
+  const lv = cfg.level[scenario.level ?? 'pro'];
+  const rng = createRng((sim.seed ^ 0x7a1b3c5d) >>> 0);
+  if (nextFloat(rng) > diff.readChance) return;
+
+  const gx = RINK.goalLineX;
+  const rx = shot.release.x, ry = shot.release.y;
+  const denom = Math.max(0.5, g.x - rx);
+  const blockY = ry + ((g.y - ry) * (gx - rx)) / denom;
+
+  const maxY = NET.halfWidth - 0.24; // 2.76 ft inside the posts
+  const openLeft = Math.max(0, blockY - -maxY);
+  const openRight = Math.max(0, maxY - blockY);
+
+  // Pick the side with more open net; if goalie is dead square, pick either corner.
+  let side: -1 | 1;
+  if (Math.abs(openLeft - openRight) < 0.45) side = nextFloat(rng) < 0.5 ? -1 : 1;
+  else side = openLeft > openRight ? -1 : 1;
+
+  const openGap = side < 0 ? openLeft : openRight;
+  const cornerInner = openGap > 2.2 ? 1.75 : 2.1;
+  const baseY = side * range(rng, cornerInner, maxY);
+
+  // Read goalie stance height: attack high corners over butterfly, mix high/low corners vs. upright/crouch.
+  const gDown = g.stance === 'butterfly' || g.stance === 'postL' || g.stance === 'postR';
+  const goHigh = gDown ? nextFloat(rng) < 0.86 : nextFloat(rng) < 0.64;
+  const baseZ = goHigh ? range(rng, 2.95, NET.height - 0.24) : range(rng, 0.18, 0.72);
+
+  const noise = diff.aimNoise + lv.aimSpreadFt;
+  const ty = Math.max(-maxY, Math.min(maxY, baseY + range(rng, -noise, noise)));
+  const tz = Math.max(0.12, Math.min(NET.height - 0.18, baseZ + range(rng, -noise, noise)));
+
+  const launch = solveLaunch(cfg, rx, ry, ty, tz, shot.speedMph * MPH_TO_FPS, shot.spin);
+  shot.target = { y: ty, z: tz };
+  shot.launch = launch;
+  shot.predicted = { y: ty, z: tz };
 }
 
 /** Advance exactly one tick (1/240 s) with the given input. */
@@ -434,6 +481,7 @@ export function step(sim: Sim, input: InputState): void {
   }
   if (t === shot.releaseTick) {
     if (shot.play) playTick(sim, t);
+    proAimAtRelease(sim);
     pk.x = shot.release.x; pk.y = shot.release.y; pk.z = PUCK_REST_Z;
     launchPuck(pk, shot.launch.vx, shot.launch.vy, shot.launch.vz, shot.spin, shot.wob.amp, shot.wob.w, shot.wob.p, cfg.puckMotion.vertFrac);
     sim.phase = 'flight';
