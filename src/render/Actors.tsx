@@ -1,8 +1,7 @@
 import { useFrame } from '@react-three/fiber';
 import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
-import { BLOCKER, DEFAULT_CONFIG, DT, GLOVE, HEAD, PART_COUNT, TORSO, PART_NAMES, PUCK, RINK, type PartName } from '../sim/config';
-const PADDLE = PART_NAMES.indexOf('paddle');
+import { DEFAULT_CONFIG, DT, HEAD, PART_COUNT, TORSO, PART_NAMES, PUCK, RINK, type PartName } from '../sim/config';
 import { MAX_SKATERS, S_GOALIE, S_PARTS, S_PUCK, S_PUCK_TILT, S_SHOOTER, S_SKATERS, SKATER_FIELDS } from '../sim/snapshot';
 import { session } from '../ui/session';
 import { useStore } from '../ui/store';
@@ -42,32 +41,7 @@ const PART_MAT: Record<PartName, THREE.Material> = {
   padL: PAD, padR: PAD, torso: JERSEY, head: MASK, glove: TRIM, blocker: PAD, blade: STICK, paddle: STICK,
 };
 
-/** Articulated goalie arm sleeve cylinder + stick shaft so glove, blocker & paddle never float disconnected. */
-const goalieArmGeo = new THREE.CylinderGeometry(0.18, 0.22, 1, 10);
-const goalieShaftGeo = new THREE.BoxGeometry(0.11, 1, 0.075);
-const goalieArmMat = new THREE.MeshStandardMaterial({ color: '#e6ecf2', roughness: 0.76, metalness: 0.02, transparent: true, opacity: 0.58 });
-const goalieArmSolidMat = new THREE.MeshStandardMaterial({ color: '#e6ecf2', roughness: 0.76, metalness: 0.02 });
-const _gSh = new THREE.Vector3();
-const _gHand = new THREE.Vector3();
-const _gMid = new THREE.Vector3();
-const _gDir = new THREE.Vector3();
-const _gUp = new THREE.Vector3(0, 1, 0);
-const _gQ = new THREE.Quaternion();
-
-function placeConnector(m: THREE.Mesh, a: THREE.Vector3, b: THREE.Vector3): void {
-  _gDir.subVectors(b, a);
-  const len = _gDir.length();
-  if (len < 0.05) { m.visible = false; return; }
-  m.visible = true;
-  _gMid.addVectors(a, b).multiplyScalar(0.5);
-  m.position.copy(_gMid);
-  _gDir.divideScalar(len);
-  _gQ.setFromUnitVectors(_gUp, _gDir);
-  m.quaternion.copy(_gQ);
-  m.scale.set(1, len, 1);
-}
-
-/** Goalie parts as boxes/sculpted gear with articulated arms & stick shaft connecting torso -> glove/blocker -> paddle. */
+/** Goalie parts as boxes/sculpted gear, sized and placed from the sim snapshot. */
 export function Goalie() {
   const shaped = useStore((s) => s.settings.quality) !== 'low';
   const gear = useStore((s) => s.settings.gear);
@@ -79,13 +53,8 @@ export function Goalie() {
     PAD.color.set(c.main); TRIM.color.set(c.trim); NAVY.color.set(c.accent);
     MASK.color.set(c.mask); JERSEY.color.set(c.jersey);
     MASK_GHOST.color.set(c.mask); JERSEY_GHOST.color.set(c.jersey);
-    goalieArmMat.color.set(colors.jersey);
-    goalieArmSolidMat.color.set(colors.jersey);
-  }, [gear, colors.jersey]);
+  }, [gear]);
   const refs = useRef<(THREE.Mesh | null)[]>(Array.from({ length: PART_COUNT }, () => null));
-  const armLRef = useRef<THREE.Mesh>(null);
-  const armRRef = useRef<THREE.Mesh>(null);
-  const shaftRef = useRef<THREE.Mesh>(null);
   useFrame(() => {
     const v = session.view;
     const yaw = Math.PI + v[S_GOALIE + 2];
@@ -111,39 +80,6 @@ export function Goalie() {
         m.castShadow = !creaseLive;
       }
     }
-    // Connect shoulders to glove & blocker cuffs, and blocker to stick paddle so nothing floats disconnected.
-    const tO = S_PARTS + TORSO * 6;
-    const gO = S_PARTS + GLOVE * 6;
-    const bO = S_PARTS + BLOCKER * 6;
-    const pO = S_PARTS + PADDLE * 6;
-    const aMat = creaseLive ? goalieArmMat : goalieArmSolidMat;
-    const ca = Math.cos(v[S_GOALIE + 2]), sa = Math.sin(v[S_GOALIE + 2]);
-    const rx = -sa, ry = ca; // goalie right axis in sim coords
-    const shHalf = Math.max(0.75, v[tO + 4] * 0.85);
-    const shZ = v[tO + 2] + v[tO + 5] * 0.55;
-    if (armLRef.current) {
-      if (firstPerson) armLRef.current.visible = false;
-      else {
-        armLRef.current.material = aMat;
-        toThree(v[tO] - rx * shHalf, v[tO + 1] - ry * shHalf, shZ, _gSh);
-        toThree(v[gO], v[gO + 1], v[gO + 2] - v[gO + 5] * 0.35, _gHand);
-        placeConnector(armLRef.current, _gSh, _gHand);
-      }
-    }
-    if (armRRef.current) {
-      if (firstPerson) armRRef.current.visible = false;
-      else {
-        armRRef.current.material = aMat;
-        toThree(v[tO] + rx * shHalf, v[tO + 1] + ry * shHalf, shZ, _gSh);
-        toThree(v[bO], v[bO + 1], v[bO + 2] - v[bO + 5] * 0.35, _gHand);
-        placeConnector(armRRef.current, _gSh, _gHand);
-      }
-    }
-    if (shaftRef.current) {
-      toThree(v[pO], v[pO + 1], v[pO + 2] + v[pO + 5] * 0.65, _gSh);
-      toThree(v[bO], v[bO + 1], v[bO + 2] - v[bO + 5] * 0.15, _gHand);
-      placeConnector(shaftRef.current, _gSh, _gHand);
-    }
   });
   return (
     <group>
@@ -155,9 +91,6 @@ export function Goalie() {
           ))}
         </mesh>
       ))}
-      <mesh ref={armLRef} geometry={goalieArmGeo} material={goalieArmMat} />
-      <mesh ref={armRRef} geometry={goalieArmGeo} material={goalieArmMat} />
-      <mesh ref={shaftRef} geometry={goalieShaftGeo} material={STICK} castShadow />
     </group>
   );
 }
