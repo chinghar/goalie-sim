@@ -145,17 +145,28 @@ export const LOOK = {
 export const GEAR_PALETTE = {
   white: '#f3f5f8', silver: '#c9d3df', black: '#22252a', navy: '#2f4d78', royal: '#2f6fd6', teal: '#2a9d9d',
   green: '#2f7a4d', gold: '#e3b62f', orange: '#e07a2f', red: '#c23a3a', maroon: '#7a2533', purple: '#6b4fa0',
+  tan: '#b57b42',
 } as const;
 export type GearKey = keyof typeof GEAR_PALETTE;
-export type GearSetting = { main: GearKey; trim: GearKey; accent: GearKey; mask: GearKey; jersey: GearKey; padStyle: 'plain' | 'stripes' };
+export type PadStyle = 'plain' | 'stripes' | 'vintage' | 'chevron' | 'split';
+export type MaskStyle = 'solid' | 'stripes' | 'flames' | 'bolts' | 'vintage';
+export const PAD_STYLES_ALL = ['plain', 'stripes', 'vintage', 'chevron', 'split'] as const;
+export const MASK_STYLES_ALL = ['solid', 'stripes', 'flames', 'bolts', 'vintage'] as const;
+export type GearSetting = {
+  main: GearKey; trim: GearKey; accent: GearKey; mask: GearKey; jersey: GearKey;
+  padStyle: PadStyle; maskStyle: MaskStyle;
+};
 export const GEAR_SLOTS = ['main', 'trim', 'accent', 'mask', 'jersey'] as const;
 /** The default design (today's look). The other presets live in src/ui/gearPresets.ts, loaded with the Gear panel. */
-export const GEAR_CLASSIC: GearSetting = { main: 'white', trim: 'silver', accent: 'navy', mask: 'white', jersey: 'white', padStyle: 'plain' };
+export const GEAR_CLASSIC: GearSetting = { main: 'white', trim: 'silver', accent: 'navy', mask: 'white', jersey: 'white', padStyle: 'plain', maskStyle: 'solid' };
 
 /** Hex colours for a gear design (sticks and the mask cage stay dark). */
 export function gearColors(s: GearSetting) {
   const P = GEAR_PALETTE;
-  return { main: P[s.main], trim: P[s.trim], accent: P[s.accent], mask: P[s.mask], jersey: P[s.jersey], dark: BASE.gear.dark, stripes: s.padStyle === 'stripes' };
+  return {
+    main: P[s.main], trim: P[s.trim], accent: P[s.accent], mask: P[s.mask], jersey: P[s.jersey],
+    dark: BASE.gear.dark, stripes: s.padStyle === 'stripes', padStyle: s.padStyle, maskStyle: s.maskStyle,
+  };
 }
 
 /** Low graphics box colours: Classic keeps the boxes' old mask and jersey shades. */
@@ -169,6 +180,7 @@ export function sanitizeGear(saved: unknown): GearSetting {
   const o = (saved && typeof saved === 'object' ? saved : {}) as Record<string, unknown>;
   const out: GearSetting = { ...GEAR_CLASSIC };
   for (const k of GEAR_SLOTS) { const v = o[k]; if (typeof v === 'string' && Object.hasOwn(GEAR_PALETTE, v)) out[k] = v as GearKey; }
-  if (o.padStyle === 'plain' || o.padStyle === 'stripes') out.padStyle = o.padStyle;
+  if (typeof o.padStyle === 'string' && (PAD_STYLES_ALL as readonly string[]).includes(o.padStyle)) out.padStyle = o.padStyle as PadStyle;
+  if (typeof o.maskStyle === 'string' && (MASK_STYLES_ALL as readonly string[]).includes(o.maskStyle)) out.maskStyle = o.maskStyle as MaskStyle;
   return out;
 }

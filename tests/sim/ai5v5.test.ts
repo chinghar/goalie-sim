@@ -92,7 +92,9 @@ describe('coordinated 5v5 offensive-zone AI', () => {
     for (const s of presetShots.slice(0, 6)) {
       const sim = createSim({ ...s.scenario, goalieHeightFt: DEFAULT_CONFIG.goalie.heightFt }, s.seed);
       expect(sim.shot.play).not.toBeNull();
-      expect(sim.shot.play!.n).toBe(10);
+      // Full Game uses 5v4 PK (9), 5v5 (10), or 6v5 empty net (11) coordinated formations.
+      expect(sim.shot.play!.n).toBeGreaterThanOrEqual(9);
+      expect(sim.shot.play!.n).toBeLessThanOrEqual(11);
     }
   });
 });

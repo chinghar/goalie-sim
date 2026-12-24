@@ -1,13 +1,14 @@
 import { lazy, Suspense, useEffect, useRef } from 'react';
 import { Scene } from '../render/Scene';
 import { applyShare, currentScenario } from './actions';
-import { DrillPrompt, DrillSummary } from './DrillUI';
 import css from './app.module.css';
 import { LOOK } from '../render/look';
-import { attachGamepad } from './gamepad';
 import { attachInput } from './input';
 import { session } from './session';
 import { useStore } from './store';
+
+const DrillPrompt = lazy(() => import('./DrillUI').then((m) => ({ default: m.DrillPrompt })));
+const DrillSummary = lazy(() => import('./DrillUI').then((m) => ({ default: m.DrillSummary })));
 
 const Menu = lazy(() => import('./Menu').then((m) => ({ default: m.Menu })));
 const TouchControls = lazy(() => import('./TouchControls').then((m) => ({ default: m.TouchControls })));
@@ -40,7 +41,12 @@ export function App() {
   const embed = useStore((s) => s.embed);
   const wrap = useRef<HTMLDivElement>(null);
   useEffect(() => attachInput(wrap.current!), []);
-  useEffect(() => attachGamepad(), []);
+  useEffect(() => {
+    let stop: (() => void) | undefined;
+    let dead = false;
+    void import('./gamepad').then((m) => { if (!dead) stop = m.attachGamepad(); });
+    return () => { dead = true; stop?.(); };
+  }, []);
   const colorMode = useStore((s) => s.settings.a11y.colorMode);
   useEffect(() => {
     const st = document.documentElement.style;
@@ -84,7 +90,7 @@ export function App() {
           <Suspense fallback={null}><Vignette /></Suspense>
           <Suspense fallback={null}><MaskView /></Suspense>
           <Suspense fallback={null}><Captions /></Suspense>
-          <DrillPrompt />
+          <Suspense fallback={null}><DrillPrompt /></Suspense>
           {!embed?.error && <Suspense fallback={null}><Hud /></Suspense>}
           <Suspense fallback={null}><CreaseRadar /></Suspense>
           <Suspense fallback={null}><ResultPanel /></Suspense>
@@ -97,7 +103,7 @@ export function App() {
               <a className={css.link} href={embed.openUrl} target="_blank" rel="noopener">Open Goalie Sim</a>
             </div>
           )}
-          <DrillSummary />
+          <Suspense fallback={null}><DrillSummary /></Suspense>
           {!embed?.error && <Suspense fallback={null}><TouchControls /></Suspense>}
           <Suspense fallback={null}><Tutorial /></Suspense>
           {DEBUG_SKATER && <Suspense fallback={null}><SkaterDebugHud /></Suspense>}

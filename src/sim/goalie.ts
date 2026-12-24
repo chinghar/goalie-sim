@@ -37,6 +37,10 @@ export interface GoalieState {
   /** Rising-edge latch and hand-reset cooldown ticks to prevent holding/spamming G. */
   prevCoverKey: boolean;
   gloveCooldownTicks: number;
+  /** Poke-check stick lunge timer, cooldown, and rising-edge latch. */
+  pokeTicks: number;
+  pokeCooldownTicks: number;
+  prevPokeKey: boolean;
   pushing: boolean;
   /** Extra head pitch down, radians (0 = looking at the play). */
   look: number;
@@ -58,6 +62,7 @@ export function createGoalie(cfg: SimConfig, heightFt: number): GoalieState {
     stance: 'crouch', wasDown: false, recoverTicks: 0, coverTicks: 0,
     gloveReactTicks: 0, gloveTargetHand: -1, gloveTargetLat: 0, gloveTargetZ: 0,
     prevCoverKey: false, gloveCooldownTicks: 0,
+    pokeTicks: 0, pokeCooldownTicks: 0, prevPokeKey: false,
     pushing: false, look: 0,
     local: new Float64Array(PART_COUNT * 6),
     world: new Float64Array(PART_COUNT * 3),
@@ -160,6 +165,20 @@ export function updateGoalie(
   const covering = g.coverTicks > 0 && !inFlight;
   if (g.coverTicks > 0) g.coverTicks--;
 
+  // Rising-edge Poke Check (KEY.POKE): extends stick blade/paddle forward while briefly opening five-hole.
+  if (g.pokeCooldownTicks > 0) g.pokeCooldownTicks--;
+  const pokeDown = (k & KEY.POKE) !== 0;
+  const pokePressed = pokeDown && !g.prevPokeKey;
+  g.prevPokeKey = pokeDown;
+  if (pokePressed && g.pokeCooldownTicks === 0) {
+    const lungeTicks = Math.round(G.poke.lungeSeconds * TICK_HZ);
+    g.pokeTicks = lungeTicks;
+    g.pokeCooldownTicks = lungeTicks + Math.round(G.poke.cooldownSeconds * TICK_HZ);
+    events.push({ tick, kind: 'skate', strength: 0.7 });
+  }
+  const pokeFrac = g.pokeTicks > 0 ? dsin((g.pokeTicks / Math.max(1, Math.round(G.poke.lungeSeconds * TICK_HZ))) * 3.14159265) : 0;
+  if (g.pokeTicks > 0) g.pokeTicks--;
+
   // Movement
   let alphaTarget = g.alpha;
   if (stance === 'postL' || stance === 'postR') {
@@ -245,6 +264,15 @@ export function updateGoalie(
     g.local[o + 1] = approach(g.local[o + 1], tl, stepLen);
     g.local[o + 2] = approach(g.local[o + 2], tz, stepLen);
     for (let j = 0; j < 3; j++) g.local[o + 3 + j] = approach(g.local[o + 3 + j], rest.e[j] * s, stepLen);
+  }
+  // Apply poke-check stick extension & slight five-hole risk during lunge.
+  if (pokeFrac > 0.01) {
+    const ext = pokeFrac * G.poke.extendFt * s;
+    const gap = pokeFrac * G.poke.fiveHoleGapFt * s;
+    g.local[6 * 6] = pose.blade.c[0] * s + ext;
+    g.local[7 * 6] = pose.paddle.c[0] * s + ext * 0.78;
+    g.local[1] -= gap; // padL shifts slightly outward
+    g.local[7] += gap; // padR shifts slightly outward
   }
 
   g.prevWorld.set(g.world);

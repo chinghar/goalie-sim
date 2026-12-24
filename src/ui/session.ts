@@ -1,5 +1,5 @@
 import type { WebGLRenderer } from 'three';
-import { crowdFrame, crowdReact } from '../audio/crowd';
+import { crowdFrame, crowdReact, playOrganCharge } from '../audio/crowd';
 import { playEvent, setVolume, startGoalHorn, stopGoalHorn } from '../audio/sfx';
 import { place, type Placement } from '../audio/spatial';
 import { currentArena } from './arena';
@@ -58,6 +58,9 @@ class Session {
   script: ((sim: Sim, out: InputState) => void) | null = null;
   /** Puck tracking: ticks the aim stayed on the puck, out of ticks counted. */
   track = { active: false, on: 0, total: 0 };
+  /** Live arena momentum: consecutive saves in the current session and current crowd anticipation energy (0..1). */
+  saveStreak = 0;
+  crowdEnergy = 0;
   private aimDir = new Float64Array(3);
   prev = new Float64Array(S_SIZE);
   cur = new Float64Array(S_SIZE);
@@ -182,7 +185,11 @@ class Session {
     }
     const ph = sim && !this.paused ? sim.phase : 'done';
     const crowdLoud = LOOK.arenas[currentArena()].crowdNoise;
-    const crowdTension = sim?.outcome === 'goal' ? 1.15 : ph === 'flight' ? 1 : ph === 'windup' ? 0.7 : ph === 'approach' ? 0.3 : 0;
+    const pos = sim?.scenario.possession;
+    const highStakes = pos === 'powerPlay5v4' || pos === 'emptyNet6v5' || (sim?.reboundShots ?? 0) > 0;
+    const baseTension = sim?.outcome === 'goal' ? 1.15 : ph === 'flight' ? 1 : ph === 'windup' ? 0.72 : ph === 'approach' ? 0.34 : 0;
+    const crowdTension = Math.min(1.35, baseTension + (highStakes && ph !== 'done' ? 0.3 : 0) + (this.saveStreak >= 3 ? 0.12 : 0));
+    this.crowdEnergy = crowdLoud > 0 && this.mode !== 'idle' && !this.paused ? Math.min(1, crowdTension * 0.85) : 0;
     crowdFrame(crowdLoud > 0 && this.mode !== 'idle' && !this.paused, crowdTension, crowdLoud);
     if (!sim || this.paused || this.mode === 'idle') return;
     const a11y = settings.a11y;
@@ -226,7 +233,18 @@ class Session {
         this.notified = true;
         triggerFeedback(sim.outcome, sim.puck.x, sim.puck.y, sim.puck.z);
         const arenaNoise = LOOK.arenas[currentArena()].crowdNoise;
-        if (arenaNoise > 0) crowdReact(sim.outcome, arenaNoise);
+        const bigSave = sim.outcome === 'save' && (sim.poked || sim.saveKind === 'glove' || sim.saveKind === 'desperation' || sim.saveKind === 'lateralPad');
+        if (this.mode === 'live') {
+          if (sim.outcome === 'save') this.saveStreak++;
+          else if (sim.outcome === 'goal') this.saveStreak = 0;
+        }
+        if (arenaNoise > 0) {
+          crowdReact(sim.outcome, arenaNoise, bigSave);
+          if (this.mode === 'live' && sim.outcome === 'save' && this.saveStreak >= 3 && this.saveStreak % 3 === 0) {
+            playOrganCharge(arenaNoise);
+            pushCaption('[organ charge]', performance.now());
+          }
+        }
         if (this.mode === 'live' && sim.outcome === 'goal') {
           startGoalHorn();
           pushCaption('[goal horn]', performance.now());

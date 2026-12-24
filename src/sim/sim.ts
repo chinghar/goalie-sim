@@ -70,6 +70,8 @@ export interface ShotResult {
   screened: boolean;
   /** Whether the goalie controlled/froze the puck (glove catch or cover). */
   controlled: boolean;
+  /** Whether the goalie stripped or disrupted the puck with a poke check. */
+  poked: boolean;
   /** Whether a defending skater blocked the shot in flight. */
   blockedByDefender: boolean;
   /** Whether a defending skater cleared a loose rebound from the crease. */
@@ -102,6 +104,7 @@ export interface Sim {
   contactPart: number; // index into PART_NAMES, -1 if none
   caught: boolean;
   covered: boolean;
+  poked: boolean;
   reboundSpeed: number; // ft/s off the goalie after the first touch
   redirected: boolean;
   /** Tick when a tip or deflection occurred (-1 if none), used for realistic goalie re-read latency. */
@@ -194,7 +197,7 @@ export function createSim(scenario: Scenario, seed: number, opts: SimOptions = {
     hasGoalie: !opts.noGoalie,
     puck: makePuck(shot.start.x, shot.start.y),
     phase: 'ready', outcome: null, firstContact: null, pendingTick: -1, resolvedTick: -1, contactPart: -1,
-    caught: false, covered: false, reboundSpeed: 0, redirected: false, redirectTick: -1, preHeldCover: false,
+    caught: false, covered: false, poked: false, reboundSpeed: 0, redirected: false, redirectTick: -1, preHeldCover: false,
     input: { keys: 0, aimLat: 0, aimH: 0 },
     releaseInput: { keys: 0, aimLat: 0, aimH: 0 },
     reactionInput: { keys: 0, aimLat: 0, aimH: 0 },
@@ -351,6 +354,34 @@ function tryCover(sim: Sim, t: number): void {
   sim.events.push({ tick: t, kind: 'puck', strength: 0.5 });
 }
 
+/** High-risk stick poke check: strips an approaching carrier or pokes away a loose crease puck. */
+function tryPokeCheck(sim: Sim, t: number, preRelease: boolean): boolean {
+  const g = sim.goalie, pk = sim.puck;
+  if (!sim.hasGoalie || sim.caught || sim.outcome || sim.poked || g.pokeTicks <= 0) return false;
+  const P = sim.cfg.goalie.poke;
+  if (pk.x >= RINK.goalLineX || pk.z > P.maxZ) return false;
+  const dx = pk.x - g.x, dy = pk.y - g.y;
+  const fwd = dx * g.fx + dy * g.fy;
+  if (fwd < 0.2) return false;
+  const d2 = dx * dx + dy * dy;
+  const bx = pk.x - g.world[6 * 3]!, by = pk.y - g.world[6 * 3 + 1]!;
+  const bd2 = bx * bx + by * by;
+  if (d2 > P.reachFt * P.reachFt && bd2 > 2.4 * 2.4) return false;
+
+  const side = pk.y >= 0 ? 1 : -1;
+  launchPuck(pk, -36, side * 34, 2.5);
+  sim.poked = true;
+  sim.shotInFlight = false;
+  if (!sim.firstContact) { firstTouch(sim, 'save', t); sim.contactPart = 6; sim.saveKind = 'stick'; }
+  sim.events.push({ tick: t, kind: 'stick', strength: 0.8 });
+  if (preRelease || !(sim.shot.play && sim.shot.play.rebound.some(Boolean))) {
+    sim.phase = 'flight';
+    const hasOthers = !!sim.shot.play && sim.shot.play.rebound.some(Boolean);
+    if (!hasOthers) resolve(sim, 'save', t);
+  }
+  return true;
+}
+
 /**
  * Pro shooter open-net read at release: inspects the goalie's live position & stance and biases aim
  * toward open corners / high-xG spots, punishing stagnant or off-angle positioning while staying 100% deterministic.
@@ -460,10 +491,14 @@ export function step(sim: Sim, input: InputState): void {
     if (shot.oneTimer && t === shot.releaseTick - shot.passTicks) sim.events.push({ tick: t, kind: 'stick', strength: 0.35 });
     if (shot.play) playTick(sim, t);
     else carry(sim, t);
+    if (tryPokeCheck(sim, t, true)) {
+      sim.tick++;
+      return;
+    }
     sim.tick++;
     return;
   }
-  if (t === shot.releaseTick) {
+  if (t === shot.releaseTick && !sim.poked) {
     if (shot.play) playTick(sim, t);
     proAimAtRelease(sim);
     pk.x = shot.release.x; pk.y = shot.release.y; pk.z = PUCK_REST_Z;
@@ -477,6 +512,7 @@ export function step(sim: Sim, input: InputState): void {
 
   if (!sim.caught) {
     flightTick(sim, t, continuousPlay);
+    tryPokeCheck(sim, t, false);
     tryCover(sim, t);
     const activeLoose = continuousPlay && !sim.caught ? scramble(sim, t) : false;
     if (shot.play && t > shot.releaseTick && !activeLoose) playGlide(sim, t);
@@ -742,6 +778,7 @@ export function getResult(sim: Sim): ShotResult | null {
     saveKind: sim.outcome === 'save' ? (sim.saveKind ?? (sim.covered ? 'glove' : 'pad')) : sim.saveKind,
     screened: s.traffic === 'screen',
     controlled: sim.caught || sim.covered,
+    poked: sim.poked,
     blockedByDefender: sim.blockedByDefender,
     clearedByDefender: sim.clearedByDefender,
     passCount: cp ? cp.passes.length : (s.oneTimer ? 1 : 0),

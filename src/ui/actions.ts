@@ -9,7 +9,6 @@ import { pickPossessionScenario, type PossessionScenario } from '../sim/possessi
 import { createRng } from '../sim/rng';
 import { bestChoice, isRoutine, pickScript, planShot, RECORDED, ROUTINE_LENGTH, utcDay, type ModeId, type SaveChoice } from './drills';
 import type { Shared } from './playEdit';
-import { activeRun, clearActiveRun, faceRealShot, loadSeg, recordKey } from './realgames';
 import { session } from './session';
 import { freshDrill, useStore } from './store';
 
@@ -112,15 +111,17 @@ export function nextShot(restart = false): void {
   }
   if (st.realGame) {
     // Real Game Scenarios: the segment flows shot to shot; a finished run goes back to the screen.
-    const run = activeRun();
-    const rec = run && loadSeg(recordKey(run.seg, run.mode));
-    if (run && rec?.current) {
-      faceRealShot(run.game, run.seg, run.mode, rec.current.mine.length, run.objective);
-    } else {
-      session.paused = true;
-      session.onLiveResult = null;
-      st.set({ screen: 'realgames', panel: null });
-    }
+    void import('./realgames').then(({ activeRun, faceRealShot, loadSeg, recordKey }) => {
+      const run = activeRun();
+      const rec = run && loadSeg(recordKey(run.seg, run.mode));
+      if (run && rec?.current) {
+        faceRealShot(run.game, run.seg, run.mode, rec.current.mine.length, run.objective);
+      } else {
+        session.paused = true;
+        session.onLiveResult = null;
+        useStore.getState().set({ screen: 'realgames', panel: null });
+      }
+    });
     return;
   }
   const mode = st.settings.mode;
@@ -137,13 +138,15 @@ export function nextShot(restart = false): void {
     if (drillSeed === null || restart || key !== drillKey) { drillSeed = seed; drillKey = key; }
     seed = drillSeed;
   }
-  const liveScenario = (!plan.scenario.play && !plan.scenario.release && !plan.scenario.possession && plan.scenario.preset !== 'breakaway' && mode !== 'imported')
-    ? (() => {
-      const nextPos = pickPossessionScenario(plan.scenario.preset, createRng(seed ^ 0x51a7), mode === 'free' ? lastFreePossession : null);
-      if (mode === 'free') lastFreePossession = nextPos;
-      return { ...plan.scenario, possession: nextPos };
-    })()
-    : plan.scenario;
+  const liveScenario = st.possessionLock
+    ? { ...plan.scenario, play: null, ai5v5: true, possession: st.possessionLock }
+    : (!plan.scenario.play && !plan.scenario.release && !plan.scenario.possession && plan.scenario.preset !== 'breakaway' && mode !== 'imported')
+      ? (() => {
+        const nextPos = pickPossessionScenario(plan.scenario.preset, createRng(seed ^ 0x51a7), mode === 'free' ? lastFreePossession : null);
+        if (mode === 'free') lastFreePossession = nextPos;
+        return { ...plan.scenario, possession: nextPos };
+      })()
+      : plan.scenario;
   session.paused = false;
   session.freezeAtRelease = mode === 'reading' || mode === 'pick';
   session.track.active = mode === 'tracking';
@@ -250,7 +253,8 @@ export function closePanels(): void {
 export function toMenu(): void {
   stopGoalHorn();
   session.paused = true;
+  session.saveStreak = 0;
   session.onLiveResult = null;
-  useStore.getState().set({ screen: 'menu', panel: null, activePlay: null, tutorialStep: null, prompt: null, blackout: false, shootout: null, realGame: null, game: null, challenge: null });
-  clearActiveRun();
+  if (useStore.getState().realGame) void import('./realgames').then((m) => m.clearActiveRun());
+  useStore.getState().set({ screen: 'menu', panel: null, activePlay: null, possessionLock: null, tutorialStep: null, prompt: null, blackout: false, shootout: null, realGame: null, game: null, challenge: null });
 }

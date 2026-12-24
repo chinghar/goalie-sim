@@ -22,7 +22,7 @@ export const S_PUCK_TILT = S_LOOK + 1; // wobble tilt about two horizontal axes,
  * animation 0..1, then the stick blade's x, y, z.
  */
 export const S_SKATERS = S_PUCK_TILT + 2;
-export const MAX_SKATERS = 9; // a play has up to 10 skaters; one is the shooter
+export const MAX_SKATERS = 10; // a play has up to 11 skaters (6v5 empty net); one is the shooter
 export const SKATER_FIELDS = 9;
 export const S_SIZE = S_SKATERS + MAX_SKATERS * SKATER_FIELDS;
 

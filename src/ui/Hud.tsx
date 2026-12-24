@@ -34,10 +34,15 @@ export function Hud() {
     if (touch || replayActive || panel) return;
     let raf = 0;
     const coverKey = keys.cover.length ? keyLabel(keys.cover[0]!) : 'G';
+    const pokeKey = keys.poke.length ? keyLabel(keys.poke[0]!) : 'X';
     const tick = () => {
       if (handRef.current) {
-        if (settings.handControl === 'auto') {
-          const sim = session.sim;
+        const sim = session.sim;
+        const pokeAct = !!sim && sim.goalie.pokeTicks > 0;
+        if (pokeAct) {
+          handRef.current.textContent = `${pokeKey} Poke check`;
+          handRef.current.style.opacity = '1';
+        } else if (settings.handControl === 'auto') {
           const loose = !!sim && sim.contactPart >= 0 && !sim.caught && !sim.outcome;
           const react = !!sim && sim.goalie.gloveReactTicks > 0;
           const cd = sim ? sim.goalie.gloveCooldownTicks : 0;
@@ -48,19 +53,19 @@ export function Hud() {
             handRef.current.textContent = `${coverKey} Reset ${(cd / 240).toFixed(1)}s`;
             handRef.current.style.opacity = '0.55';
           } else {
-            handRef.current.textContent = loose ? `${coverKey} Cover puck` : `${coverKey} Glove / Cover`;
+            handRef.current.textContent = loose ? `${coverKey} Cover · ${pokeKey} Poke` : `${coverKey} Glove · ${pokeKey} Poke`;
             handRef.current.style.opacity = '1';
           }
         } else {
           const px = session.pointerX;
-          handRef.current.textContent = px < -0.05 ? 'Left: Glove' : px > 0.05 ? 'Right: Blocker' : 'Both hands';
+          handRef.current.textContent = px < -0.05 ? `Glove · ${pokeKey} Poke` : px > 0.05 ? `Blocker · ${pokeKey} Poke` : `Both hands · ${pokeKey} Poke`;
         }
       }
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [touch, replayActive, panel, settings.handControl, keys.cover]);
+  }, [touch, replayActive, panel, settings.handControl, keys.cover, keys.poke]);
   const [replaySpeed, setReplaySpeed] = useState(session.replaySpeed);
   const mode = useDrillStatus();
   const shootout = useStore((s) => s.shootout);

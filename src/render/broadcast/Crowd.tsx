@@ -43,6 +43,7 @@ export function Crowd({ count }: { count: number }) {
   const uFlash = useMemo(() => ({ value: 0 }), []);
   const uGoalAge = useMemo(() => ({ value: -1 }), []);
   const uCheer = useMemo(() => ({ value: 0 }), []);
+  const uEnergy = useMemo(() => ({ value: 0 }), []);
 
   const { mesh, geo, mat } = useMemo(() => {
     const geo = figureGeometry();
@@ -78,7 +79,8 @@ export function Crowd({ count }: { count: number }) {
       sh.uniforms.uFlash = uFlash;
       sh.uniforms.uGoalAge = uGoalAge;
       sh.uniforms.uCheer = uCheer;
-      sh.vertexShader = 'attribute vec3 aCheer;\nuniform float uTime;\nuniform float uFlash;\nuniform float uGoalAge;\nuniform float uCheer;\n' + sh.vertexShader
+      sh.uniforms.uEnergy = uEnergy;
+      sh.vertexShader = 'attribute vec3 aCheer;\nuniform float uTime;\nuniform float uFlash;\nuniform float uGoalAge;\nuniform float uCheer;\nuniform float uEnergy;\n' + sh.vertexShader
         .replace('#include <color_vertex>', `#include <color_vertex>
           vColor.rgb = mix(vColor.rgb, color.rgb, step(${HEAD_Y.toFixed(2)}, position.y));
           float wLit = uCheer * aCheer.x * smoothstep(0.0, 0.25, max(0.0, uGoalAge - aCheer.y));
@@ -89,8 +91,10 @@ export function Crowd({ count }: { count: number }) {
           float standLift = wave * 0.52;
           float jump = wave * abs(sin(uGoalAge * 10.5 + ph * 1.7)) * 0.58;
           float pump = wave * sin(uGoalAge * 13.0 + ph) * 0.15 * position.y;
-          transformed.z += sin(uTime * 1.5 + ph) * 0.06 * position.y + pump;
-          transformed.y += sin(uTime * 2.3 + ph * 2.0) * 0.04 + standLift + jump + uFlash * 0.2;`);
+          float swaySpeed = 1.5 + uEnergy * 1.4;
+          float leanAmp = 0.06 + uEnergy * 0.05;
+          transformed.z += sin(uTime * swaySpeed + ph) * leanAmp * position.y + pump;
+          transformed.y += sin(uTime * (2.3 + uEnergy * 1.6) + ph * 2.0) * (0.04 + uEnergy * 0.05) + standLift + jump + uFlash * 0.2;`);
     };
 
     const mesh = new THREE.InstancedMesh(geo, mat, count);
@@ -110,13 +114,15 @@ export function Crowd({ count }: { count: number }) {
     }
     mesh.frustumCulled = false;
     return { mesh, geo, mat };
-  }, [count, uTime, uFlash, uGoalAge, uCheer]);
+  }, [count, uTime, uFlash, uGoalAge, uCheer, uEnergy]);
 
   useEffect(() => () => { mesh.dispose(); geo.dispose(); mat.dispose(); }, [mesh, geo, mat]);
 
   useFrame((s) => {
     uTime.value = s.clock.elapsedTime;
-    if (feedbackState.kind === 'goal' && !prefersReducedMotion() && !session.paused) {
+    const reduced = prefersReducedMotion();
+    uEnergy.value = reduced || session.paused ? 0 : session.crowdEnergy;
+    if (feedbackState.kind === 'goal' && !reduced && !session.paused) {
       const elapsed = performance.now() - feedbackState.t0;
       uFlash.value = elapsed >= 0 && elapsed < FEEDBACK.crowdFlash.durationMs
         ? Math.sin((elapsed / FEEDBACK.crowdFlash.durationMs) * Math.PI) * FEEDBACK.crowdFlash.boost

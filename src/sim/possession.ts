@@ -19,7 +19,9 @@ export type PossessionScenario =
   | 'reboundScramble'
   | 'deflectedShot'
   | 'wraparound'
-  | 'sustainedPressure';
+  | 'sustainedPressure'
+  | 'powerPlay5v4'
+  | 'emptyNet6v5';
 
 export const POSSESSION_SCENARIOS: readonly PossessionScenario[] = [
   'standardZone',
@@ -32,6 +34,8 @@ export const POSSESSION_SCENARIOS: readonly PossessionScenario[] = [
   'deflectedShot',
   'wraparound',
   'sustainedPressure',
+  'powerPlay5v4',
+  'emptyNet6v5',
 ];
 
 export type ShotStyle =
@@ -111,9 +115,9 @@ export function pickPossessionScenario(
 ): PossessionScenario {
   const pool: readonly PossessionScenario[] =
     preset === 'breakaway' ? ['breakaway']
-      : preset === 'point' ? ['pointShot', 'deflectedShot', 'reboundScramble', 'sustainedPressure']
-        : preset === 'oneTimer' ? ['crossCrease', 'twoOnOne', 'threeOnTwo', 'sustainedPressure']
-          : ['standardZone', 'twoOnOne', 'threeOnTwo', 'crossCrease', 'pointShot', 'reboundScramble', 'deflectedShot', 'wraparound', 'sustainedPressure'];
+      : preset === 'point' ? ['pointShot', 'deflectedShot', 'reboundScramble', 'sustainedPressure', 'powerPlay5v4']
+        : preset === 'oneTimer' ? ['crossCrease', 'twoOnOne', 'threeOnTwo', 'sustainedPressure', 'powerPlay5v4']
+          : ['standardZone', 'twoOnOne', 'threeOnTwo', 'crossCrease', 'pointShot', 'reboundScramble', 'deflectedShot', 'wraparound', 'sustainedPressure', 'powerPlay5v4'];
   const filtered = previous && pool.length > 1 ? pool.filter((s) => s !== previous) : pool;
   return pick(rng, filtered);
 }
@@ -192,6 +196,40 @@ function buildRoster(scenario: PossessionScenario, side: 1 | -1, rng: Rng): { ag
       makeAgent('D_RD', 'def', 'RUSH_DR', 60 + jx(2), -8 + jy(1.5), 22.2, hand()),
     ];
     return { agents, carrier: midCarrier ? 0 : (side > 0 ? 1 : 2) };
+  }
+
+  if (scenario === 'powerPlay5v4') {
+    // Authentic NHL 1-3-1 power-play umbrella (5 attackers) vs compact 4-skater PK box/diamond.
+    const agents: Agent[] = [
+      makeAgent('PP_QB', 'att', 'PP_QB', 46 + jx(1.5), side * 2 + jy(2.0), 22.8, hand()),
+      makeAgent('PP_L', 'att', 'PP_FLANK_L', 70 + jx(1.5), 21 + jy(1.5), 25.0, 'R'), // right-shot one-timer on left flank
+      makeAgent('PP_R', 'att', 'PP_FLANK_R', 70 + jx(1.5), -21 + jy(1.5), 25.0, 'L'), // left-shot one-timer on right flank
+      makeAgent('PP_BUMP', 'att', 'PP_BUMPER', 70 + jx(1.5), jy(2.0), 24.4, hand()),
+      makeAgent('PP_NET', 'att', 'PP_NET', 81 + jx(1.0), -side * 2 + jy(1.2), 23.8, hand()),
+      makeAgent('PK_DL', 'def', 'PK_DL', 80 + jx(1.0), 8 + jy(1.2), 21.2, hand()),
+      makeAgent('PK_DR', 'def', 'PK_DR', 80 + jx(1.0), -8 + jy(1.2), 21.2, hand()),
+      makeAgent('PK_HL', 'def', 'PK_HIGH_L', 63 + jx(1.2), 11 + jy(1.5), 22.6, hand()),
+      makeAgent('PK_HR', 'def', 'PK_HIGH_R', 63 + jx(1.2), -11 + jy(1.5), 22.6, hand()),
+    ];
+    return { agents, carrier: nextFloat(rng) < 0.45 ? 0 : (side > 0 ? 1 : 2) };
+  }
+
+  if (scenario === 'emptyNet6v5') {
+    // 6-on-5 extra-attacker empty-net siege: 1-3-1 umbrella + 6th attacker crashing weak-side/net-front vs 5 defenders.
+    const agents: Agent[] = [
+      makeAgent('PP_QB', 'att', 'PP_QB', 46 + jx(1.5), side * 3 + jy(2.0), 23.0, hand()),
+      makeAgent('PP_L', 'att', 'PP_FLANK_L', 69 + jx(1.5), 21 + jy(1.5), 25.2, 'R'),
+      makeAgent('PP_R', 'att', 'PP_FLANK_R', 69 + jx(1.5), -21 + jy(1.5), 25.2, 'L'),
+      makeAgent('PP_BUMP', 'att', 'PP_BUMPER', 69 + jx(1.5), -side * 3 + jy(1.8), 24.6, hand()),
+      makeAgent('PP_NET', 'att', 'PP_NET', 81 + jx(1.0), side * 3.5 + jy(1.0), 24.0, hand()),
+      makeAgent('PP_EX', 'att', 'PP_EXTRA', 80 + jx(1.2), -side * 7.5 + jy(1.2), 24.8, hand()),
+      makeAgent('D_LD', 'def', 'D_LD', 81 + jx(1.0), 7.5 + jy(1.0), 21.0, hand()),
+      makeAgent('D_RD', 'def', 'D_RD', 81 + jx(1.0), -7.5 + jy(1.0), 21.0, hand()),
+      makeAgent('D_C', 'def', 'D_C', 74 + jx(1.2), side * 2 + jy(1.2), 22.4, hand()),
+      makeAgent('D_LW', 'def', 'D_LW', 61 + jx(1.2), 14 + jy(1.2), 22.4, hand()),
+      makeAgent('D_RW', 'def', 'D_RW', 61 + jx(1.2), -14 + jy(1.2), 22.4, hand()),
+    ];
+    return { agents, carrier: nextFloat(rng) < 0.4 ? 0 : (side > 0 ? 1 : 2) };
   }
 
   // Full 5v5 offensive-zone formations (standardZone, crossCrease, pointShot, reboundScramble, deflectedShot, wraparound, sustainedPressure).
@@ -297,6 +335,37 @@ function computeAttackTarget(
     if (a.role === 'RUSH_R') {
       out[0] = idx === carrier ? 73.5 : 75.5;
       out[1] = -13.5;
+      return;
+    }
+  }
+
+  if (scenario === 'powerPlay5v4' || scenario === 'emptyNet6v5') {
+    // 1-3-1 umbrella positioning & rotation (plus 6th attacker in emptyNet6v5).
+    if (a.role === 'PP_QB') {
+      out[0] = clamp(47.5 + (lowCollapse >= 2 ? 4.5 : 0), BLUE_X + 6, 56);
+      out[1] = clamp(pkSide * 6.5, -14, 14);
+      return;
+    }
+    if (a.role === 'PP_FLANK_L' || a.role === 'PP_FLANK_R') {
+      const mySide = a.role === 'PP_FLANK_L' ? 1 : -1;
+      const isStrong = mySide === pkSide;
+      out[0] = isStrong ? (idx === carrier ? 72.5 : 70.0) : 74.5;
+      out[1] = mySide * (isStrong ? 19.5 : 15.5); // weak-side flank creeps in for lethal one-timer
+      return;
+    }
+    if (a.role === 'PP_BUMPER') {
+      out[0] = idx === carrier ? 74.5 : 71.0;
+      out[1] = clamp(-pkSide * 2.5, -8, 8); // shifts into open high-slot seam
+      return;
+    }
+    if (a.role === 'PP_NET') {
+      out[0] = 81.5;
+      out[1] = clamp(-pkSide * 1.8, -5, 5); // screen / tip directly in goalie's sightline
+      return;
+    }
+    if (a.role === 'PP_EXTRA') {
+      out[0] = 80.5;
+      out[1] = clamp(-pkSide * 7.8, -12, 12); // back-door / second net-front crasher
       return;
     }
   }
@@ -469,6 +538,26 @@ function computeDefenseTarget(
     return;
   }
 
+  if (a.role === 'PK_DL' || a.role === 'PK_DR') {
+    const mySide = a.role === 'PK_DL' ? 1 : -1;
+    if (mySide === pkSide && cx > 66) {
+      out[0] = clamp(cx + (GX - cx) * 0.34, 72, 83);
+      out[1] = clamp(cy * 0.72, -16, 16);
+    } else {
+      out[0] = 81.0;
+      out[1] = clamp(mySide * 5.8 + pkSide * 1.5, -12, 12);
+    }
+    return;
+  }
+
+  if (a.role === 'PK_HIGH_L' || a.role === 'PK_HIGH_R') {
+    const mySide = a.role === 'PK_HIGH_L' ? 1 : -1;
+    const isStrong = mySide === pkSide;
+    out[0] = clamp(isStrong ? (pkX < 58 ? 55 : 66) : 69, 52, 75);
+    out[1] = clamp(isStrong ? cy * 0.72 : mySide * 7.5 + pkSide * 2.0, -18, 18);
+    return;
+  }
+
   // Standard 5v5 defensive coverage.
   let tx = 76, ty = 0;
   if (a.role === 'D_LD' || a.role === 'D_RD') {
@@ -549,6 +638,12 @@ function choosePassTarget(
 
     let score = Math.min(laneMin, 10) * 0.08 + Math.min(spaceMin, 12) * 0.06;
     const crossIce = ca.y * t.y < -10;
+    if (scenario === 'powerPlay5v4' || scenario === 'emptyNet6v5') {
+      if (crossIce && (t.role === 'PP_FLANK_L' || t.role === 'PP_FLANK_R')) score += 1.15;
+      if (t.role === 'PP_BUMPER' && spaceMin > 4.0) score += 1.0;
+      if (t.role === 'PP_QB' && (ca.role === 'PP_FLANK_L' || ca.role === 'PP_FLANK_R')) score += 0.65;
+      if (t.role === 'PP_EXTRA' && crossIce) score += 0.9;
+    }
     if ((scenario === 'pointShot' || scenario === 'deflectedShot') && (t.role === 'LD' || t.role === 'RD')) score += 0.95;
     if ((scenario === 'crossCrease' || scenario === 'twoOnOne') && crossIce) score += 0.95;
     if (scenario === 'threeOnTwo' && (crossIce || t.role === 'RUSH_MID')) score += 0.85;
@@ -598,7 +693,9 @@ function readyToShoot(
     if (ca.x < 63) return false;
     return passCount >= 1 || ca.x >= 73;
   }
-  if (scenario === 'sustainedPressure') {
+  if (scenario === 'powerPlay5v4' || scenario === 'emptyNet6v5') {
+    if (passCount < 2 && elapsedS < 2.6) return false;
+  } else if (scenario === 'sustainedPressure') {
     if (passCount < 2 && elapsedS < 2.8) return false;
   } else if (scenario === 'crossCrease') {
     if (passCount < 1 && elapsedS < 2.2) return false;
@@ -633,11 +730,12 @@ export function compilePossession(
   const attCount = agents.filter((a) => a.team === 'att').length;
 
   const baseDuration =
-    scenario === 'sustainedPressure' ? 4.2
-      : scenario === 'wraparound' ? 3.5
-        : scenario === 'breakaway' ? 2.6
-          : scenario === 'twoOnOne' || scenario === 'threeOnTwo' ? 2.9
-            : 3.1;
+    scenario === 'powerPlay5v4' || scenario === 'emptyNet6v5' ? 4.4
+      : scenario === 'sustainedPressure' ? 4.2
+        : scenario === 'wraparound' ? 3.5
+          : scenario === 'breakaway' ? 2.6
+            : scenario === 'twoOnOne' || scenario === 'threeOnTwo' ? 2.9
+              : 3.1;
   const diffScale = difficulty === 'hard' ? 0.92 : difficulty === 'easy' ? 1.08 : 1.0;
   const maxPossessionS = baseDuration * diffScale;
   const maxTicks = Math.round((maxPossessionS + 0.55) * TICK_HZ);
@@ -744,9 +842,10 @@ export function compilePossession(
         carrier = passTo;
         passTo = -1;
         holdTicks = 0;
-        const canOneTime = (scenario === 'crossCrease' || scenario === 'twoOnOne' || scenario === 'threeOnTwo' || scenario === 'pointShot' || scenario === 'deflectedShot')
+        const canOneTime = (scenario === 'crossCrease' || scenario === 'twoOnOne' || scenario === 'threeOnTwo' || scenario === 'pointShot' || scenario === 'deflectedShot' || scenario === 'powerPlay5v4' || scenario === 'emptyNet6v5')
           && readyToShoot(agents, attCount, carrier, scenario, passCount, elapsedS, twoOnOneShootPref, wrapDecision);
-        if (canOneTime && nextFloat(rng) < 0.78) {
+        const otChance = (scenario === 'powerPlay5v4' || scenario === 'emptyNet6v5') ? 0.85 : 0.78;
+        if (canOneTime && nextFloat(rng) < otChance) {
           oneTimer = true;
           releaseTick = t;
           writeTick(t);
@@ -774,10 +873,12 @@ export function compilePossession(
 
         const decisionTick = holdTicks % 24 === 0;
         const urgentPass = carrierCrowd >= 2 && holdTicks >= 48;
-        const maxPasses = scenario === 'sustainedPressure' ? 4 : scenario === 'twoOnOne' ? 1 : 3;
+        const maxPasses = (scenario === 'sustainedPressure' || scenario === 'powerPlay5v4' || scenario === 'emptyNet6v5') ? 4 : scenario === 'twoOnOne' ? 1 : 3;
         const canPassNow = scenario === 'twoOnOne'
           ? (!twoOnOneShootPref && ca.x >= 56) || (carrierCrowd >= 2 && ca.x >= 52)
-          : (holdTicks >= 84 || urgentPass);
+          : (scenario === 'powerPlay5v4' || scenario === 'emptyNet6v5')
+            ? (holdTicks >= 64 || urgentPass)
+            : (holdTicks >= 84 || urgentPass);
 
         if (decisionTick || urgentPass) {
           if (readyToShoot(agents, attCount, carrier, scenario, passCount, elapsedS, twoOnOneShootPref, wrapDecision)) {
@@ -809,8 +910,8 @@ export function compilePossession(
               passer.repostY = passer.y > 0 ? -5.0 : 5.0;
               passer.repostTimer = 1.0;
 
-              // Role rotation in 5v5 formations.
-              if (attCount === 5) {
+              // Role rotation in standard 5v5 formations (keep 1-3-1 umbrella slots stable on PP/6v5).
+              if (attCount === 5 && scenario !== 'powerPlay5v4') {
                 if ((passer.role === 'C' && (recv.role === 'LW' || recv.role === 'RW')) || ((passer.role === 'LW' || passer.role === 'RW') && recv.role === 'C')) {
                   const tmp = passer.role;
                   passer.role = recv.role;
@@ -987,14 +1088,15 @@ export function compilePossession(
 
   const trafficHint: 'screen' | 'tip' | 'deflection' | undefined =
     scenario === 'deflectedShot' ? 'tip'
-      : scenario === 'pointShot' ? (nextFloat(rng) < 0.55 ? 'screen' : 'deflection')
+      : (scenario === 'pointShot' || scenario === 'powerPlay5v4' || scenario === 'emptyNet6v5')
+        ? (nextFloat(rng) < 0.55 ? 'screen' : 'tip')
         : undefined;
 
   const shotStyle = classifyShotStyle(scenario, type, oneTimer, quickRelease, relX, relY, trafficHint);
 
-  // Mark crashing attackers as rebounders (up to 3 in reboundScramble, 2 in 5v5, 1 in 2-on-1).
+  // Mark crashing attackers as rebounders (up to 3 in reboundScramble/emptyNet6v5, 2 in 5v5/PP, 1 in 2-on-1).
   const rebound = Array.from({ length: n }, () => false);
-  const maxRebounders = scenario === 'reboundScramble' ? 3 : attCount >= 5 ? 2 : attCount >= 2 ? 1 : 0;
+  const maxRebounders = (scenario === 'reboundScramble' || scenario === 'emptyNet6v5') ? 3 : attCount >= 5 ? 2 : attCount >= 2 ? 1 : 0;
   const attByNet = Array.from({ length: attCount }, (_, i) => i)
     .filter((i) => i !== shooter)
     .sort((a, b) => dist(agents[a]!.x, agents[a]!.y, GX - 4, 0) - dist(agents[b]!.x, agents[b]!.y, GX - 4, 0));

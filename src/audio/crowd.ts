@@ -75,11 +75,52 @@ function swell(freq: number, sweepTo: number, peak: number, attack: number, deca
   src.stop(t + attack + decay + 0.05);
 }
 
-/** The crowd's reaction to how the shot ended. */
-export function crowdReact(outcome: 'save' | 'goal' | 'post' | 'crossbar' | 'miss', loud = 1): void {
+/** The crowd's reaction to how the shot ended. `big` adds an audible gasp/roar for glove robberies & poke checks. */
+export function crowdReact(outcome: 'save' | 'goal' | 'post' | 'crossbar' | 'miss', loud = 1, big = false): void {
   if (outcome === 'save') {
-    swell(1400, 1800, 0.35 * loud, 0.08, 1.6); // cheer
-    swell(500, 650, 0.2 * loud, 0.1, 1.2);
+    if (big) {
+      swell(380, 960, 0.34 * loud, 0.05, 0.55); // "OH!" gasp on big robbery
+      swell(1500, 2100, 0.42 * loud, 0.1, 1.9); // louder sustained roar
+      swell(520, 720, 0.24 * loud, 0.12, 1.5);
+    } else {
+      swell(1400, 1800, 0.35 * loud, 0.08, 1.6); // cheer
+      swell(500, 650, 0.2 * loud, 0.1, 1.2);
+    }
   } else if (outcome === 'goal') swell(550, 220, 0.3 * loud, 0.15, 1.3); // groan
   else if (outcome === 'post' || outcome === 'crossbar') swell(350, 800, 0.3 * loud, 0.1, 0.9); // ooh
+}
+
+/** Classic 6-note hockey arena organ charge sting + subtle goalie chant pulse on 3+ save streaks. */
+export function playOrganCharge(loud = 1): void {
+  if (loud <= 0) return;
+  const a = audioParts();
+  if (!a) return;
+  const c = a.ctx, t0 = c.currentTime + 0.18;
+  const lp = c.createBiquadFilter();
+  lp.type = 'lowpass';
+  lp.frequency.value = 1650;
+  lp.connect(a.master);
+  // G4 - C5 - E5 - G5 - E5 - G5
+  const notes: readonly [number, number, number][] = [
+    [392.0, 0.0, 0.11], [523.25, 0.12, 0.11], [659.25, 0.24, 0.11],
+    [783.99, 0.36, 0.22], [659.25, 0.60, 0.11], [783.99, 0.72, 0.38],
+  ];
+  for (const [freq, off, dur] of notes) {
+    const g = c.createGain();
+    g.gain.setValueAtTime(0.0001, t0 + off);
+    g.gain.exponentialRampToValueAtTime(0.09 * loud, t0 + off + 0.015);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + off + dur);
+    g.connect(lp);
+    for (const det of [-3, 3]) {
+      const o = c.createOscillator();
+      o.type = 'triangle';
+      o.frequency.value = freq;
+      o.detune.value = det;
+      o.connect(g);
+      o.start(t0 + off);
+      o.stop(t0 + off + dur + 0.03);
+    }
+  }
+  // Rhythmic crowd chant swell after the organ sting
+  swell(900, 1250, 0.22 * loud, 0.25, 1.1);
 }

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { PartName } from '../sim/config';
-import { LOOK } from './look';
+import { LOOK, type MaskStyle, type PadStyle } from './look';
 
 // Shaped goalie gear, one geometry per part, each fitted to the unit box (-0.5..0.5).
 // Local X forward, Y up, Z to the goalie's right. No DOM or WebGL APIs: runs in Node tests.
@@ -88,10 +88,14 @@ function build(pieces: Piece[]): THREE.BufferGeometry {
 }
 
 /** Resolved gear colours (hex) for one design: see `gearColors` in look.ts. */
-export type GearColors = { main: string; trim: string; accent: string; mask: string; jersey: string; dark: string; stripes: boolean };
+export type GearColors = {
+  main: string; trim: string; accent: string; mask: string; jersey: string; dark: string;
+  stripes: boolean; padStyle?: PadStyle; maskStyle?: MaskStyle;
+};
 
 function pad(c: GearColors): Piece[] {
   const { main: W, trim: G, accent: A, dark: D } = c;
+  const style: PadStyle = c.padStyle ?? (c.stripes ? 'stripes' : 'plain');
   const ps: Piece[] = [
     // Main sculpted leg pad face + tapered thigh-rise bevel
     box(0.58, 1.095, 0.98, 0, 0.0475, -0.04, W, 0.16),
@@ -102,13 +106,37 @@ function pad(c: GearColors): Piece[] {
   for (const x of [0.35, -0.35]) for (const z of [-0.32, -0.11, 0.11, 0.32]) ps.push(box(0.14, 0.72, 0.1, x, -0.1, z, G, 0.04));
   // Pro leather buckle straps on outer gusset + inner knee landing block
   for (const y of [-0.3, 0, 0.3]) {
-    ps.push(box(0.52, 0.08, 0.14, 0, y, -0.47, c.stripes ? A : G));
+    ps.push(box(0.52, 0.08, 0.14, 0, y, -0.47, style === 'stripes' || style === 'vintage' ? A : G));
     ps.push(box(0.14, 0.09, 0.06, -0.22, y, -0.53, D));
   }
   // Boot channel + toe bridge + accent cuff
   ps.push(box(0.54, 0.07, 0.34, 0, -0.47, 0, A));
   ps.push(box(0.32, 0.12, 0.44, -0.18, -0.44, 0.04, D, 0.04));
-  if (c.stripes) for (const y of [0.38, -0.32]) for (const x of [0.305, -0.305]) ps.push(box(0.025, 0.075, 0.9, x, y, -0.04, A));
+  if (style === 'stripes') {
+    for (const y of [0.38, -0.32]) for (const x of [0.305, -0.305]) ps.push(box(0.025, 0.075, 0.9, x, y, -0.04, A));
+  } else if (style === 'vintage') {
+    // Classic vertical leather channels + stitched horizontal bands
+    for (const x of [0.305, -0.305]) {
+      for (const z of [-0.26, 0, 0.26]) ps.push(box(0.025, 0.92, 0.05, x, 0.03, z - 0.04, G));
+      for (const y of [0.32, 0.04, -0.24]) ps.push(box(0.028, 0.045, 0.88, x, y, -0.04, A));
+    }
+  } else if (style === 'chevron') {
+    // Stepped V-chevron NHL graphic across the pad face
+    for (const x of [0.305, -0.305]) {
+      ps.push(box(0.028, 0.08, 0.26, x, 0.26, -0.04, A));
+      ps.push(box(0.028, 0.08, 0.28, x, 0.32, -0.26, A));
+      ps.push(box(0.028, 0.08, 0.28, x, 0.32, 0.18, A));
+      ps.push(box(0.028, 0.07, 0.24, x, -0.18, -0.04, G));
+      ps.push(box(0.028, 0.07, 0.26, x, -0.12, -0.26, G));
+      ps.push(box(0.028, 0.07, 0.26, x, -0.12, 0.18, G));
+    }
+  } else if (style === 'split') {
+    // Bold two-tone vertical split face with crisp trim seam
+    for (const x of [0.305, -0.305]) {
+      ps.push(box(0.028, 0.98, 0.42, x, 0.04, 0.2, A));
+      ps.push(box(0.03, 0.98, 0.06, x, 0.04, -0.02, G));
+    }
+  }
   return ps;
 }
 /** The same pad lying on its side (butterfly): length along the lateral axis, face still toward +X. */
@@ -146,8 +174,27 @@ const torso = ({ jersey: J, trim: G, accent: A }: GearColors): Piece[] => [
   capsule(0.16, 0.3, 0, 0.3, -0.45, G, 1, 1), capsule(0.16, 0.3, 0, 0.3, 0.45, G, 1, 1),
   box(0.84, 0.2, 0.7, 0, -0.42, 0, A, 0.06),
 ];
-function head({ mask, accent: A, dark: D }: GearColors): Piece[] {
+function head({ mask, trim: G, accent: A, dark: D, maskStyle = 'solid' }: GearColors): Piece[] {
   const ps: Piece[] = [ball(0.5, -0.02, 0.05, 0, mask, 0.9, 1, 0.9), box(0.1, 0.5, 0.2, 0, 0.4, 0, A)];
+  if (maskStyle === 'stripes') {
+    for (const z of [-0.16, 0.16]) ps.push(box(0.54, 0.14, 0.07, -0.02, 0.46, z, A));
+    for (const z of [-0.42, 0.42]) ps.push(box(0.42, 0.08, 0.05, 0.02, 0.12, z, G));
+  } else if (maskStyle === 'flames') {
+    for (const z of [-0.41, 0.41]) {
+      ps.push(box(0.46, 0.11, 0.06, 0.04, 0.18, z, A));
+      ps.push(box(0.36, 0.08, 0.06, -0.04, 0.04, z, G));
+      ps.push(box(0.3, 0.09, 0.06, 0.08, -0.12, z, A));
+    }
+  } else if (maskStyle === 'bolts') {
+    for (const z of [-0.41, 0.41]) {
+      ps.push(box(0.28, 0.09, 0.06, 0.14, 0.22, z, A));
+      ps.push(box(0.28, 0.09, 0.06, -0.04, 0.08, z, G));
+      ps.push(box(0.28, 0.09, 0.06, 0.08, -0.08, z, A));
+    }
+  } else if (maskStyle === 'vintage') {
+    ps.push(box(0.52, 0.07, 0.56, 0.05, -0.26, 0, A));
+    for (const z of [-0.26, 0, 0.26]) ps.push(box(0.08, 0.08, 0.08, 0.26, 0.36, z, D));
+  }
   // Cage bars across the face (front = +X).
   for (const y of [-0.15, 0.05, 0.25]) ps.push(box(0.1, 0.09, 0.9, 0.52, y, 0, D));
   for (const z of [-0.3, 0, 0.3]) ps.push(box(0.1, 0.75, 0.09, 0.54, 0.05, z, D));

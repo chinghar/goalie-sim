@@ -27,6 +27,7 @@ const SCENARIO_LABEL: Record<string, string> = {
   standardZone: 'Zone attack', twoOnOne: '2-on-1 rush', threeOnTwo: '3-on-2 rush', breakaway: 'Breakaway',
   crossCrease: 'Cross-crease', pointShot: 'Point shot', reboundScramble: 'Rebound scramble',
   deflectedShot: 'Deflection play', wraparound: 'Wraparound', sustainedPressure: 'Sustained cycle',
+  powerPlay5v4: '5v4 Power play', emptyNet6v5: '6v5 Empty net',
 };
 
 export function ResultPanel() {
@@ -67,13 +68,15 @@ export function ResultPanel() {
     result.blockedByDefender ? 'blocked by D' : '',
     MOTION[result.puckMotion],
   ].filter(Boolean).join(', ');
-  const contactSummary = result.contactPart
-    ? [
-        result.saveKind ? SAVE_LABEL[result.saveKind] : '',
-        result.covered ? 'Covered (whistle)' : result.clearedByDefender ? 'Cleared by D' : result.controlled ? `Caught in ${PART[result.contactPart]}` : result.rebound ? `Rebound off ${PART[result.contactPart]} (${Math.round(result.reboundMph)} mph)` : '',
-        result.reboundShots > 0 ? `${result.reboundShots} rebound ${result.reboundShots === 1 ? 'shot' : 'shots'}` : '',
-      ].filter(Boolean).join(', ')
-    : '';
+  const contactSummary = result.poked
+    ? 'Poke check strip'
+    : result.contactPart
+      ? [
+          result.saveKind ? SAVE_LABEL[result.saveKind] : '',
+          result.covered ? 'Covered (whistle)' : result.clearedByDefender ? 'Cleared by D' : result.controlled ? `Caught in ${PART[result.contactPart]}` : result.rebound ? `Rebound off ${PART[result.contactPart]} (${Math.round(result.reboundMph)} mph)` : '',
+          result.reboundShots > 0 ? `${result.reboundShots} rebound ${result.reboundShots === 1 ? 'shot' : 'shots'}` : '',
+        ].filter(Boolean).join(', ')
+      : '';
   return (
     <div className={`${touch ? css.resultTop : css.result} ${accentClass}`} data-testid="result">
       <div className={css.resultHead}>

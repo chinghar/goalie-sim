@@ -1,5 +1,5 @@
 // Accessibility settings and rebindable controls. No browser APIs.
-export type KeyAction = 'left' | 'right' | 'out' | 'in' | 'tpush' | 'butterfly' | 'postL' | 'postR' | 'lookDown' | 'stand' | 'cover' | 'replay' | 'next' | 'cam1' | 'cam2' | 'cam3' | 'cam4';
+export type KeyAction = 'left' | 'right' | 'out' | 'in' | 'tpush' | 'butterfly' | 'postL' | 'postR' | 'lookDown' | 'stand' | 'cover' | 'poke' | 'replay' | 'next' | 'cam1' | 'cam2' | 'cam3' | 'cam4';
 export type PadAction = 'butterfly' | 'tpush' | 'postL' | 'postR' | 'lookDown' | 'stand' | 'cover' | 'replay' | 'next';
 /** KeyboardEvent.code values. */
 export type KeyBindings = Record<KeyAction, string[]>;
@@ -19,7 +19,7 @@ export interface A11y {
 
 export const DEFAULT_KEYS: KeyBindings = {
   left: ['KeyA'], right: ['KeyD'], out: ['KeyW'], in: ['KeyS'], tpush: ['ShiftLeft', 'ShiftRight'], butterfly: ['Space'],
-  postL: ['KeyQ'], postR: ['KeyE'], lookDown: ['KeyF'], stand: ['KeyC'], cover: ['KeyG'], replay: ['KeyR'], next: ['KeyN'],
+  postL: ['KeyQ'], postR: ['KeyE'], lookDown: ['KeyF'], stand: ['KeyC'], cover: ['KeyG'], poke: ['KeyX'], replay: ['KeyR'], next: ['KeyN'],
   cam1: ['Digit1'], cam2: ['Digit2'], cam3: ['Digit3'], cam4: ['Digit4'],
 };
 export const DEFAULT_PAD: PadBindings = {
@@ -33,7 +33,7 @@ const PAD_ACTIONS = Object.keys(DEFAULT_PAD) as PadAction[];
 
 export const ACTION_LABEL: Record<KeyAction, string> = {
   left: 'Shuffle left', right: 'Shuffle right', out: 'Come out', in: 'Go back', tpush: 'T-push', butterfly: 'Butterfly',
-  postL: 'Left post seal', postR: 'Right post seal', lookDown: 'Look down', stand: 'Stand up', cover: 'Glove / Cover', replay: 'Replay', next: 'Next shot',
+  postL: 'Left post seal', postR: 'Right post seal', lookDown: 'Look down', stand: 'Stand up', cover: 'Glove / Cover', poke: 'Poke check', replay: 'Replay', next: 'Next shot',
   cam1: 'Replay camera 1', cam2: 'Replay camera 2', cam3: 'Replay camera 3', cam4: 'Replay camera 4',
 };
 

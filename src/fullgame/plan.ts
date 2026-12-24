@@ -37,7 +37,7 @@ const KIND_POSSESSION: Partial<Record<Kind, PossessionScenario>> = {
   crossIce: 'crossCrease',
   wraparound: 'wraparound',
   scramble: 'reboundScramble',
-  powerPlay: 'sustainedPressure',
+  powerPlay: 'powerPlay5v4',
 };
 
 const FULL_GAME_5V5_POOL: Record<'point' | 'slot' | 'oneTimer', readonly PossessionScenario[]> = {
@@ -108,7 +108,16 @@ export function planGame(seed: number, level: Level, difficulty: Difficulty): Ga
     }
     kinds.push(kind);
     const shotSeed = u32(seeds);
-    return { k, period: periodOf(t), t, pp, scenario: scenarioFor(kind, traffic, level, difficulty, shotSeed), seed: shotSeed };
+    const period = periodOf(t);
+    const baseScen = scenarioFor(kind, traffic, level, difficulty, shotSeed);
+    // Late 3rd period empty-net pressure (final 2 minutes, non-PK, non-scripted play) for authentic NHL closing siege.
+    const lateEmptyNet = period === 3 && !pp && !baseScen.play && t >= 3 * G.periodS - 120 && k === times.length - 1;
+    const scenario: GameScenario = lateEmptyNet
+      ? { ...baseScen, ai5v5: true, possession: 'emptyNet6v5', traffic: 'screen' }
+      : pp && !baseScen.play
+        ? { ...baseScen, possession: 'powerPlay5v4' }
+        : baseScen;
+    return { k, period, t, pp, scenario, seed: shotSeed };
   });
 
   // Your team's goals: Poisson count (inverse transform), at whole seconds after the first shot, never on a shot.

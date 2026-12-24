@@ -30,7 +30,7 @@ export function Menu() {
     <div className={css.menu}>
       <h1 className={css.title}>Goalie Sim</h1>
       <p className={css.sub}>Read 5v5 attacks, track shots, and protect the crease.</p>
-      <button type="button" className={css.primary} onClick={() => { set({ activePlay: null }); nextShot(true); }}>
+      <button type="button" className={css.primary} onClick={() => { set({ activePlay: null, possessionLock: null }); nextShot(true); }}>
         Face a shot
       </button>
       {vrSupported && (
@@ -57,6 +57,12 @@ export function Menu() {
         <div className={css.sectionLabel}>Game modes</div>
         <div className={css.modeGrid}>
           <Suspense fallback={null}><GameMenu /></Suspense>
+          <button type="button" className={css.secondary} onClick={() => { set({ activePlay: null, possessionLock: 'powerPlay5v4' }); nextShot(true); }}>
+            5v4 Penalty kill
+          </button>
+          <button type="button" className={css.secondary} onClick={() => { set({ activePlay: null, possessionLock: 'emptyNet6v5' }); nextShot(true); }}>
+            6v5 Empty net
+          </button>
           <button type="button" className={css.secondary} onClick={() => set({ screen: 'shootout', panel: null })}>
             Daily Shootout
           </button>

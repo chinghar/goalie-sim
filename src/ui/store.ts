@@ -5,6 +5,7 @@ import { DEFAULT_CONFIG, SHOT_TYPES, type Difficulty, type Level, type PresetId,
 import type { Analysis } from '../sim/analysis';
 import { validatePlay, type Play } from '../sim/play';
 import type { ImportedShot } from './importShots';
+import type { PossessionScenario } from '../sim/possession';
 import type { ShotResult } from '../sim/sim';
 import type { Mode, Objective } from '../realgames/segment';
 import type { ModeId, SaveChoice } from './drills';
@@ -120,6 +121,8 @@ interface UIState {
   play: Play | null;
   /** Active custom play currently being faced from the Scenario creator (never persisted; cleared on menu / Free play). */
   activePlay: Play | null;
+  /** Locked possession scenario (e.g. 5v4 Penalty Kill or 6v5 Empty-Net mode; never persisted, cleared on menu). */
+  possessionLock: PossessionScenario | null;
   /** Seed for the next shot only (from a share link), or null. */
   seedOnce: number | null;
   /** A one-line message for the player (e.g. a broken share link), or null. */
@@ -203,6 +206,7 @@ export const useStore = create<UIState>()(
       trackPct: null,
       play: null,
       activePlay: null,
+      possessionLock: null,
       seedOnce: null,
       notice: null,
       imported: [],

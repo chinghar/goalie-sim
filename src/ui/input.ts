@@ -6,7 +6,7 @@ import { useStore, type CameraMode } from './store';
 
 const BIT: Partial<Record<KeyAction, number>> = {
   left: KEY.LEFT, right: KEY.RIGHT, out: KEY.OUT, in: KEY.IN, tpush: KEY.TPUSH, butterfly: KEY.BUTTERFLY,
-  postL: KEY.POST_L, postR: KEY.POST_R, lookDown: KEY.LOOK_DOWN, cover: KEY.COVER,
+  postL: KEY.POST_L, postR: KEY.POST_R, lookDown: KEY.LOOK_DOWN, cover: KEY.COVER, poke: KEY.POKE,
 };
 const CAM: Partial<Record<KeyAction, CameraMode>> = { cam1: 'goalie', cam2: 'shooter', cam3: 'overhead', cam4: 'puck' };
 
@@ -67,13 +67,29 @@ export function attachInput(target: HTMLElement): () => void {
     session.aspect = r.width / r.height;
     session.pointerMoved = true;
   };
+  const pdown = (e: PointerEvent) => {
+    move(e);
+    if (e.button === 2 && useStore.getState().screen === 'play' && !useStore.getState().panel) {
+      session.keys |= KEY.POKE;
+    }
+  };
+  const pup = (e: PointerEvent) => {
+    if (e.button === 2) session.keys &= ~KEY.POKE;
+  };
+  const noCtx = (e: MouseEvent) => {
+    if (useStore.getState().screen === 'play' && !useStore.getState().panel) e.preventDefault();
+  };
   window.addEventListener('keydown', down);
   window.addEventListener('keyup', up);
   window.addEventListener('blur', blur);
   target.addEventListener('pointermove', move);
-  target.addEventListener('pointerdown', move);
+  target.addEventListener('pointerdown', pdown);
+  window.addEventListener('pointerup', pup);
+  target.addEventListener('contextmenu', noCtx);
   return () => {
-    target.removeEventListener('pointerdown', move);
+    target.removeEventListener('pointerdown', pdown);
+    window.removeEventListener('pointerup', pup);
+    target.removeEventListener('contextmenu', noCtx);
     window.removeEventListener('keydown', down);
     window.removeEventListener('keyup', up);
     window.removeEventListener('blur', blur);
