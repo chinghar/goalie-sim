@@ -17,7 +17,7 @@ function runShotWithG(
   const reactTicks = opts.reactMs === null ? 999999 : Math.round((opts.reactMs / 1000) * TICK_HZ);
   const inp: InputState = { keys: 0, aimLat: 0, aimH: 0 };
   let safety = 0;
-  while (sim.phase !== 'done' && safety++ < 2400) {
+  while (sim.phase !== 'done' && safety++ < 3200) {
     const g = sim.goalie, pk = sim.puck, t = sim.tick;
     let keys = 0;
     if (opts.position) {

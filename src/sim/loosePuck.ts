@@ -57,6 +57,10 @@ export interface LoosePuckState {
   airbornePeakZ: number;
   /** Consecutive ticks the puck has stayed settled near the ice (z <= 0.32 && |vz| <= 2.2). */
   settledTicks: number;
+  /** Intended receiver index while a rebound pass is sliding across the ice (-1 if none). */
+  passTarget: number;
+  /** Tick until which passTarget is prioritized as primary attacker pursuer. */
+  passUntil: number;
 }
 
 const GX = RINK.goalLineX; // 89
@@ -71,6 +75,97 @@ const velTmp = new Float64Array(3);
 function dist(ax: number, ay: number, bx: number, by: number): number {
   const dx = ax - bx, dy = ay - by;
   return Math.sqrt(dx * dx + dy * dy);
+}
+
+/** Minimum distance from point (px, py) to segment (ax, ay)-(bx, by). */
+function segDist(px: number, py: number, ax: number, ay: number, bx: number, by: number): number {
+  const dx = bx - ax, dy = by - ay;
+  const l2 = dx * dx + dy * dy;
+  if (l2 < 1e-6) return dist(px, py, ax, ay);
+  const u = clamp(((px - ax) * dx + (py - ay) * dy) / l2, 0, 1);
+  return dist(px, py, ax + dx * u, ay + dy * u);
+}
+
+/** True when (px, py) has a realistic shooting angle & unblocked lane to the net. */
+function isGoodShootingSpot(px: number, py: number, cp: CompiledPlay, pos: Float64Array): boolean {
+  const dx = GX - px;
+  const dy = -py;
+  if (dx <= 1.2) return false; // behind or right on the goal line
+  const dNet = Math.sqrt(dx * dx + dy * dy);
+  if (dNet < 1e-4) return false;
+  const cosAngle = dx / dNet;
+  const absY = py < 0 ? -py : py;
+
+  // Immediate crease / low-slot rebound: shoots unless a defender is directly smothering the lane.
+  if (dNet <= 13.5 && cosAngle >= 0.45) {
+    for (let j = 0; j < cp.n; j++) {
+      if (cp.teams[j] !== 'def') continue;
+      const o = j * 4;
+      if (pos[o]! > px && pos[o]! < GX && segDist(pos[o]!, pos[o + 1]!, px, py, GX, 0) < 1.35) return false;
+    }
+    return true;
+  }
+
+  // Mid / high slot: requires reasonable angle (<= ~52°), off the boards, and an open shooting lane.
+  if (dNet > 34 || cosAngle < 0.62 || absY > 19) return false;
+  for (let j = 0; j < cp.n; j++) {
+    if (cp.teams[j] !== 'def') continue;
+    const o = j * 4;
+    if (pos[o]! > px && pos[o]! < GX && segDist(pos[o]!, pos[o + 1]!, px, py, GX, 0) < 1.9) return false;
+  }
+  return true;
+}
+
+/** Pick the best open attacking teammate to pass to when outside a good shooting angle/lane. */
+function pickPassTarget(passer: number, px: number, py: number, cp: CompiledPlay, pos: Float64Array): number {
+  const pdx = GX - px, pdy = -py;
+  const pdNet = Math.sqrt(pdx * pdx + pdy * pdy) || 1;
+  const passerCos = pdx > 0 ? pdx / pdNet : -0.2;
+
+  let best = -1;
+  let bestScore = 2.0;
+  for (let j = 0; j < cp.n; j++) {
+    if (j === passer || cp.teams[j] !== 'att') continue;
+    const jo = j * 4;
+    const tx = pos[jo]!, ty = pos[jo + 1]!;
+    const dPass = dist(px, py, tx, ty);
+    if (dPass < 5.0 || dPass > 58) continue;
+
+    // Check passing-lane clearance and receiver openness against all defenders.
+    let laneClear = 99;
+    let nearestDef = 99;
+    for (let d = 0; d < cp.n; d++) {
+      if (cp.teams[d] !== 'def') continue;
+      const doff = d * 4;
+      const lx = pos[doff]!, ly = pos[doff + 1]!;
+      const sd = segDist(lx, ly, px, py, tx, ty);
+      if (sd < laneClear) laneClear = sd;
+      const dd = dist(tx, ty, lx, ly);
+      if (dd < nearestDef) nearestDef = dd;
+    }
+    if (laneClear < 2.0) continue; // lane directly blocked
+
+    const rdx = GX - tx, rdy = -ty;
+    const rdNet = Math.sqrt(rdx * rdx + rdy * rdy) || 1;
+    const recvCos = rdx > 0 ? rdx / rdNet : -0.2;
+    const absTy = ty < 0 ? -ty : ty;
+
+    let score = (recvCos - passerCos) * 18;
+    // Strong bonus for open slot / backdoor one-timer teammates.
+    if (rdx > 4 && rdx < 28 && absTy < 16) {
+      score += 10;
+      if (ty * py < 0) score += 4; // cross-ice / weak-side one-timer
+    } else if (rdx >= 26 && rdx < 58 && absTy < 28) {
+      // Point / high-slot outlet release valve when forwards are covered.
+      score += 4.5;
+    }
+    score += Math.min(10, nearestDef) * 0.9 + Math.min(8, laneClear) * 0.7;
+    if (score > bestScore) {
+      bestScore = score;
+      best = j;
+    }
+  }
+  return best;
 }
 
 export function createLoosePuckState(cp: CompiledPlay, initVel: Float64Array | null): LoosePuckState {
@@ -104,6 +199,8 @@ export function createLoosePuckState(cp: CompiledPlay, initVel: Float64Array | n
     roleSwitches: 0,
     airbornePeakZ: 0,
     settledTicks: 0,
+    passTarget: -1,
+    passUntil: -1,
   };
 }
 
@@ -339,7 +436,7 @@ function computeTargets(cp: CompiledPlay, pos: Float64Array, st: LoosePuckState)
 }
 
 export interface LoosePuckStepOutcome {
-  action: 'none' | 'reboundShot' | 'defenderClear';
+  action: 'none' | 'reboundShot' | 'reboundPass' | 'defenderClear';
   actor: number;
 }
 
@@ -360,7 +457,13 @@ export function stepLoosePuck(
   blockedByDefender: boolean,
 ): LoosePuckStepOutcome {
   const P = cfg.play;
+  if (st.passTarget >= 0 && t > st.passUntil) st.passTarget = -1;
   updateRoles(cp, pos, pk, st, t, blockedByDefender);
+  if (st.passTarget >= 0 && st.passTarget < cp.n && cp.teams[st.passTarget] === 'att') {
+    // Keep the intended pass receiver actively skating into the incoming pass.
+    st.primaryAtt = st.passTarget;
+    st.roles[st.passTarget] = 'primaryPursuer';
+  }
   computeTargets(cp, pos, st);
 
   const n = cp.n;
@@ -500,25 +603,68 @@ export function stepLoosePuck(
   const requiredSettle = st.airbornePeakZ > 2.0 ? 64 : st.airbornePeakZ > 0.75 ? 36 : 8;
   const canShootSettled = settledOnIce && st.settledTicks >= requiredSettle;
 
-  // Attackers (primary / secondary pursuers first) shoot loose rebounds when the play allows rebound follow-ups.
+  // Attackers (primary / secondary pursuers first) evaluate shoot vs. pass on settled loose pucks.
   const hasRebounders = cp.rebound.some(Boolean);
-  if (hasRebounders && canShootSettled && pk.x < GX - 0.5) {
+  if (hasRebounders && canShootSettled) {
     for (let i = 0; i < n; i++) {
       if (cp.teams[i] !== 'att' || t < st.cooldown[i]!) continue;
       const role = st.roles[i]!;
       const reach = role === 'primaryPursuer' || role === 'secondaryPursuer' ? P.reach : P.reach * 0.72;
       const o = i * 4;
       if (dist(pk.x, pk.y, pos[o]!, pos[o + 1]!) < reach) {
-        // Freshly settled pop-ups produce hurried, less surgical shots than clean flat crease rebounds.
-        const hurried = st.airbornePeakZ > 1.5;
-        const cornerInset = hurried ? 1.15 : 0.42;
+        const goodSpot = isGoodShootingSpot(pk.x, pk.y, cp, pos);
+        if (!goodSpot) {
+          const target = pickPassTarget(i, pk.x, pk.y, cp, pos);
+          if (target >= 0) {
+            const to = target * 4;
+            const dPass = dist(pk.x, pk.y, pos[to]!, pos[to + 1]!);
+            const passFps = clamp(24 + dPass * 0.55, 32, 46) * MPH_TO_FPS;
+            const leadS = Math.min(0.4, dPass / passFps);
+            let tx = pos[to]! + st.vx[target]! * leadS;
+            let ty = pos[to + 1]! + st.vy[target]! * leadS;
+            if (clampPointToRink(tx, ty, SKATER_WALL_MARGIN, wallTmp)) { tx = wallTmp[0]!; ty = wallTmp[1]!; }
+            const pdx = tx - pk.x, pdy = ty - pk.y;
+            const plen = Math.sqrt(pdx * pdx + pdy * pdy) || 1;
+            pk.z = PUCK_REST_Z;
+            pk.onIce = true;
+            launchPuck(pk, (pdx / plen) * passFps, (pdy / plen) * passFps, 0);
+            st.cooldown[i] = t + Math.round(0.65 * TICK_HZ);
+            st.passTarget = target;
+            st.passUntil = t + Math.round(0.95 * TICK_HZ);
+            st.primaryAtt = target;
+            st.commitUntil = t + Math.round(0.45 * TICK_HZ);
+            st.airbornePeakZ = 0;
+            st.settledTicks = 10; // flat ice pass is immediately playable for a one-timer on arrival
+            return { action: 'reboundPass', actor: i };
+          }
+          // Behind the goal line with no open teammate: cycle out toward the half-wall/slot rather than shooting into the back of the net.
+          if (pk.x >= GX - 1.2) {
+            const outX = GX - 10, outY = pk.y >= 0 ? 14 : -14;
+            const pdx = outX - pk.x, pdy = outY - pk.y;
+            const plen = Math.sqrt(pdx * pdx + pdy * pdy) || 1;
+            const cycFps = 28 * MPH_TO_FPS;
+            pk.z = PUCK_REST_Z;
+            pk.onIce = true;
+            launchPuck(pk, (pdx / plen) * cycFps, (pdy / plen) * cycFps, 0);
+            st.cooldown[i] = t + Math.round(0.65 * TICK_HZ);
+            st.airbornePeakZ = 0;
+            st.settledTicks = 10;
+            return { action: 'reboundPass', actor: i };
+          }
+        }
+
+        // Good crease/slot rebound (or fallback hurried low-percentage shot when no pass option exists).
+        const hurried = st.airbornePeakZ > 1.5 || !goodSpot;
+        const cornerInset = !goodSpot ? 1.35 : hurried ? 1.15 : 0.42;
         const ty = goalieY > 0 ? -(NET.halfWidth - cornerInset) : NET.halfWidth - cornerInset;
-        const tz = hurried ? (goalieDown ? 1.25 : 0.45) : (goalieDown ? 1.85 : 0.35);
-        const shotSpeed = P.reboundShotMph * (hurried ? 0.82 : 1.0) * MPH_TO_FPS;
+        const tz = !goodSpot ? 0.42 : hurried ? (goalieDown ? 1.25 : 0.45) : (goalieDown ? 1.85 : 0.35);
+        const speedMul = !goodSpot ? 0.78 : hurried ? 0.82 : 1.0;
+        const shotSpeed = P.reboundShotMph * speedMul * MPH_TO_FPS;
         redirectVelocity(cfg, pk.x, pk.y, PUCK_REST_Z, shotSpeed, ty, tz, velTmp);
         pk.z = PUCK_REST_Z;
         launchPuck(pk, velTmp[0]!, velTmp[1]!, velTmp[2]!);
         st.cooldown[i] = t + cdTicks;
+        st.passTarget = -1;
         st.airbornePeakZ = 0;
         st.settledTicks = 0;
         return { action: 'reboundShot', actor: i };
