@@ -6,8 +6,53 @@ import { RINK } from '../../sim/config';
 import { MAX_SKATERS, S_SHOOTER, S_SKATERS, SKATER_FIELDS } from '../../sim/snapshot';
 import { session } from '../../ui/session';
 import { LOOK } from '../look';
+import { fbmTile } from '../materials';
 import { roundedRect } from '../Rink';
 import { wearStrokes } from './iceWear';
+
+/** Build a tileable tangent-space micro-crystalline ice normal map for grazing-angle overhead light shimmer. */
+function makeIceNormalMap(): THREE.CanvasTexture | null {
+  if (typeof document === 'undefined') return null;
+  const S = 128;
+  const h = new Float32Array(S * S);
+  for (let y = 0; y < S; y++) {
+    const v = y / S;
+    for (let x = 0; x < S; x++) {
+      const u = x / S;
+      // Fine crystalline frost fBM + subtle longitudinal Zamboni resurfacing shimmer streaks.
+      const crystal = fbmTile(u, v, 8, 71) * 0.72;
+      const lane = fbmTile(u * 0.5, v * 2.0, 6, 97) * 0.28;
+      h[y * S + x] = crystal + lane;
+    }
+  }
+  const c = document.createElement('canvas');
+  c.width = S; c.height = S;
+  const ctx = c.getContext('2d');
+  if (!ctx) return null;
+  const img = ctx.createImageData(S, S);
+  const d = img.data;
+  const str = 1.65;
+  for (let y = 0; y < S; y++) {
+    const ym = (y - 1 + S) % S, yp = (y + 1) % S;
+    for (let x = 0; x < S; x++) {
+      const xm = (x - 1 + S) % S, xp = (x + 1) % S;
+      const dx = (h[y * S + xp]! - h[y * S + xm]!) * str;
+      const dy = (h[yp * S + x]! - h[ym * S + x]!) * str;
+      const inv = 1 / Math.sqrt(dx * dx + dy * dy + 1);
+      const p = (y * S + x) * 4;
+      d[p] = Math.round((-dx * inv * 0.5 + 0.5) * 255);
+      d[p + 1] = Math.round((-dy * inv * 0.5 + 0.5) * 255);
+      d[p + 2] = Math.round((inv * 0.5 + 0.5) * 255);
+      d[p + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(14, 6);
+  tex.anisotropy = 4;
+  return tex;
+}
 
 /**
  * Glossy NHL ice surface with varying roughness map (fresh outer ice vs. scuffed crease/slot),
@@ -81,17 +126,24 @@ export function Ice({ quality, wearScale = 1 }: { quality: 'medium' | 'high'; we
 
     const roughMap = new THREE.CanvasTexture(rCanvas);
     roughMap.anisotropy = 4;
+    const iceNormal = makeIceNormalMap();
 
     const material = new THREE.MeshPhysicalMaterial({
       map,
       roughnessMap: roughMap,
-      bumpMap: roughMap,
-      bumpScale: 0.011,
+      normalMap: iceNormal ?? undefined,
+      normalScale: new THREE.Vector2(0.18, 0.18),
+      clearcoatNormalMap: iceNormal ?? undefined,
+      clearcoatNormalScale: new THREE.Vector2(0.12, 0.12),
       color: '#eaf2f9',
-      roughness: 0.92,
+      roughness: 0.90,
       metalness: 0.03,
-      clearcoat: 0.64,
-      clearcoatRoughness: 0.11,
+      ior: 1.31, // physical index of refraction of frozen water ice
+      clearcoat: 0.88,
+      clearcoatRoughness: 0.08,
+      sheen: 0.22,
+      sheenRoughness: 0.35,
+      sheenColor: new THREE.Color('#b8e0ff'), // cool frozen-ice subsurface depth sheen
       transparent: quality === 'high',
       opacity: quality === 'high' ? L.reflectorOpacity : 1,
     });
@@ -102,13 +154,14 @@ export function Ice({ quality, wearScale = 1 }: { quality: 'medium' | 'high'; we
     // Track last skater positions for dynamic skate-blade carve accumulation (zero allocations).
     const prevPos = new Float32Array((MAX_SKATERS + 1) * 2);
     prevPos.fill(1e9);
-    return { geometry, map, roughMap, material, reflector, ctx: c, k, hl, hw, prevPos, frame: 0 };
+    return { geometry, map, roughMap, iceNormal, material, reflector, ctx: c, k, hl, hw, prevPos, frame: 0 };
   }, [quality, L, wearScale]);
 
   useEffect(() => () => {
     parts.geometry.dispose();
     parts.map.dispose();
     parts.roughMap.dispose();
+    parts.iceNormal?.dispose();
     parts.material.dispose();
     parts.reflector?.dispose();
   }, [parts]);

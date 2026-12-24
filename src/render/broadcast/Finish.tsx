@@ -43,6 +43,15 @@ const GradeShader = {
           c = (s / 17.0) * (1.0 - k * uEdge.y);
         }
       }
+      // Selective HDR emissive bloom (only pixels > 1.05 linear luminance — LED pods, jumbotron, goal lamp — never white ice).
+      vec3 bloom = vec3(0.0);
+      vec2 br = uTexel * 4.5;
+      for (int i = 0; i < 8; i++) {
+        float a = float(i) * 0.7853982;
+        vec3 s1 = texture2D(tDiffuse, vUv + br * vec2(cos(a), sin(a))).rgb;
+        bloom += max(s1 - vec3(1.05), vec3(0.0));
+      }
+      c += (bloom / 8.0) * 0.28;
       c *= uWhites;
       c = max((c - 0.18) * uContrast + 0.18, 0.0);
       c = mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), c, uSaturation);

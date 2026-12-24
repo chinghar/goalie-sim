@@ -31,7 +31,11 @@ export default function BroadcastStage({ quality, arena }: { quality: 'medium' |
       roof: { g: roofGeometry(a), m: new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }) },
       glass: {
         g: glassGeometry(),
-        m: new THREE.MeshStandardMaterial({ color: a.glass, transparent: true, opacity: a.glassOpacity, roughness: 0.05, metalness: 0.2, depthWrite: false, side: THREE.DoubleSide }),
+        m: new THREE.MeshPhysicalMaterial({
+          color: a.glass, transparent: true, opacity: a.glassOpacity,
+          roughness: 0.04, metalness: 0.08, ior: 1.5, reflectivity: 0.85,
+          clearcoat: 0.9, clearcoatRoughness: 0.06, depthWrite: false, side: THREE.DoubleSide,
+        }),
       },
       net: {
         g: nettingGeometry(),
@@ -134,8 +138,8 @@ export default function BroadcastStage({ quality, arena }: { quality: 'medium' |
     if (!ctx) return null;
     // Soft vertical fade from overhead fixture down toward the ice so cones have zero hard edges.
     const g = ctx.createLinearGradient(0, 0, 0, 128);
-    g.addColorStop(0, 'rgba(205, 232, 255, 0.45)');
-    g.addColorStop(0.35, 'rgba(205, 232, 255, 0.16)');
+    g.addColorStop(0, 'rgba(205, 232, 255, 0.42)');
+    g.addColorStop(0.35, 'rgba(205, 232, 255, 0.14)');
     g.addColorStop(1, 'rgba(205, 232, 255, 0)');
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, 64, 128);
@@ -144,7 +148,25 @@ export default function BroadcastStage({ quality, arena }: { quality: 'medium' |
     return tex;
   }, []);
 
-  useEffect(() => () => { beamTex?.dispose(); }, [beamTex]);
+  // Soft board-to-ice contact ambient occlusion strip so dasher boards sit grounded on the ice.
+  const boardAoTex = useMemo(() => {
+    if (typeof document === 'undefined') return null;
+    const c = document.createElement('canvas');
+    c.width = 16; c.height = 64;
+    const ctx = c.getContext('2d');
+    if (!ctx) return null;
+    const g = ctx.createLinearGradient(0, 0, 0, 64);
+    g.addColorStop(0, 'rgba(6, 14, 24, 0.38)');
+    g.addColorStop(0.45, 'rgba(6, 14, 24, 0.14)');
+    g.addColorStop(1, 'rgba(6, 14, 24, 0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 16, 64);
+    const tex = new THREE.CanvasTexture(c);
+    tex.needsUpdate = true;
+    return tex;
+  }, []);
+
+  useEffect(() => () => { beamTex?.dispose(); boardAoTex?.dispose(); }, [beamTex, boardAoTex]);
 
   return (
     <>
@@ -157,13 +179,24 @@ export default function BroadcastStage({ quality, arena }: { quality: 'medium' |
       <Ice quality={quality} wearScale={p.wearScale} />
       <SkaterShadows />
       <SkateSpray />
-      {/* Subtle soft-faded volumetric arena haze descending from overhead LED banks. */}
+      {/* Subtle soft-faded volumetric arena light shafts descending from overhead LED pods. */}
       {arena !== 'practice' && beamTex && (
         <group>
-          {[-25, 25, 60].map((bx) => (
+          {[-60, -25, 10, 45, 72].map((bx) => (
             <mesh key={bx} position={[bx, 25, 0]} renderOrder={3}>
-              <coneGeometry args={[34, 46, 20, 1, true]} />
-              <meshBasicMaterial map={beamTex} color="#cde6ff" transparent opacity={0.055} depthWrite={false} side={THREE.DoubleSide} blending={THREE.AdditiveBlending} />
+              <coneGeometry args={[30, 46, 20, 1, true]} />
+              <meshBasicMaterial map={beamTex} color="#cde6ff" transparent opacity={0.042} depthWrite={false} side={THREE.DoubleSide} blending={THREE.AdditiveBlending} />
+            </mesh>
+          ))}
+        </group>
+      )}
+      {/* Grounded board-to-ice contact ambient occlusion along both side dasher walls. */}
+      {boardAoTex && (
+        <group>
+          {[-1, 1].map((sz) => (
+            <mesh key={`ao${sz}`} position={[0, 0.014, sz * 40.9]} rotation-x={-Math.PI / 2} rotation-z={sz === 1 ? Math.PI : 0} renderOrder={2}>
+              <planeGeometry args={[144, 3.2]} />
+              <meshBasicMaterial map={boardAoTex} transparent depthWrite={false} />
             </mesh>
           ))}
         </group>
@@ -190,7 +223,7 @@ export default function BroadcastStage({ quality, arena }: { quality: 'medium' |
           {([[8.72, 0, Math.PI / 2], [-8.72, 0, -Math.PI / 2], [0, 8.72, 0], [0, -8.72, Math.PI]] as const).map(([x, z, ry], i) => (
             <mesh key={`jb${i}`} position={[x, 0, z]} rotation-y={ry}>
               <planeGeometry args={[13.4, 4.7]} />
-              <meshBasicMaterial map={broadcastTex.jumbotron} toneMapped={false} />
+              <meshStandardMaterial map={broadcastTex.jumbotron} emissiveMap={broadcastTex.jumbotron} emissive="#ffffff" emissiveIntensity={1.35} roughness={0.25} />
             </mesh>
           ))}
         </group>

@@ -9,16 +9,41 @@ import { skateSprayBuffer, SPRAY_FIELDS, SPRAY_SLOTS } from '../skateController'
 
 const POOL = 72;
 
+function makeSnowPuffTexture(): THREE.CanvasTexture | null {
+  if (typeof document === 'undefined') return null;
+  const c = document.createElement('canvas');
+  c.width = 32; c.height = 32;
+  const ctx = c.getContext('2d');
+  if (!ctx) return null;
+  const g = ctx.createRadialGradient(16, 16, 2, 16, 16, 15);
+  g.addColorStop(0, 'rgba(245, 252, 255, 0.95)');
+  g.addColorStop(0.5, 'rgba(225, 242, 255, 0.55)');
+  g.addColorStop(1, 'rgba(215, 236, 255, 0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 32, 32);
+  const tex = new THREE.CanvasTexture(c);
+  tex.needsUpdate = true;
+  return tex;
+}
+
 /**
- * Single-draw-call instanced snow/ice spray driven directly by the unified SkateController's
+ * Single-draw-call instanced soft snow-puff spray driven directly by the unified SkateController's
  * braking, hockey-stop, sharp carving edge angle, and explosive first-stride telemetry.
  * Never emits during normal cruising/gliding; zero per-frame allocations; respects reduced motion.
  */
 export function SkateSpray() {
   const st = useMemo(() => {
-    // Low-poly diamond ice-crystal flake (reads much more organically than cubes).
-    const geo = new THREE.OctahedronGeometry(0.068, 0);
-    const mat = new THREE.MeshBasicMaterial({ color: '#eef7ff', transparent: true, opacity: 0.74, depthWrite: false });
+    // Soft radial snow-puff billboard quad (reads like powdery ice shavings instead of hard polyhedra).
+    const geo = new THREE.PlaneGeometry(0.24, 0.24);
+    const tex = makeSnowPuffTexture();
+    const mat = new THREE.MeshBasicMaterial({
+      map: tex ?? undefined,
+      color: '#f2f9ff',
+      transparent: true,
+      opacity: 0.82,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
     const mesh = new THREE.InstancedMesh(geo, mat, POOL);
     mesh.frustumCulled = false;
 
@@ -29,14 +54,14 @@ export function SkateSpray() {
     const cooldown = new Float32Array(SPRAY_SLOTS);
 
     return {
-      geo, mat, mesh, px, py, pz, vx, vy, vz, life, maxLife, size, cooldown,
+      geo, tex, mat, mesh, px, py, pz, vx, vy, vz, life, maxLife, size, cooldown,
       head: 0, dummy: new THREE.Object3D(), tmp: new THREE.Vector3(),
     };
   }, []);
 
-  useEffect(() => () => { st.mesh.dispose(); st.geo.dispose(); st.mat.dispose(); }, [st]);
+  useEffect(() => () => { st.mesh.dispose(); st.geo.dispose(); st.mat.dispose(); st.tex?.dispose(); }, [st]);
 
-  useFrame((_, dt) => {
+  useFrame((state, dt) => {
     const { mesh, px, py, pz, vx, vy, vz, life, maxLife, size, cooldown, dummy, tmp } = st;
     const reduced = prefersReducedMotion();
     const stepDt = Math.min(dt, 0.05);
@@ -98,8 +123,8 @@ export function SkateSpray() {
           vy[i] -= 13.5 * stepDt;
           const u = life[i] / maxLife[i];
           dummy.position.set(px[i], py[i], pz[i]);
-          dummy.rotation.set(u * 3.5 + i, u * 2.8, i * 0.7);
-          dummy.scale.setScalar(Math.max(0.01, u * size[i]));
+          dummy.quaternion.copy(state.camera.quaternion);
+          dummy.scale.setScalar(Math.max(0.01, (0.55 + (1 - u) * 0.85) * u * size[i]));
           dummy.updateMatrix();
           mesh.setMatrixAt(i, dummy.matrix);
           continue;

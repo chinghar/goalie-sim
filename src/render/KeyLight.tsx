@@ -13,7 +13,9 @@ export function KeyLight({ shadows, intensity = 1.8 }: { shadows: boolean; inten
     l.shadow.mapSize.set(2048, 2048);
     const c = l.shadow.camera;
     c.left = -40; c.right = 40; c.top = 40; c.bottom = -40; c.near = 10; c.far = 200;
-    l.shadow.bias = -0.0005;
+    l.shadow.bias = -0.0004;
+    l.shadow.normalBias = 0.04;
+    l.shadow.radius = 2.6;
     return l;
   }, [shadows, intensity]);
   return <primitive object={light} />;
