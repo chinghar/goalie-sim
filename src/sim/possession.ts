@@ -5,6 +5,7 @@
 // defensive lane coverage/interceptions, fakes, and shots into a CompiledPlay.
 import { DT, RINK, TICK_HZ, type Difficulty, type PresetId, type ShotType, type SimConfig } from './config';
 import { clamp, datan2, PI } from './math';
+import { clampPointToRink, SKATER_WALL_MARGIN } from './rinkBounds';
 import type { CompiledPlay, Team } from './play';
 import { nextFloat, pick, range, type Rng } from './rng';
 
@@ -87,6 +88,7 @@ const GX = RINK.goalLineX; // 89
 const BLUE_X = 25;
 const MAX_X = RINK.halfLength - 3.0; // 97
 const MAX_Y = RINK.halfWidth - 3.0; // 39.5
+const wallTmp = new Float64Array(4);
 
 function dist(ax: number, ay: number, bx: number, by: number): number {
   const dx = ax - bx, dy = ay - by;
@@ -921,6 +923,12 @@ export function compilePossession(
       const minX = scenario === 'breakaway' || scenario === 'twoOnOne' || scenario === 'threeOnTwo' ? 10 : BLUE_X + 2;
       a.x = clamp(a.x + a.vx * DT, minX, MAX_X);
       a.y = clamp(a.y + a.vy * DT, -MAX_Y, MAX_Y);
+      if (clampPointToRink(a.x, a.y, SKATER_WALL_MARGIN, wallTmp)) {
+        a.x = wallTmp[0]!;
+        a.y = wallTmp[1]!;
+        const vn = a.vx * wallTmp[2]! + a.vy * wallTmp[3]!;
+        if (vn < 0) { a.vx -= vn * wallTmp[2]!; a.vy -= vn * wallTmp[3]!; }
+      }
 
       const fx = i === carrier ? GX - a.x : pkX - a.x;
       const fy = i === carrier ? -a.y : pkY - a.y;
@@ -950,8 +958,10 @@ export function compilePossession(
           const nx = dx / d, ny = dy / d;
           a.x = clamp(a.x + nx * half, minXBound, MAX_X);
           a.y = clamp(a.y + ny * half, -MAX_Y, MAX_Y);
+          if (clampPointToRink(a.x, a.y, SKATER_WALL_MARGIN, wallTmp)) { a.x = wallTmp[0]!; a.y = wallTmp[1]!; }
           b.x = clamp(b.x - nx * half, minXBound, MAX_X);
           b.y = clamp(b.y - ny * half, -MAX_Y, MAX_Y);
+          if (clampPointToRink(b.x, b.y, SKATER_WALL_MARGIN, wallTmp)) { b.x = wallTmp[0]!; b.y = wallTmp[1]!; }
         }
       }
     }

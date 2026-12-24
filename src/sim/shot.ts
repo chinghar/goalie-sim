@@ -1,6 +1,8 @@
 import { compileAi5v5 } from './ai5v5';
 import { DT, MPH_TO_FPS, NET, PUCK, RINK, TICK_HZ, type PuckMotion, type ShotType, type SimConfig, type Traffic } from './config';
 import { clamp, datan2, dcos, dexp, dsin, PI, TWO_PI } from './math';
+import { clampPointToRink, SKATER_WALL_MARGIN } from './rinkBounds';
+const shotWallTmp = new Float64Array(4);
 import { compilePlay, screened, type CompiledPlay, type Tendency } from './play';
 import { compilePossession, type PossessionScenario } from './possession';
 import { integratePuck, launchPuck, makePuck, PUCK_REST_Z, type Puck } from './puck';
@@ -44,6 +46,10 @@ export function skaterAt(k: Skater, t: number, pkX: number, pkY: number, out: Fl
     const maxX = Math.max(k.x, RINK.goalLineX - 5.5);
     x = clamp(k.x + k.vxAfter * s, 25, maxX);
     y = clamp(k.y + k.vyAfter * s, -RINK.halfWidth + 2, RINK.halfWidth - 2);
+  }
+  if (clampPointToRink(x, y, SKATER_WALL_MARGIN, shotWallTmp)) {
+    x = shotWallTmp[0]!;
+    y = shotWallTmp[1]!;
   }
   const dx = pkX - x, dy = pkY - y;
   const d = Math.sqrt(dx * dx + dy * dy);

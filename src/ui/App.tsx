@@ -1,7 +1,6 @@
 import { lazy, Suspense, useEffect, useRef } from 'react';
 import { Scene } from '../render/Scene';
 import { applyShare, currentScenario } from './actions';
-import { decodeShare } from './playEdit';
 import { DrillPrompt, DrillSummary } from './DrillUI';
 import css from './app.module.css';
 import { LOOK } from '../render/look';
@@ -57,14 +56,16 @@ export function App() {
     } else if (hash.startsWith('#c=')) {
       history.replaceState(null, '', location.pathname + location.search);
       void import('./challenge').then((m) => m.openChallengeLink(hash));
-    } else {
+    } else if (hash.length > 1) {
       // A shared play in the URL opens in the editor; the hash is then cleared so a reload keeps local edits.
-      const shared = decodeShare(hash);
-      if (shared) {
-        history.replaceState(null, '', location.pathname + location.search);
-        if (typeof shared === 'string') useStore.getState().set({ notice: `Couldn't open the shared play: ${shared}.` });
-        else applyShare(shared);
-      }
+      void import('./playEdit').then(({ decodeShare }) => {
+        const shared = decodeShare(hash);
+        if (shared) {
+          history.replaceState(null, '', location.pathname + location.search);
+          if (typeof shared === 'string') useStore.getState().set({ notice: `Couldn't open the shared play: ${shared}.` });
+          else applyShare(shared);
+        }
+      });
     }
     if (!session.sim) session.preview(currentScenario());
     if (!IS_EMBED) {

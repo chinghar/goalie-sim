@@ -2,6 +2,7 @@
 // Pure, deterministic simulation at 240 Hz that compiles a live 5v5 possession into a CompiledPlay.
 import { DT, RINK, TICK_HZ, type Difficulty, type PresetId, type ShotType, type SimConfig } from './config';
 import { clamp } from './math';
+import { clampPointToRink, SKATER_WALL_MARGIN } from './rinkBounds';
 import type { CompiledPlay, Team } from './play';
 import { classifyShotStyle, type PossessionScenario } from './possession';
 import { nextFloat, pick, range, type Rng } from './rng';
@@ -42,6 +43,7 @@ const GX = RINK.goalLineX; // 89
 const BLUE_X = 25;
 const MAX_X = RINK.halfLength - 3.5; // 96.5
 const MAX_Y = RINK.halfWidth - 3.0; // 39.5
+const wallTmp = new Float64Array(4);
 
 /** Minimum distance from point (px, py) to segment (ax, ay)-(bx, by). */
 function segDist(px: number, py: number, ax: number, ay: number, bx: number, by: number): number {
@@ -699,6 +701,12 @@ export function compileAi5v5(
       }
       a.x = clamp(a.x + a.vx * DT, BLUE_X + 2, MAX_X);
       a.y = clamp(a.y + a.vy * DT, -MAX_Y, MAX_Y);
+      if (clampPointToRink(a.x, a.y, SKATER_WALL_MARGIN, wallTmp)) {
+        a.x = wallTmp[0]!;
+        a.y = wallTmp[1]!;
+        const vn = a.vx * wallTmp[2]! + a.vy * wallTmp[3]!;
+        if (vn < 0) { a.vx -= vn * wallTmp[2]!; a.vy -= vn * wallTmp[3]!; }
+      }
 
       // Smooth facing: carrier faces net/travel, off-puck players face puck/net.
       let fx: number, fy: number;

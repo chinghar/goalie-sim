@@ -1,10 +1,12 @@
 import { DEFAULT_CONFIG, DT, PART_COUNT } from './config';
 import { dcos, dsin } from './math';
 import { goalieEye } from './goalie';
+import { clampPointToRink, SKATER_WALL_MARGIN } from './rinkBounds';
 import { skaterAt } from './shot';
 import type { Sim } from './sim';
 
 const skaterTmp = new Float64Array(4);
+const snapWallTmp = new Float64Array(4);
 
 // Flat render snapshot. The renderer keeps two and blends them, without allocating.
 export const S_PUCK = 0; // x y z
@@ -107,9 +109,11 @@ function writePlay(sim: Sim, b: Float64Array, t: number, phase: number): void {
   const fc = pos[o + 2]!, fs = pos[o + 3]!;
   const hand = sh.handedness === 'R' ? 1 : -1;
   const ps = sh.type === 'backhand' ? -hand : hand;
-  // The renderer places the body from the carry point, so write the carry point of the body's track.
-  b[S_SHOOTER] = pos[o]! + fc * CF + fs * ps * CL;
-  b[S_SHOOTER + 1] = pos[o + 1]! - fc * ps * CL;
+  // The renderer places the body from the carry point, so keep the body strictly inside the rink boards.
+  let sbx = pos[o]!, sby = pos[o + 1]!;
+  if (clampPointToRink(sbx, sby, SKATER_WALL_MARGIN, snapWallTmp)) { sbx = snapWallTmp[0]!; sby = snapWallTmp[1]!; }
+  b[S_SHOOTER] = sbx + fc * CF + fs * ps * CL;
+  b[S_SHOOTER + 1] = sby - fc * ps * CL;
   b[S_SHOOTER + 2] = fc; b[S_SHOOTER + 3] = fs;
   const p = tt > 0 ? ((tt - 1) * cp.n + i) * 4 : o;
   const dx = cp.track[(tt * cp.n + i) * 4]! - cp.track[p]!, dy = cp.track[(tt * cp.n + i) * 4 + 1]! - cp.track[p + 1]!;
@@ -125,7 +129,9 @@ function writePlay(sim: Sim, b: Float64Array, t: number, phase: number): void {
   for (let k = 0; k < cp.n && slot < MAX_SKATERS; k++) {
     if (k === i) continue;
     const s = S_SKATERS + slot++ * SKATER_FIELDS, q = k * 4;
-    const x = pos[q]!, y = pos[q + 1]!, c = pos[q + 2]!, sn = pos[q + 3]!;
+    let x = pos[q]!, y = pos[q + 1]!;
+    if (clampPointToRink(x, y, SKATER_WALL_MARGIN, snapWallTmp)) { x = snapWallTmp[0]!; y = snapWallTmp[1]!; }
+    const c = pos[q + 2]!, sn = pos[q + 3]!;
     b[s] = x; b[s + 1] = y; b[s + 2] = c; b[s + 3] = sn;
     b[s + 4] = cp.teams[k] === 'def' ? ROLE_CODE.defender : ROLE_CODE.passer;
     let anim = 0, pt = -1;

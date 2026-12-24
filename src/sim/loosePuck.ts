@@ -5,6 +5,7 @@
 // Pure, deterministic 240 Hz simulation with zero per-tick allocations.
 import { DT, MPH_TO_FPS, NET, RINK, TICK_HZ, type SimConfig } from './config';
 import { clamp } from './math';
+import { clampPointToRink, SKATER_WALL_MARGIN } from './rinkBounds';
 import type { CompiledPlay } from './play';
 import { launchPuck, PUCK_REST_Z, type Puck } from './puck';
 import { redirectVelocity } from './shot';
@@ -58,6 +59,7 @@ const GX = RINK.goalLineX; // 89
 const BLUE_X = 25;
 const MAX_X = RINK.halfLength - 2.5;
 const MAX_Y = RINK.halfWidth - 2.5;
+const wallTmp = new Float64Array(4);
 const COMMIT_TICKS = Math.round(0.32 * TICK_HZ); // 0.32 s commitment window
 const HYSTERESIS_BONUS = 2.4; // new pursuer must be meaningfully better to steal role
 const velTmp = new Float64Array(3);
@@ -427,8 +429,14 @@ export function stepLoosePuck(
     const vMag = Math.sqrt(st.vx[i]! * st.vx[i]! + st.vy[i]! * st.vy[i]!);
     if (vMag > speedCap) { st.vx[i] = (st.vx[i]! * speedCap) / vMag; st.vy[i] = (st.vy[i]! * speedCap) / vMag; }
 
-    const nx = clamp(x + st.vx[i]! * DT, BLUE_X + 2, MAX_X);
-    const ny = clamp(y + st.vy[i]! * DT, -MAX_Y, MAX_Y);
+    let nx = clamp(x + st.vx[i]! * DT, BLUE_X + 2, MAX_X);
+    let ny = clamp(y + st.vy[i]! * DT, -MAX_Y, MAX_Y);
+    if (clampPointToRink(nx, ny, SKATER_WALL_MARGIN, wallTmp)) {
+      nx = wallTmp[0]!;
+      ny = wallTmp[1]!;
+      const vn = st.vx[i]! * wallTmp[2]! + st.vy[i]! * wallTmp[3]!;
+      if (vn < 0) { st.vx[i] = st.vx[i]! - vn * wallTmp[2]!; st.vy[i] = st.vy[i]! - vn * wallTmp[3]!; }
+    }
     pos[o] = nx;
     pos[o + 1] = ny;
 
@@ -459,8 +467,10 @@ export function stepLoosePuck(
         const ux = dx / d, uy = dy / d;
         pos[io] = clamp(pos[io]! + ux * half, BLUE_X + 2, MAX_X);
         pos[io + 1] = clamp(pos[io + 1]! + uy * half, -MAX_Y, MAX_Y);
+        if (clampPointToRink(pos[io]!, pos[io + 1]!, SKATER_WALL_MARGIN, wallTmp)) { pos[io] = wallTmp[0]!; pos[io + 1] = wallTmp[1]!; }
         pos[jo] = clamp(pos[jo]! - ux * half, BLUE_X + 2, MAX_X);
         pos[jo + 1] = clamp(pos[jo + 1]! - uy * half, -MAX_Y, MAX_Y);
+        if (clampPointToRink(pos[jo]!, pos[jo + 1]!, SKATER_WALL_MARGIN, wallTmp)) { pos[jo] = wallTmp[0]!; pos[jo + 1] = wallTmp[1]!; }
       }
     }
   }
