@@ -11,11 +11,11 @@ const BASE = {
   },
   dpr: { low: 1, mediumMax: 1.25, highMax: 2 }, // pixel ratio per quality tier
   arena: {
-    boards: '#eef2f6', kick: '#d9ad2b', cap: '#c4cbd4', stanchion: '#181e26',
+    boards: '#eef2f6', kick: '#d9ad2b', cap: '#b42330', stanchion: '#1b232e',
     ads: ['#1f4569', '#6e2532', '#224f3e', '#8e96a2'], // subdued broadcast board blocks
-    glass: '#cfe6f5', glassOpacity: 0.08, netting: '#12171e', nettingOpacity: 0.36,
-    seatA: '#233652', seatB: '#1b2b42', aisle: '#242c38', riser: '#121924', concourse: '#0b1018', wall: '#080c12',
-    roof: '#05080d', bank: '#dceafa', scoreboard: '#0c1118', scoreboardFace: '#162232',
+    glass: '#cfe6f5', glassOpacity: 0.09, netting: '#12171e', nettingOpacity: 0.34,
+    seatA: '#22344f', seatB: '#1a2940', aisle: '#26303d', riser: '#121a26', concourse: '#0e1520', wall: '#0b1019',
+    roof: '#0b1018', bank: '#e8f2fc', scoreboard: '#101824', scoreboardFace: '#162232',
     boardBlockFt: 18, boardGapFt: 2, glassBlockFt: 9, stanchionFt: 0.35,
     endGlassHeight: 12, netHeight: 8, // glass behind the goals is taller, with netting above it
     roofHeight: 52, bankHeight: 48, bankXs: [-75, -50, -25, 0, 25, 50, 75], bankWidth: 4, bankLength: 74,
@@ -25,19 +25,19 @@ const BASE = {
     rows: 16, rowRise: 1.5, rowDepth: 2.8, firstRowOffset: 5, firstRowHeight: 2.5,
     aisleEveryFt: 26, aisleWidthFt: 3.5, concourseDepth: 10, wallHeight: 16,
   },
-  // Spectators: counts per quality tier, balanced night-game broadcast visibility.
+  // Spectators: realistic NHL arena crowd palette (muted jackets/hoodies with scattered team jerseys).
   crowd: {
-    medium: 3000, high: 5000, skin: '#c49b7e', shade: 0.58,
+    medium: 3000, high: 5000, skin: '#c49b7e', shade: 0.54,
     palette: [
-      '#28384c', '#8e2430', '#dce4ee', '#2b476e', '#46384e', '#344c3c',
-      '#52463a', '#1f2b3a', '#7c2b35', '#586270', '#3a4f66', '#664a2e',
-      '#233b36', '#c8cfd8',
+      '#1e2938', '#263344', '#1b222c', '#2c3848', '#333b46', '#212c38',
+      '#7d222e', '#8e2835', '#cfd8e3', '#233856', '#38323c', '#2a3632',
+      '#1f2630', '#424b57',
     ],
   },
   ice: {
-    roughness: 0.09, wearAlpha: 0.25, wearColor: '#768696', wearPxPerFt: 8, // crisp sheen with subtle blade scuffs
-    creaseStrokes: 260, slotStrokes: 240, rinkStrokes: 160, // fixed pattern, heaviest at the nets
-    reflectorOpacity: 0.86, reflectorSize: 512, // ice layer opacity over the High reflection, reflection texture size
+    roughness: 0.11, wearAlpha: 0.11, wearColor: '#90a2b4', wearPxPerFt: 8, // clean resurfaced ice with restrained blade wear
+    creaseStrokes: 190, slotStrokes: 165, rinkStrokes: 110, // subtle multi-scale wear, never dirty or washed out
+    reflectorOpacity: 0.88, reflectorSize: 512, // ice layer opacity over the High reflection, reflection texture size
   },
   light: { hemisphere: 0.72, key: 1.42, environment: 0.95, exposure: 0.84 },
   msaa: 4, // samples on the composer target (Medium and High)

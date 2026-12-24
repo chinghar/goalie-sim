@@ -21,6 +21,19 @@ export const capsule = (r: number, len: number, x: number, y: number, z: number,
 export const ball = (r: number, x: number, y: number, z: number, color: string, sx = 1, sy = 1, sz = 1): Piece => ({
   g: place(new THREE.SphereGeometry(r, 12, 8), x, y, z, sx, sy, sz), color,
 });
+/** Sculpted anatomical lathe profile from `[radius, y]` pairs with elliptical (sx, sz) cross-section and smooth normals. */
+export const lathe = (pts: readonly (readonly [number, number])[], x: number, y: number, z: number, color: string, sx = 1, sz = 1, segs = 14): Piece => {
+  const v = pts.map(([r, py]) => new THREE.Vector2(Math.max(0.001, r), py));
+  const g = new THREE.LatheGeometry(v, segs);
+  g.computeVertexNormals();
+  return { g: place(g, x, y, z, sx, 1, sz), color };
+};
+/** Curved cylindrical visor arc spanning `arc` radians around +X. */
+export const visorArc = (r: number, h: number, arc: number, x: number, y: number, z: number, color: string): Piece => {
+  const g = new THREE.CylinderGeometry(r, r * 1.03, h, 14, 1, true, Math.PI / 2 - arc / 2, arc);
+  g.computeVertexNormals();
+  return { g: place(g, x, y, z), color };
+};
 function roundedBox(w: number, h: number, d: number, r: number) {
   // Sphere-cornered look from a subdivided box pushed toward its inscribed rounded shape.
   const g = new THREE.BoxGeometry(w, h, d, 4, 4, 4);

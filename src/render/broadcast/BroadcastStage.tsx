@@ -65,28 +65,33 @@ export default function BroadcastStage({ quality, arena }: { quality: 'medium' |
     ac.width = 1024; ac.height = 128;
     const ax = ac.getContext('2d');
     if (ax) {
+      // Cohesive fictional NHL arena brand system with crisp board panel seams and restrained typography.
+      ax.fillStyle = '#e8edf3';
+      ax.fillRect(0, 0, ac.width, ac.height);
       const panels = [
-        { bg: '#183a61', fg: '#f1f5f9', acc: '#38bdf8', text: 'PRO ICE' },
-        { bg: '#6e1d2a', fg: '#f8fafc', acc: '#f59e0b', text: 'ARENA LIVE' },
-        { bg: '#1a4236', fg: '#f1f5f9', acc: '#34d399', text: 'APEX HOCKEY' },
-        { bg: '#1e293b', fg: '#e2e8f0', acc: '#38bdf8', text: 'GOAL LINE' },
+        { bg: '#152e4d', fg: '#f1f5f9', acc: '#38bdf8', text: 'NORTHSTAR ICE' },
+        { bg: '#5d1b26', fg: '#f8fafc', acc: '#e5a93b', text: 'CRESTLINE SPORTS' },
+        { bg: '#18382f', fg: '#f1f5f9', acc: '#34d399', text: 'VERTEX PRO' },
+        { bg: '#1c2636', fg: '#e2e8f0', acc: '#60a5fa', text: 'ARENA ONE' },
       ];
       const pw = ac.width / panels.length;
       panels.forEach((p, i) => {
         const x0 = i * pw;
         ax.fillStyle = p.bg;
-        ax.fillRect(x0 + 6, 8, pw - 12, ac.height - 16);
+        ax.fillRect(x0 + 5, 10, pw - 10, ac.height - 20);
         ax.fillStyle = p.acc;
-        ax.fillRect(x0 + 6, 8, pw - 12, 10);
+        ax.fillRect(x0 + 5, 10, pw - 10, 7);
+        // Subtle vertical dasher panel seam
+        ax.fillStyle = 'rgba(15, 23, 34, 0.35)';
+        ax.fillRect(x0, 0, 2, ac.height);
         ax.fillStyle = p.fg;
-        ax.font = '800 38px "Barlow Condensed", system-ui, sans-serif';
+        ax.font = '700 30px "Barlow Condensed", system-ui, sans-serif';
         ax.textAlign = 'center';
         ax.textBaseline = 'middle';
-        ax.fillText(p.text, x0 + pw / 2, ac.height / 2 + 6);
-        // Subtle puck scuff marks on dasher panels
-        ax.fillStyle = 'rgba(10, 14, 20, 0.25)';
-        ax.fillRect(x0 + 28 + i * 19, 86, 18, 5);
-        ax.fillRect(x0 + 160 - i * 14, 42, 12, 4);
+        ax.fillText(p.text, x0 + pw / 2, ac.height / 2 + 5);
+        // Subtle puck scuff marks near lower board edge
+        ax.fillStyle = 'rgba(10, 14, 20, 0.18)';
+        ax.fillRect(x0 + 26 + i * 21, 90, 14, 4);
       });
     }
     const ads = new THREE.CanvasTexture(ac);
@@ -146,8 +151,9 @@ export default function BroadcastStage({ quality, arena }: { quality: 'medium' |
       <fog attach="fog" args={['#060a10', 115, 310]} />
       <hemisphereLight args={['#e6f2ff', '#455c75', p.light.hemisphere]} />
       <KeyLight shadows={quality === 'high'} intensity={p.light.key} />
-      {/* Cool broadcast rim light from the far zone for crisp skater & helmet silhouette separation. */}
+      {/* Cool broadcast rim light from the far zone + subtle upward architectural fill for roof trusses. */}
       <directionalLight position={[-55, 42, 0]} intensity={0.45} color="#a8d4ff" />
+      <directionalLight position={[10, -20, 0]} intensity={0.28} color="#8ab0d8" />
       <Ice quality={quality} wearScale={p.wearScale} />
       <SkaterShadows />
       <SkateSpray />

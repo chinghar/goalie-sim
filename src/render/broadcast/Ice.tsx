@@ -30,33 +30,33 @@ export function Ice({ quality, wearScale = 1 }: { quality: 'medium' | 'high'; we
     canvas.width = w;
     canvas.height = h;
     const c = canvas.getContext('2d')!;
-    const grad = c.createRadialGradient(w * 0.68, h * 0.5, h * 0.14, w * 0.55, h * 0.5, w * 0.62);
-    grad.addColorStop(0, '#ffffff');
-    grad.addColorStop(0.62, '#f2f7fc');
-    grad.addColorStop(1, '#dae6f2');
+    const grad = c.createRadialGradient(w * 0.68, h * 0.5, h * 0.16, w * 0.55, h * 0.5, w * 0.64);
+    grad.addColorStop(0, '#f8fbff');
+    grad.addColorStop(0.62, '#eef4fa');
+    grad.addColorStop(1, '#dce7f2');
     c.fillStyle = grad;
     c.fillRect(0, 0, w, h);
 
-    // 2) Varying roughness + bump canvas: glossy zamboni lanes (0.08) vs. scuffed crease/slot/circles (0.28)
+    // 2) Varying roughness + bump canvas: glossy zamboni lanes (0.10) vs. subtly scuffed crease/slot (0.24)
     const rCanvas = document.createElement('canvas');
     rCanvas.width = w >> 1;
     rCanvas.height = h >> 1;
     const rc = rCanvas.getContext('2d')!;
-    rc.fillStyle = '#181818';
+    rc.fillStyle = '#1d1d1d';
     rc.fillRect(0, 0, rCanvas.width, rCanvas.height);
-    // Subtle longitudinal Zamboni resurfacing passes for realistic specular ice sheen variation
+    // Subtle longitudinal Zamboni resurfacing passes for realistic grazing-angle specular sheen
     for (let lane = 0; lane < 8; lane++) {
-      rc.fillStyle = lane % 2 === 0 ? 'rgba(255,255,255,0.035)' : 'rgba(0,0,0,0.025)';
+      rc.fillStyle = lane % 2 === 0 ? 'rgba(255,255,255,0.028)' : 'rgba(0,0,0,0.02)';
       const ly = (lane / 8) * rCanvas.height;
       rc.fillRect(0, ly, rCanvas.width, rCanvas.height / 8);
     }
 
     c.strokeStyle = L.wearColor;
     c.lineCap = 'round';
-    c.lineWidth = 1;
-    rc.strokeStyle = '#787878';
+    c.lineWidth = 0.85;
+    rc.strokeStyle = '#606060';
     rc.lineCap = 'round';
-    rc.lineWidth = 1.6;
+    rc.lineWidth = 1.25;
 
     for (const s of wearStrokes(wearScale)) {
       c.globalAlpha = L.wearAlpha * s.alpha;
@@ -67,7 +67,7 @@ export function Ice({ quality, wearScale = 1 }: { quality: 'medium' | 'high'; we
       c.lineTo(px + dx, py + dy);
       c.stroke();
 
-      rc.globalAlpha = 0.25 * s.alpha;
+      rc.globalAlpha = 0.16 * s.alpha;
       rc.beginPath();
       rc.moveTo((px - dx) * 0.5, (py - dy) * 0.5);
       rc.lineTo((px + dx) * 0.5, (py + dy) * 0.5);
@@ -86,12 +86,12 @@ export function Ice({ quality, wearScale = 1 }: { quality: 'medium' | 'high'; we
       map,
       roughnessMap: roughMap,
       bumpMap: roughMap,
-      bumpScale: 0.018,
-      color: '#ecf3f9',
-      roughness: 0.95, // modulated by roughMap (0.09 fresh .. 0.30 scuffed)
-      metalness: 0.04,
-      clearcoat: 0.72,
-      clearcoatRoughness: 0.09,
+      bumpScale: 0.011,
+      color: '#eaf2f9',
+      roughness: 0.92,
+      metalness: 0.03,
+      clearcoat: 0.64,
+      clearcoatRoughness: 0.11,
       transparent: quality === 'high',
       opacity: quality === 'high' ? L.reflectorOpacity : 1,
     });

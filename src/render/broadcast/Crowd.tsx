@@ -6,25 +6,25 @@ import { session } from '../../ui/session';
 import { toThree } from '../coords';
 import { FEEDBACK, prefersReducedMotion } from '../feedbackConfig';
 import { feedbackState } from '../feedbackState';
-import { box, merge } from '../gear';
+import { box, lathe, merge } from '../gear';
 import { LOOK } from '../look';
 import { SEAT_STRIDE, seatLayout } from './seats';
 
 const C = LOOK.crowd;
 const HEAD_Y = 2.25; // vertices at or above this height are the head (torso top is 2.2) (kept skin-coloured)
 
-/** Sculpted seated spectator: torso, shoulders, upper arms, neck, head, and subtle hair/cap silhouette (~90 tris). */
+/** Contoured seated spectator silhouette: tapered jacket torso, rounded shoulders, arms, neck, head & hair/cap (~110 tris). */
 function figureGeometry() {
-  const head = new THREE.SphereGeometry(0.36, 7, 5);
-  head.translate(0, 2.58, 0);
-  const hair = new THREE.SphereGeometry(0.37, 7, 4, 0, Math.PI * 2, 0, Math.PI * 0.55);
-  hair.translate(-0.02, 2.66, 0);
+  const head = new THREE.SphereGeometry(0.35, 8, 6);
+  head.translate(0.02, 2.6, 0);
+  const hair = new THREE.SphereGeometry(0.365, 8, 4, 0, Math.PI * 2, 0, Math.PI * 0.56);
+  hair.translate(0, 2.67, 0);
   return merge([
-    box(0.74, 1.75, 1.18, -0.08, 1.15, 0, '#ffffff', 0.16), // torso & jacket
-    box(0.45, 1.05, 0.24, 0.04, 1.15, -0.66, '#ffffff', 0.08), // left arm
-    box(0.45, 1.05, 0.24, 0.04, 1.15, 0.66, '#ffffff', 0.08),  // right arm
+    lathe([[0.46, 0.3], [0.54, 1.05], [0.58, 1.85], [0.42, 2.15], [0.18, 2.22]], -0.04, 0, 0, '#ffffff', 0.68, 1.08, 10),
+    box(0.42, 1.02, 0.22, 0.06, 1.18, -0.64, '#ffffff', 0.08),
+    box(0.42, 1.02, 0.22, 0.06, 1.18, 0.64, '#ffffff', 0.08),
     { g: head, color: C.skin },
-    { g: hair, color: '#2b221c' },
+    { g: hair, color: '#27201b' },
   ]);
 }
 

@@ -143,19 +143,37 @@ export function roofGeometry(A: ArenaPreset['colors'] = LOOK.arena): THREE.Buffe
   slab.rotateX(-Math.PI / 2);
   slab.translate(0, A.roofHeight, 0);
   const pieces: Piece[] = [{ g: slab, color: A.roof }];
-  // Steel arena roof trusses spanning across the bowl & longitudinal catwalk rails
-  const trussCol = '#141a24';
-  const trussY = A.roofHeight - 1.4;
+  // Steel arena roof trusses spanning across the bowl & longitudinal catwalk rails (visibly lit architecture)
+  const trussCol = '#243246';
+  const trussY = A.roofHeight - 1.6;
   for (const x of [-80, -55, -30, 0, 30, 55, 80]) {
-    pieces.push(box(1.1, 1.4, 150, x, trussY, 0, trussCol));
+    pieces.push(box(1.2, 1.6, 154, x, trussY, 0, trussCol));
   }
-  for (const z of [-28, 28]) {
-    pieces.push(box(180, 0.9, 1.0, 0, trussY - 1.1, z, '#19212e'));
+  for (const z of [-34, 0, 34]) {
+    pieces.push(box(180, 1.0, 1.1, 0, trussY - 1.2, z, '#2d3e55'));
   }
-  // Housed overhead LED light banks
+  // Modeled suspended LED arena light rigs: dark aluminum fixture rail, individual LED pods & steel hangers
   for (const x of A.bankXs) {
-    pieces.push(box(A.bankWidth + 0.9, 0.85, A.bankLength + 1.2, x, A.bankHeight + 0.35, 0, '#121821'));
-    pieces.push(box(A.bankWidth, 0.45, A.bankLength, x, A.bankHeight, 0, A.bank));
+    pieces.push(box(2.2, 0.7, A.bankLength + 1.0, x, A.bankHeight + 0.45, 0, '#18212d'));
+    // Steel hanger rods up to the roof truss
+    for (const hz of [-28, 0, 28]) {
+      pieces.push(box(0.22, A.roofHeight - A.bankHeight - 1.2, 0.22, x, (A.roofHeight + A.bankHeight) * 0.5, hz, '#222d3d'));
+    }
+    // 6 distinct stadium LED light fixture pods per truss line (replacing flat solid glowing bars)
+    for (let pod = 0; pod < 6; pod++) {
+      const pz = -A.bankLength * 0.42 + (pod / 5) * (A.bankLength * 0.84);
+      pieces.push(box(2.7, 0.55, 6.2, x, A.bankHeight + 0.12, pz, '#121923'));
+      pieces.push(box(2.1, 0.22, 5.2, x, A.bankHeight - 0.14, pz, A.bank));
+    }
+  }
+  // Recessed team benches (z = +44.5) and penalty boxes (z = -44.5) near center ice
+  for (const bz of [-44.6, 44.6]) {
+    const s = Math.sign(bz);
+    pieces.push(box(44, 3.4, 0.4, 0, 1.7, bz + s * 2.2, '#141c27')); // bench back wall
+    pieces.push(box(42, 0.45, 1.4, 0, 1.6, bz + s * 1.1, '#263448')); // players bench seat
+    for (const bx of [-22, -2, 2, 22]) {
+      pieces.push(box(0.35, 3.6, 4.4, bx, 1.8, bz, '#1e2938')); // bench / penalty box dividers
+    }
   }
   // 4-sided center-ice broadcast jumbotron with dark frame, glowing LED rings, and display screens
   const sb = A.bankHeight - 12;
