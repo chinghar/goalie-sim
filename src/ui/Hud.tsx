@@ -42,18 +42,18 @@ export function Hud() {
           const react = !!sim && sim.goalie.gloveReactTicks > 0;
           const cd = sim ? sim.goalie.gloveCooldownTicks : 0;
           if (react) {
-            handRef.current.textContent = `${coverKey} · Glove active`;
+            handRef.current.textContent = `${coverKey} Glove active`;
             handRef.current.style.opacity = '1';
           } else if (cd > 0) {
-            handRef.current.textContent = `${coverKey} · Reset ${(cd / 240).toFixed(1)}s`;
+            handRef.current.textContent = `${coverKey} Reset ${(cd / 240).toFixed(1)}s`;
             handRef.current.style.opacity = '0.55';
           } else {
-            handRef.current.textContent = loose ? `${coverKey} · Cover puck` : `${coverKey} · Glove / Cover`;
+            handRef.current.textContent = loose ? `${coverKey} Cover puck` : `${coverKey} Glove / Cover`;
             handRef.current.style.opacity = '1';
           }
         } else {
           const px = session.pointerX;
-          handRef.current.textContent = px < -0.05 ? 'L · Glove' : px > 0.05 ? 'R · Blocker' : 'Both hands';
+          handRef.current.textContent = px < -0.05 ? 'Left: Glove' : px > 0.05 ? 'Right: Blocker' : 'Both hands';
         }
       }
       raf = requestAnimationFrame(tick);
@@ -89,13 +89,24 @@ export function Hud() {
               <a className={css.link} href={embed.openUrl} target="_blank" rel="noopener" style={{ pointerEvents: 'auto' }}>Open in Goalie Sim</a>
             </>
           ) : game ? <Suspense fallback={null}><Scoreboard /></Suspense> : challenge ? (
-            `Challenge · shot ${Math.min(10, challenge.mine.length + (result ? 0 : 1))}/10`
+            <>Challenge <span className={css.hudSep}>/</span> <span className={css.hudMeta}>Shot {Math.min(10, challenge.mine.length + (result ? 0 : 1))}/10</span></>
           ) : realGame && run ? (
             <span className={css.scorebug} data-testid="scorebug">{scorebugText(run.game, run.seg, run.mode, realGame.k, (loadSeg(recordKey(run.seg, run.mode)).current ?? lastRun())?.mine ?? [])}</span>
-          ) : shootout ? `Daily Shootout${shootout.practice ? ' · practice (not recorded)' : ' · one attempt'}` : (
+          ) : shootout ? (
+            <>Daily Shootout <span className={css.hudSep}>/</span> <span className={css.hudMeta}>{shootout.practice ? 'Practice' : 'One attempt'}</span></>
+          ) : (
             <>
-              {mode} · {session.sim?.scenario.play?.name ?? PRESET_LABEL[settings.preset]} · {settings.difficulty[0].toUpperCase() + settings.difficulty.slice(1)}
-              {tutorial === null && ` · Shot ${shotCount}`}
+              <span>{mode}</span>
+              <span className={css.hudSep}>/</span>
+              <span className={css.hudMeta}>{session.sim?.scenario.play?.name ?? PRESET_LABEL[settings.preset]}</span>
+              <span className={css.hudSep}>/</span>
+              <span className={css.hudMeta}>{settings.difficulty[0].toUpperCase() + settings.difficulty.slice(1)}</span>
+              {tutorial === null && (
+                <>
+                  <span className={css.hudSep}>/</span>
+                  <span>Shot {shotCount}</span>
+                </>
+              )}
             </>
           )}
         </span>

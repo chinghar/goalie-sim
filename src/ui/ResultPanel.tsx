@@ -56,29 +56,53 @@ export function ResultPanel() {
     : result.outcome === 'goal' ? css.resultGoal
     : result.outcome === 'post' || result.outcome === 'crossbar' ? css.resultPost
     : '';
+  const shotHeadline = [
+    result.oneTimer ? 'One-timer' : TYPE[result.shotType],
+    result.scenario ? SCENARIO_LABEL[result.scenario] : '',
+    result.shooterId,
+  ].filter(Boolean).join(' — ');
+  const shotMods = [
+    `${result.handedness === 'L' ? 'Left' : 'Right'}-handed`,
+    result.screened ? 'screened' : (result.traffic !== 'none' && result.redirected ? TRAFFIC[result.traffic] : ''),
+    result.blockedByDefender ? 'blocked by D' : '',
+    MOTION[result.puckMotion],
+  ].filter(Boolean).join(', ');
+  const contactSummary = result.contactPart
+    ? [
+        result.saveKind ? SAVE_LABEL[result.saveKind] : '',
+        result.covered ? 'Covered (whistle)' : result.clearedByDefender ? 'Cleared by D' : result.controlled ? `Caught in ${PART[result.contactPart]}` : result.rebound ? `Rebound off ${PART[result.contactPart]} (${Math.round(result.reboundMph)} mph)` : '',
+        result.reboundShots > 0 ? `${result.reboundShots} rebound ${result.reboundShots === 1 ? 'shot' : 'shots'}` : '',
+      ].filter(Boolean).join(', ')
+    : '';
   return (
     <div className={`${touch ? css.resultTop : css.result} ${accentClass}`} data-testid="result">
-      <p className={`${css.outcome} ${css[result.outcome]}`} data-testid="outcome">{LABEL[result.outcome]}</p>
+      <div className={css.resultHead}>
+        <p className={`${css.outcome} ${css[result.outcome]}`} data-testid="outcome">{LABEL[result.outcome]}</p>
+        <span className={css.resultSpeed}>{Math.round(result.speedMph)} mph</span>
+      </div>
       <p className={css.meta}>
-        {[result.scenario ? SCENARIO_LABEL[result.scenario] : '', result.shooterId, result.oneTimer ? 'One-timer' : '', TYPE[result.shotType], `${Math.round(result.speedMph)} mph`, `${result.handedness === 'L' ? 'left' : 'right'}-handed`,
-          result.screened ? 'screened' : (result.traffic !== 'none' && result.redirected ? TRAFFIC[result.traffic] : ''), result.blockedByDefender ? 'blocked by D' : '', MOTION[result.puckMotion]]
-          .filter(Boolean).join(' · ')}
+        {shotHeadline}
+        {shotMods && <><br /><span className={css.note}>{shotMods}</span></>}
       </p>
       <NetDiagram y={result.netY} z={result.netZ} width={238} guess={guess} />
       {!embed && <DrillResult />}
-      <p className={css.meta}>
-        Location: {result.netY !== null && result.netZ !== null ? describeSpot(result.netY, result.netZ) : 'short of the net'} · {Math.round(result.distanceFt)} ft · {Math.round(result.angleDeg)}°
-        <br />
-        {result.contactPart && (
+      <div className={css.statList}>
+        <span className={css.statKey}>Spot</span>
+        <span className={css.statVal}>{result.netY !== null && result.netZ !== null ? describeSpot(result.netY, result.netZ) : 'Short of net'}</span>
+        <span className={css.statKey}>Range</span>
+        <span className={css.statVal}>{Math.round(result.distanceFt)} ft, {Math.round(result.angleDeg)}°</span>
+        {contactSummary && (
           <>
-            {[result.saveKind ? SAVE_LABEL[result.saveKind] : '', result.covered ? 'Covered (whistle)' : result.clearedByDefender ? 'Cleared by D' : result.controlled ? `Caught in ${PART[result.contactPart]}` : result.rebound ? `Rebound off ${PART[result.contactPart]} (${Math.round(result.reboundMph)} mph)` : '', result.reboundShots > 0 ? `${result.reboundShots} rebound ${result.reboundShots === 1 ? 'shot' : 'shots'}` : '']
-              .filter(Boolean).join(' · ')}
-            <br />
+            <span className={css.statKey}>Contact</span>
+            <span className={css.statVal}>{contactSummary}</span>
           </>
         )}
-        First reaction: <span data-testid="reaction">{reaction}</span>
-        {lagMs > 0 && result.reactionTicks !== null && <span className={css.note}> (−{lagMs} ms input lag)</span>}
-      </p>
+        <span className={css.statKey}>Reaction</span>
+        <span className={css.statVal}>
+          <span data-testid="reaction">{reaction}</span>
+          {lagMs > 0 && result.reactionTicks !== null && <span className={css.note}> (−{lagMs} ms)</span>}
+        </span>
+      </div>
       {game?.note && <p className={css.meta} data-testid="game-note">{game.note}</p>}
       {challenge && <Suspense fallback={null}><ChallengeStrip /></Suspense>}
       {replayActive && (
