@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { RINK } from '../sim/config';
 import type { LooseRole } from '../sim/loosePuck';
+import { getObservedPatternCounts, OFFENSIVE_PATTERNS } from '../sim/offensivePatterns';
 import { session } from '../ui/session';
 
 const ROLE_TAG: Record<LooseRole, string> = {
@@ -114,10 +115,27 @@ export function AiDebugHud() {
 
         ctx.fillStyle = '#94a3b8';
         ctx.font = '600 9.5px monospace';
+        const patInfo = cp?.initialPattern
+          ? (cp.finalPattern && cp.finalPattern !== cp.initialPattern
+            ? `${cp.initialPattern} -> ${cp.finalPattern} (tr:${cp.patternTransitions ?? 0})`
+            : cp.initialPattern)
+          : (cp?.scenario ?? 'idle');
         const label = lp && lp.primaryAtt >= 0
-          ? `${lp.postShotState} · ${lp.possession} (sw:${lp.roleSwitches})`
-          : 'AI DEBUG (awaiting post-shot)';
+          ? `${lp.postShotState} · ${lp.controlState} (sw:${lp.roleSwitches})`
+          : `PAT: ${patInfo}`;
         ctx.fillText(label, 8, 13);
+        if (cp?.lastDecision) {
+          ctx.fillStyle = '#cbd5e1';
+          ctx.font = '500 8.5px monospace';
+          ctx.fillText(cp.lastDecision.slice(0, 38), 8, 25);
+        }
+        const obs = getObservedPatternCounts();
+        const totalObs = OFFENSIVE_PATTERNS.reduce((s, k) => s + obs[k], 0);
+        if (totalObs > 0) {
+          ctx.fillStyle = '#64748b';
+          ctx.font = '500 8px monospace';
+          ctx.fillText(`n=${totalObs} cyc:${obs.boardCycle} hi:${obs.lowToHigh} rsh:${obs.rushTransition} hw:${obs.halfWallSlot} bn:${obs.behindNet}`, 8, H - 5);
+        }
       }
       raf = requestAnimationFrame(draw);
     };

@@ -81,6 +81,11 @@ export interface CompiledPlay {
   trafficHint?: 'screen' | 'tip' | 'deflection';
   /** Optional target height bias (e.g. low pad rebound shot in a scramble scenario). */
   lowReboundBias?: boolean;
+  /** Optional NHL offensive pattern telemetry for dev debug overlay (?debugAI=1). */
+  initialPattern?: string;
+  finalPattern?: string;
+  patternTransitions?: number;
+  lastDecision?: string;
 }
 
 // ---------------------------------------------------------------------------------------------

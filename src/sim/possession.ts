@@ -6,6 +6,13 @@
 import { DT, RINK, TICK_HZ, type Difficulty, type PresetId, type ShotType, type SimConfig } from './config';
 import { clamp, datan2, PI } from './math';
 import { clampPointToRink, SKATER_WALL_MARGIN } from './rinkBounds';
+import {
+  evaluatePatternTransition,
+  pickOffensivePattern,
+  recordObservedPattern,
+  type OffensivePatternId,
+  type OffensiveTendencyContext,
+} from './offensivePatterns';
 import type { CompiledPlay, Team } from './play';
 import { nextFloat, pick, range, type Rng } from './rng';
 
@@ -58,6 +65,8 @@ export interface PossessionOptions {
   allowInterception?: boolean;
   /** Optional shot type override. */
   shotTypeOverride?: ShotType | null;
+  /** Optional explicit initial NHL offensive pattern override. */
+  initialPattern?: OffensivePatternId;
 }
 
 export interface PossessionResult {
@@ -69,6 +78,10 @@ export interface PossessionResult {
   intercepted: boolean;
   sawCrowd: boolean;
   fakes: number;
+  initialPattern: OffensivePatternId;
+  finalPattern: OffensivePatternId;
+  patternTransitions: number;
+  lastDecision: string;
 }
 
 interface Agent {
@@ -107,19 +120,54 @@ function segDist(px: number, py: number, ax: number, ay: number, bx: number, by:
   return dist(px, py, ax + dx * u, ay + dy * u);
 }
 
-/** Context-aware scenario picker avoiding immediate repeats of the previous scenario. */
+/** Map an offensive pattern ID to its corresponding simulation scenario. */
+export function patternToScenario(pattern: OffensivePatternId, rng: Rng, preset?: PresetId): PossessionScenario {
+  if (preset === 'breakaway') return 'breakaway';
+  switch (pattern) {
+    case 'boardCycle': return 'sustainedPressure';
+    case 'lowToHigh': return nextFloat(rng) < 0.62 ? 'pointShot' : 'deflectedShot';
+    case 'rushTransition': return nextFloat(rng) < 0.48 ? 'twoOnOne' : 'threeOnTwo';
+    case 'halfWallSlot': return 'standardZone';
+    case 'behindNet': return 'wraparound';
+    case 'reboundBroken': return 'reboundScramble';
+    case 'crossIceLateral': return 'crossCrease';
+    case 'extendedReset': return 'sustainedPressure';
+  }
+}
+
+/** Map a simulation scenario to its baseline initial NHL offensive pattern. */
+export function scenarioToPattern(scenario: PossessionScenario): OffensivePatternId {
+  switch (scenario) {
+    case 'sustainedPressure': return 'boardCycle';
+    case 'pointShot':
+    case 'deflectedShot': return 'lowToHigh';
+    case 'breakaway':
+    case 'twoOnOne':
+    case 'threeOnTwo': return 'rushTransition';
+    case 'standardZone': return 'halfWallSlot';
+    case 'wraparound': return 'behindNet';
+    case 'reboundScramble': return 'reboundBroken';
+    case 'crossCrease':
+    case 'powerPlay5v4':
+    case 'emptyNet6v5': return 'crossIceLateral';
+  }
+}
+
+/** Context-aware weighted NHL scenario picker using configurable offensive pattern frequencies. */
 export function pickPossessionScenario(
   preset: PresetId,
   rng: Rng,
   previous?: PossessionScenario | null,
+  ctx?: OffensiveTendencyContext,
 ): PossessionScenario {
-  const pool: readonly PossessionScenario[] =
-    preset === 'breakaway' ? ['breakaway']
-      : preset === 'point' ? ['pointShot', 'deflectedShot', 'reboundScramble', 'sustainedPressure', 'powerPlay5v4']
-        : preset === 'oneTimer' ? ['crossCrease', 'twoOnOne', 'threeOnTwo', 'sustainedPressure', 'powerPlay5v4']
-          : ['standardZone', 'twoOnOne', 'threeOnTwo', 'crossCrease', 'pointShot', 'reboundScramble', 'deflectedShot', 'wraparound', 'sustainedPressure', 'powerPlay5v4'];
-  const filtered = previous && pool.length > 1 ? pool.filter((s) => s !== previous) : pool;
-  return pick(rng, filtered);
+  if (preset === 'breakaway') return 'breakaway';
+  const exclude: OffensivePatternId[] = ctx?.exclude ? [...ctx.exclude] : [];
+  if (previous) {
+    const prevPat = scenarioToPattern(previous);
+    if (!exclude.includes(prevPat)) exclude.push(prevPat);
+  }
+  const pattern = pickOffensivePattern(rng, { ...ctx, preset, exclude });
+  return patternToScenario(pattern, rng, preset);
 }
 
 /** Classify the shot style from release geometry, shot type, and scenario context. */
@@ -283,6 +331,7 @@ function computeAttackTarget(
   pkY: number,
   carrier: number,
   scenario: PossessionScenario,
+  activePattern: OffensivePatternId,
   side: 1 | -1,
   elapsedS: number,
   slotCongestion: number,
@@ -370,11 +419,11 @@ function computeAttackTarget(
     }
   }
 
-  // Full 5v5 offensive-zone roles (C, LW, RW, LD, RD).
+  // Full 5v5 offensive-zone roles (C, LW, RW, LD, RD), driven dynamically by activePattern.
   if (idx === carrier) {
     let tx = a.x, ty = a.y;
-    if (scenario === 'wraparound') {
-      // Skate behind the goal line around the back of the net toward the far post!
+    if (activePattern === 'behindNet' || scenario === 'wraparound') {
+      // Skate behind the goal line around the back of the net toward the far post or slot outlet!
       if (a.x < 91.5 && Math.sign(a.y) === side) {
         tx = 93.8;
         ty = side * 10;
@@ -382,36 +431,40 @@ function computeAttackTarget(
         tx = 94.8;
         ty = -side * 4;
       } else if (wrapDecision === 'wrap') {
-        // Emerge at far post for the wraparound tuck.
         tx = 85.2;
         ty = -side * 5.8;
       } else {
-        // Pull up behind net / corner to hit slot or point trailer.
         tx = 91.5;
         ty = -side * 12;
       }
-    } else if (scenario === 'sustainedPressure') {
+    } else if (activePattern === 'extendedReset') {
+      // Pull away from pressure to the perimeter/high wall to reorganize the attack.
+      tx = a.role === 'LD' || a.role === 'RD' ? 46 : 64;
+      ty = pkSide * 25;
+    } else if (activePattern === 'boardCycle') {
+      // Protect puck along boards below the circles to pull defenders out of interior structure.
       const deep = a.x > 80;
-      tx = deep ? 88.5 : 82.0;
-      ty = deep ? pkSide * 13 : pkSide * 24;
-    } else if (scenario === 'pointShot' || scenario === 'deflectedShot') {
+      tx = deep ? 89.5 : 82.5;
+      ty = deep ? pkSide * 13 : pkSide * 25;
+    } else if (activePattern === 'lowToHigh') {
       if (a.role === 'LD' || a.role === 'RD') {
+        // Walk laterally along the blue line to improve shooting angle / open seam.
         tx = 50 + (lowCollapse >= 2 ? 5 : 0);
-        ty = pkSide * 7.5;
+        ty = pkSide * (slotCongestion >= 2 ? 3.5 : 8.5);
       } else {
         tx = 72;
         ty = pkSide * 22;
       }
-    } else if (scenario === 'crossCrease') {
+    } else if (activePattern === 'crossIceLateral') {
       tx = a.role === 'LD' || a.role === 'RD' ? 52 : 76;
       ty = pkSide * (18 + wideBoost * 0.4);
-    } else if (scenario === 'reboundScramble') {
+    } else if (activePattern === 'reboundBroken') {
       tx = a.role === 'LD' || a.role === 'RD' ? 56 : 73;
       ty = pkSide * 12;
     } else {
-      // standardZone: walk into open slot/circle shooting angle.
-      tx = a.role === 'LD' || a.role === 'RD' ? 53 : 74;
-      ty = a.role === 'C' ? -pkSide * 3 : pkSide * (11 + wideBoost * 0.4);
+      // halfWallSlot: manipulate defender on half-wall / circle, cut toward middle when open.
+      tx = a.role === 'LD' || a.role === 'RD' ? 53 : (carrierCrowd === 0 ? 76 : 73);
+      ty = a.role === 'C' ? -pkSide * 3 : pkSide * (carrierCrowd === 0 ? 9.5 : 15 + wideBoost * 0.35);
     }
 
     if (carrierCrowd >= 1 && scenario !== 'wraparound') {
@@ -637,7 +690,12 @@ function choosePassTarget(
     }
 
     let score = Math.min(laneMin, 10) * 0.08 + Math.min(spaceMin, 12) * 0.06;
+    // Passer body orientation & receiver momentum factor into realistic pass selection.
+    const pdx = t.x - ca.x, pdy = t.y - ca.y;
+    const faceDot = (ca.fc * pdx + ca.fs * pdy) / (d || 1);
+    score += faceDot * 0.22;
     const crossIce = ca.y * t.y < -10;
+    if (crossIce && laneMin < 4.5) score -= 0.45; // risky cross-ice pass through traffic
     if (scenario === 'powerPlay5v4' || scenario === 'emptyNet6v5') {
       if (crossIce && (t.role === 'PP_FLANK_L' || t.role === 'PP_FLANK_R')) score += 1.15;
       if (t.role === 'PP_BUMPER' && spaceMin > 4.0) score += 1.0;
@@ -653,7 +711,8 @@ function choosePassTarget(
     if (lowCollapse >= 2 && (t.role === 'LD' || t.role === 'RD')) score += 0.45;
     if (slotCongestion >= 2 && Math.abs(t.y) > 12) score += 0.35;
     if (carrierCrowd >= 2) score += 0.4;
-    if (i === lastPasser && scenario !== 'sustainedPressure' && carrierCrowd < 2) score -= 0.55;
+    // Strong anti-ping-pong penalty so two players don't mindlessly pass back and forth.
+    if (i === lastPasser && carrierCrowd < 2) score -= 0.85;
 
     score += range(rng, -0.18, 0.18);
     if (score > bestScore) {
@@ -758,6 +817,13 @@ export function compilePossession(
   const wrapDecision: 'wrap' | 'slot' | 'point' = wrapRoll < 0.58 ? 'wrap' : wrapRoll < 0.82 ? 'slot' : 'point';
   const wantsFake = (scenario === 'twoOnOne' || scenario === 'breakaway' || scenario === 'standardZone') && nextFloat(rng) < 0.35;
   let didFake = false;
+
+  const initialPattern: OffensivePatternId = opts.initialPattern ?? scenarioToPattern(scenario);
+  recordObservedPattern(initialPattern);
+  let activePattern: OffensivePatternId = initialPattern;
+  let patternCommitUntil = Math.round(0.65 * TICK_HZ);
+  let patternTransitions = 0;
+  let lastDecision = `Start: ${initialPattern}`;
 
   let carrier = initCarrier;
   let lastPasser = -1;
@@ -881,8 +947,37 @@ export function compilePossession(
             : (holdTicks >= 84 || urgentPass);
 
         if (decisionTick || urgentPass) {
+          // Evaluate dynamic in-possession tactical pattern transitions based on defensive response.
+          if (attCount >= 5 && scenario !== 'powerPlay5v4' && scenario !== 'emptyNet6v5') {
+            const pkSide = ca.y >= 0 ? 1 : -1;
+            let weakSideOpen = false;
+            for (let k = 0; k < attCount; k++) {
+              if (k === carrier) continue;
+              const ak = agents[k]!;
+              if (ak.y * pkSide < -6 && ak.x > 66 && ak.x < 84) {
+                let minD = 99;
+                for (let d = attCount; d < n; d++) {
+                  const dd = dist(ak.x, ak.y, agents[d]!.x, agents[d]!.y);
+                  if (dd < minD) minD = dd;
+                }
+                if (minD > 8.0) { weakSideOpen = true; break; }
+              }
+            }
+            const tr = evaluatePatternTransition({
+              current: activePattern, carrierX: ca.x, carrierY: ca.y, carrierRole: ca.role,
+              carrierCrowd, slotCongestion, lowCollapse, weakSideOpen, elapsedS, passCount, t, commitUntil: patternCommitUntil,
+            });
+            if (tr && tr.next !== activePattern) {
+              activePattern = tr.next;
+              patternCommitUntil = t + Math.round(0.65 * TICK_HZ);
+              patternTransitions++;
+              lastDecision = tr.reason;
+            }
+          }
+
           if (readyToShoot(agents, attCount, carrier, scenario, passCount, elapsedS, twoOnOneShootPref, wrapDecision)) {
             windupStart = t;
+            lastDecision = `Shot (${activePattern}) by ${ca.id}`;
             quickRelease = (scenario === 'breakaway' || scenario === 'standardZone' || scenario === 'reboundScramble') && nextFloat(rng) < 0.35;
             const durS = quickRelease ? 0.11
               : (scenario === 'pointShot' || scenario === 'deflectedShot') ? 0.30
@@ -904,6 +999,7 @@ export function compilePossession(
               passTo = targetIdx;
               passes.push({ tick: t, who: carrier });
               passCount++;
+              lastDecision = `Pass (${activePattern}) ${agents[carrier]!.id} -> ${recv.id}`;
 
               const passer = agents[carrier]!;
               passer.repostX = passer.role === 'LD' || passer.role === 'RD' ? 2.5 : 5.5;
@@ -951,7 +1047,7 @@ export function compilePossession(
           tgt[0] = passToX;
           tgt[1] = passToY;
         } else {
-          computeAttackTarget(a, i, agents, attCount, pkX, pkY, carrier, scenario, side, elapsedS, slotCongestion, lowCollapse, carrierCrowd, dekeDir, wrapDecision, tgt);
+          computeAttackTarget(a, i, agents, attCount, pkX, pkY, carrier, scenario, activePattern, side, elapsedS, slotCongestion, lowCollapse, carrierCrowd, dekeDir, wrapDecision, tgt);
         }
       } else {
         computeDefenseTarget(a, agents, attCount, pkX, pkY, carrier, scenario, tgt);
@@ -1128,7 +1224,14 @@ export function compilePossession(
     intercepted,
     trafficHint,
     lowReboundBias: scenario === 'reboundScramble',
+    initialPattern,
+    finalPattern: activePattern,
+    patternTransitions,
+    lastDecision,
   };
 
-  return { play, scenario, shotStyle, passCount, rotations, intercepted, sawCrowd, fakes: fakes.length };
+  return {
+    play, scenario, shotStyle, passCount, rotations, intercepted, sawCrowd, fakes: fakes.length,
+    initialPattern, finalPattern: activePattern, patternTransitions, lastDecision,
+  };
 }
