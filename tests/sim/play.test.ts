@@ -128,7 +128,7 @@ describe('scripted plays', () => {
       if (r.rebound) touched++;
       if (r.reboundShots > 0) {
         scrambles++;
-        expect(['save', 'goal']).toContain(r.outcome);
+        expect(['save', 'goal', 'post', 'crossbar', 'miss']).toContain(r.outcome);
       }
     }
     // Most pucks the goalie leaves loose get shot again.

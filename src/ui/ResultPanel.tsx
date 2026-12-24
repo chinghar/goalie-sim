@@ -71,7 +71,7 @@ export function ResultPanel() {
         <br />
         {result.contactPart && (
           <>
-            {[result.saveKind ? SAVE_LABEL[result.saveKind] : '', result.covered ? 'Covered (whistle)' : result.clearedByDefender ? 'Cleared by D' : result.controlled ? `Caught in ${PART[result.contactPart]}` : result.rebound ? `Rebound off ${PART[result.contactPart]} (${Math.round(result.reboundMph)} mph)` : '']
+            {[result.saveKind ? SAVE_LABEL[result.saveKind] : '', result.covered ? 'Covered (whistle)' : result.clearedByDefender ? 'Cleared by D' : result.controlled ? `Caught in ${PART[result.contactPart]}` : result.rebound ? `Rebound off ${PART[result.contactPart]} (${Math.round(result.reboundMph)} mph)` : '', result.reboundShots > 0 ? `${result.reboundShots} rebound ${result.reboundShots === 1 ? 'shot' : 'shots'}` : '']
               .filter(Boolean).join(' · ')}
             <br />
           </>

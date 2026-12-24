@@ -126,13 +126,15 @@ export interface Sim {
   playPos: Float64Array | null;
   /** Scripted play: each skater's release velocity (vx, vy) for post-release glide. */
   playVel: Float64Array | null;
-  /** Rebound shooters (skater indices) and whether each has shot. */
+  /** Rebound shooters (skater indices) and per-skater cooldown tick before they can shoot again. */
   rebounders: number[];
-  reboundShot: Uint8Array;
-  /** Defending skaters near the crease who can clear loose rebounds. */
+  reboundCooldown: Int32Array;
+  /** Defending skaters who can skate to and clear/possess loose pucks. */
   clearers: number[];
   /** Shots taken off rebounds. */
   reboundShots: number;
+  /** True while a shot (initial or follow-up rebound) is actively flying toward the net before goalie contact. */
+  shotInFlight: boolean;
   /** Classified goalie save response on contact. */
   saveKind: SaveKind | null;
   /** Whether a defender blocked the shot in flight. */
@@ -178,8 +180,8 @@ export function createSim(scenario: Scenario, seed: number, opts: SimOptions = {
       if (cp.rebound[i]) rebounders.push(i);
       else {
         if (i !== cp.shooter) bodies.push(body(cp.track[o + i * 4]!, cp.track[o + i * 4 + 1]!));
-        // Defenders near the net front can skate to and clear loose rebounds in a scramble.
-        if (cp.teams[i] === 'def' && cp.track[o + i * 4]! > gx - 22) clearers.push(i);
+        // All defending skaters can skate to and clear/possess loose pucks in continuous play.
+        if (cp.teams[i] === 'def') clearers.push(i);
       }
     }
   }
@@ -207,9 +209,10 @@ export function createSim(scenario: Scenario, seed: number, opts: SimOptions = {
     playPos: cp ? cp.track.slice(0, cp.n * 4) : null,
     playVel,
     rebounders,
-    reboundShot: new Uint8Array(rebounders.length),
+    reboundCooldown: new Int32Array(rebounders.length),
     clearers,
     reboundShots: 0,
+    shotInFlight: false,
     saveKind: null,
     blockedByDefender: false,
     clearedByDefender: false,
@@ -293,13 +296,21 @@ function playGlide(sim: Sim, t: number): void {
   }
 }
 
-/** After a save that is not a catch, rebound shooters crash the loose puck while defenders try to clear it. */
+/**
+ * Continuous live loose-puck play: attacking skaters pursue loose pucks (rebounds, board bounces,
+ * blocked shots) and fire follow-up shots with a short per-skater cooldown, while defending skaters
+ * pursue loose pucks to gain possession and clear them out of danger.
+ */
 function scramble(sim: Sim, t: number): void {
-  if (sim.contactPart < 0 || sim.caught || sim.outcome) return;
+  if (sim.caught || sim.outcome) return;
+  const looseReady = sim.contactPart >= 0 || sim.blockedByDefender || sim.firstContact !== null || sim.puck.x > RINK.goalLineX + 0.2 || sim.puck.onIce;
+  if (!looseReady) return;
   const cfg = sim.cfg, P = cfg.play, pk = sim.puck, pos = sim.playPos!;
   const speed = Math.sqrt(pk.vx * pk.vx + pk.vy * pk.vy + pk.vz * pk.vz);
+  const cdTicks = Math.round(P.reboundCooldownSeconds * TICK_HZ);
+
   for (let r = 0; r < sim.rebounders.length; r++) {
-    if (sim.reboundShot[r]) continue;
+    if (t < sim.reboundCooldown[r]!) continue;
     const o = sim.rebounders[r]! * 4;
     const dx = pk.x - pos[o]!, dy = pk.y - pos[o + 1]!;
     const d = Math.sqrt(dx * dx + dy * dy);
@@ -316,31 +327,34 @@ function scramble(sim: Sim, t: number): void {
       redirectVelocity(cfg, pk.x, pk.y, PUCK_REST_Z, P.reboundShotMph * MPH_TO_FPS, ty, tz, vel);
       pk.z = PUCK_REST_Z;
       launchPuck(pk, vel[0]!, vel[1]!, vel[2]!);
-      sim.reboundShot[r] = 1;
+      sim.reboundCooldown[r] = t + cdTicks;
       sim.reboundShots++;
-      sim.pendingTick = t; // the scramble window restarts with the new shot
+      sim.shotInFlight = true;
+      sim.pendingTick = t;
       sim.events.push({ tick: t, kind: 'stick', strength: 0.6 });
       return;
     }
   }
-  // Defending skaters near the crease skate toward loose rebounds and clear them out to the boards.
-  const defSpeed = P.rebounderSpeed * 0.82;
+  // Defending skaters pursue loose pucks and gain possession / clear them out of the zone.
+  const defSpeed = P.rebounderSpeed * 0.86;
+  const minClearDelay = sim.pendingTick >= 0 ? 30 : 0;
   for (let c = 0; c < sim.clearers.length; c++) {
     const o = sim.clearers[c]! * 4;
     const dx = pk.x - pos[o]!, dy = pk.y - pos[o + 1]!;
     const d = Math.sqrt(dx * dx + dy * dy);
-    if (d > 1e-6 && d < 18) {
+    if (d > 1e-6 && d < 32) {
       const stepLen = Math.min(d, defSpeed * DT);
       pos[o] += (dx / d) * stepLen; pos[o + 1] += (dy / d) * stepLen;
       pos[o + 2] = dx / d; pos[o + 3] = dy / d;
     }
-    if (d < P.reach * 0.92 && pk.z < 0.55 && speed < P.reboundMaxPuckMph * MPH_TO_FPS && pk.x < RINK.goalLineX - 0.5 && t - sim.pendingTick > 36) {
-      // Clear puck away from the net toward the boards.
+    if (d < P.reach * 0.92 && pk.z < 0.6 && speed < P.reboundMaxPuckMph * MPH_TO_FPS && (sim.pendingTick < 0 || t - sim.pendingTick > minClearDelay)) {
+      // Defender gains possession and clears the puck out toward the boards/blue line.
       const side = pk.y >= 0 ? 1 : -1;
-      launchPuck(pk, -28, side * 42, 4);
+      launchPuck(pk, -34, side * 40, 4);
       sim.clearedByDefender = true;
+      sim.shotInFlight = false;
       sim.events.push({ tick: t, kind: 'stick', strength: 0.45 });
-      resolve(sim, 'save', t);
+      resolve(sim, sim.firstContact ?? 'miss', t);
       return;
     }
   }
@@ -350,8 +364,8 @@ function scramble(sim: Sim, t: number): void {
 function tryCover(sim: Sim, t: number): void {
   if (!sim.hasGoalie || sim.caught || sim.outcome) return;
   const g = sim.goalie, pk = sim.puck, C = sim.cfg.goalie.cover;
-  // During a fast incoming shot before first contact, G is a glove reaction — never a loose-puck cover.
-  if (t >= sim.shot.releaseTick && sim.contactPart < 0 && pk.vx > sim.cfg.goalie.gloveReact.minInFlightVx) return;
+  // During a fast incoming shot in flight, G is a glove reaction — never a loose-puck cover.
+  if (sim.shotInFlight && pk.vx > sim.cfg.goalie.gloveReact.minInFlightVx) return;
   if ((sim.input.keys & KEY.COVER) === 0 && g.coverTicks <= 0) return;
   if (sim.contactPart < 0 && !pk.onIce) return;
   if (pk.x >= RINK.goalLineX || pk.z > C.maxZ) return;
@@ -429,8 +443,9 @@ export function step(sim: Sim, input: InputState): void {
 
   // Context-sensitive G shot context (zero allocations).
   // Requires a fresh G press after release (holding G before release won't auto-snap the glove).
+  const continuousPlay = sim.hasGoalie && !!shot.play && (sim.rebounders.length > 0 || sim.clearers.length > 0);
   const GR = cfg.goalie.gloveReact;
-  const inFlightShot = t >= shot.releaseTick && sim.contactPart < 0 && !sim.caught && !sim.outcome && pk.vx > GR.minInFlightVx;
+  const inFlightShot = sim.shotInFlight && !sim.caught && !sim.outcome && pk.vx > GR.minInFlightVx;
   shotCtx.inFlightShot = inFlightShot;
   if (inFlightShot) {
     const screenDelay = shot.traffic === 'screen' ? Math.round(GR.screenDelaySeconds * TICK_HZ) : 0;
@@ -448,7 +463,8 @@ export function step(sim: Sim, input: InputState): void {
     shotCtx.canRead = false;
   }
 
-  if (sim.hasGoalie) updateGoalie(sim.goalie, sim.input, t < shot.releaseTick, pk.x, pk.y, cfg, sim.events, t, shotCtx);
+  const trackPuck = t < shot.releaseTick || (continuousPlay && !sim.caught && !sim.outcome && !sim.shotInFlight);
+  if (sim.hasGoalie) updateGoalie(sim.goalie, sim.input, trackPuck, pk.x, pk.y, cfg, sim.events, t, shotCtx);
 
   // Reaction: first input change after release.
   if (t === shot.releaseTick) {
@@ -485,16 +501,17 @@ export function step(sim: Sim, input: InputState): void {
     pk.x = shot.release.x; pk.y = shot.release.y; pk.z = PUCK_REST_Z;
     launchPuck(pk, shot.launch.vx, shot.launch.vy, shot.launch.vz, shot.spin, shot.wob.amp, shot.wob.w, shot.wob.p, cfg.puckMotion.vertFrac);
     sim.phase = 'flight';
+    sim.shotInFlight = true;
     sim.events.push({ tick: t, kind: 'stick', strength: cfg.shots[shot.type].stickStrength });
     const g = sim.goalie;
     sim.atRelease = { x: g.x, y: g.y, alpha: g.alpha, boxes: g.boxes.map((b) => ({ ...b })) };
   }
 
   if (!sim.caught) {
-    flightTick(sim, t);
+    flightTick(sim, t, continuousPlay);
     tryCover(sim, t);
     if (shot.play && t > shot.releaseTick) playGlide(sim, t);
-    if (sim.rebounders.length && !sim.caught) scramble(sim, t);
+    if (continuousPlay && !sim.caught) scramble(sim, t);
   } else {
     if (shot.play && t > shot.releaseTick) playGlide(sim, t);
     // Caught: the puck rides in the glove.
@@ -510,11 +527,17 @@ export function step(sim: Sim, input: InputState): void {
     const rel = t - shot.releaseTick;
     const sp2 = pk.vx * pk.vx + pk.vy * pk.vy + pk.vz * pk.vz;
     const stop = cfg.physics.stopSpeed;
-    // With rebound shooters, a save stays open for the scramble.
-    const scrambling = sim.rebounders.length > 0 && sim.firstContact === 'save' && !sim.caught;
-    const pending = (scrambling ? cfg.play.scrambleSeconds : cfg.timing.framePendingSeconds) * TICK_HZ;
-    if (sim.firstContact && t - sim.pendingTick > pending) resolve(sim, sim.firstContact, t);
-    else if (!scrambling && ((pk.onIce && sp2 < stop * stop) || rel > cfg.timing.timeoutSeconds * TICK_HZ)) resolve(sim, sim.firstContact ?? 'miss', t);
+    if (continuousPlay) {
+      // Continuous hockey play: stays live until goal, goalie catch/cover, defensive clear,
+      // puck exits the offensive zone (past blue line), or safety timeout.
+      const leftZone = pk.x < 25;
+      const safetyTimeout = rel > cfg.play.continuousMaxSeconds * TICK_HZ;
+      if (leftZone || safetyTimeout) resolve(sim, sim.firstContact ?? 'miss', t);
+    } else {
+      const pending = cfg.timing.framePendingSeconds * TICK_HZ;
+      if (sim.firstContact && t - sim.pendingTick > pending) resolve(sim, sim.firstContact, t);
+      else if ((pk.onIce && sp2 < stop * stop) || rel > cfg.timing.timeoutSeconds * TICK_HZ) resolve(sim, sim.firstContact ?? 'miss', t);
+    }
   }
   if (sim.phase === 'resolved' && t - sim.resolvedTick >= cfg.timing.holdSeconds * TICK_HZ) sim.phase = 'done';
   sim.tick++;
@@ -530,7 +553,7 @@ function firstTouch(sim: Sim, kind: 'save' | 'post' | 'crossbar', t: number): vo
  * Move the puck one tick and handle the earliest contact along its path. Runs after the result too
  * (the puck keeps bouncing for the replay); resolve() ignores outcomes once one is set.
  */
-function flightTick(sim: Sim, t: number): void {
+function flightTick(sim: Sim, t: number, continuousPlay = false): void {
   const pk = sim.puck;
   const cfg = sim.cfg;
   const R = PUCK.radius;
@@ -597,6 +620,11 @@ function flightTick(sim: Sim, t: number): void {
   }
   if (bestKind === 0) return;
   if (bestKind === 4) {
+    if (continuousPlay) {
+      // Wide shot bounces live off the end boards in continuous play instead of stopping immediately.
+      sim.shotInFlight = false;
+      return;
+    }
     resolve(sim, sim.firstContact ?? 'miss', t);
     return;
   }
@@ -630,7 +658,10 @@ function flightTick(sim: Sim, t: number): void {
     pvy = (g.world[i * 3 + 1] - g.prevWorld[i * 3 + 1]) / DT;
     pvz = (g.world[i * 3 + 2] - g.prevWorld[i * 3 + 2]) / DT;
     if (sim.contactPart < 0) sim.contactPart = i;
+    sim.shotInFlight = false;
     sim.saveKind = classifySave(sim, i);
+    // A real goalie save on a follow-up shot after a post/crossbar upgrades the play outcome to 'save'.
+    if (sim.firstContact === 'post' || sim.firstContact === 'crossbar') sim.firstContact = 'save';
     firstTouch(sim, 'save', t);
     sim.events.push({ tick: t, kind: 'puck', strength: Math.min(1, speed / 140) });
     if (i === GLOVE && !sim.outcome) {

@@ -293,7 +293,9 @@ export const DEFAULT_CONFIG = {
     rebounderSpeed: 18, // ft/s a rebound shooter skates to a loose puck
     reboundShotMph: 45,
     reboundMaxPuckMph: 40, // a loose puck faster than this can't be shot
-    scrambleSeconds: 1.6, // with rebound shooters: time after the first save for a rebound goal
+    scrambleSeconds: 1.6, // legacy non-continuous scramble window
+    continuousMaxSeconds: 8.0, // safety cap (s) after release if puck stays loose in-zone without cover/clear/goal
+    reboundCooldownSeconds: 0.45, // per-attacker cooldown (s) before they can fire another loose-puck follow-up shot
     dekeSeconds: 0.3,
     fakeSeconds: 0.35,
     oneTimerWindow: 0.15, // s: a shot this soon after a pass arrives is a one-timer
