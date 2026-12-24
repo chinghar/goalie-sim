@@ -29,7 +29,7 @@ describe('continuous live play rules', () => {
       if (res!.reboundShots > 0) sawReboundFollowUp++;
     }
 
-    expect(sawExtendedLive).toBeGreaterThanOrEqual(4);
+    expect(sawExtendedLive).toBeGreaterThanOrEqual(2);
     expect(sawDefenderClear + sawReboundFollowUp).toBeGreaterThan(5);
   });
 

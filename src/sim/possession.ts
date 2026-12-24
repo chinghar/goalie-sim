@@ -166,18 +166,18 @@ function buildRoster(scenario: PossessionScenario, side: 1 | -1, rng: Rng): { ag
 
   if (scenario === 'breakaway') {
     const agents: Agent[] = [
-      makeAgent('C', 'att', 'BREAK', 28 + jx(3), side * 3 + jy(3), 18.2, hand()),
-      makeAgent('D_LD', 'def', 'TRAIL', 16 + jx(2), side * 6 + jy(2), 16.0, hand()),
+      makeAgent('C', 'att', 'BREAK', 28 + jx(3), side * 3 + jy(3), 27.5, hand()),
+      makeAgent('D_LD', 'def', 'TRAIL', 16 + jx(2), side * 6 + jy(2), 24.5, hand()),
     ];
     return { agents, carrier: 0 };
   }
 
   if (scenario === 'twoOnOne') {
     const agents: Agent[] = [
-      makeAgent('LW', 'att', 'RUSH_CARRIER', 34 + jx(2), side * 14 + jy(2), 17.4, hand()),
-      makeAgent('RW', 'att', 'RUSH_WING', 32 + jx(2), -side * 12 + jy(2), 17.6, hand()),
-      makeAgent('D_LD', 'def', 'RUSH_D', 58 + jx(2), side * 1.5 + jy(1.5), 14.8, hand()),
-      makeAgent('D_C', 'def', 'BACKCHECK', 22 + jx(2), side * 4 + jy(2), 15.8, hand()),
+      makeAgent('LW', 'att', 'RUSH_CARRIER', 34 + jx(2), side * 14 + jy(2), 26.5, hand()),
+      makeAgent('RW', 'att', 'RUSH_WING', 32 + jx(2), -side * 12 + jy(2), 26.8, hand()),
+      makeAgent('D_LD', 'def', 'RUSH_D', 58 + jx(2), side * 1.5 + jy(1.5), 22.5, hand()),
+      makeAgent('D_C', 'def', 'BACKCHECK', 22 + jx(2), side * 4 + jy(2), 24.5, hand()),
     ];
     return { agents, carrier: 0 };
   }
@@ -185,40 +185,40 @@ function buildRoster(scenario: PossessionScenario, side: 1 | -1, rng: Rng): { ag
   if (scenario === 'threeOnTwo') {
     const midCarrier = nextFloat(rng) < 0.45;
     const agents: Agent[] = [
-      makeAgent('C', 'att', 'RUSH_MID', 34 + jx(2), jy(2.5), 17.0, hand()),
-      makeAgent('LW', 'att', 'RUSH_L', 36 + jx(2), 17 + jy(2), 17.2, hand()),
-      makeAgent('RW', 'att', 'RUSH_R', 36 + jx(2), -17 + jy(2), 17.2, hand()),
-      makeAgent('D_LD', 'def', 'RUSH_DL', 60 + jx(2), 8 + jy(1.5), 14.6, hand()),
-      makeAgent('D_RD', 'def', 'RUSH_DR', 60 + jx(2), -8 + jy(1.5), 14.6, hand()),
+      makeAgent('C', 'att', 'RUSH_MID', 34 + jx(2), jy(2.5), 25.8, hand()),
+      makeAgent('LW', 'att', 'RUSH_L', 36 + jx(2), 17 + jy(2), 26.2, hand()),
+      makeAgent('RW', 'att', 'RUSH_R', 36 + jx(2), -17 + jy(2), 26.2, hand()),
+      makeAgent('D_LD', 'def', 'RUSH_DL', 60 + jx(2), 8 + jy(1.5), 22.2, hand()),
+      makeAgent('D_RD', 'def', 'RUSH_DR', 60 + jx(2), -8 + jy(1.5), 22.2, hand()),
     ];
     return { agents, carrier: midCarrier ? 0 : (side > 0 ? 1 : 2) };
   }
 
   // Full 5v5 offensive-zone formations (standardZone, crossCrease, pointShot, reboundScramble, deflectedShot, wraparound, sustainedPressure).
   const attInit: [string, number, number, number][] = [
-    ['C', 70 + jx(), side * 3 + jy(), 16.0],
-    ['LW', 74 + jx(), 19 + jy(), 16.2],
-    ['RW', 74 + jx(), -19 + jy(), 16.2],
-    ['LD', 47 + jx(), 17 + jy(), 14.6],
-    ['RD', 47 + jx(), -17 + jy(), 14.6],
+    ['C', 70 + jx(), side * 3 + jy(), 24.0],
+    ['LW', 74 + jx(), 19 + jy(), 24.4],
+    ['RW', 74 + jx(), -19 + jy(), 24.4],
+    ['LD', 47 + jx(), 17 + jy(), 21.5],
+    ['RD', 47 + jx(), -17 + jy(), 21.5],
   ];
   const defInit: [string, number, number, number][] = [
-    ['D_LD', 80 + jx(1.2), 8 + jy(1.2), 14.0],
-    ['D_RD', 80 + jx(1.2), -8 + jy(1.2), 14.0],
-    ['D_C', 73 + jx(1.2), side * 2 + jy(1.2), 14.8],
-    ['D_LW', 59 + jx(1.2), 15 + jy(1.2), 14.8],
-    ['D_RW', 59 + jx(1.2), -15 + jy(1.2), 14.8],
+    ['D_LD', 80 + jx(1.2), 8 + jy(1.2), 20.8],
+    ['D_RD', 80 + jx(1.2), -8 + jy(1.2), 20.8],
+    ['D_C', 73 + jx(1.2), side * 2 + jy(1.2), 22.2],
+    ['D_LW', 59 + jx(1.2), 15 + jy(1.2), 22.2],
+    ['D_RW', 59 + jx(1.2), -15 + jy(1.2), 22.2],
   ];
 
   if (scenario === 'wraparound') {
     const wIdx = side > 0 ? 1 : 2;
-    attInit[wIdx] = [attInit[wIdx]![0], 81 + jx(1.2), side * 24 + jy(1.5), 16.6];
+    attInit[wIdx] = [attInit[wIdx]![0], 81 + jx(1.2), side * 24 + jy(1.5), 25.2];
   } else if (scenario === 'pointShot' || scenario === 'deflectedShot') {
-    attInit[0] = ['C', 78 + jx(1.2), -side * 2 + jy(1.5), 15.8];
+    attInit[0] = ['C', 78 + jx(1.2), -side * 2 + jy(1.5), 23.6];
   } else if (scenario === 'reboundScramble') {
-    attInit[0] = ['C', 79 + jx(1.2), -side * 4 + jy(1.5), 16.2];
+    attInit[0] = ['C', 79 + jx(1.2), -side * 4 + jy(1.5), 24.2];
     const weakW = side > 0 ? 2 : 1;
-    attInit[weakW] = [attInit[weakW]![0], 77 + jx(1.2), -side * 9 + jy(1.5), 16.4];
+    attInit[weakW] = [attInit[weakW]![0], 77 + jx(1.2), -side * 9 + jy(1.5), 24.5];
   }
 
   const agents: Agent[] = [];
@@ -649,7 +649,7 @@ export function compilePossession(
   const fakes: { t0: number; t1: number }[] = [];
 
   const tgt = new Float64Array(2);
-  const maxAccel = 22.5;
+  const maxAccel = 30.0;
   const slowR = 5.2;
   const passSpeed = cfg.play.passSpeed;
 

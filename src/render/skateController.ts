@@ -236,12 +236,12 @@ function selectNextState(c: SkateController, speed: number, accel: number, trave
   }
 
   // 6. Explosive acceleration from rest / low-to-mid speed.
-  if (accel > (cur === 'accelerate' ? 3.8 : 5.5) && speed < 13.5) {
+  if (accel > (cur === 'accelerate' ? 4.2 : 6.0) && speed < 19.5) {
     return 'accelerate';
   }
 
-  // 7. High-speed sustained skating (active drive at top speed).
-  if (speed >= (cur === 'fast' ? 12.2 : 13.5) && accel >= -1.0) {
+  // 7. High-speed sustained skating (active drive at top NHL speed).
+  if (speed >= (cur === 'fast' ? 16.5 : 18.5) && accel >= -1.0) {
     return 'fast';
   }
 
@@ -259,14 +259,14 @@ function selectNextState(c: SkateController, speed: number, accel: number, trave
 /** Speed-adaptive stride cycle length (ft) so foot speed matches ground travel without moonwalking. */
 function strideLengthForState(state: SkateState, speed: number): number {
   switch (state) {
-    case 'accelerate': return 3.8 + clamp(speed / 14, 0, 1) * 1.1; // short choppy explosive pushes
-    case 'fast': return 7.2 + clamp((speed - 13) / 10, 0, 1) * 1.0; // long powerful strides
-    case 'crossover': return 5.0;
-    case 'backward': return 4.8;
-    case 'shuffle': return 4.2;
+    case 'accelerate': return 4.2 + clamp(speed / 19, 0, 1) * 1.4; // short choppy explosive pushes
+    case 'fast': return 8.2 + clamp((speed - 18) / 10, 0, 1) * 1.4; // long powerful NHL strides
+    case 'crossover': return 5.8;
+    case 'backward': return 5.4;
+    case 'shuffle': return 4.6;
     case 'turnLeft':
-    case 'turnRight': return 6.4;
-    case 'stride': return 5.4 + clamp((speed - 5) / 10, 0, 1) * 1.4;
+    case 'turnRight': return 7.2;
+    case 'stride': return 6.0 + clamp((speed - 6) / 14, 0, 1) * 1.6;
     default: return 0; // idle, glide, brake, hockeyStop, pivot do not advance stride cycle
   }
 }

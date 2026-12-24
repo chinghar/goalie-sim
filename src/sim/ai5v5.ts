@@ -107,7 +107,7 @@ function makeAgents(pattern: OffensivePattern, side: 1 | -1, rng: Rng): { agents
       hand: nextFloat(rng) < 0.5 ? 'L' : 'R',
       x: clamp(x, BLUE_X + 4, MAX_X - 4), y: clamp(y, -MAX_Y + 2, MAX_Y - 2),
       vx: 0, vy: 0, fc: dx / d, fs: dy / d,
-      maxSpeed: role === 'LD' || role === 'RD' ? 14.5 : 16.0,
+      maxSpeed: role === 'LD' || role === 'RD' ? 21.5 : 24.0,
       repostX: 0, repostY: 0, repostTimer: 0,
     });
   }
@@ -121,7 +121,7 @@ function makeAgents(pattern: OffensivePattern, side: 1 | -1, rng: Rng): { agents
       hand: nextFloat(rng) < 0.5 ? 'L' : 'R',
       x: clamp(x, BLUE_X + 6, GX - 4), y: clamp(y, -MAX_Y + 3, MAX_Y - 3),
       vx: 0, vy: 0, fc: dx / d, fs: dy / d,
-      maxSpeed: role === 'D_LD' || role === 'D_RD' ? 14.0 : 14.8,
+      maxSpeed: role === 'D_LD' || role === 'D_RD' ? 20.8 : 22.2,
       repostX: 0, repostY: 0, repostTimer: 0,
     });
   }
@@ -462,7 +462,7 @@ export function compileAi5v5(
   const passes: { tick: number; who: number }[] = [];
 
   const tgt = new Float64Array(2);
-  const maxAccel = 22.0; // ft/s^2
+  const maxAccel = 30.0; // ft/s^2
   const slowR = 5.5;
   const passSpeed = cfg.play.passSpeed; // ft/s
 
@@ -661,7 +661,7 @@ export function compileAi5v5(
         const dx = a.x - b.x, dy = a.y - b.y;
         const d = Math.sqrt(dx * dx + dy * dy);
         if (d < minSep && d > 0.05) {
-          const push = ((minSep - d) / minSep) * (a.team === b.team ? 11.0 : 8.5);
+          const push = ((minSep - d) / minSep) * (a.team === b.team ? 17.5 : 12.5);
           sepX += (dx / d) * push;
           sepY += (dy / d) * push;
         }
@@ -726,6 +726,27 @@ export function compileAi5v5(
         const nl = Math.sqrt(nc * nc + ns * ns) || 1;
         a.fc = nc / nl;
         a.fs = ns / nl;
+      }
+    }
+
+    // Hard body-separation pass so high-speed skaters never overlap or skate through each other.
+    const minBodyDist = 2.65;
+    for (let i = 0; i < n; i++) {
+      const a = agents[i]!;
+      for (let j = i + 1; j < n; j++) {
+        const b = agents[j]!;
+        const dx = a.x - b.x, dy = a.y - b.y;
+        const d = Math.sqrt(dx * dx + dy * dy);
+        if (d < minBodyDist && d > 1e-4) {
+          const half = (minBodyDist - d) * 0.5;
+          const nx = dx / d, ny = dy / d;
+          a.x = clamp(a.x + nx * half, BLUE_X + 2, MAX_X);
+          a.y = clamp(a.y + ny * half, -MAX_Y, MAX_Y);
+          if (clampPointToRink(a.x, a.y, SKATER_WALL_MARGIN, wallTmp)) { a.x = wallTmp[0]!; a.y = wallTmp[1]!; }
+          b.x = clamp(b.x - nx * half, BLUE_X + 2, MAX_X);
+          b.y = clamp(b.y - ny * half, -MAX_Y, MAX_Y);
+          if (clampPointToRink(b.x, b.y, SKATER_WALL_MARGIN, wallTmp)) { b.x = wallTmp[0]!; b.y = wallTmp[1]!; }
+        }
       }
     }
 

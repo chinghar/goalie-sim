@@ -10,7 +10,7 @@ function simActive(seed: number, preset: 'slot' | 'point' | 'oneTimer') {
   const reactTicks = Math.round(0.14 * TICK_HZ);
   const inp: InputState = { keys: 0, aimLat: 0, aimH: 0 };
   let safety = 0;
-  while (sim.phase !== 'done' && safety++ < 2400) {
+  while (sim.phase !== 'done' && safety++ < 3200) {
     const g = sim.goalie, pk = sim.puck, t = sim.tick;
     const dx = Math.max(2, RINK.goalLineX - pk.x);
     const depth = clamp(dx < 20 ? 3.2 : 4.4, 2.0, 5.0);

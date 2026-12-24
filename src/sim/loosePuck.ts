@@ -377,7 +377,7 @@ function updateRoles(
     // Keep primary pursuer's predicted intercept fresh without flipping roles inside the commitment window.
     if (st.primaryAtt >= 0) {
       const o = st.primaryAtt * 4;
-      findBestIntercept(st.pred, pos[o]!, pos[o + 1]!, st.vx[st.primaryAtt]!, st.vy[st.primaryAtt]!, 16.4, interceptTmp);
+      findBestIntercept(st.pred, pos[o]!, pos[o + 1]!, st.vx[st.primaryAtt]!, st.vy[st.primaryAtt]!, 24.5, interceptTmp);
       st.skaterInterceptX[st.primaryAtt] = clamp(interceptTmp[0]!, BLUE_X + 1, MAX_X);
       st.skaterInterceptY[st.primaryAtt] = clamp(interceptTmp[1]!, -MAX_Y, MAX_Y);
       st.eta[st.primaryAtt] = interceptTmp[2]!;
@@ -398,7 +398,7 @@ function updateRoles(
   for (let i = 0; i < cp.n; i++) {
     const isDef = cp.teams[i] === 'def';
     if (isDef) defCount++; else attCount++;
-    const spd = isDef ? 15.2 : 16.4;
+    const spd = isDef ? 22.0 : 24.5;
     const cost = pursuitCost(i, cp, pos, st, isDef, isDef ? prevDef : prevAtt, spd);
     if (!isDef) {
       if (cost < bestAttCost) { secondAtt = bestAtt; secondAttCost = bestAttCost; bestAtt = i; bestAttCost = cost; }
@@ -603,8 +603,8 @@ export function stepLoosePuck(
   computeTargets(cp, pos, st);
 
   const n = cp.n;
-  const maxAccel = 26.0;
-  const slowR = 4.2;
+  const maxAccel = 32.0;
+  const slowR = 4.6;
 
   // 1. Steer every skater smoothly toward their assigned tactical target with teammate/opponent separation.
   for (let i = 0; i < n; i++) {
@@ -614,8 +614,8 @@ export function stepLoosePuck(
     const isDef = cp.teams[i] === 'def';
     const isPursuer = role === 'primaryPursuer' || role === 'secondaryPursuer';
     const speedCap = isPursuer
-      ? (isDef ? P.rebounderSpeed * 0.88 : P.rebounderSpeed)
-      : (isDef ? 12.8 : 13.6);
+      ? (isDef ? P.rebounderSpeed * 0.90 : P.rebounderSpeed)
+      : (isDef ? 19.5 : 21.0);
 
     const toX = st.targetX[i]! - x, toY = st.targetY[i]! - y;
     const toD = Math.sqrt(toX * toX + toY * toY);
