@@ -53,6 +53,10 @@ export interface LoosePuckState {
   vy: Float64Array;
   /** Count of role switches (for stability/anti-oscillation verification). */
   roleSwitches: number;
+  /** Highest z reached while airborne before settling (ft); resets after a shot or clear. */
+  airbornePeakZ: number;
+  /** Consecutive ticks the puck has stayed settled near the ice (z <= 0.32 && |vz| <= 2.2). */
+  settledTicks: number;
 }
 
 const GX = RINK.goalLineX; // 89
@@ -98,6 +102,8 @@ export function createLoosePuckState(cp: CompiledPlay, initVel: Float64Array | n
     vx,
     vy,
     roleSwitches: 0,
+    airbornePeakZ: 0,
+    settledTicks: 0,
   };
 }
 
@@ -475,34 +481,54 @@ export function stepLoosePuck(
     }
   }
 
-  // 3. Stick-reach puck recovery: attacking pursuers fire follow-up shots; defending pursuers clear.
+  // 3. Track airborne pop-ups & vertical settling so skaters never snipe mid-air/bouncing deflections.
+  const absVz = pk.vz < 0 ? -pk.vz : pk.vz;
+  const settledOnIce = pk.z <= 0.32 && absVz <= 2.2;
+  if (settledOnIce) {
+    st.settledTicks++;
+  } else {
+    st.settledTicks = 0;
+    if (pk.z > st.airbornePeakZ) st.airbornePeakZ = pk.z;
+  }
+
+  // 4. Stick-reach puck recovery: attacking pursuers fire follow-up shots once settled; defending pursuers clear.
   const speed = Math.sqrt(pk.vx * pk.vx + pk.vy * pk.vy + pk.vz * pk.vz);
   if (pk.z >= 0.6 || speed >= P.reboundMaxPuckMph * MPH_TO_FPS) return { action: 'none', actor: -1 };
   const cdTicks = Math.round(P.reboundCooldownSeconds * TICK_HZ);
 
+  // Attackers must wait for airborne deflections/bounces to land and settle before firing a clean shot.
+  const requiredSettle = st.airbornePeakZ > 2.0 ? 64 : st.airbornePeakZ > 0.75 ? 36 : 8;
+  const canShootSettled = settledOnIce && st.settledTicks >= requiredSettle;
+
   // Attackers (primary / secondary pursuers first) shoot loose rebounds when the play allows rebound follow-ups.
   const hasRebounders = cp.rebound.some(Boolean);
-  if (hasRebounders && pk.x < GX - 0.5) {
+  if (hasRebounders && canShootSettled && pk.x < GX - 0.5) {
     for (let i = 0; i < n; i++) {
       if (cp.teams[i] !== 'att' || t < st.cooldown[i]!) continue;
       const role = st.roles[i]!;
       const reach = role === 'primaryPursuer' || role === 'secondaryPursuer' ? P.reach : P.reach * 0.72;
       const o = i * 4;
       if (dist(pk.x, pk.y, pos[o]!, pos[o + 1]!) < reach) {
-        const ty = goalieY > 0 ? -(NET.halfWidth - 0.42) : NET.halfWidth - 0.42;
-        const tz = goalieDown ? 1.85 : 0.35;
-        redirectVelocity(cfg, pk.x, pk.y, PUCK_REST_Z, P.reboundShotMph * MPH_TO_FPS, ty, tz, velTmp);
+        // Freshly settled pop-ups produce hurried, less surgical shots than clean flat crease rebounds.
+        const hurried = st.airbornePeakZ > 1.5;
+        const cornerInset = hurried ? 1.15 : 0.42;
+        const ty = goalieY > 0 ? -(NET.halfWidth - cornerInset) : NET.halfWidth - cornerInset;
+        const tz = hurried ? (goalieDown ? 1.25 : 0.45) : (goalieDown ? 1.85 : 0.35);
+        const shotSpeed = P.reboundShotMph * (hurried ? 0.82 : 1.0) * MPH_TO_FPS;
+        redirectVelocity(cfg, pk.x, pk.y, PUCK_REST_Z, shotSpeed, ty, tz, velTmp);
         pk.z = PUCK_REST_Z;
         launchPuck(pk, velTmp[0]!, velTmp[1]!, velTmp[2]!);
         st.cooldown[i] = t + cdTicks;
+        st.airbornePeakZ = 0;
+        st.settledTicks = 0;
         return { action: 'reboundShot', actor: i };
       }
     }
   }
 
-  // Defenders: gain possession and clear out of danger.
+  // Defenders: gain possession and clear out of danger (can sweep away low bouncing pucks sooner than attackers can shoot).
   const minClearDelay = pendingTick >= 0 ? 30 : 0;
-  if (pendingTick < 0 || t - pendingTick > minClearDelay) {
+  if (pk.z <= 0.52 && absVz <= 6.0 && (pendingTick < 0 || t - pendingTick > minClearDelay)) {
     for (let i = 0; i < n; i++) {
       if (cp.teams[i] !== 'def') continue;
       const role = st.roles[i]!;
@@ -511,6 +537,8 @@ export function stepLoosePuck(
       if (dist(pk.x, pk.y, pos[o]!, pos[o + 1]!) < reach) {
         const side = pk.y >= 0 ? 1 : -1;
         launchPuck(pk, -34, side * 40, 4);
+        st.airbornePeakZ = 0;
+        st.settledTicks = 0;
         return { action: 'defenderClear', actor: i };
       }
     }

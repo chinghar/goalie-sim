@@ -681,6 +681,8 @@ function flightTick(sim: Sim, t: number, continuousPlay = false): void {
     if (bestKind === 2) sim.events.push({ tick: t, kind: 'post', strength: Math.min(1, -vn / 100) });
   }
   pk.vx = rx + pvx; pk.vy = ry + pvy; pk.vz = rz + pvz;
+  // Cap unrealistic sky-high vertical pop-ups off goalie equipment so routine saves stay realistic.
+  if (bestKind === 1 && pk.vz > 14) pk.vz = 14;
   pk.wobA = 0;
   // Place at contact, nudged out so the next sweep starts clear.
   pk.x = cx + nrm[0] * 1e-3; pk.y = cy + nrm[1] * 1e-3; pk.z = cz + nrm[2] * 1e-3;
