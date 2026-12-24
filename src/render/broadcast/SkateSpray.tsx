@@ -1,39 +1,35 @@
 import { useFrame } from '@react-three/fiber';
 import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
-import { DEFAULT_CONFIG, DT } from '../../sim/config';
-import { MAX_SKATERS, S_SHOOTER, S_SKATERS, SKATER_FIELDS } from '../../sim/snapshot';
+import { MAX_SKATERS } from '../../sim/snapshot';
 import { session } from '../../ui/session';
 import { toThree } from '../coords';
 import { prefersReducedMotion } from '../feedbackConfig';
+import { skateSprayBuffer, SPRAY_FIELDS, SPRAY_SLOTS } from '../skateController';
 
-const POOL = 44;
-const { carryForward, carryLateral } = DEFAULT_CONFIG.shooter;
+const POOL = 72;
 
 /**
- * Single-draw-call instanced snow/ice spray emitted when skaters carve hard turns,
- * stop sharply, or explode into a stride. Zero per-frame allocations; respects reduced motion.
+ * Single-draw-call instanced snow/ice spray driven directly by the unified SkateController's
+ * braking, hockey-stop, sharp carving edge angle, and explosive first-stride telemetry.
+ * Never emits during normal cruising/gliding; zero per-frame allocations; respects reduced motion.
  */
 export function SkateSpray() {
   const st = useMemo(() => {
-    const geo = new THREE.BoxGeometry(0.085, 0.085, 0.085);
-    const mat = new THREE.MeshBasicMaterial({ color: '#e8f5ff', transparent: true, opacity: 0.72, depthWrite: false });
+    // Low-poly diamond ice-crystal flake (reads much more organically than cubes).
+    const geo = new THREE.OctahedronGeometry(0.068, 0);
+    const mat = new THREE.MeshBasicMaterial({ color: '#eef7ff', transparent: true, opacity: 0.74, depthWrite: false });
     const mesh = new THREE.InstancedMesh(geo, mat, POOL);
     mesh.frustumCulled = false;
 
     const px = new Float32Array(POOL), py = new Float32Array(POOL), pz = new Float32Array(POOL);
     const vx = new Float32Array(POOL), vy = new Float32Array(POOL), vz = new Float32Array(POOL);
     const life = new Float32Array(POOL), maxLife = new Float32Array(POOL);
-
-    const prevVx = new Float32Array(MAX_SKATERS + 1);
-    const prevVy = new Float32Array(MAX_SKATERS + 1);
-    const prevX = new Float32Array(MAX_SKATERS + 1);
-    const prevY = new Float32Array(MAX_SKATERS + 1);
-    prevX.fill(1e9);
+    const size = new Float32Array(POOL);
+    const cooldown = new Float32Array(SPRAY_SLOTS);
 
     return {
-      geo, mat, mesh, px, py, pz, vx, vy, vz, life, maxLife,
-      prevVx, prevVy, prevX, prevY,
+      geo, mat, mesh, px, py, pz, vx, vy, vz, life, maxLife, size, cooldown,
       head: 0, dummy: new THREE.Object3D(), tmp: new THREE.Vector3(),
     };
   }, []);
@@ -41,55 +37,48 @@ export function SkateSpray() {
   useEffect(() => () => { st.mesh.dispose(); st.geo.dispose(); st.mat.dispose(); }, [st]);
 
   useFrame((_, dt) => {
-    const { mesh, px, py, pz, vx, vy, vz, life, maxLife, prevVx, prevVy, prevX, prevY, dummy, tmp } = st;
+    const { mesh, px, py, pz, vx, vy, vz, life, maxLife, size, cooldown, dummy, tmp } = st;
     const reduced = prefersReducedMotion();
     const stepDt = Math.min(dt, 0.05);
 
     if (!reduced && session.mode !== 'idle' && !session.paused) {
-      const v = session.view;
-      for (let i = 0; i <= MAX_SKATERS; i++) {
-        let sx: number, sy: number;
-        if (i === 0) {
-          const fc = v[S_SHOOTER + 2], fs = v[S_SHOOTER + 3], hand = v[S_SHOOTER + 6];
-          const ps = v[S_SHOOTER + 7] === 3 ? -hand : hand;
-          sx = v[S_SHOOTER] - fc * carryForward - fs * ps * carryLateral;
-          sy = v[S_SHOOTER + 1] + fc * ps * carryLateral;
-        } else {
-          const o = S_SKATERS + (i - 1) * SKATER_FIELDS;
-          if (v[o + 4] === 0) { prevX[i] = 1e9; continue; }
-          sx = v[o]; sy = v[o + 1];
-        }
-        const ox = prevX[i], oy = prevY[i];
-        prevX[i] = sx; prevY[i] = sy;
-        if (ox > 1e8 || stepDt < 1e-4) continue;
-        const dist = Math.hypot(sx - ox, sy - oy);
-        if (dist > 4) { prevVx[i] = 0; prevVy[i] = 0; continue; }
+      const countSlots = Math.min(SPRAY_SLOTS, MAX_SKATERS + 1);
+      for (let i = 0; i < countSlots; i++) {
+        if (cooldown[i] > 0) cooldown[i] -= stepDt;
+        const o = i * SPRAY_FIELDS;
+        const intensity = skateSprayBuffer[o + 2];
+        if (intensity < 0.14 || cooldown[i] > 0) continue;
 
-        const cvx = (sx - ox) / Math.max(DT, stepDt);
-        const cvy = (sy - oy) / Math.max(DT, stepDt);
-        const ax = (cvx - prevVx[i]) / Math.max(DT, stepDt);
-        const ay = (cvy - prevVy[i]) / Math.max(DT, stepDt);
-        prevVx[i] = cvx; prevVy[i] = cvy;
+        const sx = skateSprayBuffer[o], sy = skateSprayBuffer[o + 1];
+        const dirX = skateSprayBuffer[o + 3], dirY = skateSprayBuffer[o + 4];
+        // Cooldown scales inversely with braking/carving intensity so stops emit a crisp fan burst.
+        cooldown[i] = intensity > 0.65 ? 0.028 : 0.055;
+        toThree(sx, sy, 0.05, tmp);
 
-        const speed = Math.hypot(cvx, cvy);
-        const accel = Math.hypot(ax, ay);
-        // Emit ice spray on sharp cuts, stops, or hard pushes.
-        if (speed > 4.5 && accel > 28) {
-          toThree(sx, sy, 0.08, tmp);
-          const count = accel > 60 ? 3 : 2;
-          for (let k = 0; k < count; k++) {
-            const idx = st.head;
-            st.head = (st.head + 1) % POOL;
-            const spread = ((idx * 7) % 11 - 5) * 0.45;
-            px[idx] = tmp.x + ((idx % 3) - 1) * 0.25;
-            py[idx] = 0.08;
-            pz[idx] = tmp.z + (((idx * 3) % 3) - 1) * 0.25;
-            vx[idx] = cvx * 0.22 + spread;
-            vy[idx] = 2.4 + ((idx * 5) % 7) * 0.45;
-            vz[idx] = -cvy * 0.22 + ((idx * 3) % 7 - 3) * 0.55;
-            maxLife[idx] = 0.24 + (idx % 4) * 0.04;
-            life[idx] = maxLife[idx];
-          }
+        // Convert sim spray direction (dirX, dirY) into Three.js world XZ (simX -> -X? No: check toThree).
+        // toThree(x, y, z) maps x -> x, y -> -z, z -> y (see coords.ts). Let's derive exact world dir:
+        const wDirX = dirX;
+        const wDirZ = -dirY;
+        const perpX = -wDirZ;
+        const perpZ = wDirX;
+
+        const n = intensity > 0.7 ? 4 : intensity > 0.4 ? 2 : 1;
+        for (let k = 0; k < n; k++) {
+          const idx = st.head;
+          st.head = (st.head + 1) % POOL;
+          const fan = ((idx * 7 + k * 3) % 11 - 5) * 0.22;
+          const lat = ((idx * 5 + k) % 7 - 3) * 0.11;
+          px[idx] = tmp.x + perpX * lat + wDirX * 0.18;
+          py[idx] = 0.05 + (k % 2) * 0.04;
+          pz[idx] = tmp.z + perpZ * lat + wDirZ * 0.18;
+
+          const spd = (2.4 + intensity * 4.8) * (0.75 + ((idx * 3) % 5) * 0.12);
+          vx[idx] = (wDirX + perpX * fan) * spd;
+          vy[idx] = 1.8 + intensity * 2.6 + ((idx * 5) % 5) * 0.28;
+          vz[idx] = (wDirZ + perpZ * fan) * spd;
+          maxLife[idx] = 0.20 + intensity * 0.16 + (idx % 3) * 0.03;
+          life[idx] = maxLife[idx];
+          size[idx] = 0.75 + intensity * 0.65;
         }
       }
     }
@@ -101,13 +90,16 @@ export function SkateSpray() {
         if (life[i] > 0) {
           any = true;
           px[i] += vx[i] * stepDt;
-          py[i] = Math.max(0.03, py[i] + vy[i] * stepDt);
+          py[i] = Math.max(0.02, py[i] + vy[i] * stepDt);
           pz[i] += vz[i] * stepDt;
+          // Air drag + gravity so snow plumes arc forward and settle naturally onto the ice.
+          vx[i] *= Math.max(0, 1 - 2.4 * stepDt);
+          vz[i] *= Math.max(0, 1 - 2.4 * stepDt);
           vy[i] -= 13.5 * stepDt;
           const u = life[i] / maxLife[i];
           dummy.position.set(px[i], py[i], pz[i]);
-          dummy.rotation.set(u * 4 + i, u * 3, 0);
-          dummy.scale.setScalar(Math.max(0.01, u * 1.15));
+          dummy.rotation.set(u * 3.5 + i, u * 2.8, i * 0.7);
+          dummy.scale.setScalar(Math.max(0.01, u * size[i]));
           dummy.updateMatrix();
           mesh.setMatrixAt(i, dummy.matrix);
           continue;

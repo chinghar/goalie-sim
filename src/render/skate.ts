@@ -6,7 +6,14 @@ export type Motion = { speed: number; travel: number; turn: number; stop?: numbe
 /** flex: hip forward(+)/back; abduct: leg out to its own side; twist: toe out; knee: bend; ankle: shin lean over the skate. */
 export type LegPose = { flex: number; abduct: number; twist: number; knee: number; ankle: number };
 /** shift: pelvis offset ft, + right; lean: torso pitch; roll: side lean, + right side down; twist: torso yaw, + left. */
-export type Pose = { shift: number; lean: number; roll: number; twist: number; legL: LegPose; legR: LegPose };
+export type Pose = {
+  shift: number; lean: number; roll: number; twist: number;
+  legL: LegPose; legR: LegPose;
+  /** Optional subtle hip dip during peak push (ft, applied smoothly above ground lock). */
+  pelvisDip?: number;
+  /** Optional lower-body yaw offset (rad) so skates align with travel while torso faces tactical target. */
+  lowerYaw?: number;
+};
 
 export const newMotion = (): Motion => ({ speed: 0, travel: 0, turn: 0 });
 const newLeg = (): LegPose => ({ flex: 0, abduct: 0, twist: 0, knee: 0, ankle: 0 });

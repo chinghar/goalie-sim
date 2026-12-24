@@ -4,7 +4,6 @@ import { session } from '../ui/session';
 import { currentArena } from '../ui/arena';
 import { playSpeed, useStore, type Quality } from '../ui/store';
 import { Goalie, Puck, Shooter, Skaters } from './Actors';
-import { AnalysisOverlay } from './AnalysisOverlay';
 import { CameraRig } from './CameraRig';
 import { FP_FOV } from './coords';
 import { KeyLight } from './KeyLight';
@@ -13,6 +12,7 @@ import { ClipTap } from './ClipTap';
 import { Rink } from './Rink';
 
 const BroadcastStage = lazy(() => import('./broadcast/BroadcastStage'));
+const AnalysisOverlay = lazy(() => import('./AnalysisOverlay').then((m) => ({ default: m.AnalysisOverlay })));
 const VrRig = lazy(() => import('./VrRig').then((m) => ({ default: m.VrRig })));
 const SkaterDebugOverlay = lazy(() => import('./SkaterDebug').then((m) => ({ default: m.SkaterDebugOverlay })));
 const DEBUG_SKATER = typeof location !== 'undefined' && new URLSearchParams(location.search).get('debugSkater') === '1';
@@ -74,7 +74,7 @@ export function Scene() {
       <Shooter />
       <Skaters />
       <Puck />
-      <AnalysisOverlay />
+      <Suspense fallback={null}><AnalysisOverlay /></Suspense>
       <ClipTap />
       <CameraRig />
       {DEBUG_SKATER && <Suspense fallback={null}><SkaterDebugOverlay /></Suspense>}

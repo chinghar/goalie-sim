@@ -115,14 +115,17 @@ function setLeg(leg: Leg, o: LegPose, side: -1 | 1): void {
 export function applyPose(rig: Rig, pose: Pose): void {
   setLeg(rig.legL, pose.legL, -1);
   setLeg(rig.legR, pose.legR, 1);
+  const lowerYaw = pose.lowerYaw ?? 0;
   rig.pelvis.position.set(0, 0, pose.shift);
-  rig.pelvis.rotation.x = pose.roll;
-  rig.torso.rotation.set(0, pose.twist, -pose.lean);
-  // Keep head up facing the net even under a 30-45° forward skating lean.
-  rig.helmet.rotation.z = pose.lean * 0.72;
+  rig.pelvis.rotation.set(pose.roll, lowerYaw, 0);
+  // Counter-rotate torso by -lowerYaw so upper body & stick stay locked on tactical facing target.
+  rig.torso.rotation.set(0, pose.twist - lowerYaw * 0.78, -pose.lean);
+  // Keep head up facing the net even under a 30-45° forward skating lean, compensating for torso twist.
+  rig.helmet.rotation.set(0, -pose.twist * 0.45, pose.lean * 0.72);
   rig.root.updateWorldMatrix(true, false);
   inv.copy(rig.root.matrixWorld).invert();
   rig.pelvis.updateMatrixWorld(true);
+  // Anchor lowest skate blade flush to the ice (y = 0) so skates never float or penetrate the ice.
   rig.pelvis.position.y = -Math.min(bladeY(rig.legL), bladeY(rig.legR));
   rig.pelvis.updateMatrixWorld(true);
 }

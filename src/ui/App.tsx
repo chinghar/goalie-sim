@@ -7,10 +7,11 @@ import css from './app.module.css';
 import { LOOK } from '../render/look';
 import { attachGamepad } from './gamepad';
 import { attachInput } from './input';
-import { Menu } from './Menu';
 import { session } from './session';
 import { useStore } from './store';
-import { TouchControls } from './TouchControls';
+
+const Menu = lazy(() => import('./Menu').then((m) => ({ default: m.Menu })));
+const TouchControls = lazy(() => import('./TouchControls').then((m) => ({ default: m.TouchControls })));
 
 const Captions = lazy(() => import('./CaptionLine').then((m) => ({ default: m.Captions })));
 const Vignette = lazy(() => import('./Vignette').then((m) => ({ default: m.Vignette })));
@@ -76,7 +77,7 @@ export function App() {
       <div className={screen === 'play' ? css.canvasPlay : css.canvas}>
         <Scene />
       </div>
-      {screen === 'menu' && !panel && !IS_EMBED && <Menu />}
+      {screen === 'menu' && !panel && !IS_EMBED && <Suspense fallback={null}><Menu /></Suspense>}
       {screen === 'play' && (
         <>
           <Suspense fallback={null}><Vignette /></Suspense>
@@ -96,7 +97,7 @@ export function App() {
             </div>
           )}
           <DrillSummary />
-          {!embed?.error && <TouchControls />}
+          {!embed?.error && <Suspense fallback={null}><TouchControls /></Suspense>}
           <Suspense fallback={null}><Tutorial /></Suspense>
           {DEBUG_SKATER && <Suspense fallback={null}><SkaterDebugHud /></Suspense>}
           {DEBUG_AI && <Suspense fallback={null}><AiDebugHud /></Suspense>}

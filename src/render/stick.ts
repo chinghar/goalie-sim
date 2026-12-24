@@ -29,8 +29,8 @@ export const STICK_SPEC = {
 const SHAFT_SEGS = 8;
 const BLADE_SEGS = 8;
 
-const SHAFT_MAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.25 });
-const BLADE_MAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72, metalness: 0.05 });
+export const SHAFT_MAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.25 });
+export const BLADE_MAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72, metalness: 0.05 });
 
 /** Build a curved hockey blade geometry with rounded toe, mirrored by `hand` (+1 right, -1 left). */
 function makeBladeGeometry(hand: -1 | 1): THREE.BufferGeometry {
@@ -88,8 +88,8 @@ function makeBladeGeometry(hand: -1 | 1): THREE.BufferGeometry {
   return g;
 }
 
-const bladeGeoR = makeBladeGeometry(1);
-const bladeGeoL = makeBladeGeometry(-1);
+export const bladeGeoR = makeBladeGeometry(1);
+export const bladeGeoL = makeBladeGeometry(-1);
 
 export type HockeyStick = {
   root: THREE.Group;

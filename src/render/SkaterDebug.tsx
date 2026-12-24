@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { session } from '../ui/session';
 import { useStore } from '../ui/store';
+import { SKATE_STATE_LABELS, type SkateState } from './skateController';
 import { skaterDebugRef } from './skaterDebugState';
 
 const JOINT_COUNT = 18;
@@ -64,11 +65,16 @@ export function SkaterDebugOverlay() {
 }
 
 const PHASE_NAMES = ['Ready', 'Approach/Stride', 'Load/Drive', 'Release/Follow'];
+const SHOWCASE_STATES: readonly (SkateState | null)[] = [
+  null, 'idle', 'accelerate', 'stride', 'fast', 'glide',
+  'turnLeft', 'crossover', 'brake', 'hockeyStop', 'backward', 'shuffle', 'pivot',
+];
 
-/** Compact floating HUD controls for ?debugSkater=1: Pause, Slow-mo, Step, Side/Goalie camera, and telemetry. */
+/** Compact floating HUD controls for ?debugSkater=1: Pause, Slow-mo, Step, Side/Goalie camera, Showcase state & telemetry. */
 export function SkaterDebugHud() {
   const [paused, setPaused] = useState(false);
   const [sideCam, setSideCam] = useState(false);
+  const [showcaseIdx, setShowcaseIdx] = useState(0);
   const timeScale = useStore((s) => s.settings.timeScale);
   const setSettings = useStore((s) => s.setSettings);
   const infoRef = useRef<HTMLDivElement>(null);
@@ -78,12 +84,14 @@ export function SkaterDebugHud() {
     const tick = () => {
       if (infoRef.current) {
         const d = skaterDebugRef;
-        infoRef.current.textContent = `${PHASE_NAMES[d.phase] ?? d.phase} (${d.prog.toFixed(2)}) · ${d.speed.toFixed(1)} ft/s · flex ${(d.flex * 100).toFixed(0)}%`;
+        const stLabel = SKATE_STATE_LABELS[d.skateState] ?? d.skateState;
+        infoRef.current.textContent =
+          `${stLabel} · ${d.speed.toFixed(1)} ft/s · a=${d.accel.toFixed(1)} · edge ${(d.edgeAngle * 57.3).toFixed(0)}° · ${PHASE_NAMES[d.phase] ?? d.phase} · flex ${(d.flex * 100).toFixed(0)}%`;
       }
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
-    return () => { cancelAnimationFrame(raf); skaterDebugRef.sideCam = false; };
+    return () => { cancelAnimationFrame(raf); skaterDebugRef.sideCam = false; skaterDebugRef.showcaseState = null; };
   }, []);
 
   const togglePause = () => {
@@ -102,7 +110,13 @@ export function SkaterDebugHud() {
     skaterDebugRef.sideCam = next;
     setSideCam(next);
   };
+  const nextShowcase = () => {
+    const next = (showcaseIdx + 1) % SHOWCASE_STATES.length;
+    setShowcaseIdx(next);
+    skaterDebugRef.showcaseState = SHOWCASE_STATES[next] ?? null;
+  };
 
+  const scState = SHOWCASE_STATES[showcaseIdx] ?? null;
   return (
     <div
       data-testid="skater-debug-hud"
@@ -112,7 +126,7 @@ export function SkaterDebugHud() {
         fontFamily: 'var(--font-mono)', fontSize: 11, color: '#e2e8f0', display: 'flex', flexDirection: 'column', gap: 6,
       }}
     >
-      <div ref={infoRef}>Ready (0.00) · 0.0 ft/s · flex 0%</div>
+      <div ref={infoRef}>Idle Ready · 0.0 ft/s · a=0.0 · edge 0° · Ready · flex 0%</div>
       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
         <button type="button" onClick={togglePause} style={{ padding: '3px 7px', cursor: 'pointer' }}>{paused ? 'Resume' : 'Pause'}</button>
         <button type="button" onClick={stepFrame} style={{ padding: '3px 7px', cursor: 'pointer' }}>Step</button>
@@ -121,6 +135,9 @@ export function SkaterDebugHud() {
             style={{ padding: '3px 7px', cursor: 'pointer', fontWeight: timeScale === s ? 700 : 400 }}>{s}x</button>
         ))}
         <button type="button" onClick={toggleCam} style={{ padding: '3px 7px', cursor: 'pointer' }}>{sideCam ? 'Goalie cam' : 'Side cam'}</button>
+        <button type="button" onClick={nextShowcase} style={{ padding: '3px 7px', cursor: 'pointer' }}>
+          {scState ? `Test: ${SKATE_STATE_LABELS[scState]}` : 'Test Cycle: Live'}
+        </button>
       </div>
     </div>
   );

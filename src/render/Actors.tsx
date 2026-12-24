@@ -12,10 +12,11 @@ import { gearShapes } from './gear';
 import { gearColors, LOOK, lowColors } from './look';
 import { FABRIC_MAT, GOALIE_GEAR_MAT, GOALIE_GHOST_MAT } from './materials';
 import { applyPose, makeRig, solveArmIK } from './rig';
-import { jumped, motionFrom, newMotion, newPose, newSkateSmooth, skatePose, smoothMotion, type Motion, type SkateSmooth } from './skate';
+import {
+  createSkateController, evaluateStatePose, publishSkateSpray, resetSkateController, stepSkateController,
+} from './skateController';
 import { skaterDebugRef } from './skaterDebugState';
-import { makeHockeyStick, STICK_SPEC } from './stick';
-import { newStride, stepStride } from './stride';
+import { BLADE_MAT, bladeGeoL, bladeGeoR, makeHockeyStick, STICK_SPEC } from './stick';
 
 const unitBox = new THREE.BoxGeometry(1, 1, 1);
 const PAD = new THREE.MeshStandardMaterial({ color: '#f3f5f8', roughness: 0.55 });
@@ -316,17 +317,6 @@ const SH = {
 };
 const FIG_MAT = FABRIC_MAT;
 /** Shooter body point in one snapshot: puck carry point minus the carry offset. Right of facing (fc, fs) is (fs, -fc). */
-// Last sim and tick seen by one player's smoothing: the pose eases per elapsed sim tick, never per frame.
-type Clock = { sim: unknown; tick: number };
-const newClock = (): Clock => ({ sim: null, tick: 0 });
-function smoothTicks(k: Clock, s: SkateSmooth, raw: Motion, jump: boolean, out: Motion): void {
-  const sim = session.sim, tick = sim ? sim.tick : 0;
-  // A new sim (restart, replay), a tick going back or a position jump snaps to the raw motion.
-  if (sim !== k.sim || tick < k.tick || jump) s.has = false;
-  smoothMotion(s, raw, tick - k.tick, out);
-  k.sim = sim; k.tick = tick;
-}
-
 function shooterBody(b: Float64Array, axis: 0 | 1): number {
   const fc = b[S_SHOOTER + 2], fs = b[S_SHOOTER + 3], hand = b[S_SHOOTER + 6];
   const ps = b[S_SHOOTER + 7] === 3 ? -hand : hand;
@@ -348,13 +338,12 @@ export function Shooter() {
   const legL = useRef<THREE.Mesh>(null);
   const legR = useRef<THREE.Mesh>(null);
   const shaped = useStore((s) => s.settings.quality) !== 'low';
-  const stride = useMemo(() => newStride(), []);
   // The rig and curved flexing hockey stick are built on Medium and High; Low draws box players.
   const skate = useMemo(() => (shaped ? {
     rig: makeRig(LOOK.figure.attack, FIG_MAT, 'shooter'),
     stick: makeHockeyStick(),
-    motion: newMotion(), raw: newMotion(), smooth: newSkateSmooth(), clock: newClock(), pose: newPose(),
-    prevSpeed: 0, stopAmt: 0,
+    ctrl: createSkateController(0),
+    showcasePhase: 0,
   } : null), [shaped]);
   const tmp = useMemo(() => ({
     topHand: new THREE.Vector3(), botHand: new THREE.Vector3(),
@@ -435,28 +424,38 @@ export function Shooter() {
       return;
     }
 
-    // Skating pose from the last two sim ticks; momentum + hockey stop detection.
-    const { rig, stick, motion, pose } = skate;
+    // Unified skating animation controller with hysteresis, speed-adaptive strides, turns & hockey stops.
+    const { rig, stick, ctrl } = skate;
     const p = session.prev, c = session.cur;
     const x0 = shooterBody(p, 0), y0 = shooterBody(p, 1), x1 = shooterBody(c, 0), y1 = shooterBody(c, 1);
-    motionFrom(x0, y0, p[S_SHOOTER + 2], p[S_SHOOTER + 3], x1, y1, c[S_SHOOTER + 2], c[S_SHOOTER + 3], skate.raw);
-    const didJump = jumped(x0, y0, x1, y1);
-    smoothTicks(skate.clock, skate.smooth, skate.raw, didJump, motion);
-    if (didJump) { skate.prevSpeed = motion.speed; skate.stopAmt = 0; }
-    const decel = (skate.prevSpeed - motion.speed) / (DT * 4);
-    const targetStop = motion.speed > 2.5 && decel > 10 ? Math.min(1, (decel - 10) / 18) : 0;
-    skate.stopAmt += (targetStop - skate.stopAmt) * 0.2;
-    skate.prevSpeed = motion.speed;
-    motion.stop = skate.stopAmt;
+    const sim = session.sim, tick = sim ? sim.tick : 0;
+    let pose = stepSkateController(
+      ctrl, sim, tick,
+      x0, y0, p[S_SHOOTER + 2], p[S_SHOOTER + 3],
+      x1, y1, c[S_SHOOTER + 2], c[S_SHOOTER + 3],
+      bx, by,
+    );
+    // Optional developer-only ?debugSkater=1 showcase state override so every state can be inspected cleanly.
+    const sc = skaterDebugRef.showcaseState;
+    if (sc) {
+      const demoSpeed = sc === 'idle' ? 0 : sc === 'fast' ? 16 : sc === 'accelerate' ? 9 : sc === 'glide' ? 10 : sc === 'hockeyStop' ? 10 : 11;
+      const demoTurn = sc === 'turnLeft' ? 1.1 : sc === 'turnRight' ? -1.1 : sc === 'crossover' ? 2.1 : 0;
+      const demoTravel = sc === 'backward' ? Math.PI : sc === 'shuffle' ? 1.3 : 0;
+      skate.showcasePhase = (skate.showcasePhase + 0.14) % (Math.PI * 2);
+      ctrl.raw.speed = demoSpeed; ctrl.raw.turn = demoTurn; ctrl.raw.travel = demoTravel;
+      pose = evaluateStatePose(sc, skate.showcasePhase, ctrl.raw, ctrl.targetPose, 0, 0, skate.showcasePhase);
+    }
 
-    const stridePhase = stepStride(stride, bx, by);
-    skatePose(stridePhase, motion, pose);
+    // Publish blade-level ice spray telemetry (active only on stops, hard brakes, sharp cuts, or explosive starts).
+    publishSkateSpray(0, bx, by, ctrl.sprayIntensity, ctrl.sprayDirX, ctrl.sprayDirY);
 
-    // Blend shooting weight transfer and torso windup over the gliding stride.
+    // Blend shooting weight transfer and torso windup over the lower-body skating state.
+    const savedShift = pose.shift, savedTwist = pose.twist, savedLean = pose.lean;
     pose.shift += -ps * 0.22 * load + ps * 0.26 * (drive + follow * 0.6);
     pose.twist += -ps * 0.42 * load + ps * (0.28 * drive + 0.36 * follow);
     pose.lean += 0.1 * drive;
     applyPose(rig, pose);
+    pose.shift = savedShift; pose.twist = savedTwist; pose.lean = savedLean;
 
     // Position the realistic curved L-shaped stick: top hand sits naturally in front of the waist/hip,
     // shaft leans forward/sideways at ~45° so the 135° blade rests flat on the ice (y >= 0.02) at the puck.
@@ -505,9 +504,14 @@ export function Shooter() {
     // Publish lightweight telemetry for optional ?debugSkater=1 overlay.
     skaterDebugRef.phase = phase;
     skaterDebugRef.prog = prog;
-    skaterDebugRef.speed = motion.speed;
+    skaterDebugRef.speed = ctrl.motion.speed;
+    skaterDebugRef.accel = ctrl.accel;
+    skaterDebugRef.turn = ctrl.motion.turn;
     skaterDebugRef.flex = flex;
-    skaterDebugRef.stop = skate.stopAmt;
+    skaterDebugRef.stop = ctrl.state === 'hockeyStop' ? 1 : ctrl.state === 'brake' ? 0.5 : 0;
+    skaterDebugRef.strideLen = ctrl.strideLenFt;
+    skaterDebugRef.edgeAngle = ctrl.edgeAngle;
+    skaterDebugRef.skateState = sc ?? ctrl.state;
   });
 
   const sticks = (
@@ -582,9 +586,10 @@ function Skater({ slot }: { slot: number }) {
   const shaped = useStore((s) => s.settings.quality) !== 'low';
   // The rig is built only on Medium and High; Low draws box players.
   const walk = useMemo(() => ({
-    stride: newStride(), role: 0, rig: shaped ? makeRig(LOOK.figure.attack, FIG_MAT, 'skater') : null, motion: newMotion(), pose: newPose(),
-    raw: newMotion(), smooth: newSkateSmooth(), clock: newClock(),
-  }), [shaped]);
+    role: 0,
+    rig: shaped ? makeRig(LOOK.figure.attack, FIG_MAT, 'skater') : null,
+    ctrl: createSkateController(slot + 1),
+  }), [shaped, slot]);
   const figs = useMemo(() => ({
     attack: { torso: torsoGeometry(LOOK.figure.attack), upper: upperArmGeometry(LOOK.figure.attack), fore: forearmGeometry(LOOK.figure.attack), shin: shinGeometry(LOOK.figure.attack) },
     defend: { torso: torsoGeometry(LOOK.figure.defend), upper: upperArmGeometry(LOOK.figure.defend), fore: forearmGeometry(LOOK.figure.defend), shin: shinGeometry(LOOK.figure.defend) },
@@ -600,7 +605,11 @@ function Skater({ slot }: { slot: number }) {
     if (!g || !st || !bl || !j) return;
     const on = role !== 0;
     g.visible = on; st.visible = on; bl.visible = on;
-    if (!on) { walk.smooth.has = false; return; } // a slot filled later starts from its own motion
+    if (!on) {
+      resetSkateController(walk.ctrl);
+      publishSkateSpray(slot + 1, 0, 0, 0, 0, 0);
+      return;
+    } // a slot filled later starts from its own motion
     const fc = v[o + 2], fs = v[o + 3];
     toThree(v[o], v[o + 1], 0, g.position);
     g.rotation.y = Math.atan2(fs, fc);
@@ -614,12 +623,17 @@ function Skater({ slot }: { slot: number }) {
         rig.armL.forearmMesh.geometry = rig.armR.forearmMesh.geometry = set.fore;
         rig.legL.shinMesh.geometry = rig.legR.shinMesh.geometry = set.shin;
       }
-      // Skating pose from the last two sim ticks; phase advances with distance travelled.
+      // Unified skating animation controller shared across every skater and every game mode.
       const p = session.prev, c = session.cur;
-      motionFrom(p[o], p[o + 1], p[o + 2], p[o + 3], c[o], c[o + 1], c[o + 2], c[o + 3], walk.raw);
-      smoothTicks(walk.clock, walk.smooth, walk.raw, jumped(p[o], p[o + 1], c[o], c[o + 1]), walk.motion);
-      skatePose(stepStride(walk.stride, v[o], v[o + 1]), walk.motion, walk.pose);
-      applyPose(rig, walk.pose);
+      const sim = session.sim, tick = sim ? sim.tick : 0;
+      const pose = stepSkateController(
+        walk.ctrl, sim, tick,
+        p[o], p[o + 1], p[o + 2], p[o + 3],
+        c[o], c[o + 1], c[o + 2], c[o + 3],
+        v[o], v[o + 1],
+      );
+      applyPose(rig, pose);
+      publishSkateSpray(slot + 1, v[o], v[o + 1], walk.ctrl.sprayIntensity, walk.ctrl.sprayDirX, walk.ctrl.sprayDirY);
     } else j.material = role === 4 ? DEFENDER : SH.jersey;
     // Stick: from the top hand (in front of the chest) to the blade point (clamped above ice).
     toThree(v[o] + fc * 0.72, v[o + 1] + fs * 0.72, 2.95, tmp.hands);
@@ -666,13 +680,10 @@ function Skater({ slot }: { slot: number }) {
         </group>
       )}
       <mesh ref={stick} castShadow>
-        <boxGeometry args={[0.1, 1, 0.07]} />
+        <boxGeometry args={[0.09, 1, 0.062]} />
         <primitive object={SH.stick} attach="material" />
       </mesh>
-      <mesh ref={blade} castShadow>
-        <boxGeometry args={[0.95, 0.25, 0.06]} />
-        <primitive object={SH.tape} attach="material" />
-      </mesh>
+      <mesh ref={blade} geometry={slot % 2 === 0 ? bladeGeoR : bladeGeoL} material={BLADE_MAT} castShadow />
     </>
   );
 }
