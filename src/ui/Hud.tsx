@@ -40,7 +40,17 @@ export function Hud() {
           const sim = session.sim;
           const loose = !!sim && sim.contactPart >= 0 && !sim.caught && !sim.outcome;
           const react = !!sim && sim.goalie.gloveReactTicks > 0;
-          handRef.current.textContent = loose ? `${coverKey} · Cover puck` : react ? `${coverKey} · Glove active` : `${coverKey} · Glove / Cover`;
+          const cd = sim ? sim.goalie.gloveCooldownTicks : 0;
+          if (react) {
+            handRef.current.textContent = `${coverKey} · Glove active`;
+            handRef.current.style.opacity = '1';
+          } else if (cd > 0) {
+            handRef.current.textContent = `${coverKey} · Reset ${(cd / 240).toFixed(1)}s`;
+            handRef.current.style.opacity = '0.55';
+          } else {
+            handRef.current.textContent = loose ? `${coverKey} · Cover puck` : `${coverKey} · Glove / Cover`;
+            handRef.current.style.opacity = '1';
+          }
         } else {
           const px = session.pointerX;
           handRef.current.textContent = px < -0.05 ? 'L · Glove' : px > 0.05 ? 'R · Blocker' : 'Both hands';

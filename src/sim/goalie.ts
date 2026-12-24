@@ -34,6 +34,9 @@ export interface GoalieState {
   gloveTargetHand: number;
   gloveTargetLat: number;
   gloveTargetZ: number;
+  /** Rising-edge latch and hand-reset cooldown ticks to prevent holding/spamming G. */
+  prevCoverKey: boolean;
+  gloveCooldownTicks: number;
   pushing: boolean;
   /** Extra head pitch down, radians (0 = looking at the play). */
   look: number;
@@ -54,6 +57,7 @@ export function createGoalie(cfg: SimConfig, heightFt: number): GoalieState {
     fx: -1, fy: 0, rx: 0, ry: 1, s,
     stance: 'crouch', wasDown: false, recoverTicks: 0, coverTicks: 0,
     gloveReactTicks: 0, gloveTargetHand: -1, gloveTargetLat: 0, gloveTargetZ: 0,
+    prevCoverKey: false, gloveCooldownTicks: 0,
     pushing: false, look: 0,
     local: new Float64Array(PART_COUNT * 6),
     world: new Float64Array(PART_COUNT * 3),
@@ -112,24 +116,40 @@ export function updateGoalie(
   g.stance = stance;
   const recovering = g.recoverTicks > 0;
   if (recovering) g.recoverTicks--;
-  // Context-sensitive G (KEY.COVER): during an incoming shot in flight it snaps the glove/blocker;
-  // on a loose puck or rebound near the crease it covers/smothers the puck.
+  // Context-sensitive G (KEY.COVER): rising-edge only with realistic hand-reset cooldown & spam lockout.
+  // During a readable incoming shot it snaps the glove/blocker; on a loose rebound it covers/smothers the puck.
+  if (g.gloveCooldownTicks > 0) g.gloveCooldownTicks--;
   const inFlight = !!shotCtx?.inFlightShot;
-  if ((k & KEY.COVER) !== 0) {
-    if (inFlight) {
+  const coverDown = (k & KEY.COVER) !== 0;
+  const coverPressed = coverDown && !g.prevCoverKey;
+  g.prevCoverKey = coverDown;
+  if (coverPressed) {
+    const cdTicks = Math.round(G.gloveReact.cooldownSeconds * TICK_HZ);
+    const spamAdd = Math.round(G.gloveReact.spamPenaltySeconds * TICK_HZ);
+    const maxCd = Math.round(G.gloveReact.maxCooldownSeconds * TICK_HZ);
+    if (g.gloveCooldownTicks > 0) {
+      // Spamming G during hand reset extends the lockout rather than giving a free reaction.
+      g.gloveCooldownTicks = Math.min(maxCd, g.gloveCooldownTicks + spamAdd);
+    } else if (inFlight) {
       if (shotCtx!.canRead) {
-        g.gloveReactTicks = Math.round(G.gloveReact.commitSeconds * TICK_HZ);
+        const commitTicks = Math.round(G.gloveReact.commitSeconds * TICK_HZ);
+        g.gloveReactTicks = commitTicks;
         g.gloveTargetHand = shotCtx!.predLat <= 0 ? GLOVE : BLOCKER;
         g.gloveTargetLat = shotCtx!.predLat;
         g.gloveTargetZ = shotCtx!.predZ;
+        g.gloveCooldownTicks = commitTicks + cdTicks;
+      } else {
+        // Early bite before the shot is readable puts hands on reset cooldown.
+        g.gloveCooldownTicks = cdTicks;
       }
     } else if (g.coverTicks === 0) {
       g.coverTicks = Math.round(G.cover.commitSeconds * TICK_HZ);
+      g.gloveCooldownTicks = cdTicks;
     }
   }
   if (g.gloveReactTicks > 0) {
     g.gloveReactTicks--;
-    if (inFlight && shotCtx!.canRead && (k & KEY.COVER) !== 0) {
+    if (inFlight && shotCtx!.canRead) {
       g.gloveTargetHand = shotCtx!.predLat <= 0 ? GLOVE : BLOCKER;
       g.gloveTargetLat = shotCtx!.predLat;
       g.gloveTargetZ = shotCtx!.predZ;

@@ -272,6 +272,9 @@ export const DEFAULT_CONFIG = {
       screenDelaySeconds: 0.11,
       redirectDelaySeconds: 0.11,
       minInFlightVx: 8,
+      cooldownSeconds: 0.55,
+      spamPenaltySeconds: 0.2,
+      maxCooldownSeconds: 0.9,
     },
   },
   shooter: {

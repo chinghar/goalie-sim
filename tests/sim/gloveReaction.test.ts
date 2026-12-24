@@ -133,6 +133,47 @@ describe('context-sensitive G glove reaction & catch/deflection physics', () => 
     expect(goodSvPct).toBeGreaterThan(badSvPct + 0.1);
   });
 
+  it('prevents holding or spamming G before release from granting a free glove snap', () => {
+    const highGlove = {
+      ...makeScenario('slot', 'medium'),
+      release: { x: 64, y: 0 },
+      target: { y: -2.15, z: 3.15 },
+      speedMph: 65,
+      traffic: 'none' as const,
+      puckMotion: 'clean' as const,
+    };
+
+    // 1. Holding G continuously from tick 0 must NOT auto-snap when the shot releases.
+    const simHold = createSim(highGlove, 7);
+    let heldSnapTicks = 0;
+    for (let t = 0; t <= simHold.shot.releaseTick + 35; t++) {
+      step(simHold, { keys: KEY.COVER, aimLat: 0, aimH: 0 });
+      if (t >= simHold.shot.releaseTick && simHold.goalie.gloveReactTicks > 0) heldSnapTicks++;
+    }
+    expect(heldSnapTicks).toBe(0);
+
+    // 2. Spamming G every 0.15s before and during the shot locks out the hands on cooldown.
+    const simSpam = createSim(highGlove, 7);
+    let spamSnapTicks = 0;
+    for (let t = 0; t <= simSpam.shot.releaseTick + 35; t++) {
+      const tap = t % 36 === 0 ? KEY.COVER : 0;
+      step(simSpam, { keys: tap, aimLat: 0, aimH: 0 });
+      if (t >= simSpam.shot.releaseTick && simSpam.goalie.gloveReactTicks > 0) spamSnapTicks++;
+    }
+    expect(spamSnapTicks).toBe(0);
+    expect(simSpam.goalie.gloveCooldownTicks).toBeGreaterThan(0);
+
+    // 3. A single well-timed press of G after release triggers cleanly with zero cooldown penalty beforehand.
+    const simTimed = createSim(highGlove, 7);
+    let timedSnapTicks = 0;
+    for (let t = 0; t <= simTimed.shot.releaseTick + 35; t++) {
+      const tap = t === simTimed.shot.releaseTick + 12 ? KEY.COVER : 0;
+      step(simTimed, { keys: tap, aimLat: 0, aimH: 0 });
+      if (simTimed.goalie.gloveReactTicks > 0) timedSnapTicks++;
+    }
+    expect(timedSnapTicks).toBeGreaterThan(10);
+  });
+
   it('works consistently across Full Game and Challenge modes', () => {
     const fg = planGame(5, 'pro', 'medium').shots[0]!;
     const fgRes = runShotWithG({ ...fg.scenario, goalieHeightFt: DEFAULT_CONFIG.goalie.heightFt }, fg.seed, { reactMs: 140, position: true, butterflyLow: true });
