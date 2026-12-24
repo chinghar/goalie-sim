@@ -137,7 +137,7 @@ export function updateGoalie(
         g.gloveTargetHand = shotCtx!.predLat <= 0 ? GLOVE : BLOCKER;
         g.gloveTargetLat = shotCtx!.predLat;
         g.gloveTargetZ = shotCtx!.predZ;
-        g.gloveCooldownTicks = commitTicks + cdTicks;
+        g.gloveCooldownTicks = cdTicks;
       } else {
         // Early bite before the shot is readable puts hands on reset cooldown.
         g.gloveCooldownTicks = cdTicks;
