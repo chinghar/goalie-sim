@@ -2,10 +2,10 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { useMemo } from 'react';
 import * as THREE from 'three';
 import { DEFAULT_CONFIG, NET, PUCK, RINK } from '../sim/config';
-import { S_GOALIE, S_PUCK, S_SHOOTER } from '../sim/snapshot';
+import { S_GOALIE, S_LOOK, S_PUCK, S_SHOOTER } from '../sim/snapshot';
 import { session } from '../ui/session';
 import { useStore } from '../ui/store';
-import { REPLAY_FOV, toThree } from './coords';
+import { FP_PITCH, REPLAY_FOV, toThree } from './coords';
 import { FEEDBACK, prefersReducedMotion } from './feedbackConfig';
 import { feedbackState } from './feedbackState';
 import { LOOK } from './look';
@@ -29,8 +29,6 @@ function applyShake(cam: THREE.PerspectiveCamera, steady: boolean): void {
 export function CameraRig() {
   const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera;
   const look = useMemo(() => new THREE.Vector3(), []);
-  const smoothLook = useMemo(() => new THREE.Vector3(), []);
-  const hasSmoothLook = useMemo(() => ({ v: false }), []);
   useFrame((_, dt) => {
     const v = session.view;
     const st = useStore.getState();
@@ -74,49 +72,26 @@ export function CameraRig() {
       const e = session.camEye; // view's eye, smoothed when steady camera is on
       const a = v[S_GOALIE + 2];
       const h = !st.replayActive && session.head.active ? session.head : null;
-      const px = v[S_PUCK] ?? 0;
-      const py = v[S_PUCK + 1] ?? 0;
-      const pz = Math.max(0.45, Math.min(8.5, (v[S_PUCK + 2] ?? 0.2) + 0.35));
       if (crease) {
         const C = LOOK.creaseCam;
         const ca = Math.cos(a), sa = Math.sin(a);
         const cx = Math.min(RINK.halfLength - 1.5, v[S_GOALIE] + ca * C.backFt - (h ? sa * h.leanY : 0));
         const cy = v[S_GOALIE + 1] + sa * C.backFt + (h ? ca * h.leanY : 0);
         toThree(cx, cy, e[2] + C.upFt + (h ? h.leanZ : 0), camera.position);
-      } else {
-        // Goalie's local right vector in sim coords is (-sin(a), cos(a)).
-        toThree(e[0] - (h ? Math.sin(a) * h.leanY : 0), e[1] + (h ? Math.cos(a) * h.leanY : 0), e[2] + (h ? h.leanZ : 0), camera.position);
+        // Subtle puck-aware look bias (+/- 1.2 ft) for natural sports-broadcast framing without interfering with aim.
+        const puckBiasY = !st.settings.a11y.steadyCamera && !prefersReducedMotion()
+          ? Math.max(-1.2, Math.min(1.2, (v[S_PUCK + 1] - v[S_GOALIE + 1]) * 0.08))
+          : 0;
+        toThree(v[S_GOALIE] - ca * C.lookAheadFt, v[S_GOALIE + 1] - sa * C.lookAheadFt + puckBiasY, 1.85, look);
+        camera.lookAt(look);
+        applyShake(camera, st.settings.a11y.steadyCamera);
+        return;
       }
-
-      // Always track the live puck position smoothly; if puck is tucked right under the camera eye,
-      // extend slightly along the horizontal vector to the puck so the view never flips vertically.
-      const ex = crease ? v[S_GOALIE] : e[0];
-      const ey = crease ? v[S_GOALIE + 1] : e[1];
-      const dx = px - ex, dy = py - ey;
-      const horiz = Math.hypot(dx, dy);
-      let tx = px, ty = py;
-      if (horiz < 2.2) {
-        const ux = horiz > 0.05 ? dx / horiz : -Math.cos(a);
-        const uy = horiz > 0.05 ? dy / horiz : -Math.sin(a);
-        tx = ex + ux * 2.2;
-        ty = ey + uy * 2.2;
-      }
-      toThree(tx, ty, pz, look);
-      const trackRate = st.settings.a11y.steadyCamera ? 14 : 22;
-      const k = 1 - Math.exp(-Math.min(dt, 0.05) * trackRate);
-      if (!hasSmoothLook.v || smoothLook.distanceToSquared(look) > 1600) {
-        smoothLook.copy(look);
-        hasSmoothLook.v = true;
-      } else {
-        smoothLook.lerp(look, k);
-      }
-
-      camera.lookAt(smoothLook);
-      if (h) {
-        camera.rotation.order = 'YXZ';
-        camera.rotation.y += h.yaw;
-        camera.rotation.x += h.pitch;
-      }
+      // Goalie's local right vector in sim coords is (-sin(a), cos(a)).
+      toThree(e[0] - (h ? Math.sin(a) * h.leanY : 0), e[1] + (h ? Math.cos(a) * h.leanY : 0), e[2] + (h ? h.leanZ : 0), camera.position);
+      camera.rotation.order = 'YXZ';
+      // Sim facing angle is PI + alpha; a Three camera looks down -Z, so subtract PI/2.
+      camera.rotation.set(-(FP_PITCH + v[S_LOOK]) + (h ? h.pitch : 0), Math.PI + a - Math.PI / 2 + (h ? h.yaw : 0), 0);
       applyShake(camera, st.settings.a11y.steadyCamera);
       return;
     }
