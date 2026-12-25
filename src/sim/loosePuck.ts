@@ -785,7 +785,7 @@ export function stepLoosePuck(
   computeTargets(cp, pos, st);
 
   const n = cp.n;
-  const maxAccel = 38.0;
+  const maxAccel = 35.5;
   const slowR = 4.2;
 
   // Detect sudden puck direction/velocity changes (rebounds, pad deflections, board bounces, stick blocks)
@@ -820,7 +820,7 @@ export function stepLoosePuck(
     const isPursuer = role === 'primaryPursuer' || role === 'secondaryPursuer';
     const speedCap = isPursuer
       ? (isDef ? P.rebounderSpeed * 0.92 : P.rebounderSpeed)
-      : (isDef ? 23.8 : 26.0);
+      : (isDef ? 22.0 : 24.2);
     const arriveR = isPursuer || i === st.carrier ? 1.2 : slowR;
 
     const reacting = t < st.reactUntil[i]!;

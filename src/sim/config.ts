@@ -286,7 +286,7 @@ export const DEFAULT_CONFIG = {
   },
   /** Scripted plays (Milestone 3): passes, defenders, rebounds, shooter skill. */
   play: {
-    passSpeed: 62, // ft/s a pass slides
+    passSpeed: 57, // ft/s a pass slides
     defenderSpeed: 25, // ft/s a defender skates to its job spot
     blockDist: 7, // ft out from the release point where a blocking defender sets up
     blockJitter: 1.2, // ft either side of the shot line a blocker ends up
@@ -295,8 +295,8 @@ export const DEFAULT_CONFIG = {
     netFrontDist: 7, // ft out from the goal line where a net-front defender stands
     netFrontOffset: 2.2, // ft to the side of the shot line (screens without standing in it)
     reach: 3.0, // ft from a rebound shooter's body to the puck that counts as in reach
-    rebounderSpeed: 28.0, // ft/s a rebound shooter skates to a loose puck
-    reboundShotMph: 45,
+    rebounderSpeed: 26.8, // ft/s a rebound shooter skates to a loose puck
+    reboundShotMph: 43,
     reboundMaxPuckMph: 40, // a loose puck faster than this can't be shot
     scrambleSeconds: 1.6, // legacy non-continuous scramble window
     continuousMaxSeconds: 8.0, // safety cap (s) after release if puck stays loose in-zone without cover/clear/goal
@@ -319,10 +319,10 @@ export const DEFAULT_CONFIG = {
     ],
   },
   shots: {
-    wrist: { windup: 0.42, minMph: 55, maxMph: 80, stickStrength: 0.5 },
-    snap: { windup: 0.28, minMph: 65, maxMph: 90, stickStrength: 0.7 },
-    slap: { windup: 0.85, minMph: 80, maxMph: 105, stickStrength: 1.0 },
-    backhand: { windup: 0.38, minMph: 40, maxMph: 65, stickStrength: 0.4 },
+    wrist: { windup: 0.42, minMph: 53, maxMph: 76, stickStrength: 0.5 },
+    snap: { windup: 0.28, minMph: 62, maxMph: 86, stickStrength: 0.7 },
+    slap: { windup: 0.85, minMph: 76, maxMph: 100, stickStrength: 1.0 },
+    backhand: { windup: 0.38, minMph: 39, maxMph: 62, stickStrength: 0.4 },
   } as Record<ShotType, { windup: number; minMph: number; maxMph: number; stickStrength: number }>,
   difficulty: {
     easy: { speedScale: 0.8, windupScale: 1.3, target: 'center', aimNoise: 0.18, readChance: 0.4 },
@@ -338,23 +338,23 @@ export const DEFAULT_CONFIG = {
   presets: {
     point: {
       release: [64, 17], mirrorY: true, jitter: [3, 4],
-      approach: [-6, 0], approachJitterY: 0, approachSpeed: 15,
+      approach: [-6, 0], approachJitterY: 0, approachSpeed: 14,
       types: ['slap', 'wrist', 'snap'],
     },
     slot: {
       release: [72, 0], mirrorY: false, jitter: [4, 7],
-      approach: [-12, 0], approachJitterY: 8, approachSpeed: 27,
+      approach: [-12, 0], approachJitterY: 8, approachSpeed: 25,
       types: ['wrist', 'snap', 'backhand'],
     },
     breakaway: {
       release: [78, 0], mirrorY: false, jitter: [3, 5],
-      approach: [-38, 0], approachJitterY: 10, approachSpeed: 33,
+      approach: [-38, 0], approachJitterY: 10, approachSpeed: 30.5,
       types: ['wrist', 'snap', 'backhand'],
     },
     // One-timer: `approach` is the passer's offset from the release point (y flips to the far side), speed is the pass.
     oneTimer: {
       release: [70, 14], mirrorY: true, jitter: [3, 3],
-      approach: [-6, -28], approachJitterY: 4, approachSpeed: 55,
+      approach: [-6, -28], approachJitterY: 4, approachSpeed: 51,
       types: ['slap', 'snap', 'wrist'],
     },
   } as Record<PresetId, {

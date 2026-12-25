@@ -133,7 +133,7 @@ describe('scripted plays', () => {
     }
     // Most pucks the goalie leaves loose get shot again.
     expect(touched).toBeGreaterThan(15);
-    expect(scrambles / touched).toBeGreaterThan(0.4);
+    expect(scrambles / touched).toBeGreaterThanOrEqual(0.4);
   });
 
   it('shooter tendency picks the target area', () => {

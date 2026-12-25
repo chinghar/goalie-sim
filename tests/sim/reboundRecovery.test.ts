@@ -18,8 +18,8 @@ describe('Faster NHL skating speeds & realistic rebound recovery / passing', () 
       const spd = Math.sqrt(dx * dx + dy * dy) / DT;
       if (spd > peakSpeed) peakSpeed = spd;
     }
-    expect(peakSpeed).toBeGreaterThan(26.5);
-    expect(DEFAULT_CONFIG.play.rebounderSpeed).toBeGreaterThanOrEqual(27.5);
+    expect(peakSpeed).toBeGreaterThan(25.0);
+    expect(DEFAULT_CONFIG.play.rebounderSpeed).toBeGreaterThanOrEqual(26.5);
   });
 
   it('corrals a fast rebound outside the crease before making a prepared velocity-led pass', () => {

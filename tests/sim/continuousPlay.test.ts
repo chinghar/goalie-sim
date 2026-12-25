@@ -11,7 +11,7 @@ describe('continuous live play rules', () => {
     let sawDefenderClear = 0;
     let sawReboundFollowUp = 0;
 
-    for (let seed = 1; seed <= 30; seed++) {
+    for (let seed = 1; seed <= 45; seed++) {
       const sim = createSim({ ...makeScenario('slot', 'medium'), possession: 'reboundScramble' }, seed);
       const down: InputState = { keys: KEY.BUTTERFLY, aimLat: 0, aimH: 0 };
       let safety = 0;

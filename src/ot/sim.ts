@@ -172,7 +172,7 @@ const ownGoalX = (team: OtTeam): number => (team === 'away' ? -GX : GX);
 function makeSkater(idx: number, id: string, team: OtTeam, tendency: OtTendency, x: number, y: number, maxSpeed: number): OtSkater {
   const dir = attDir(team);
   return {
-    idx, id, team, tendency, x, y, vx: 0, vy: 0, fc: dir, fs: 0, maxSpeed: maxSpeed * 0.94,
+    idx, id, team, tendency, x, y, vx: 0, vy: 0, fc: dir, fs: 0, maxSpeed: maxSpeed * 0.89,
     role: 'support1', targetX: x, targetY: y, decision: 'faceoff', decisionUntil: 0,
     cooldown: 0, reactUntil: 0, anim: 0,
   };
@@ -699,7 +699,7 @@ function evaluateCarrierAction(sim: OvertimeSim): void {
 function firePass(sim: OvertimeSim, fromIdx: number, toIdx: number, nearestDef: number, isDrop: boolean): void {
   const c = sim.skaters[fromIdx]!, r = sim.skaters[toIdx]!, pk = sim.puck;
   const dPass = dist(pk.x, pk.y, r.x, r.y);
-  const baseFps = isDrop ? 28 * MPH_TO_FPS : clamp(30 + dPass * 0.52, 38, 56) * MPH_TO_FPS;
+  const baseFps = isDrop ? 26 * MPH_TO_FPS : clamp(28 + dPass * 0.48, 35, 52) * MPH_TO_FPS;
   const dx = r.x - pk.x, dy = r.y - pk.y;
   const l = Math.sqrt(dx * dx + dy * dy) || 1;
   const faceDot = c.fc * (dx / l) + c.fs * (dy / l);
@@ -732,7 +732,7 @@ function firePass(sim: OvertimeSim, fromIdx: number, toIdx: number, nearestDef: 
 function fireShot(sim: OvertimeSim, fromIdx: number, goalX: number, nearestDef: number): void {
   const c = sim.skaters[fromIdx]!, pk = sim.puck;
   const diffScale = sim.difficulty === 'hard' ? 1.08 : sim.difficulty === 'easy' ? 0.85 : 1.0;
-  const mph = clamp((66 + nextDet01(sim.rngBox) * 24) * diffScale, 54, 96);
+  const mph = clamp((61 + nextDet01(sim.rngBox) * 22) * diffScale, 50, 89);
   const pressErr = nearestDef < 6 ? 1.15 : 0.42;
   const aimSide = nextDet01(sim.rngBox) < 0.5 ? 1 : -1;
   const ty = aimSide * (NET.halfWidth - 0.38) + (nextDet01(sim.rngBox) - 0.5) * pressErr * 1.4;
@@ -798,7 +798,7 @@ export function stepOvertime(sim: OvertimeSim, homeGoalieInput: InputState | nul
 
   // 3. Assign dynamic roles & steer all 6 skaters along realistic skating arcs.
   assignRolesAndTargets(sim);
-  const maxAccel = 41.5;
+  const maxAccel = 39.0;
   for (let i = 0; i < 6; i++) {
     const k = sim.skaters[i]!;
     const reacting = t < k.reactUntil && sim.phase === 'live';

@@ -25,7 +25,10 @@ describe('shooter levels', () => {
       expect(junior.speedMph).toBeCloseTo(pro.speedMph * 0.85, 1);
       expect(youth.windupTicks).toBeGreaterThanOrEqual(pro.windupTicks);
     }
-    const ranges: [ShotType, number, number][] = [['wrist', 30, 44], ['slap', 44, 58]];
+    const ranges: [ShotType, number, number][] = [
+      ['wrist', DEFAULT_CONFIG.shots.wrist.minMph * 0.55, DEFAULT_CONFIG.shots.wrist.maxMph * 0.55],
+      ['slap', DEFAULT_CONFIG.shots.slap.minMph * 0.55, DEFAULT_CONFIG.shots.slap.maxMph * 0.55],
+    ];
     for (const [shotType, lo, hi] of ranges) for (const s of SEEDS) {
       const v = shot({ level: 'youth', shotType }, s).speedMph;
       expect(v).toBeGreaterThanOrEqual(lo - 0.01);
