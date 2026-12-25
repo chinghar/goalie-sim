@@ -7,7 +7,10 @@ import { createGoalie, updateGoalie, type GoalieShotContext, type GoalieState } 
 import { KEY, type InputState } from './input';
 import { createLoosePuckState, stepLoosePuck, type LoosePuckState } from './loosePuck';
 import type { PossessionScenario, ShotStyle } from './possession';
-import { boardBounce, integratePuck, launchPuck, makePuck, PUCK_REST_Z, type Puck } from './puck';
+import {
+  boardBounce, integratePuck, launchPuck, makePuck, PUCK_REST_Z, resolveSurfaceCollision,
+  type CollisionTelemetry, type Puck,
+} from './puck';
 import { collidePuckOutsideGoal, containPuckInsideGoal } from './rinkBounds';
 import { createRng, nextFloat, range } from './rng';
 import type { Scenario } from './scenario';
@@ -146,6 +149,8 @@ export interface Sim {
   blockedByDefender: boolean;
   /** Whether a defender cleared a loose rebound from the crease. */
   clearedByDefender: boolean;
+  /** Reusable diagnostic telemetry of the most recent surface collision (zero per-tick allocations). */
+  lastCollision: CollisionTelemetry;
 }
 
 export function createSim(scenario: Scenario, seed: number, opts: SimOptions = {}): Sim {
@@ -221,6 +226,7 @@ export function createSim(scenario: Scenario, seed: number, opts: SimOptions = {
     saveKind: null,
     blockedByDefender: false,
     clearedByDefender: false,
+    lastCollision: { surface: 'none', inSpeed: 0, outSpeed: 0, restitution: 0, energyRetainedPct: 0, nx: 0, ny: 0, nz: 0, surfaceMoving: false },
   };
 }
 
@@ -708,42 +714,46 @@ function flightTick(sim: Sim, t: number, continuousPlay = false): void {
     sim.events.push({ tick: t, kind: 'puck', strength: Math.min(1, speed / 160) });
   }
 
-  // Bounce: relative velocity, restitution along the normal, friction along the surface.
-  let rx = pk.vx - pvx, ry = pk.vy - pvy, rz = pk.vz - pvz;
-  const vn = rx * nrm[0] + ry * nrm[1] + rz * nrm[2];
-  if (vn < 0) {
-    const tx = rx - vn * nrm[0], ty = ry - vn * nrm[1], tz = rz - vn * nrm[2];
-    let out = -vn * e;
-    if (bestKind === 1 && out < cfg.equipment.minSeparation) out = cfg.equipment.minSeparation;
-    rx = tx * (1 - mu) + out * nrm[0];
-    ry = ty * (1 - mu) + out * nrm[1];
-    rz = tz * (1 - mu) + out * nrm[2];
-    if (bestKind === 1 && bestIdx === BLOCKER) {
-      const steer = cfg.equipment.blockerSteer * -vn;
-      rx += g.rx * steer; ry += g.ry * steer;
-    } else if (bestKind === 1 && (bestIdx === 0 || bestIdx === 1) && g.stance !== 'postL' && g.stance !== 'postR') {
-      // Pad saves angle rebounds gently toward the corresponding corner (padL -> left, padR -> right) and keep them low.
-      const padDir = bestIdx === 0 ? -1 : 1;
-      const steer = (g.stance === 'butterfly' ? 0.11 : 0.07) * -vn * padDir;
-      rx += g.rx * steer; ry += g.ry * steer;
-      if (rz > 5.5) rz = 5.5;
-    } else if (bestKind === 1 && bestIdx === 2) {
-      // Chest/torso absorbs impact so rebounds drop softly near the crease for a G cover instead of bouncing out to the slot.
-      rx *= 0.62; ry *= 0.62;
-      if (rz > 2.8) rz = 2.8;
-    } else if (bestKind === 1 && (bestIdx === 6 || bestIdx === 7) && g.stance !== 'postL' && g.stance !== 'postR') {
-      // Stick blade & paddle deflect rebounds toward the outside corner away from the slot.
-      const outSign = (cy - g.y) >= 0 ? 1 : -1;
-      const steer = 0.14 * -vn * outSign;
-      rx += g.rx * steer; ry += g.ry * steer;
-      if (rz > 7.5) rz = 7.5;
+  // Bounce in the surface's reference frame using normal restitution, tangential friction, and strict energy conservation.
+  let steerX = 0, steerY = 0;
+  let surfaceName = 'surface';
+  const relVn = (pk.vx - pvx) * nrm[0] + (pk.vy - pvy) * nrm[1] + (pk.vz - pvz) * nrm[2];
+  if (bestKind === 1) {
+    surfaceName = bestIdx === GLOVE ? 'gloveRim' : PART_NAMES[bestIdx];
+    if (relVn < 0) {
+      if (bestIdx === BLOCKER) {
+        const steer = cfg.equipment.blockerSteer * -relVn;
+        steerX = g.rx * steer; steerY = g.ry * steer;
+      } else if ((bestIdx === 0 || bestIdx === 1) && g.stance !== 'postL' && g.stance !== 'postR') {
+        const padDir = bestIdx === 0 ? -1 : 1;
+        const steer = (g.stance === 'butterfly' ? 0.11 : 0.07) * -relVn * padDir;
+        steerX = g.rx * steer; steerY = g.ry * steer;
+      } else if ((bestIdx === 6 || bestIdx === 7) && g.stance !== 'postL' && g.stance !== 'postR') {
+        const outSign = (cy - g.y) >= 0 ? 1 : -1;
+        const steer = 0.14 * -relVn * outSign;
+        steerX = g.rx * steer; steerY = g.ry * steer;
+      }
     }
-    if (bestKind === 2) sim.events.push({ tick: t, kind: 'post', strength: Math.min(1, -vn / 100) });
+  } else if (bestKind === 2) {
+    surfaceName = bestIdx === 2 ? 'crossbar' : 'post';
+  } else {
+    surfaceName = 'skater';
   }
-  pk.vx = rx + pvx; pk.vy = ry + pvy; pk.vz = rz + pvz;
+
+  const impactN = resolveSurfaceCollision(
+    pk, nrm[0], nrm[1], nrm[2], pvx, pvy, pvz, e, mu, steerX, steerY,
+    bestKind === 1 ? cfg.equipment.minSeparation : 0,
+    surfaceName,
+    sim.lastCollision,
+  );
+  if (impactN > 0) {
+    if (bestKind === 1 && (bestIdx === 0 || bestIdx === 1) && pk.vz > 5.5) pk.vz = 5.5;
+    else if (bestKind === 1 && bestIdx === 2 && pk.vz > 2.8) pk.vz = 2.8;
+    else if (bestKind === 1 && (bestIdx === 6 || bestIdx === 7) && pk.vz > 7.5) pk.vz = 7.5;
+    if (bestKind === 2) sim.events.push({ tick: t, kind: 'post', strength: Math.min(1, impactN / 100) });
+  }
   // Cap unrealistic sky-high vertical pop-ups off goalie equipment so routine saves stay realistic.
   if (bestKind === 1 && pk.vz > 14) pk.vz = 14;
-  pk.wobA = 0;
   // Place at contact, nudged out so the next sweep starts clear.
   pk.x = cx + nrm[0] * 1e-3; pk.y = cy + nrm[1] * 1e-3; pk.z = cz + nrm[2] * 1e-3;
   if (pk.z < PUCK_REST_Z) pk.z = PUCK_REST_Z;

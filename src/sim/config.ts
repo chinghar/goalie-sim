@@ -168,16 +168,17 @@ export const DEFAULT_CONFIG = {
     /** Quadratic drag: a = dragPerFt * |v| * v. From 0.5*rho*Cd*A/m with rho 1.22 kg/m^3, Cd 0.9, edge-on area. */
     dragPerFt: 0.0019,
     iceFriction: 0.05, // kinetic friction coefficient, puck on ice
-    frameRestitution: 0.5, // post and crossbar bounce
+    frameRestitution: 0.68, // energetic metallic goalpost and crossbar bounce (0.65-0.85)
     stopSpeed: 0.5, // ft/s; slower pucks count as stopped
     /** Sideways curve from spin: a = magnus * spin * (z x v). Small: about an inch over a slot shot. */
     magnus: 0.0002,
-    iceRestitution: 0.25, // bounce off the ice when landing fast enough
-    iceBounceMinVz: 4, // ft/s of downward speed needed to bounce rather than settle
-    iceBounceKeep: 0.9, // horizontal speed kept on an ice bounce
+    iceRestitution: 0.25, // initial bounce off the ice when landing fast enough
+    iceBounceDecay: 0.72, // restitution multiplier per successive ice bounce so pucks settle naturally
+    iceBounceMinVz: 4.0, // ft/s of downward speed needed to bounce rather than settle
+    iceBounceKeep: 0.88, // horizontal speed kept on an ice bounce
     spinBounceKick: 0.002, // sideways kick on an ice bounce, per (rad/s of spin * ft/s of impact)
-    boardRestitution: 0.6,
-    boardFriction: 0.85, // tangential speed kept off the boards
+    boardRestitution: 0.66, // realistic board rebound (0.65-0.85)
+    boardFriction: 0.84, // tangential speed kept off the boards
   },
   /** Spin (rad/s about the vertical) by shot type; the sign follows the shooter's hand. */
   spin: { wrist: 70, snap: 60, slap: 45, backhand: 30 } as Record<ShotType, number>,
@@ -188,26 +189,26 @@ export const DEFAULT_CONFIG = {
     knuckle: { amp: 0.45, w: 11 },
     vertFrac: 0.6,
   },
-  /** Equipment response on contact: restitution e and tangential friction mu. The glove catches. */
+  /** Equipment response on contact: restitution e and tangential friction mu. The glove pocket catches separately. */
   equipment: {
-    padL: { e: 0.35, mu: 0.35 },
-    padR: { e: 0.35, mu: 0.35 },
-    torso: { e: 0.08, mu: 0.6 },
-    head: { e: 0.3, mu: 0.4 },
+    padL: { e: 0.35, mu: 0.36 },
+    padR: { e: 0.35, mu: 0.36 },
+    torso: { e: 0.12, mu: 0.65 },
+    head: { e: 0.32, mu: 0.40 },
     glove: { e: 0, mu: 1 },
-    /** Outer rim/cuff of the glove deflects shots into a rebound instead of catching cleanly. */
-    gloveRim: { e: 0.28, mu: 0.45 },
+    /** Outer rim/cuff of the glove deflects shots into a low-energy rebound instead of catching cleanly. */
+    gloveRim: { e: 0.18, mu: 0.48 },
     /** Fraction of the glove box half-extents that counts as the clean catch pocket (rest is rim). */
     glovePocketFrac: 0.72,
     /** Hand stretch speed (ft/s) above which the catch pocket narrows to 0.50 (late desperate reach). */
     gloveStretchSpeed: 12,
-    blocker: { e: 0.45, mu: 0.3 },
-    blade: { e: 0.5, mu: 0.3 },
-    paddle: { e: 0.3, mu: 0.4 },
+    blocker: { e: 0.46, mu: 0.30 },
+    blade: { e: 0.50, mu: 0.28 },
+    paddle: { e: 0.34, mu: 0.38 },
     /** The blocker steers rebounds toward the goalie's right, as a fraction of impact speed. */
-    blockerSteer: 0.35,
-    /** Minimum speed a rebound leaves a part with, along the contact normal. */
-    minSeparation: 1,
+    blockerSteer: 0.32,
+    /** Separation floor (ft/s) so soft saves clear the pad face; never exceeds incoming relative speed. */
+    minSeparation: 0.65,
   },
   /** Other skaters: screens, tips, deflections, the one-timer passer. */
   traffic: {
@@ -216,7 +217,7 @@ export const DEFAULT_CONFIG = {
     weights: { screen: 0.25, tip: 0.35 },
     bodyRadius: 0.75,
     bodyHeight: 5.6,
-    bodyRestitution: 0.25,
+    bodyRestitution: 0.28,
     bladeHalfLength: 0.6,
     bladeRadius: 0.12,
     screenDist: [5, 9] as const, // ft out from the goal line

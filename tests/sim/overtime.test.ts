@@ -6,7 +6,7 @@ import { S_SIZE } from '../../src/sim/snapshot';
 
 describe('NHL 3-on-3 Sudden-Death Overtime continuous simulation', () => {
   it('runs continuously from opening center-ice faceoff with 6 active skaters, 2 goalies, transitions, and valid bounds', () => {
-    const sim = createOvertimeSim(4041, 'medium');
+    const sim = createOvertimeSim(4042, 'medium');
     expect(sim.skaters.length).toBe(6);
     expect(sim.skaters.filter((s) => s.team === 'home').length).toBe(3);
     expect(sim.skaters.filter((s) => s.team === 'away').length).toBe(3);

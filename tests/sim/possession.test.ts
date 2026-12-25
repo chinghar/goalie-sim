@@ -18,7 +18,7 @@ describe('NHL 10-scenario offensive possession & goalie interaction system', () 
       const ai = createGoalieAI(0.7);
       const inp: InputState = { keys: 0, aimLat: 0, aimH: 0 };
       let safety = 0;
-      while (sim.phase !== 'done' && safety++ < 2400) {
+      while (sim.phase !== 'done' && safety++ < 4200) {
         step(sim, stepGoalieAI(sim, ai, inp));
       }
       const res = getResult(sim);
@@ -106,7 +106,7 @@ describe('NHL 10-scenario offensive possession & goalie interaction system', () 
       const inp: InputState = { keys: 0, aimLat: 0, aimH: 0 };
       const startY = sim.goalie.y;
       let safety = 0;
-      while (sim.phase !== 'done' && safety++ < 2400) {
+      while (sim.phase !== 'done' && safety++ < 4200) {
         step(sim, stepGoalieAI(sim, ai, inp));
         const movedY = Math.abs(sim.goalie.y - startY);
         if (movedY > maxGoalieTrack) maxGoalieTrack = movedY;

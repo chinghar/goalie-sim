@@ -2,13 +2,13 @@
 // Pure, deterministic 240 Hz fixed-timestep simulation (zero browser APIs, zero per-tick allocations).
 // Both teams have 3 skaters + 1 active goalie on the full 200x85 ft rink; first goal wins immediately.
 import {
-  DEFAULT_CONFIG, DT, GLOVE, MPH_TO_FPS, NET, PART_COUNT, PUCK, RINK, TICK_HZ,
+  DEFAULT_CONFIG, DT, GLOVE, MPH_TO_FPS, NET, PART_COUNT, PART_NAMES, PUCK, RINK, TICK_HZ,
   type Difficulty, type SimConfig,
 } from '../sim/config';
 import { clamp } from '../sim/math';
 import { createGoalie, goalieEye, updateGoalie, type GoalieState } from '../sim/goalie';
 import { KEY, type InputState } from '../sim/input';
-import { boardBounce, integratePuck, launchPuck, makePuck, PUCK_REST_Z, type Puck } from '../sim/puck';
+import { boardBounce, integratePuck, launchPuck, makePuck, PUCK_REST_Z, resolveSurfaceCollision, type Puck } from '../sim/puck';
 import {
   computePassReleaseVelocity, evaluateReceptionQuality, nextDet01, REBOUND_PASS_CFG,
 } from '../sim/reboundPass';
@@ -968,10 +968,12 @@ export function stepOvertime(sim: OvertimeSim, homeGoalieInput: InputState | nul
             return;
           }
           sim.stats.rebounds++;
-          const e = 0.36;
-          pk.vx -= (1 + e) * vn * nrmTmp[0]!;
-          pk.vy -= (1 + e) * vn * nrmTmp[1]!;
-          pk.vz = Math.min(10, pk.vz - (1 + e) * vn * nrmTmp[2]!);
+          const q = bestIdx === GLOVE ? sim.cfg.equipment.gloveRim : sim.cfg.equipment[PART_NAMES[bestIdx]!];
+          const pvx = (g.world[bestIdx * 3]! - g.prevWorld[bestIdx * 3]!) / DT;
+          const pvy = (g.world[bestIdx * 3 + 1]! - g.prevWorld[bestIdx * 3 + 1]!) / DT;
+          const pvz = (g.world[bestIdx * 3 + 2]! - g.prevWorld[bestIdx * 3 + 2]!) / DT;
+          resolveSurfaceCollision(pk, nrmTmp[0]!, nrmTmp[1]!, nrmTmp[2]!, pvx, pvy, pvz, q.e, q.mu);
+          if (pk.vz > 10) pk.vz = 10;
           sim.puckState = 'loose';
           sim.shotTeam = null;
           triggerReactionLatency(sim);
