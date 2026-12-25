@@ -32,6 +32,12 @@ export function FarGoalie() {
   useFrame((_, dt) => {
     const g = grp.current;
     if (!g) return;
+    const otG = session.otFarGoalie;
+    if (otG.active) {
+      g.position.set(otG.x, -otG.down * 0.65, -otG.y);
+      g.rotation.y = otG.yaw;
+      return;
+    }
     const puckY = session.view[S_PUCK + 1] ?? 0;
     const targetZ = Math.max(-1.6, Math.min(1.6, -puckY * 0.04));
     const targetYaw = Math.max(-0.18, Math.min(0.18, puckY * 0.004));

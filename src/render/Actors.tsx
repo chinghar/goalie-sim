@@ -370,6 +370,8 @@ export function Shooter() {
     const v = session.view;
     const g = root.current;
     if (!g || !torso.current) return;
+    if (session.otActive) { g.visible = false; return; }
+    g.visible = true;
     const fc = v[S_SHOOTER + 2], fs = v[S_SHOOTER + 3];
     const phase = v[S_SHOOTER + 4], prog = v[S_SHOOTER + 5];
     const hand: -1 | 1 = v[S_SHOOTER + 6] >= 0 ? 1 : -1;

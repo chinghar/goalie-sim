@@ -1,0 +1,1140 @@
+// Continuous, full-rink NHL 3-on-3 sudden-death overtime simulation engine.
+// Pure, deterministic 240 Hz fixed-timestep simulation (zero browser APIs, zero per-tick allocations).
+// Both teams have 3 skaters + 1 active goalie on the full 200x85 ft rink; first goal wins immediately.
+import {
+  DEFAULT_CONFIG, DT, GLOVE, MPH_TO_FPS, NET, PART_COUNT, PUCK, RINK, TICK_HZ,
+  type Difficulty, type SimConfig,
+} from '../sim/config';
+import { clamp } from '../sim/math';
+import { createGoalie, goalieEye, updateGoalie, type GoalieState } from '../sim/goalie';
+import { KEY, type InputState } from '../sim/input';
+import { boardBounce, integratePuck, launchPuck, makePuck, PUCK_REST_Z, type Puck } from '../sim/puck';
+import {
+  computePassReleaseVelocity, evaluateReceptionQuality, nextDet01, REBOUND_PASS_CFG,
+} from '../sim/reboundPass';
+import {
+  clampPointOutsideGoal, clampPointToRink, SKATER_GOAL_MARGIN, SKATER_WALL_MARGIN,
+} from '../sim/rinkBounds';
+import { redirectVelocity } from '../sim/shot';
+import {
+  MAX_SKATERS, S_EYE, S_GOALIE, S_LOOK, S_PARTS, S_PUCK, S_PUCK_TILT, S_SKATERS, SKATER_FIELDS,
+} from '../sim/snapshot';
+import { boxNormal, sweep } from '../sim/shapes';
+
+export type OtTeam = 'home' | 'away'; // home defends +89 & attacks -89; away defends -89 & attacks +89
+export type OtTendency = 'playmaker' | 'scorer' | 'speedster' | 'defender' | 'patient' | 'forechecker';
+export type OtPuckState = 'faceoff' | 'controlled' | 'corral' | 'passFlight' | 'shotFlight' | 'loose' | 'covered' | 'goal';
+export type OtPhase = 'faceoff' | 'live' | 'stoppage' | 'goal';
+export type OtRole = 'carrier' | 'support1' | 'support2' | 'pressure' | 'laneCover' | 'slotSafety' | 'pursuer';
+
+export interface OtSkater {
+  idx: number;
+  id: string;
+  team: OtTeam;
+  tendency: OtTendency;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  fc: number;
+  fs: number;
+  maxSpeed: number;
+  role: OtRole;
+  targetX: number;
+  targetY: number;
+  decision: string;
+  decisionUntil: number;
+  cooldown: number;
+  reactUntil: number;
+  anim: number;
+}
+
+export interface OtFarGoalie {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  yaw: number;
+  down: number; // 0 standing .. 1 butterfly
+  coverCooldown: number;
+  holdUntil: number;
+}
+
+export interface OtEvent {
+  tick: number;
+  kind: 'stick' | 'puck' | 'post' | 'skate' | 'net' | 'board' | 'whistle' | 'goal';
+  strength: number;
+  x: number;
+  y: number;
+}
+
+export interface OtStats {
+  passes: number;
+  passesCompleted: number;
+  passesIntercepted: number;
+  passesBobbled: number;
+  passesSlipped: number;
+  passesFailedControl: number;
+  shotsOnGoal: number;
+  missedShots: number;
+  blockedShots: number;
+  saves: number;
+  rebounds: number;
+  looseRecoveries: number;
+  breakaways: number;
+  twoOnOnes: number;
+  threeOnTwos: number;
+  possessionChanges: number;
+  goals: number;
+  elapsedS: number;
+}
+
+export interface OvertimeSim {
+  cfg: SimConfig;
+  difficulty: Difficulty;
+  seed: number;
+  rngBox: Uint32Array;
+  tick: number;
+  phase: OtPhase;
+  puckState: OtPuckState;
+  puck: Puck;
+  skaters: OtSkater[];
+  homeGoalie: GoalieState; // real 8-box goalie defending +89 (player-controlled or AI)
+  awayGoalie: OtFarGoalie; // autonomous goalie defending -89
+  carrier: number;
+  lastTouchTeam: OtTeam | null;
+  lastTouchIdx: number;
+  corralUntil: number;
+  passFrom: number;
+  passTarget: number;
+  passStartTick: number;
+  passUntil: number;
+  passClosestDist: number;
+  passIsDrop: boolean;
+  shotTeam: OtTeam | null;
+  shotPendingUntil: number;
+  faceoffX: number;
+  faceoffY: number;
+  faceoffDropTick: number;
+  stoppageUntil: number;
+  stoppageReason: string;
+  scoreHome: number;
+  scoreAway: number;
+  winner: OtTeam | null;
+  winningScorer: string | null;
+  lastPkVx: number;
+  lastPkVy: number;
+  hasLastPkVel: boolean;
+  rushCooldownTick: number;
+  tacticalPhase: string;
+  events: OtEvent[];
+  stats: OtStats;
+}
+
+const GX = RINK.goalLineX; // 89
+const MAX_X = RINK.halfLength - SKATER_WALL_MARGIN; // 97.8
+const MAX_Y = RINK.halfWidth - SKATER_WALL_MARGIN;  // 40.3
+const wallTmp = new Float64Array(4);
+const passVelTmp = new Float64Array(2);
+const shotVelTmp = new Float64Array(3);
+const nrmTmp = new Float64Array(3);
+const aiGoalieInp: InputState = { keys: 0, aimLat: 0, aimH: 0 };
+
+function dist(ax: number, ay: number, bx: number, by: number): number {
+  const dx = ax - bx, dy = ay - by;
+  return Math.sqrt(dx * dx + dy * dy);
+}
+
+function segDist(px: number, py: number, ax: number, ay: number, bx: number, by: number): number {
+  const dx = bx - ax, dy = by - ay;
+  const l2 = dx * dx + dy * dy;
+  if (l2 < 1e-6) return dist(px, py, ax, ay);
+  const u = clamp(((px - ax) * dx + (py - ay) * dy) / l2, 0, 1);
+  return dist(px, py, ax + dx * u, ay + dy * u);
+}
+
+/** Clamp (x, y) outside BOTH goal cages (+89 and -89). */
+function clampOutsideBothGoals(x: number, y: number, out: Float64Array): boolean {
+  if (x > 0) return clampPointOutsideGoal(x, y, SKATER_GOAL_MARGIN, out);
+  if (clampPointOutsideGoal(-x, y, SKATER_GOAL_MARGIN, out)) {
+    out[0] = -out[0]!;
+    out[2] = -out[2]!;
+    return true;
+  }
+  return false;
+}
+
+/** Attacking direction along X: home attacks -89 (-1), away attacks +89 (+1). */
+const attDir = (team: OtTeam): number => (team === 'away' ? 1 : -1);
+const targetGoalX = (team: OtTeam): number => (team === 'away' ? GX : -GX);
+const ownGoalX = (team: OtTeam): number => (team === 'away' ? -GX : GX);
+
+function makeSkater(idx: number, id: string, team: OtTeam, tendency: OtTendency, x: number, y: number, maxSpeed: number): OtSkater {
+  const dir = attDir(team);
+  return {
+    idx, id, team, tendency, x, y, vx: 0, vy: 0, fc: dir, fs: 0, maxSpeed,
+    role: 'support1', targetX: x, targetY: y, decision: 'faceoff', decisionUntil: 0,
+    cooldown: 0, reactUntil: 0, anim: 0,
+  };
+}
+
+function positionForFaceoff(sim: OvertimeSim, fx: number, fy: number): void {
+  const s = sim.skaters;
+  const set = (i: number, x: number, y: number, fc: number) => {
+    const k = s[i]!;
+    k.x = clamp(x, -MAX_X + 2, MAX_X - 2);
+    k.y = clamp(y, -MAX_Y + 2, MAX_Y - 2);
+    k.vx = 0; k.vy = 0; k.fc = fc; k.fs = 0;
+    k.targetX = k.x; k.targetY = k.y;
+    k.cooldown = sim.tick + 12;
+    k.reactUntil = sim.tick;
+    k.decision = 'faceoff';
+  };
+  // Home (white, defends +89, attacks -89) lines up on +X side of dot
+  set(0, fx + 3.2, fy, -1);
+  set(1, fx + 9.5, clamp(fy + 14, -30, 30), -1);
+  set(2, fx + 15.5, clamp(fy - 12, -30, 30), -1);
+  // Away (red, defends -89, attacks +89) lines up on -X side of dot
+  set(3, fx - 3.2, fy, 1);
+  set(4, fx - 9.5, clamp(fy - 14, -30, 30), 1);
+  set(5, fx - 15.5, clamp(fy + 12, -30, 30), 1);
+
+  sim.puck.x = fx; sim.puck.y = fy; sim.puck.z = PUCK_REST_Z;
+  sim.puck.vx = 0; sim.puck.vy = 0; sim.puck.vz = 0; sim.puck.onIce = true;
+  sim.carrier = -1;
+  sim.passFrom = -1;
+  sim.passTarget = -1;
+  sim.shotTeam = null;
+  sim.puckState = 'faceoff';
+  sim.phase = 'faceoff';
+  sim.faceoffX = fx;
+  sim.faceoffY = fy;
+  sim.faceoffDropTick = sim.tick + Math.round(0.65 * TICK_HZ);
+  sim.hasLastPkVel = false;
+  sim.tacticalPhase = 'Faceoff';
+}
+
+export function createOvertimeSim(seed: number, difficulty: Difficulty = 'medium', cfg: SimConfig = DEFAULT_CONFIG): OvertimeSim {
+  const rngBox = new Uint32Array([(seed ^ 0x9e3779b9) >>> 0 || 1]);
+  const skaters: OtSkater[] = [
+    makeSkater(0, 'H_C', 'home', 'playmaker', 3.2, 0, 32.0),
+    makeSkater(1, 'H_W', 'home', 'scorer', 9.5, 14, 33.2),
+    makeSkater(2, 'H_D', 'home', 'defender', 15.5, -12, 29.8),
+    makeSkater(3, 'A_C', 'away', 'speedster', -3.2, 0, 32.6),
+    makeSkater(4, 'A_W', 'away', 'scorer', -9.5, -14, 33.0),
+    makeSkater(5, 'A_D', 'away', 'patient', -15.5, 12, 29.6),
+  ];
+  const sim: OvertimeSim = {
+    cfg, difficulty, seed, rngBox,
+    tick: 0,
+    phase: 'faceoff',
+    puckState: 'faceoff',
+    puck: makePuck(0, 0),
+    skaters,
+    homeGoalie: createGoalie(cfg, cfg.goalie.heightFt),
+    awayGoalie: { x: -GX + 3.0, y: 0, vx: 0, vy: 0, yaw: 0, down: 0, coverCooldown: 0, holdUntil: -1 },
+    carrier: -1,
+    lastTouchTeam: null,
+    lastTouchIdx: -1,
+    corralUntil: -1,
+    passFrom: -1,
+    passTarget: -1,
+    passStartTick: -1,
+    passUntil: -1,
+    passClosestDist: 99,
+    passIsDrop: false,
+    shotTeam: null,
+    shotPendingUntil: -1,
+    faceoffX: 0,
+    faceoffY: 0,
+    faceoffDropTick: Math.round(0.65 * TICK_HZ),
+    stoppageUntil: -1,
+    stoppageReason: '',
+    scoreHome: 0,
+    scoreAway: 0,
+    winner: null,
+    winningScorer: null,
+    lastPkVx: 0,
+    lastPkVy: 0,
+    hasLastPkVel: false,
+    rushCooldownTick: 0,
+    tacticalPhase: 'Opening faceoff',
+    events: [],
+    stats: {
+      passes: 0, passesCompleted: 0, passesIntercepted: 0, passesBobbled: 0,
+      passesSlipped: 0, passesFailedControl: 0, shotsOnGoal: 0, missedShots: 0,
+      blockedShots: 0, saves: 0, rebounds: 0, looseRecoveries: 0,
+      breakaways: 0, twoOnOnes: 0, threeOnTwos: 0, possessionChanges: 0,
+      goals: 0, elapsedS: 0,
+    },
+  };
+  positionForFaceoff(sim, 0, 0);
+  return sim;
+}
+
+/** Generate autonomous AI input for the Home goalie (+89) when in Broadcast/Watch mode or Node tests. */
+function computeAiHomeGoalieInput(sim: OvertimeSim, out: InputState): void {
+  const g = sim.homeGoalie, pk = sim.puck;
+  out.keys = 0; out.aimLat = 0; out.aimH = 0;
+  // Square up on the puck-to-net line with realistic NHL crease depth.
+  const dNet = dist(pk.x, pk.y, GX, 0);
+  const depth = pk.x > 0 ? clamp(1.8 + Math.min(35, dNet) * 0.08, 1.8, 4.6) : 1.6;
+  const gx = GX - depth;
+  const gy = clamp(pk.y * (depth / Math.max(4, GX - pk.x)), -2.6, 2.6);
+  const dx = gx - g.x, dy = gy - g.y;
+  // Goalie local: +fwd = -X, +right = -Y
+  if (dx < -0.25) out.keys |= KEY.OUT;
+  else if (dx > 0.25) out.keys |= KEY.IN;
+  if (dy > 0.22) out.keys |= KEY.LEFT;
+  else if (dy < -0.22) out.keys |= KEY.RIGHT;
+
+  // Drop into butterfly or react with glove when a shot comes into the Home end.
+  const incoming = sim.puckState === 'shotFlight' && pk.vx > 14 && pk.x > 25;
+  if (incoming && dNet < 28) {
+    if (pk.z < 1.55) out.keys |= KEY.BUTTERFLY;
+    else out.keys |= KEY.COVER;
+  } else if (sim.puckState === 'loose' && dist(pk.x, pk.y, g.x, g.y) < 3.4 && Math.abs(pk.vx) + Math.abs(pk.vy) < 18) {
+    out.keys |= KEY.COVER;
+  }
+}
+
+/** Autonomous Away goalie (-89) movement, save/rebound/cover, and puck-playing outlet pass. */
+function stepAwayGoalie(sim: OvertimeSim): void {
+  const g = sim.awayGoalie, pk = sim.puck, t = sim.tick;
+  const dNet = dist(pk.x, pk.y, -GX, 0);
+  const depth = pk.x < 0 ? clamp(1.8 + Math.min(35, dNet) * 0.08, 1.8, 4.5) : 1.6;
+  const tx = -GX + depth;
+  const ty = clamp(pk.y * (depth / Math.max(4, pk.x + GX)), -2.6, 2.6);
+  const maxSpd = 12.5;
+  const dvx = clamp((tx - g.x) * 6.0, -maxSpd, maxSpd);
+  const dvy = clamp((ty - g.y) * 6.0, -maxSpd, maxSpd);
+  g.vx += (dvx - g.vx) * 10 * DT;
+  g.vy += (dvy - g.vy) * 10 * DT;
+  g.x = clamp(g.x + g.vx * DT, -GX + 1.0, -GX + 5.5);
+  g.y = clamp(g.y + g.vy * DT, -3.2, 3.2);
+  g.yaw = clamp(Math.atan2(pk.y - g.y, Math.max(1.5, pk.x - g.x)), -0.95, 0.95);
+
+  const incoming = sim.puckState === 'shotFlight' && pk.vx < -12 && pk.x < -15;
+  const wantDown = incoming && dNet < 24 && pk.z < 1.8 ? 1 : 0;
+  g.down += (wantDown - g.down) * 10 * DT;
+
+  // Save check on shots entering the Away crease
+  if (sim.puckState === 'shotFlight' && pk.vx < -5 && pk.x < -GX + 6.5 && pk.x > -GX - 0.5) {
+    const dy = Math.abs(pk.y - g.y);
+    const reachY = 1.65 + g.down * 0.85;
+    const reachZ = g.down > 0.5 ? 2.55 : 3.55;
+    const dCenter = dist(pk.x, pk.y, g.x, g.y);
+    if (dCenter < 2.2 && dy < reachY && pk.z < reachZ) {
+      sim.stats.saves++;
+      sim.events.push({ tick: t, kind: 'puck', strength: 0.7, x: pk.x, y: pk.y });
+      // Cover vs realistic rebound into corner/slot
+      const speed = Math.sqrt(pk.vx * pk.vx + pk.vy * pk.vy);
+      if (speed < 55 && dy < 0.9 && nextDet01(sim.rngBox) < 0.28) {
+        triggerCover(sim, -GX + 16, pk.y >= 0 ? 22 : -22, 'Away goalie cover');
+        return;
+      }
+      sim.stats.rebounds++;
+      const side = pk.y >= g.y ? 1 : -1;
+      const rebSpd = clamp(speed * 0.34, 16, 36);
+      launchPuck(pk, rebSpd * 0.72, side * rebSpd * 0.78, pk.z > 1.2 ? 3.5 : 1.0);
+      sim.puckState = 'loose';
+      sim.shotTeam = null;
+      triggerReactionLatency(sim);
+      return;
+    }
+  }
+
+  // Loose crease puck cover or quick outlet pass to an open Away teammate
+  if (sim.puckState === 'loose' && t >= g.coverCooldown && dist(pk.x, pk.y, g.x, g.y) < 3.0 && pk.z < 0.8) {
+    const sp = Math.sqrt(pk.vx * pk.vx + pk.vy * pk.vy);
+    if (sp < 24) {
+      // Check if an Away skater is open for a quick puck-playing outlet
+      let nearestHome = 99;
+      for (let i = 0; i < 3; i++) nearestHome = Math.min(nearestHome, dist(pk.x, pk.y, sim.skaters[i]!.x, sim.skaters[i]!.y));
+      if (nearestHome > 9.5) {
+        let mate = 5;
+        let bestD = 999;
+        for (let i = 3; i < 6; i++) {
+          const dd = dist(g.x, g.y, sim.skaters[i]!.x, sim.skaters[i]!.y);
+          if (dd < bestD) { bestD = dd; mate = i; }
+        }
+        const m = sim.skaters[mate]!;
+        const dx = m.x - pk.x, dy = m.y - pk.y;
+        const l = Math.sqrt(dx * dx + dy * dy) || 1;
+        launchPuck(pk, (dx / l) * 44, (dy / l) * 44, 0);
+        g.coverCooldown = t + Math.round(1.2 * TICK_HZ);
+        sim.puckState = 'passFlight';
+        sim.passFrom = -1;
+        sim.passTarget = mate;
+        sim.passStartTick = t;
+        sim.passUntil = t + Math.round(1.0 * TICK_HZ);
+        sim.passClosestDist = bestD;
+        sim.events.push({ tick: t, kind: 'stick', strength: 0.45, x: pk.x, y: pk.y });
+      } else {
+        triggerCover(sim, -GX + 16, pk.y >= 0 ? 22 : -22, 'Away goalie cover');
+      }
+    }
+  }
+}
+
+function triggerCover(sim: OvertimeSim, fx: number, fy: number, reason: string): void {
+  sim.puckState = 'covered';
+  sim.phase = 'stoppage';
+  sim.carrier = -1;
+  sim.passTarget = -1;
+  sim.shotTeam = null;
+  sim.puck.vx = 0; sim.puck.vy = 0; sim.puck.vz = 0;
+  sim.faceoffX = fx;
+  sim.faceoffY = fy;
+  sim.stoppageReason = reason;
+  sim.stoppageUntil = sim.tick + Math.round(1.15 * TICK_HZ);
+  sim.tacticalPhase = `Whistle (${reason})`;
+  sim.events.push({ tick: sim.tick, kind: 'whistle', strength: 0.8, x: sim.puck.x, y: sim.puck.y });
+}
+
+function triggerReactionLatency(sim: OvertimeSim): void {
+  const pk = sim.puck, t = sim.tick;
+  for (let i = 0; i < 6; i++) {
+    if (i === sim.carrier) continue;
+    const k = sim.skaters[i]!;
+    const dx = pk.x - k.x, dy = pk.y - k.y;
+    const d = Math.sqrt(dx * dx + dy * dy) || 1;
+    const faceDot = k.fc * (dx / d) + k.fs * (dy / d);
+    const reactS = clamp(0.14 + (0.6 - faceDot) * 0.045 + clamp(d / 80, 0, 1) * 0.035, 0.12, 0.22);
+    const until = t + Math.round(reactS * TICK_HZ);
+    if (until > k.reactUntil) k.reactUntil = until;
+  }
+}
+
+function registerGoal(sim: OvertimeSim, scoringTeam: OtTeam): void {
+  if (sim.phase === 'goal' || sim.winner) return;
+  sim.phase = 'goal';
+  sim.puckState = 'goal';
+  sim.winner = scoringTeam;
+  if (scoringTeam === 'home') sim.scoreHome++;
+  else sim.scoreAway++;
+  sim.stats.goals++;
+  const scorer = sim.lastTouchIdx >= 0 && sim.skaters[sim.lastTouchIdx]?.team === scoringTeam
+    ? sim.skaters[sim.lastTouchIdx]!.id
+    : (scoringTeam === 'home' ? 'H_C' : 'A_C');
+  sim.winningScorer = scorer;
+  sim.tacticalPhase = `OT WINNER — ${scoringTeam.toUpperCase()} (${scorer})`;
+  sim.events.push({ tick: sim.tick, kind: 'net', strength: 0.9, x: sim.puck.x, y: sim.puck.y });
+  sim.events.push({ tick: sim.tick, kind: 'goal', strength: 1.0, x: sim.puck.x, y: sim.puck.y });
+}
+
+/** Assign dynamic 3-on-3 triangle offensive roles and staggered defensive roles. */
+function assignRolesAndTargets(sim: OvertimeSim): void {
+  const pk = sim.puck, sk = sim.skaters;
+
+  if (sim.phase === 'goal') {
+    // Celebration: winning teammates skate toward the scorer; losing team coasts/decelerates.
+    const scIdx = sim.lastTouchIdx >= 0 ? sim.lastTouchIdx : 0;
+    const sx = sk[scIdx]!.x, sy = sk[scIdx]!.y;
+    for (let i = 0; i < 6; i++) {
+      const k = sk[i]!;
+      if (k.team === sim.winner) {
+        k.targetX = clamp(sx + (i - scIdx) * 3.5, -MAX_X + 6, MAX_X - 6);
+        k.targetY = clamp(sy + (i % 2 === 0 ? 4 : -4), -MAX_Y + 6, MAX_Y - 6);
+        k.decision = 'celebrate';
+      } else {
+        k.targetX = k.x;
+        k.targetY = k.y;
+        k.decision = 'dejected';
+      }
+    }
+    return;
+  }
+
+  const posTeam: OtTeam | null = sim.carrier >= 0
+    ? sk[sim.carrier]!.team
+    : (sim.puckState === 'passFlight' && sim.passTarget >= 0 ? sk[sim.passTarget]!.team : null);
+
+  if (!posTeam) {
+    // Loose puck / shot flight: 1 primary pursuer per team (lowest ETA), 2nd supports, 3rd holds defensive depth!
+    for (const team of ['home', 'away'] as const) {
+      const base = team === 'home' ? 0 : 3;
+      const ownGx = ownGoalX(team);
+      let p1 = base, bestD = 1e9;
+      for (let i = base; i < base + 3; i++) {
+        const d = dist(sk[i]!.x, sk[i]!.y, pk.x + pk.vx * 0.25, pk.y + pk.vy * 0.25);
+        if (d < bestD) { bestD = d; p1 = i; }
+      }
+      const others = [base, base + 1, base + 2].filter((i) => i !== p1);
+      // Closer of the other two to own goal holds defensive safety
+      const d0 = Math.abs(sk[others[0]!]!.x - ownGx);
+      const d1 = Math.abs(sk[others[1]!]!.x - ownGx);
+      const safe = d0 < d1 ? others[0]! : others[1]!;
+      const sup = safe === others[0]! ? others[1]! : others[0]!;
+
+      sk[p1]!.role = 'pursuer';
+      sk[p1]!.targetX = clamp(pk.x + pk.vx * 0.22, -MAX_X + 2, MAX_X - 2);
+      sk[p1]!.targetY = clamp(pk.y + pk.vy * 0.22, -MAX_Y + 2, MAX_Y - 2);
+
+      sk[sup]!.role = 'support1';
+      sk[sup]!.targetX = clamp(pk.x + attDir(team) * 14, -MAX_X + 6, MAX_X - 6);
+      sk[sup]!.targetY = clamp(-pk.y * 0.65, -24, 24);
+
+      sk[safe]!.role = 'slotSafety';
+      sk[safe]!.targetX = clamp((pk.x + ownGx) * 0.52, -MAX_X + 10, MAX_X - 10);
+      sk[safe]!.targetY = clamp(pk.y * 0.3, -14, 14);
+    }
+    return;
+  }
+
+  // Detect numerical advantages (breakaway, 2-on-1, 3-on-2) for telemetry & tactical phase.
+  const dir = attDir(posTeam);
+  const attBase = posTeam === 'home' ? 0 : 3;
+  const defBase = posTeam === 'home' ? 3 : 0;
+  const goalX = targetGoalX(posTeam);
+  const cIdx = sim.carrier >= 0 ? sim.carrier : sim.passTarget;
+  const carrier = sk[cIdx]!;
+  let attAhead = 0, defAhead = 0;
+  for (let i = attBase; i < attBase + 3; i++) if ((sk[i]!.x - carrier.x) * dir >= -14) attAhead++;
+  for (let i = defBase; i < defBase + 3; i++) if ((sk[i]!.x - carrier.x) * dir > -4) defAhead++;
+
+  if (sim.tick > sim.rushCooldownTick && (carrier.x * dir) > 10 && (carrier.x * dir) < 72) {
+    if (attAhead === 1 && defAhead === 0) { sim.stats.breakaways++; sim.rushCooldownTick = sim.tick + 480; sim.tacticalPhase = `Breakaway (${posTeam})`; }
+    else if (attAhead === 2 && defAhead === 1) { sim.stats.twoOnOnes++; sim.rushCooldownTick = sim.tick + 480; sim.tacticalPhase = `2-on-1 rush (${posTeam})`; }
+    else if (attAhead === 3 && defAhead === 2) { sim.stats.threeOnTwos++; sim.rushCooldownTick = sim.tick + 480; sim.tacticalPhase = `3-on-2 rush (${posTeam})`; }
+    else sim.tacticalPhase = (carrier.x * dir) > 35 ? `OZ attack (${posTeam})` : `Transition (${posTeam})`;
+  }
+
+  // Offensive triangle: carrier + support1 (wide/far-post lane) + support2 (trailer/high safety).
+  const attMates = [attBase, attBase + 1, attBase + 2].filter((i) => i !== cIdx);
+  const leadMate = (sk[attMates[0]!]!.x - sk[attMates[1]!]!.x) * dir >= 0 ? attMates[0]! : attMates[1]!;
+  const trailMate = leadMate === attMates[0]! ? attMates[1]! : attMates[0]!;
+  const cSide = carrier.y >= 0 ? 1 : -1;
+
+  carrier.role = 'carrier';
+  if (sim.puckState === 'passFlight') {
+    carrier.targetX = clamp(pk.x + pk.vx * 0.25, -MAX_X + 2, MAX_X - 2);
+    carrier.targetY = clamp(pk.y + pk.vy * 0.25, -MAX_Y + 2, MAX_Y - 2);
+  } else if (carrier.decision === 'regroup') {
+    carrier.targetX = clamp(carrier.x - dir * 24, -65, 65);
+    carrier.targetY = clamp(-cSide * 18, -28, 28);
+  } else if (carrier.decision === 'cycle') {
+    carrier.targetX = clamp(goalX - dir * 10, -MAX_X + 4, MAX_X - 4);
+    carrier.targetY = clamp(cSide * 26, -32, 32);
+  } else {
+    // Attack open ice toward the high slot / circle, steering away from defenders.
+    let tx = clamp(carrier.x + dir * 24, -GX + 12, GX - 12);
+    let ty = Math.abs(carrier.y) > 16 ? cSide * 12 : cSide * 8;
+    for (let d = defBase; d < defBase + 3; d++) {
+      const dd = dist(carrier.x, carrier.y, sk[d]!.x, sk[d]!.y);
+      if (dd < 11 && dd > 0.1) {
+        const w = (11 - dd) / 11;
+        tx += ((carrier.x - sk[d]!.x) / dd) * w * 7;
+        ty += ((carrier.y - sk[d]!.y) / dd) * w * 9;
+      }
+    }
+    carrier.targetX = clamp(tx, -MAX_X + 4, MAX_X - 4);
+    carrier.targetY = clamp(ty, -MAX_Y + 4, MAX_Y - 4);
+  }
+
+  // Support 1: opposite-side diagonal/far-post passing lane (timed cleanly without running into carrier).
+  const s1 = sk[leadMate]!;
+  s1.role = 'support1';
+  s1.targetX = clamp(carrier.x + dir * 14, -GX + 10, GX - 10);
+  s1.targetY = clamp(-cSide * 15, -28, 28);
+
+  // Support 2: trailing drop-pass / high-zone safety valve ready to defend on turnover.
+  const s2 = sk[trailMate]!;
+  s2.role = 'support2';
+  s2.targetX = clamp(carrier.x - dir * 18, -GX + 18, GX - 18);
+  s2.targetY = clamp(cSide * 11, -24, 24);
+
+  // Defensive staggered structure: 1 pressure on carrier, 1 lane cover on leadMate, 1 central/slot safety.
+  let pressIdx = defBase, bestP = 1e9;
+  for (let d = defBase; d < defBase + 3; d++) {
+    const dd = dist(sk[d]!.x, sk[d]!.y, carrier.x, carrier.y);
+    if (dd < bestP) { bestP = dd; pressIdx = d; }
+  }
+  const defOthers = [defBase, defBase + 1, defBase + 2].filter((d) => d !== pressIdx);
+  const dA = dist(sk[defOthers[0]!]!.x, sk[defOthers[0]!]!.y, s1.x, s1.y);
+  const dB = dist(sk[defOthers[1]!]!.x, sk[defOthers[1]!]!.y, s1.x, s1.y);
+  const laneIdx = dA < dB ? defOthers[0]! : defOthers[1]!;
+  const safeIdx = laneIdx === defOthers[0]! ? defOthers[1]! : defOthers[0]!;
+
+  // Pressure defender angles carrier toward the boards while keeping goal-side leverage.
+  sk[pressIdx]!.role = 'pressure';
+  sk[pressIdx]!.targetX = clamp(carrier.x + dir * 5.2, -GX + 7, GX - 7);
+  sk[pressIdx]!.targetY = clamp(carrier.y * 0.85, -30, 30);
+
+  // Lane-cover defender protects the cross-ice passing lane to support1.
+  sk[laneIdx]!.role = 'laneCover';
+  sk[laneIdx]!.targetX = clamp((s1.x + goalX - dir * 10) * 0.55, -GX + 8, GX - 8);
+  sk[laneIdx]!.targetY = clamp((s1.y + carrier.y * 0.3) * 0.72, -22, 22);
+
+  // Slot safety protects the middle of the ice and trails support2.
+  sk[safeIdx]!.role = 'slotSafety';
+  sk[safeIdx]!.targetX = clamp(goalX - dir * 18, -GX + 10, GX - 10);
+  sk[safeIdx]!.targetY = clamp(carrier.y * 0.25, -10, 10);
+}
+
+/** Carrier contextual decision-making (carry, short/cross-ice/drop/regroup pass, shoot). */
+function evaluateCarrierAction(sim: OvertimeSim): void {
+  const cIdx = sim.carrier;
+  if (cIdx < 0 || sim.tick < sim.corralUntil) return;
+  const c = sim.skaters[cIdx]!;
+  if (sim.tick < c.decisionUntil) return;
+
+  const dir = attDir(c.team);
+  const goalX = targetGoalX(c.team);
+  const defBase = c.team === 'home' ? 3 : 0;
+  const attBase = c.team === 'home' ? 0 : 3;
+  const dGoal = dist(c.x, c.y, goalX, 0);
+  const goalDx = (goalX - c.x) * dir;
+  const cosAngle = goalDx > 0.5 ? goalDx / Math.max(1, dGoal) : -1;
+
+  // Check defensive pressure & shooting-lane openness
+  let nearestDef = 99;
+  let shotLaneClear = 99;
+  for (let d = defBase; d < defBase + 3; d++) {
+    const def = sim.skaters[d]!;
+    const dd = dist(c.x, c.y, def.x, def.y);
+    if (dd < nearestDef) nearestDef = dd;
+    if ((def.x - c.x) * dir > 0 && (goalX - def.x) * dir > 0) {
+      const sd = segDist(def.x, def.y, c.x, c.y, goalX, 0);
+      if (sd < shotLaneClear) shotLaneClear = sd;
+    }
+  }
+
+  const dangerousShot = goalDx > 4 && dGoal < 38 && cosAngle > 0.48 && shotLaneClear > 1.85;
+  const underPressure = nearestDef < 7.5;
+
+  // Score both teammates for passing (short, lateral, cross-ice, drop, regroup)
+  let bestMate = -1, bestScore = 1.5, bestIsDrop = false;
+  for (let m = attBase; m < attBase + 3; m++) {
+    if (m === cIdx) continue;
+    const t = sim.skaters[m]!;
+    const dp = dist(c.x, c.y, t.x, t.y);
+    if (dp < 7 || dp > 72) continue;
+    let lane = 99, open = 99;
+    for (let d = defBase; d < defBase + 3; d++) {
+      const def = sim.skaters[d]!;
+      lane = Math.min(lane, segDist(def.x, def.y, c.x, c.y, t.x, t.y));
+      open = Math.min(open, dist(t.x, t.y, def.x, def.y));
+    }
+    if (lane < 2.3) continue;
+    const isDrop = (t.x - c.x) * dir < -4 && dp < 26 && (c.x * dir) > 15;
+    const crossIce = c.y * t.y < -12;
+    const mateGoalD = dist(t.x, t.y, goalX, 0);
+    let score = Math.min(12, lane) * 0.9 + Math.min(12, open) * 0.85;
+    if (mateGoalD < dGoal - 4 && mateGoalD < 34) score += 9.5;
+    if (crossIce && lane > 4.5 && mateGoalD < 38) score += 6.5;
+    if (isDrop && underPressure) score += 5.5;
+    if (c.tendency === 'playmaker') score += 2.5;
+    if (c.tendency === 'scorer' && dangerousShot) score -= 3.5;
+    if (score > bestScore) { bestScore = score; bestMate = m; bestIsDrop = isDrop; }
+  }
+
+  const roll = nextDet01(sim.rngBox);
+
+  // 1. Dangerous scoring opportunity: ~55% shoot, ~25% pass to better mate, ~20% improve angle / carry
+  if (dangerousShot) {
+    const shootThreshold = c.tendency === 'scorer' ? 0.68 : c.tendency === 'playmaker' ? 0.44 : 0.55;
+    if (roll < shootThreshold || bestMate < 0) {
+      fireShot(sim, cIdx, goalX, nearestDef);
+      return;
+    }
+    if (roll < shootThreshold + 0.25 && bestMate >= 0) {
+      firePass(sim, cIdx, bestMate, nearestDef, bestIsDrop);
+      return;
+    }
+    c.decision = 'improveAngle';
+    c.decisionUntil = sim.tick + Math.round(0.28 * TICK_HZ);
+    return;
+  }
+
+  // 2. Under significant pressure: short support / drop / regroup pass, carry-escape, or board cycle
+  if (underPressure) {
+    if (bestMate >= 0 && roll < 0.52) {
+      firePass(sim, cIdx, bestMate, nearestDef, bestIsDrop);
+      return;
+    }
+    if (roll < 0.72) {
+      c.decision = (c.x * dir) > 35 ? 'cycle' : 'regroup';
+      c.decisionUntil = sim.tick + Math.round(0.45 * TICK_HZ);
+      return;
+    }
+    c.decision = 'carry';
+    c.decisionUntil = sim.tick + Math.round(0.32 * TICK_HZ);
+    return;
+  }
+
+  // 3. Open ice: carry (35%), pass (40%), regroup/delay (10%), long shot if lane open (15%)
+  if (bestMate >= 0 && bestScore > 11 && roll < 0.42) {
+    firePass(sim, cIdx, bestMate, nearestDef, bestIsDrop);
+    return;
+  }
+  if (goalDx > 10 && dGoal < 46 && shotLaneClear > 3.5 && roll > 0.88) {
+    fireShot(sim, cIdx, goalX, nearestDef);
+    return;
+  }
+  c.decision = roll > 0.82 && (c.x * dir) > 20 ? 'regroup' : 'carry';
+  c.decisionUntil = sim.tick + Math.round(0.38 * TICK_HZ);
+}
+
+function firePass(sim: OvertimeSim, fromIdx: number, toIdx: number, nearestDef: number, isDrop: boolean): void {
+  const c = sim.skaters[fromIdx]!, r = sim.skaters[toIdx]!, pk = sim.puck;
+  const dPass = dist(pk.x, pk.y, r.x, r.y);
+  const baseFps = isDrop ? 28 * MPH_TO_FPS : clamp(30 + dPass * 0.52, 38, 56) * MPH_TO_FPS;
+  const dx = r.x - pk.x, dy = r.y - pk.y;
+  const l = Math.sqrt(dx * dx + dy * dy) || 1;
+  const faceDot = c.fc * (dx / l) + c.fs * (dy / l);
+  const crossIce = pk.y * r.y < -12;
+
+  computePassReleaseVelocity(
+    pk.x, pk.y, r.x, r.y, r.vx, r.vy, baseFps,
+    nearestDef, faceDot, crossIce, sim.rngBox, passVelTmp,
+  );
+  pk.z = PUCK_REST_Z;
+  pk.onIce = true;
+  launchPuck(pk, passVelTmp[0]!, passVelTmp[1]!, 0);
+  sim.carrier = -1;
+  sim.puckState = 'passFlight';
+  sim.passFrom = fromIdx;
+  sim.passTarget = toIdx;
+  sim.passStartTick = sim.tick;
+  sim.passUntil = sim.tick + Math.round(1.15 * TICK_HZ);
+  sim.passClosestDist = dPass;
+  sim.passIsDrop = isDrop;
+  sim.lastTouchTeam = c.team;
+  sim.lastTouchIdx = fromIdx;
+  c.cooldown = sim.tick + Math.round(0.55 * TICK_HZ);
+  c.decision = isDrop ? `drop -> ${r.id}` : `pass -> ${r.id}`;
+  c.decisionUntil = sim.tick + Math.round(0.35 * TICK_HZ);
+  sim.stats.passes++;
+  sim.events.push({ tick: sim.tick, kind: 'stick', strength: 0.45, x: pk.x, y: pk.y });
+}
+
+function fireShot(sim: OvertimeSim, fromIdx: number, goalX: number, nearestDef: number): void {
+  const c = sim.skaters[fromIdx]!, pk = sim.puck;
+  const diffScale = sim.difficulty === 'hard' ? 1.08 : sim.difficulty === 'easy' ? 0.85 : 1.0;
+  const mph = clamp((66 + nextDet01(sim.rngBox) * 24) * diffScale, 54, 96);
+  const pressErr = nearestDef < 6 ? 1.15 : 0.42;
+  const aimSide = nextDet01(sim.rngBox) < 0.5 ? 1 : -1;
+  const ty = aimSide * (NET.halfWidth - 0.38) + (nextDet01(sim.rngBox) - 0.5) * pressErr * 1.4;
+  const tz = clamp(0.45 + nextDet01(sim.rngBox) * (NET.height - 0.8), 0.2, NET.height + 0.4);
+  if (goalX > 0) {
+    redirectVelocity(sim.cfg, pk.x, pk.y, PUCK_REST_Z, mph * MPH_TO_FPS, ty, tz, shotVelTmp);
+    launchPuck(pk, shotVelTmp[0]!, shotVelTmp[1]!, shotVelTmp[2]!);
+  } else {
+    // Mirror for Away goal at -89
+    redirectVelocity(sim.cfg, -pk.x, pk.y, PUCK_REST_Z, mph * MPH_TO_FPS, ty, tz, shotVelTmp);
+    launchPuck(pk, -shotVelTmp[0]!, shotVelTmp[1]!, shotVelTmp[2]!);
+  }
+  sim.carrier = -1;
+  sim.puckState = 'shotFlight';
+  sim.shotTeam = c.team;
+  sim.shotPendingUntil = sim.tick + Math.round(1.6 * TICK_HZ);
+  sim.lastTouchTeam = c.team;
+  sim.lastTouchIdx = fromIdx;
+  c.cooldown = sim.tick + Math.round(0.65 * TICK_HZ);
+  c.decision = `shoot (${Math.round(mph)} mph)`;
+  c.decisionUntil = sim.tick + Math.round(0.4 * TICK_HZ);
+  sim.stats.shotsOnGoal++;
+  sim.events.push({ tick: sim.tick, kind: 'stick', strength: 0.8, x: pk.x, y: pk.y });
+}
+
+/** Advance the continuous 3-on-3 sudden-death overtime match by exactly 1 tick (1/240 s). */
+export function stepOvertime(sim: OvertimeSim, homeGoalieInput: InputState | null = null): void {
+  const t = sim.tick;
+  const pk = sim.puck;
+
+  // 1. Update Home goalie (+89) via player controls or autonomous AI.
+  let gInp: InputState;
+  if (homeGoalieInput) {
+    gInp = homeGoalieInput;
+  } else {
+    computeAiHomeGoalieInput(sim, aiGoalieInp);
+    gInp = aiGoalieInp;
+  }
+  updateGoalie(sim.homeGoalie, gInp, true, pk.x, pk.y, sim.cfg, [], t);
+
+  // 2. Stoppage & faceoff state transitions.
+  if (sim.phase === 'stoppage') {
+    if (t >= sim.stoppageUntil) positionForFaceoff(sim, sim.faceoffX, sim.faceoffY);
+    sim.tick++;
+    return;
+  }
+  if (sim.phase === 'faceoff') {
+    if (t >= sim.faceoffDropTick) {
+      sim.phase = 'live';
+      sim.puckState = 'loose';
+      const winHome = nextDet01(sim.rngBox) < 0.5;
+      const dx = winHome ? 18 : -18;
+      const dy = (nextDet01(sim.rngBox) - 0.5) * 14;
+      launchPuck(pk, dx, dy, 0);
+      sim.tacticalPhase = 'Live play';
+      sim.events.push({ tick: t, kind: 'stick', strength: 0.5, x: pk.x, y: pk.y });
+    }
+    sim.tick++;
+    return;
+  }
+
+  if (sim.phase === 'live') sim.stats.elapsedS += DT;
+
+  // 3. Assign dynamic roles & steer all 6 skaters along realistic skating arcs.
+  assignRolesAndTargets(sim);
+  const maxAccel = 40.0;
+  for (let i = 0; i < 6; i++) {
+    const k = sim.skaters[i]!;
+    const reacting = t < k.reactUntil && sim.phase === 'live';
+    const toX = k.targetX - k.x, toY = k.targetY - k.y;
+    const toD = Math.sqrt(toX * toX + toY * toY);
+    const spdCap = i === sim.carrier ? k.maxSpeed * 0.96 : k.maxSpeed;
+    let desVx = 0, desVy = 0;
+    if (reacting) {
+      desVx = k.vx * 0.88;
+      desVy = k.vy * 0.88;
+    } else if (toD > 0.3) {
+      const sp = toD < 4.5 ? spdCap * (toD / 4.5) : spdCap;
+      desVx = (toX / toD) * sp;
+      desVy = (toY / toD) * sp;
+    }
+
+    // Teammate/opponent spatial separation
+    let sepX = 0, sepY = 0;
+    for (let j = 0; j < 6; j++) {
+      if (i === j) continue;
+      const b = sim.skaters[j]!;
+      const dx = k.x - b.x, dy = k.y - b.y;
+      const d = Math.sqrt(dx * dx + dy * dy);
+      const minSep = k.team === b.team ? 5.5 : 3.6;
+      if (d < minSep && d > 0.05) {
+        const push = ((minSep - d) / minSep) * 11.0;
+        sepX += (dx / d) * push;
+        sepY += (dy / d) * push;
+      }
+    }
+    desVx += sepX; desVy += sepY;
+    const desSpd = Math.sqrt(desVx * desVx + desVy * desVy);
+    if (desSpd > spdCap) { desVx *= spdCap / desSpd; desVy *= spdCap / desSpd; }
+
+    const curSpd = Math.sqrt(k.vx * k.vx + k.vy * k.vy);
+    const reversing = curSpd > 8 && desSpd > 2 && (k.vx * desVx + k.vy * desVy) < 0;
+    let ax = (desVx - k.vx) * (reversing ? 3.4 : 4.6);
+    let ay = (desVy - k.vy) * (reversing ? 3.4 : 4.6);
+    const aCap = reversing ? maxAccel * 0.78 : maxAccel;
+    const aMag = Math.sqrt(ax * ax + ay * ay);
+    if (aMag > aCap) { ax *= aCap / aMag; ay *= aCap / aMag; }
+    k.vx += ax * DT; k.vy += ay * DT;
+    const vMag = Math.sqrt(k.vx * k.vx + k.vy * k.vy);
+    if (vMag > spdCap) { k.vx *= spdCap / vMag; k.vy *= spdCap / vMag; }
+
+    k.x = clamp(k.x + k.vx * DT, -MAX_X, MAX_X);
+    k.y = clamp(k.y + k.vy * DT, -MAX_Y, MAX_Y);
+    if (clampPointToRink(k.x, k.y, SKATER_WALL_MARGIN, wallTmp)) {
+      k.x = wallTmp[0]!; k.y = wallTmp[1]!;
+      const vn = k.vx * wallTmp[2]! + k.vy * wallTmp[3]!;
+      if (vn < 0) { k.vx -= vn * wallTmp[2]!; k.vy -= vn * wallTmp[3]!; }
+    }
+    if (clampOutsideBothGoals(k.x, k.y, wallTmp)) {
+      k.x = wallTmp[0]!; k.y = wallTmp[1]!;
+      const vn = k.vx * wallTmp[2]! + k.vy * wallTmp[3]!;
+      if (vn < 0) { k.vx -= vn * wallTmp[2]!; k.vy -= vn * wallTmp[3]!; }
+    }
+
+    // Separate facing from velocity: face puck/net when defending or carrying, travel direction when sprinting.
+    let fx = pk.x - k.x, fy = pk.y - k.y;
+    if (i === sim.carrier) { fx = targetGoalX(k.team) - k.x; fy = -k.y; }
+    else if (vMag > 11 && dist(k.x, k.y, pk.x, pk.y) > 16 && k.role !== 'pressure' && k.role !== 'laneCover') {
+      fx = k.vx; fy = k.vy;
+    }
+    const fl = Math.sqrt(fx * fx + fy * fy);
+    if (fl > 0.4) {
+      const nc = k.fc + (fx / fl - k.fc) * 6.5 * DT;
+      const ns = k.fs + (fy / fl - k.fs) * 6.5 * DT;
+      const nl = Math.sqrt(nc * nc + ns * ns) || 1;
+      k.fc = nc / nl; k.fs = ns / nl;
+    }
+  }
+
+  // Hard body-separation pass
+  for (let i = 0; i < 6; i++) {
+    const a = sim.skaters[i]!;
+    for (let j = i + 1; j < 6; j++) {
+      const b = sim.skaters[j]!;
+      const dx = a.x - b.x, dy = a.y - b.y;
+      const d = Math.sqrt(dx * dx + dy * dy);
+      if (d < 2.2 && d > 1e-4) {
+        const half = (2.2 - d) * 0.5;
+        const ux = dx / d, uy = dy / d;
+        a.x += ux * half; a.y += uy * half;
+        b.x -= ux * half; b.y -= uy * half;
+        if (clampPointToRink(a.x, a.y, SKATER_WALL_MARGIN, wallTmp)) { a.x = wallTmp[0]!; a.y = wallTmp[1]!; }
+        if (clampOutsideBothGoals(a.x, a.y, wallTmp)) { a.x = wallTmp[0]!; a.y = wallTmp[1]!; }
+        if (clampPointToRink(b.x, b.y, SKATER_WALL_MARGIN, wallTmp)) { b.x = wallTmp[0]!; b.y = wallTmp[1]!; }
+        if (clampOutsideBothGoals(b.x, b.y, wallTmp)) { b.x = wallTmp[0]!; b.y = wallTmp[1]!; }
+      }
+    }
+  }
+
+  if (sim.phase === 'goal') {
+    sim.tick++;
+    return;
+  }
+
+  // 4. Puck physics, goal detection, Home goalie collision, and Away goalie AI.
+  if (sim.carrier >= 0 && (sim.puckState === 'controlled' || sim.puckState === 'corral')) {
+    const c = sim.skaters[sim.carrier]!;
+    pk.x = clamp(c.x + c.fc * 1.45, -MAX_X + 0.5, MAX_X - 0.5);
+    pk.y = clamp(c.y + c.fs * 1.45, -MAX_Y + 0.5, MAX_Y - 0.5);
+    pk.z = PUCK_REST_Z;
+    pk.vx = c.vx; pk.vy = c.vy; pk.vz = 0; pk.onIce = true;
+
+    // Defensive stick strip / poke check on carrier
+    const defBase = c.team === 'home' ? 3 : 0;
+    for (let d = defBase; d < defBase + 3; d++) {
+      const def = sim.skaters[d]!;
+      if (t < def.cooldown) continue;
+      if (dist(pk.x, pk.y, def.x, def.y) < 1.85) {
+        // Turnover / loose poke!
+        launchPuck(pk, def.fc * 22 + (nextDet01(sim.rngBox) - 0.5) * 12, def.fs * 22 + (nextDet01(sim.rngBox) - 0.5) * 12, 0.5);
+        sim.carrier = -1;
+        sim.puckState = 'loose';
+        c.cooldown = t + Math.round(0.55 * TICK_HZ);
+        def.cooldown = t + Math.round(0.22 * TICK_HZ);
+        sim.events.push({ tick: t, kind: 'stick', strength: 0.6, x: pk.x, y: pk.y });
+        triggerReactionLatency(sim);
+        break;
+      }
+    }
+    if (sim.carrier >= 0) {
+      if (t >= sim.corralUntil) sim.puckState = 'controlled';
+      evaluateCarrierAction(sim);
+    }
+  } else {
+    const x0 = pk.x, y0 = pk.y, z0 = pk.z;
+    integratePuck(pk, sim.cfg.physics, sim.cfg.puckMotion.vertFrac);
+    const brd = boardBounce(pk, sim.cfg.physics);
+    if (brd > 6) {
+      sim.events.push({ tick: t, kind: 'board', strength: Math.min(1, brd / 75), x: pk.x, y: pk.y });
+      if (sim.puckState === 'shotFlight') { sim.stats.missedShots++; sim.puckState = 'loose'; sim.shotTeam = null; }
+      triggerReactionLatency(sim);
+    }
+    const x1 = pk.x, y1 = pk.y, z1 = pk.z;
+
+    // Home goalie (+89) swept 8-box save / catch / rebound collision
+    if (pk.x > GX - 12 && (sim.puckState === 'shotFlight' || sim.puckState === 'loose')) {
+      const g = sim.homeGoalie;
+      let bestT = 2, bestIdx = -1;
+      for (let i = 0; i < PART_COUNT; i++) {
+        const tt = sweep(g.boxes[i]!, x0, y0, z0, x1, y1, z1, PUCK.radius);
+        if (tt >= 0 && tt < bestT) { bestT = tt; bestIdx = i; }
+      }
+      if (bestIdx >= 0) {
+        boxNormal(g.boxes[bestIdx]!, x0 + (x1 - x0) * bestT, y0 + (y1 - y0) * bestT, z0 + (z1 - z0) * bestT, nrmTmp);
+        const vn = pk.vx * nrmTmp[0]! + pk.vy * nrmTmp[1]! + pk.vz * nrmTmp[2]!;
+        if (vn < 0) {
+          sim.stats.saves++;
+          sim.events.push({ tick: t, kind: 'puck', strength: Math.min(1, -vn / 80), x: pk.x, y: pk.y });
+          const sp = Math.sqrt(pk.vx * pk.vx + pk.vy * pk.vy);
+          if (bestIdx === GLOVE && sp < 65 && (gInp.keys & KEY.COVER || nextDet01(sim.rngBox) < 0.35)) {
+            triggerCover(sim, GX - 16, pk.y >= 0 ? 22 : -22, 'Home goalie save & cover');
+            sim.tick++;
+            return;
+          }
+          sim.stats.rebounds++;
+          const e = 0.36;
+          pk.vx -= (1 + e) * vn * nrmTmp[0]!;
+          pk.vy -= (1 + e) * vn * nrmTmp[1]!;
+          pk.vz = Math.min(10, pk.vz - (1 + e) * vn * nrmTmp[2]!);
+          sim.puckState = 'loose';
+          sim.shotTeam = null;
+          triggerReactionLatency(sim);
+        }
+      }
+    }
+
+    // Home goalie cover on slow loose crease puck
+    if (sim.puckState === 'loose' && (gInp.keys & KEY.COVER) && dist(pk.x, pk.y, sim.homeGoalie.x, sim.homeGoalie.y) < 3.6 && pk.z < 0.8 && Math.abs(pk.vx) + Math.abs(pk.vy) < 28) {
+      triggerCover(sim, GX - 16, pk.y >= 0 ? 22 : -22, 'Home goalie cover');
+      sim.tick++;
+      return;
+    }
+
+    // Away goalie (-89) autonomous save/rebound/outlet
+    stepAwayGoalie(sim);
+    if (sim.phase !== 'live') { sim.tick++; return; }
+
+    // Sudden-death goal line crossings (+89 = Away scores, -89 = Home scores)
+    const goalXPos = GX + RINK.goalLineHalfWidth + PUCK.radius;
+    if (x0 < goalXPos && x1 >= goalXPos) {
+      const f = (goalXPos - x0) / Math.max(1e-6, x1 - x0);
+      const gy = y0 + (y1 - y0) * f, gz = z0 + (z1 - z0) * f;
+      if (Math.abs(gy) < NET.halfWidth - PUCK.radius && gz < NET.height - PUCK.radius) {
+        registerGoal(sim, 'away');
+        sim.tick++;
+        return;
+      }
+    }
+    const goalXNeg = -GX - RINK.goalLineHalfWidth - PUCK.radius;
+    if (x0 > goalXNeg && x1 <= goalXNeg) {
+      const f = (x0 - goalXNeg) / Math.max(1e-6, x0 - x1);
+      const gy = y0 + (y1 - y0) * f, gz = z0 + (z1 - z0) * f;
+      if (Math.abs(gy) < NET.halfWidth - PUCK.radius && gz < NET.height - PUCK.radius) {
+        registerGoal(sim, 'home');
+        sim.tick++;
+        return;
+      }
+    }
+
+    // Pass flight: defender interception / deflection & slipped-pass detection
+    if (sim.puckState === 'passFlight') {
+      const passTeam = sim.passFrom >= 0 ? sim.skaters[sim.passFrom]!.team : (sim.passTarget >= 0 ? sim.skaters[sim.passTarget]!.team : 'away');
+      if (t >= sim.passStartTick + 8) {
+        for (let i = 0; i < 6; i++) {
+          const k = sim.skaters[i]!;
+          if (k.team === passTeam || t < k.cooldown) continue;
+          const d = dist(pk.x, pk.y, k.x, k.y);
+          if (d < REBOUND_PASS_CFG.defInterceptReachFt && pk.z < 0.6) {
+            sim.stats.passesIntercepted++;
+            sim.passTarget = -1; sim.passFrom = -1;
+            k.cooldown = t + Math.round(0.35 * TICK_HZ);
+            if (d < 1.85) {
+              // Clean interception -> immediate counterattack!
+              if (sim.lastTouchTeam && sim.lastTouchTeam !== k.team) sim.stats.possessionChanges++;
+              sim.carrier = i;
+              sim.puckState = 'corral';
+              sim.corralUntil = t + Math.round(0.12 * TICK_HZ);
+              sim.lastTouchTeam = k.team;
+              sim.lastTouchIdx = i;
+              k.decision = 'intercepted!';
+              sim.events.push({ tick: t, kind: 'stick', strength: 0.55, x: pk.x, y: pk.y });
+              triggerReactionLatency(sim);
+            } else {
+              // Deflected into open ice
+              launchPuck(pk, -pk.vx * 0.3 + k.fc * 14, -pk.vy * 0.3 + k.fs * 14, 1.0);
+              sim.puckState = 'loose';
+              sim.events.push({ tick: t, kind: 'stick', strength: 0.4, x: pk.x, y: pk.y });
+              triggerReactionLatency(sim);
+            }
+            break;
+          }
+        }
+      }
+      // Check if pass slipped past intended receiver
+      if (sim.puckState === 'passFlight' && sim.passTarget >= 0) {
+        const r = sim.skaters[sim.passTarget]!;
+        const dr = dist(pk.x, pk.y, r.x, r.y);
+        if (dr < sim.passClosestDist) sim.passClosestDist = dr;
+        if ((t >= sim.passStartTick + 16 && sim.passClosestDist < 8.5 && dr > sim.passClosestDist + 0.85 && dr > REBOUND_PASS_CFG.reachStretchFt) || t > sim.passUntil) {
+          sim.stats.passesSlipped++;
+          sim.puckState = 'loose';
+          sim.passTarget = -1;
+          sim.passFrom = -1;
+        }
+      }
+    }
+
+    // Shot timeout -> becomes loose puck if it slows down
+    const pkSpd = Math.sqrt(pk.vx * pk.vx + pk.vy * pk.vy);
+    if (sim.puckState === 'shotFlight' && (t >= sim.shotPendingUntil || pkSpd < 14)) {
+      sim.puckState = 'loose';
+      sim.shotTeam = null;
+    }
+
+    // Shot block by defender skater body
+    if (sim.puckState === 'shotFlight' && t >= sim.shotPendingUntil - Math.round(1.52 * TICK_HZ)) {
+      for (let i = 0; i < 6; i++) {
+        const k = sim.skaters[i]!;
+        if (k.team === sim.shotTeam) continue;
+        if (dist(pk.x, pk.y, k.x, k.y) < 1.65 && pk.z < 3.8) {
+          sim.stats.blockedShots++;
+          launchPuck(pk, -pk.vx * 0.25 + (nextDet01(sim.rngBox) - 0.5) * 18, -pk.vy * 0.25 + (nextDet01(sim.rngBox) - 0.5) * 18, 1.5);
+          sim.puckState = 'loose';
+          sim.shotTeam = null;
+          sim.events.push({ tick: t, kind: 'puck', strength: 0.5, x: pk.x, y: pk.y });
+          triggerReactionLatency(sim);
+          break;
+        }
+      }
+    }
+
+    // Skater pass reception & loose-puck acquisition
+    if ((sim.puckState === 'passFlight' || sim.puckState === 'loose') && pk.z < 0.7 && pkSpd < 72) {
+      for (let i = 0; i < 6; i++) {
+        const k = sim.skaters[i]!;
+        if (t < k.cooldown) continue;
+        if (sim.puckState === 'passFlight' && i === sim.passFrom) continue;
+        const isTarget = sim.puckState === 'passFlight' && i === sim.passTarget;
+        const reach = isTarget ? REBOUND_PASS_CFG.reachStretchFt : 2.75;
+        const d = dist(pk.x, pk.y, k.x, k.y);
+        if (d < reach) {
+          let extraBobble = 0;
+          if (isTarget) {
+            const toX = pk.x - k.x, toY = pk.y - k.y;
+            const tl = Math.sqrt(toX * toX + toY * toY) || 1;
+            const faceDot = k.fc * (toX / tl) + k.fs * (toY / tl);
+            const rSpd = Math.sqrt(k.vx * k.vx + k.vy * k.vy);
+            const behind = rSpd > 6 && (toX * k.vx + toY * k.vy) < -0.5;
+            const qual = evaluateReceptionQuality(d, pkSpd, faceDot, rSpd, behind, sim.rngBox);
+            if (qual === 'failedControl') {
+              sim.stats.passesFailedControl++;
+              launchPuck(pk, pk.vx * -0.25 + k.fc * 10, pk.vy * -0.25 + (pk.y >= 0 ? -12 : 12), 1.2);
+              k.cooldown = t + Math.round(0.35 * TICK_HZ);
+              sim.puckState = 'loose';
+              sim.passTarget = -1; sim.passFrom = -1;
+              sim.events.push({ tick: t, kind: 'stick', strength: 0.35, x: pk.x, y: pk.y });
+              break;
+            }
+            if (qual === 'imperfect') { sim.stats.passesBobbled++; extraBobble = 0.22; }
+            else sim.stats.passesCompleted++;
+          } else {
+            sim.stats.looseRecoveries++;
+          }
+
+          if (sim.lastTouchTeam && sim.lastTouchTeam !== k.team) sim.stats.possessionChanges++;
+          sim.carrier = i;
+          sim.puckState = 'corral';
+          sim.corralUntil = t + Math.round((isTarget ? 0.08 : 0.14) * TICK_HZ + extraBobble * TICK_HZ);
+          sim.passTarget = -1; sim.passFrom = -1;
+          sim.lastTouchTeam = k.team;
+          sim.lastTouchIdx = i;
+          k.decision = isTarget ? 'received' : 'recovered';
+          k.decisionUntil = sim.corralUntil;
+          break;
+        }
+      }
+    }
+  }
+
+  // Periodic skate sounds when skaters carve hard
+  if (t > 0 && t % 120 === 0) {
+    sim.events.push({ tick: t, kind: 'skate', strength: 0.25, x: pk.x, y: pk.y });
+  }
+  sim.tick++;
+}
+
+/** Write the current OvertimeSim state into the standard renderer snapshot `Float64Array(S_SIZE)`. */
+export function writeOvertimeSnapshot(sim: OvertimeSim, b: Float64Array): void {
+  const pk = sim.puck, g = sim.homeGoalie;
+  b[S_PUCK] = pk.x; b[S_PUCK + 1] = pk.y; b[S_PUCK + 2] = pk.z;
+  b[S_GOALIE] = g.x; b[S_GOALIE + 1] = g.y; b[S_GOALIE + 2] = g.alpha;
+  for (let i = 0; i < PART_COUNT; i++) {
+    const o = S_PARTS + i * 6;
+    b[o] = g.world[i * 3]!; b[o + 1] = g.world[i * 3 + 1]!; b[o + 2] = g.world[i * 3 + 2]!;
+    b[o + 3] = g.local[i * 6 + 3]!; b[o + 4] = g.local[i * 6 + 4]!; b[o + 5] = g.local[i * 6 + 5]!;
+  }
+  goalieEye(g, b, S_EYE);
+  b[S_LOOK] = g.look;
+  b[S_PUCK_TILT] = 0; b[S_PUCK_TILT + 1] = 0;
+
+  // All 6 skaters rendered in S_SKATERS slots 0..5 (role=4 for Home white jersey, role=3 for Away red jersey).
+  for (let i = 0; i < MAX_SKATERS; i++) {
+    const o = S_SKATERS + i * SKATER_FIELDS;
+    if (i >= sim.skaters.length) { b[o + 4] = 0; continue; }
+    const k = sim.skaters[i]!;
+    b[o] = k.x; b[o + 1] = k.y; b[o + 2] = k.fc; b[o + 3] = k.fs;
+    b[o + 4] = k.team === 'home' ? 4 : 3;
+    b[o + 5] = k.anim;
+    if (i === sim.carrier) {
+      b[o + 6] = pk.x; b[o + 7] = pk.y; b[o + 8] = 0.05;
+    } else {
+      b[o + 6] = k.x + k.fc * 1.85; b[o + 7] = k.y + k.fs * 1.85; b[o + 8] = 0.05;
+    }
+  }
+}

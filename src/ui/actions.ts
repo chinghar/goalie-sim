@@ -256,7 +256,10 @@ export function toMenu(): void {
   stopGoalHorn();
   session.paused = true;
   session.saveStreak = 0;
+  session.otActive = false;
+  session.otTick = null;
+  session.otFarGoalie.active = false;
   session.onLiveResult = null;
   if (useStore.getState().realGame) void import('./realgames').then((m) => m.clearActiveRun());
-  useStore.getState().set({ screen: 'menu', panel: null, activePlay: null, possessionLock: null, tutorialStep: null, prompt: null, blackout: false, shootout: null, realGame: null, game: null, challenge: null });
+  useStore.getState().set({ screen: 'menu', panel: null, activePlay: null, possessionLock: null, ot: null, tutorialStep: null, prompt: null, blackout: false, shootout: null, realGame: null, game: null, challenge: null });
 }

@@ -4,10 +4,11 @@ import { session } from '../ui/session';
 import { currentArena } from '../ui/arena';
 import { playSpeed, useStore, type Quality } from '../ui/store';
 import { Goalie, Puck, Shooter, Skaters } from './Actors';
-import { CameraRig } from './CameraRig';
 import { FP_FOV } from './coords';
-import { KeyLight } from './KeyLight';
 import { LOOK } from './look';
+
+const CameraRig = lazy(() => import('./CameraRig').then((m) => ({ default: m.CameraRig })));
+const KeyLight = lazy(() => import('./KeyLight').then((m) => ({ default: m.KeyLight })));
 
 const Rink = lazy(() => import('./Rink').then((m) => ({ default: m.Rink })));
 const BroadcastStage = lazy(() => import('./broadcast/BroadcastStage'));
@@ -37,7 +38,7 @@ function LowStage({ quality }: { quality: Quality }) {
     <>
       <fog attach="fog" args={['#0a0f15', 140, 360]} />
       <hemisphereLight args={['#e3f1ff', '#4d5d6e', 1.1]} />
-      <KeyLight shadows={quality === 'high'} />
+      <Suspense fallback={null}><KeyLight shadows={quality === 'high'} /></Suspense>
       <directionalLight position={[-40, 60, 30]} intensity={0.7} color="#cfe3ff" />
       {/* Fill from behind the goalie so the equipment seen in first person isn't in shadow. */}
       <directionalLight position={[130, 25, 0]} intensity={0.8} color="#dbe9f7" />
@@ -78,7 +79,7 @@ export function Scene() {
       <Puck />
       <Suspense fallback={null}><AnalysisOverlay /></Suspense>
       <Suspense fallback={null}><ClipTap /></Suspense>
-      <CameraRig />
+      <Suspense fallback={null}><CameraRig /></Suspense>
       {DEBUG_SKATER && <Suspense fallback={null}><SkaterDebugOverlay /></Suspense>}
       {vrActive && <Suspense fallback={null}><VrRig /></Suspense>}
       <Driver />

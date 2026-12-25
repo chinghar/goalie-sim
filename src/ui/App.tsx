@@ -30,6 +30,7 @@ const ShootoutScreen = lazy(() => import('./ShootoutScreen').then((m) => ({ defa
 const Tutorial = lazy(() => import('./Tutorial').then((m) => ({ default: m.Tutorial })));
 const SkaterDebugHud = lazy(() => import('../render/SkaterDebug').then((m) => ({ default: m.SkaterDebugHud })));
 const AiDebugHud = lazy(() => import('../render/AiDebug').then((m) => ({ default: m.AiDebugHud })));
+const OvertimeUI = lazy(() => import('./OvertimeUI').then((m) => ({ default: m.OvertimeUI })));
 const IS_EMBED = new URLSearchParams(location.search).get('embed') === '1';
 const DEBUG_SKATER = new URLSearchParams(location.search).get('debugSkater') === '1';
 const DEBUG_AI = new URLSearchParams(location.search).get('debugAI') === '1';
@@ -95,7 +96,8 @@ export function App() {
           <Suspense fallback={null}><MaskView /></Suspense>
           <Suspense fallback={null}><Captions /></Suspense>
           <Suspense fallback={null}><DrillPrompt /></Suspense>
-          {!embed?.error && <Suspense fallback={null}><Hud /></Suspense>}
+          <Suspense fallback={null}><Hud /></Suspense>
+          <Suspense fallback={null}><OvertimeUI /></Suspense>
           <Suspense fallback={null}><CreaseRadar /></Suspense>
           <Suspense fallback={null}><ResultPanel /></Suspense>
           <Suspense fallback={null}><GameCard /></Suspense>

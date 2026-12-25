@@ -29,10 +29,27 @@ function applyShake(cam: THREE.PerspectiveCamera, steady: boolean): void {
 export function CameraRig() {
   const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera;
   const look = useMemo(() => new THREE.Vector3(), []);
-  useFrame(() => {
+  useFrame((_, dt) => {
     const v = session.view;
     const st = useStore.getState();
     if (st.vrActive) return; // WebXR headset + VrRig control the camera in VR
+    // Dynamic broadcast TV tracking camera for continuous 3-on-3 sudden-death overtime.
+    if (st.ot?.active && st.ot.cam === 'broadcast') {
+      const px = v[S_PUCK] ?? 0, py = v[S_PUCK + 1] ?? 0;
+      const nearCrease = Math.abs(px) > 60;
+      const fovTarget = nearCrease ? 44 : 50;
+      if (Math.abs(camera.fov - fovTarget) > 0.1) { camera.fov += (fovTarget - camera.fov) * Math.min(1, dt * 4); camera.updateProjectionMatrix(); }
+      const tx = Math.max(-62, Math.min(62, px * 0.72));
+      const ty = nearCrease ? 34 : 44;
+      const tz = nearCrease ? 52 : 66;
+      const k = 1 - Math.exp(-Math.min(dt, 0.05) * 4.5);
+      camera.position.x += (tx - camera.position.x) * k;
+      camera.position.y += (ty - camera.position.y) * k;
+      camera.position.z += (tz - camera.position.z) * k;
+      toThree(px * 0.88, py * 0.65, 2.2, look);
+      camera.lookAt(look);
+      return;
+    }
     // Optional ?debugSkater=1 side-view camera tracking the shooter laterally for stride & shot inspection.
     if (skaterDebugRef.sideCam && skaterDebugRef.rig) {
       if (camera.fov !== 46) { camera.fov = 46; camera.updateProjectionMatrix(); }

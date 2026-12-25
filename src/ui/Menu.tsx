@@ -57,6 +57,9 @@ export function Menu() {
         <div className={css.sectionLabel}>Game modes</div>
         <div className={css.modeGrid}>
           <Suspense fallback={null}><GameMenu /></Suspense>
+          <button type="button" className={css.secondary} onClick={() => void import('./overtime').then((m) => m.startOvertime('broadcast'))}>
+            3-on-3 Overtime
+          </button>
           <button type="button" className={css.secondary} onClick={() => { set({ activePlay: null, possessionLock: 'powerPlay5v4' }); nextShot(true); }}>
             5v4 Penalty kill
           </button>

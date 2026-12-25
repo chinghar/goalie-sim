@@ -73,7 +73,9 @@ export function Hud() {
   const game = useStore((s) => s.game);
   const challenge = useStore((s) => s.challenge);
   const embed = useStore((s) => s.embed);
+  const ot = useStore((s) => s.ot);
   const result = useStore((s) => s.result);
+  if (embed?.error || ot?.active) return null;
   const speed = playSpeed({ challenge, settings });
   const run = realGame ? activeRun() : null;
   const flashClass = !replayActive && result

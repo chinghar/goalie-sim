@@ -63,6 +63,10 @@ class Session {
   /** Live arena momentum: consecutive saves in the current session and current crowd anticipation energy (0..1). */
   saveStreak = 0;
   crowdEnergy = 0;
+  /** Continuous 3-on-3 sudden-death overtime hook (set lazily by src/ui/overtime.ts). */
+  otActive = false;
+  otTick: ((dt: number) => void) | null = null;
+  otFarGoalie = { active: false, x: -86, y: 0, yaw: 0, down: 0 };
   private aimDir = new Float64Array(3);
   prev = new Float64Array(S_SIZE);
   cur = new Float64Array(S_SIZE);
@@ -180,6 +184,10 @@ class Session {
 
   /** Advance by real seconds; fills `view` with the interpolated snapshot. */
   advance(realDt: number, liveScale: number): void {
+    if (this.otActive && this.otTick) {
+      this.otTick(realDt);
+      return;
+    }
     const sim = this.sim;
     const settings = useStore.getState().settings;
     if (settings.volume !== this.volume) {
