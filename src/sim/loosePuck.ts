@@ -5,7 +5,7 @@
 // Pure, deterministic 240 Hz simulation with zero per-tick allocations.
 import { DT, MPH_TO_FPS, NET, RINK, TICK_HZ, type SimConfig } from './config';
 import { clamp } from './math';
-import { clampPointToRink, SKATER_WALL_MARGIN } from './rinkBounds';
+import { clampPointOutsideGoal, clampPointToRink, SKATER_GOAL_MARGIN, SKATER_WALL_MARGIN } from './rinkBounds';
 import { createPuckPrediction, findBestIntercept, updatePuckPrediction, type PuckPrediction } from './puckPredict';
 import {
   classifyReboundPass,
@@ -98,6 +98,12 @@ export interface LoosePuckState {
   /** True after a missed/bobbled/deflected pass until either team establishes recovery. */
   awaitingErrorRecovery: boolean;
   lastPassOutcome: ReboundPassOutcome | null;
+  /** Per-skater NHL human reaction-latency deadline after sudden rebounds/deflections/board bounces. */
+  reactUntil: Int32Array;
+  /** Previous puck horizontal velocity to detect sudden direction/speed spikes. */
+  lastPkVx: number;
+  lastPkVy: number;
+  hasLastPkVel: boolean;
   /** Board-aware puck trajectory prediction over the next 1.4 s. */
   pred: PuckPrediction;
   /** Predicted interception point for the primary pursuing skater. */
@@ -352,6 +358,10 @@ export function createLoosePuckState(cp: CompiledPlay, initVel: Float64Array | n
     passClosestDist: 99,
     awaitingErrorRecovery: false,
     lastPassOutcome: null,
+    reactUntil: new Int32Array(n),
+    lastPkVx: 0,
+    lastPkVy: 0,
+    hasLastPkVel: false,
     pred: createPuckPrediction(),
     interceptX: GX - 10,
     interceptY: 0,
@@ -763,6 +773,27 @@ export function stepLoosePuck(
   const maxAccel = 40.0;
   const slowR = 4.2;
 
+  // Detect sudden puck direction/velocity changes (rebounds, pad deflections, board bounces, stick blocks)
+  // and assign realistic NHL human reaction latency (0.12..0.22 s, faster when close & facing the play).
+  if (st.hasLastPkVel) {
+    const dvx = pk.vx - st.lastPkVx, dvy = pk.vy - st.lastPkVy;
+    if (dvx * dvx + dvy * dvy > 14 * 14) {
+      for (let i = 0; i < cp.n; i++) {
+        if (i === st.carrier) continue;
+        const o = i * 4;
+        const dx = pk.x - pos[o]!, dy = pk.y - pos[o + 1]!;
+        const d = Math.sqrt(dx * dx + dy * dy) || 1;
+        const faceDot = pos[o + 2]! * (dx / d) + pos[o + 3]! * (dy / d); // -1..1
+        const reactS = clamp(0.15 + (0.6 - faceDot) * 0.045 + clamp(d / 60, 0, 1) * 0.035, 0.12, 0.22);
+        const until = t + Math.round(reactS * TICK_HZ);
+        if (until > st.reactUntil[i]!) st.reactUntil[i] = until;
+      }
+    }
+  }
+  st.lastPkVx = pk.vx;
+  st.lastPkVy = pk.vy;
+  st.hasLastPkVel = true;
+
   // 1. Steer every skater along realistic skating arcs toward their assigned tactical target.
   for (let i = 0; i < n; i++) {
     const o = i * 4;
@@ -774,10 +805,15 @@ export function stepLoosePuck(
       ? (isDef ? P.rebounderSpeed * 0.92 : P.rebounderSpeed)
       : (isDef ? 24.0 : 25.5);
 
+    const reacting = t < st.reactUntil[i]!;
     const toX = st.targetX[i]! - x, toY = st.targetY[i]! - y;
     const toD = Math.sqrt(toX * toX + toY * toY);
     let desVx = 0, desVy = 0;
-    if (toD > 0.25) {
+    if (reacting) {
+      // During human perception latency, glide/decelerate along current momentum rather than snapping instantly.
+      desVx = st.vx[i]! * 0.88;
+      desVy = st.vy[i]! * 0.88;
+    } else if (toD > 0.25) {
       const spd = toD < slowR ? speedCap * (toD / slowR) : speedCap;
       desVx = (toX / toD) * spd;
       desVy = (toY / toD) * spd;
@@ -822,10 +858,15 @@ export function stepLoosePuck(
       desVy *= speedCap / desSpd;
     }
 
-    let ax = (desVx - st.vx[i]!) * 4.8;
-    let ay = (desVy - st.vy[i]!) * 4.8;
+    // Realistic edge-work braking: reversing momentum at speed requires carving/stopping before accelerating.
+    const curSpd = Math.sqrt(st.vx[i]! * st.vx[i]! + st.vy[i]! * st.vy[i]!);
+    const reversing = curSpd > 8 && desSpd > 2 && (st.vx[i]! * desVx + st.vy[i]! * desVy) < 0;
+    const steerGain = reversing ? 3.4 : 4.8;
+    let ax = (desVx - st.vx[i]!) * steerGain;
+    let ay = (desVy - st.vy[i]!) * steerGain;
+    const aCap = reversing ? maxAccel * 0.78 : maxAccel;
     const aMag = Math.sqrt(ax * ax + ay * ay);
-    if (aMag > maxAccel) { ax *= maxAccel / aMag; ay *= maxAccel / aMag; }
+    if (aMag > aCap) { ax *= aCap / aMag; ay *= aCap / aMag; }
     st.vx[i] = st.vx[i]! + ax * DT;
     st.vy[i] = st.vy[i]! + ay * DT;
     const vMag = Math.sqrt(st.vx[i]! * st.vx[i]! + st.vy[i]! * st.vy[i]!);
@@ -834,6 +875,12 @@ export function stepLoosePuck(
     let nx = clamp(x + st.vx[i]! * DT, BLUE_X + 2, MAX_X);
     let ny = clamp(y + st.vy[i]! * DT, -MAX_Y, MAX_Y);
     if (clampPointToRink(nx, ny, SKATER_WALL_MARGIN, wallTmp)) {
+      nx = wallTmp[0]!;
+      ny = wallTmp[1]!;
+      const vn = st.vx[i]! * wallTmp[2]! + st.vy[i]! * wallTmp[3]!;
+      if (vn < 0) { st.vx[i] = st.vx[i]! - vn * wallTmp[2]!; st.vy[i] = st.vy[i]! - vn * wallTmp[3]!; }
+    }
+    if (clampPointOutsideGoal(nx, ny, SKATER_GOAL_MARGIN, wallTmp)) {
       nx = wallTmp[0]!;
       ny = wallTmp[1]!;
       const vn = st.vx[i]! * wallTmp[2]! + st.vy[i]! * wallTmp[3]!;
@@ -881,9 +928,11 @@ export function stepLoosePuck(
         pos[io] = clamp(pos[io]! + ux * half, BLUE_X + 2, MAX_X);
         pos[io + 1] = clamp(pos[io + 1]! + uy * half, -MAX_Y, MAX_Y);
         if (clampPointToRink(pos[io]!, pos[io + 1]!, SKATER_WALL_MARGIN, wallTmp)) { pos[io] = wallTmp[0]!; pos[io + 1] = wallTmp[1]!; }
+        if (clampPointOutsideGoal(pos[io]!, pos[io + 1]!, SKATER_GOAL_MARGIN, wallTmp)) { pos[io] = wallTmp[0]!; pos[io + 1] = wallTmp[1]!; }
         pos[jo] = clamp(pos[jo]! - ux * half, BLUE_X + 2, MAX_X);
         pos[jo + 1] = clamp(pos[jo + 1]! - uy * half, -MAX_Y, MAX_Y);
         if (clampPointToRink(pos[jo]!, pos[jo + 1]!, SKATER_WALL_MARGIN, wallTmp)) { pos[jo] = wallTmp[0]!; pos[jo + 1] = wallTmp[1]!; }
+        if (clampPointOutsideGoal(pos[jo]!, pos[jo + 1]!, SKATER_GOAL_MARGIN, wallTmp)) { pos[jo] = wallTmp[0]!; pos[jo + 1] = wallTmp[1]!; }
       }
     }
   }

@@ -1,7 +1,7 @@
 import { DEFAULT_CONFIG, DT, PART_COUNT } from './config';
 import { dcos, dsin } from './math';
 import { goalieEye } from './goalie';
-import { clampPointToRink, SKATER_WALL_MARGIN } from './rinkBounds';
+import { clampPointOutsideGoal, clampPointToRink, SKATER_GOAL_MARGIN, SKATER_WALL_MARGIN } from './rinkBounds';
 import { skaterAt } from './shot';
 import type { Sim } from './sim';
 
@@ -112,6 +112,7 @@ function writePlay(sim: Sim, b: Float64Array, t: number, phase: number): void {
   // The renderer places the body from the carry point, so keep the body strictly inside the rink boards.
   let sbx = pos[o]!, sby = pos[o + 1]!;
   if (clampPointToRink(sbx, sby, SKATER_WALL_MARGIN, snapWallTmp)) { sbx = snapWallTmp[0]!; sby = snapWallTmp[1]!; }
+  if (clampPointOutsideGoal(sbx, sby, SKATER_GOAL_MARGIN, snapWallTmp)) { sbx = snapWallTmp[0]!; sby = snapWallTmp[1]!; }
   b[S_SHOOTER] = sbx + fc * CF + fs * ps * CL;
   b[S_SHOOTER + 1] = sby - fc * ps * CL;
   b[S_SHOOTER + 2] = fc; b[S_SHOOTER + 3] = fs;
@@ -131,6 +132,7 @@ function writePlay(sim: Sim, b: Float64Array, t: number, phase: number): void {
     const s = S_SKATERS + slot++ * SKATER_FIELDS, q = k * 4;
     let x = pos[q]!, y = pos[q + 1]!;
     if (clampPointToRink(x, y, SKATER_WALL_MARGIN, snapWallTmp)) { x = snapWallTmp[0]!; y = snapWallTmp[1]!; }
+    if (clampPointOutsideGoal(x, y, SKATER_GOAL_MARGIN, snapWallTmp)) { x = snapWallTmp[0]!; y = snapWallTmp[1]!; }
     const c = pos[q + 2]!, sn = pos[q + 3]!;
     b[s] = x; b[s + 1] = y; b[s + 2] = c; b[s + 3] = sn;
     b[s + 4] = cp.teams[k] === 'def' ? ROLE_CODE.defender : ROLE_CODE.passer;

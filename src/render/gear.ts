@@ -169,10 +169,25 @@ const paddle = ({ dark: D }: GearColors): Piece[] => [
   box(0.7, 1, 1, 0, 0, 0, D, 0.1),
   box(0.72, 0.15, 0.4, 0, 0, 0, LOOK.gear.white), // tape band
 ];
-const torso = ({ jersey: J, trim: G, accent: A }: GearColors): Piece[] => [
-  box(0.8, 0.9, 0.9, 0, -0.04, 0, J, 0.2), // chest protector (the jersey colour)
-  capsule(0.16, 0.3, 0, 0.3, -0.45, G, 1, 1), capsule(0.16, 0.3, 0, 0.3, 0.45, G, 1, 1),
-  box(0.84, 0.2, 0.7, 0, -0.42, 0, A, 0.06),
+const torso = ({ jersey: J, trim: G, accent: A, dark: D }: GearColors): Piece[] => [
+  // Solid sculpted goalie chest protector & jersey body
+  box(0.86, 0.78, 0.94, 0, 0.04, 0, J, 0.18),
+  box(0.90, 0.10, 0.96, 0, -0.26, 0, A, 0.04), // jersey waist stripe
+  box(0.91, 0.05, 0.97, 0, -0.18, 0, G, 0.02), // waist trim welt
+  // Broad goalie shoulder floaters & collar/throat guard bridging up to the mask
+  box(0.76, 0.18, 1.08, 0, 0.38, 0, J, 0.08),
+  capsule(0.18, 0.28, 0, 0.36, -0.46, G, 1.1, 1.05),
+  capsule(0.18, 0.28, 0, 0.36, 0.46, G, 1.1, 1.05),
+  capsule(0.15, 0.16, 0.02, 0.46, 0, D, 1.0, 1.1), // neck / throat guard
+  // Compact tucked upper-arm jersey sleeves (no stick-like rods extending the gloves)
+  capsule(0.16, 0.34, 0.10, 0.12, -0.52, J, 1.0, 0.95),
+  capsule(0.16, 0.34, 0.10, 0.12, 0.52, J, 1.0, 0.95),
+  box(0.30, 0.08, 0.26, 0.12, 0.02, -0.52, A, 0.03),
+  box(0.30, 0.08, 0.26, 0.12, 0.02, 0.52, A, 0.03),
+  // Padded goalie pants / breezers bridging seamlessly down toward the leg pads
+  box(0.82, 0.26, 0.88, -0.02, -0.44, 0, D, 0.10),
+  capsule(0.20, 0.24, 0.02, -0.54, -0.26, D, 1.05, 1.05),
+  capsule(0.20, 0.24, 0.02, -0.54, 0.26, D, 1.05, 1.05),
 ];
 function head({ mask, trim: G, accent: A, dark: D, maskStyle = 'solid' }: GearColors): Piece[] {
   const ps: Piece[] = [ball(0.5, -0.02, 0.05, 0, mask, 0.9, 1, 0.9), box(0.1, 0.5, 0.2, 0, 0.4, 0, A)];

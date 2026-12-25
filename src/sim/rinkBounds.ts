@@ -1,4 +1,4 @@
-import { RINK } from './config';
+import { NET, RINK } from './config';
 
 /**
  * Hard NHL rounded-corner rink wall boundary for skaters (halfLength = 100, halfWidth = 42.5, cornerRadius = 28).
@@ -9,6 +9,92 @@ const CORNER_X = RINK.halfLength - RINK.cornerRadius; // 72
 const CORNER_Y = RINK.halfWidth - RINK.cornerRadius;  // 14.5
 
 export const SKATER_WALL_MARGIN = 2.2;
+export const SKATER_GOAL_MARGIN = 1.65;
+
+// Playable goal cage footprint (sim ft): x in [goalLineX, goalLineX + NET.depth], |y| <= NET.halfWidth.
+const GOAL_MIN_X = RINK.goalLineX;
+const GOAL_MAX_X = RINK.goalLineX + NET.depth;
+const GOAL_HALF_Y = NET.halfWidth;
+const GOAL_CX = (GOAL_MIN_X + GOAL_MAX_X) * 0.5;
+const GOAL_HX = NET.depth * 0.5;
+
+/**
+ * Hard physical goal-cage boundary for skaters.
+ * Pushes (x, y) strictly outside the goal frame + netting expanded by `margin` ft (with rounded corners).
+ * Writes [clampedX, clampedY, normalX, normalY] into `out` (normal points outward from the cage when clamped).
+ * Returns true if the point penetrated the goal cage boundary.
+ */
+export function clampPointOutsideGoal(
+  x: number,
+  y: number,
+  margin: number,
+  out: Float64Array,
+): boolean {
+  const rx = x - GOAL_CX;
+  const ax = rx < 0 ? -rx : rx;
+  const ay = y < 0 ? -y : y;
+  const ex = GOAL_HX + margin;
+  const ey = GOAL_HALF_Y + margin;
+
+  if (ax >= ex || ay >= ey) {
+    out[0] = x; out[1] = y; out[2] = 0; out[3] = 0;
+    return false;
+  }
+
+  // Rounded-corner test when outside the inner core box [GOAL_HX, GOAL_HALF_Y].
+  if (ax > GOAL_HX && ay > GOAL_HALF_Y) {
+    const dx = ax - GOAL_HX;
+    const dy = ay - GOAL_HALF_Y;
+    const d = Math.sqrt(dx * dx + dy * dy);
+    if (d >= margin) {
+      out[0] = x; out[1] = y; out[2] = 0; out[3] = 0;
+      return false;
+    }
+    const sx = rx < 0 ? -1 : 1;
+    const sy = y < 0 ? -1 : 1;
+    const inv = d > 1e-6 ? 1 / d : 0;
+    const nx = d > 1e-6 ? sx * dx * inv : sx;
+    const ny = d > 1e-6 ? sy * dy * inv : 0;
+    out[0] = GOAL_CX + sx * GOAL_HX + nx * margin;
+    out[1] = sy * GOAL_HALF_Y + ny * margin;
+    out[2] = nx;
+    out[3] = ny;
+    return true;
+  }
+
+  // Inside the core box: push out along the shallowest penetration axis (front/back or left/right side).
+  const penX = ex - ax;
+  const penY = ey - ay;
+  if (penX < penY) {
+    const sx = rx <= 0 ? -1 : 1;
+    out[0] = GOAL_CX + sx * ex;
+    out[1] = y;
+    out[2] = sx;
+    out[3] = 0;
+  } else {
+    const sy = y < 0 ? -1 : 1;
+    out[0] = x;
+    out[1] = sy * ey;
+    out[2] = 0;
+    out[3] = sy;
+  }
+  return true;
+}
+
+/** True iff (x, y) is strictly outside the playable goal cage with at least `margin` ft clearance. */
+export function isOutsideGoal(x: number, y: number, margin = SKATER_GOAL_MARGIN): boolean {
+  const rx = x - GOAL_CX;
+  const ax = rx < 0 ? -rx : rx;
+  const ay = y < 0 ? -y : y;
+  if (ax >= GOAL_HX + margin - 1e-4 || ay >= GOAL_HALF_Y + margin - 1e-4) return true;
+  if (ax > GOAL_HX && ay > GOAL_HALF_Y) {
+    const dx = ax - GOAL_HX;
+    const dy = ay - GOAL_HALF_Y;
+    const r = margin - 1e-4;
+    return dx * dx + dy * dy >= r * r;
+  }
+  return false;
+}
 
 /**
  * Clamp (x, y) strictly inside the rounded rink with `margin` ft of clearance from the boards.

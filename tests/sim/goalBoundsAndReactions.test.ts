@@ -1,0 +1,76 @@
+import { describe, expect, it } from 'vitest';
+import { DEFAULT_CONFIG, NET, RINK } from '../../src/sim/config';
+import { createLoosePuckState, stepLoosePuck } from '../../src/sim/loosePuck';
+import { compilePossession } from '../../src/sim/possession';
+import { launchPuck, makePuck } from '../../src/sim/puck';
+import { clampPointOutsideGoal, isOutsideGoal, SKATER_GOAL_MARGIN } from '../../src/sim/rinkBounds';
+import { createRng } from '../../src/sim/rng';
+import { gearShapes } from '../../src/render/gear';
+import { gearColors } from '../../src/render/look';
+import { GEAR_PRESETS } from '../../src/ui/gearPresets';
+
+describe('Hard goal-cage boundary, NHL loose-puck reactions & solid goalie body', () => {
+  it('pushes penetrating coordinates strictly outside the goal cage with outward normals', () => {
+    const out = new Float64Array(4);
+    const gx = RINK.goalLineX;
+    // Inside the net mouth
+    expect(clampPointOutsideGoal(gx + 1.5, 0, SKATER_GOAL_MARGIN, out)).toBe(true);
+    expect(isOutsideGoal(out[0]!, out[1]!, SKATER_GOAL_MARGIN)).toBe(true);
+    expect(out[2]! * out[2]! + out[3]! * out[3]!).toBeCloseTo(1, 4);
+
+    // Near the right post
+    expect(clampPointOutsideGoal(gx + 0.5, NET.halfWidth + 0.4, SKATER_GOAL_MARGIN, out)).toBe(true);
+    expect(isOutsideGoal(out[0]!, out[1]!, SKATER_GOAL_MARGIN)).toBe(true);
+
+    // Clearly behind the net stays untouched
+    expect(clampPointOutsideGoal(gx + NET.depth + SKATER_GOAL_MARGIN + 1.0, 0, SKATER_GOAL_MARGIN, out)).toBe(false);
+  });
+
+  it('keeps every skater strictly outside the goal cage across wraparounds and crease scrambles', () => {
+    for (const scen of ['wraparound', 'reboundScramble', 'standardZone'] as const) {
+      for (const seed of [11, 27, 43]) {
+        const { play: cp } = compilePossession(DEFAULT_CONFIG, scen, 'medium', createRng(seed));
+        const frames = Math.floor(cp.track.length / (cp.n * 4));
+        for (let t = 0; t < frames; t += 4) {
+          for (let i = 0; i < cp.n; i++) {
+            const o = (t * cp.n + i) * 4;
+            expect(isOutsideGoal(cp.track[o]!, cp.track[o + 1]!, SKATER_GOAL_MARGIN)).toBe(true);
+          }
+        }
+      }
+    }
+  });
+
+  it('applies realistic NHL human reaction latency on sudden puck rebounds (faster when facing the puck)', () => {
+    const { play: cp } = compilePossession(DEFAULT_CONFIG, 'reboundScramble', 'medium', createRng(303));
+    const pos = new Float64Array(cp.n * 4);
+    for (let i = 0; i < cp.n; i++) {
+      pos[i * 4] = 74;
+      pos[i * 4 + 1] = (i - 4) * 4;
+      // Skater 0 faces the puck (+X), skater 1 faces away (-X)
+      pos[i * 4 + 2] = i === 0 ? 1 : -1;
+      pos[i * 4 + 3] = 0;
+    }
+    const pk = makePuck(84, 0);
+    launchPuck(pk, 50, 0, 0); // incoming shot
+    const st = createLoosePuckState(cp, null);
+    st.vx.fill(14);
+
+    // Tick 1: record initial shot velocity
+    stepLoosePuck(DEFAULT_CONFIG, cp, pos, pk, 0, false, st, 100, -1, false);
+    // Tick 2: sudden pad rebound reversing puck direction!
+    launchPuck(pk, -24, 18, 0);
+    stepLoosePuck(DEFAULT_CONFIG, cp, pos, pk, 0, false, st, 101, -1, false);
+
+    expect(st.reactUntil[0]!).toBeGreaterThan(101 + 24); // >= 0.10 s human reaction window
+    expect(st.reactUntil[1]!).toBeGreaterThan(st.reactUntil[0]!); // facing away reacts slower than facing play
+  });
+
+  it('builds solid articulated goalie torso geometry (chest, shoulders, sleeves, collar, breezers)', () => {
+    for (const preset of Object.values(GEAR_PRESETS)) {
+      const shapes = gearShapes(gearColors(preset));
+      expect(shapes.parts.torso.attributes.position.count).toBeGreaterThan(600);
+      expect(shapes.parts.head.attributes.position.count).toBeGreaterThan(100);
+    }
+  });
+});

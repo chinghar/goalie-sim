@@ -2,7 +2,7 @@
 // Pure, deterministic simulation at 240 Hz that compiles a live 5v5 possession into a CompiledPlay.
 import { DT, RINK, TICK_HZ, type Difficulty, type PresetId, type ShotType, type SimConfig } from './config';
 import { clamp } from './math';
-import { clampPointToRink, SKATER_WALL_MARGIN } from './rinkBounds';
+import { clampPointOutsideGoal, clampPointToRink, SKATER_GOAL_MARGIN, SKATER_WALL_MARGIN } from './rinkBounds';
 import type { CompiledPlay, Team } from './play';
 import { classifyShotStyle, type PossessionScenario } from './possession';
 import { nextFloat, pick, range, type Rng } from './rng';
@@ -707,6 +707,12 @@ export function compileAi5v5(
         const vn = a.vx * wallTmp[2]! + a.vy * wallTmp[3]!;
         if (vn < 0) { a.vx -= vn * wallTmp[2]!; a.vy -= vn * wallTmp[3]!; }
       }
+      if (clampPointOutsideGoal(a.x, a.y, SKATER_GOAL_MARGIN, wallTmp)) {
+        a.x = wallTmp[0]!;
+        a.y = wallTmp[1]!;
+        const vn = a.vx * wallTmp[2]! + a.vy * wallTmp[3]!;
+        if (vn < 0) { a.vx -= vn * wallTmp[2]!; a.vy -= vn * wallTmp[3]!; }
+      }
 
       // Smooth facing: carrier faces net/travel, off-puck players face puck/net.
       let fx: number, fy: number;
@@ -743,9 +749,11 @@ export function compileAi5v5(
           a.x = clamp(a.x + nx * half, BLUE_X + 2, MAX_X);
           a.y = clamp(a.y + ny * half, -MAX_Y, MAX_Y);
           if (clampPointToRink(a.x, a.y, SKATER_WALL_MARGIN, wallTmp)) { a.x = wallTmp[0]!; a.y = wallTmp[1]!; }
+          if (clampPointOutsideGoal(a.x, a.y, SKATER_GOAL_MARGIN, wallTmp)) { a.x = wallTmp[0]!; a.y = wallTmp[1]!; }
           b.x = clamp(b.x - nx * half, BLUE_X + 2, MAX_X);
           b.y = clamp(b.y - ny * half, -MAX_Y, MAX_Y);
           if (clampPointToRink(b.x, b.y, SKATER_WALL_MARGIN, wallTmp)) { b.x = wallTmp[0]!; b.y = wallTmp[1]!; }
+          if (clampPointOutsideGoal(b.x, b.y, SKATER_GOAL_MARGIN, wallTmp)) { b.x = wallTmp[0]!; b.y = wallTmp[1]!; }
         }
       }
     }

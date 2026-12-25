@@ -10,7 +10,7 @@ import { prefersReducedMotion, PUCK_VISUAL } from './feedbackConfig';
 import { forearmGeometry, shinGeometry, torsoGeometry, upperArmGeometry } from './figure';
 import { gearShapes } from './gear';
 import { gearColors, LOOK, lowColors } from './look';
-import { FABRIC_MAT, GOALIE_GEAR_MAT, GOALIE_GHOST_MAT } from './materials';
+import { FABRIC_MAT, GOALIE_GEAR_MAT } from './materials';
 import { applyPose, makeRig, solveArmIK } from './rig';
 import {
   createSkateController, evaluateStatePose, publishSkateSpray, resetSkateController, stepSkateController,
@@ -33,11 +33,8 @@ const TRIM_BOXES: Partial<Record<PartName, [number, number, number, number, numb
   padR: [[0.51, 0.15, 0, 0.02, 0.06, 1.0], [0.51, -0.25, 0, 0.02, 0.06, 1.0], [0, 0.505, 0, 0.45, 0.02, 0.9]],
   head: [[0.51, 0, 0, 0.02, 0.5, 0.8]],
 };
-/** Shaped goalie gear uses pebbled synthetic leather PBR material; ghosted head/torso stays translucent. */
+/** Shaped goalie gear uses pebbled synthetic leather PBR material; always solid outside first-person POV. */
 const GEAR_MAT = GOALIE_GEAR_MAT;
-const GEAR_GHOST = GOALIE_GHOST_MAT;
-const JERSEY_GHOST = new THREE.MeshStandardMaterial({ color: '#2b3f5c', roughness: 0.8, transparent: true, opacity: 0.24, depthWrite: false });
-const MASK_GHOST = new THREE.MeshStandardMaterial({ color: '#dfe3e8', roughness: 0.4, metalness: 0.2, transparent: true, opacity: 0.24, depthWrite: false });
 const PART_MAT: Record<PartName, THREE.Material> = {
   padL: PAD, padR: PAD, torso: JERSEY, head: MASK, glove: TRIM, blocker: PAD, blade: STICK, paddle: STICK,
 };
@@ -53,7 +50,6 @@ export function Goalie() {
     const c = lowColors(gear);
     PAD.color.set(c.main); TRIM.color.set(c.trim); NAVY.color.set(c.accent);
     MASK.color.set(c.mask); JERSEY.color.set(c.jersey);
-    MASK_GHOST.color.set(c.mask); JERSEY_GHOST.color.set(c.jersey);
   }, [gear]);
   const refs = useRef<(THREE.Mesh | null)[]>(Array.from({ length: PART_COUNT }, () => null));
   useFrame(() => {
@@ -72,13 +68,11 @@ export function Goalie() {
       m.scale.set(2 * v[o + 3], 2 * v[o + 5], 2 * v[o + 4]);
       // Pads swap to the lying variant when the lateral half extent exceeds the vertical (butterfly).
       if (shapedNow && i < 2) m.geometry = v[o + 4] > v[o + 5] ? shapes.lyingPad : shapes.parts.padL;
-      // First person hides head & torso; Goalie POV ghosts them so they never block low shots or the five-hole.
+      // First person hides head & torso; Crease POV and replays render the full solid goalie body.
       if (i === HEAD || i === TORSO) {
         m.visible = !firstPerson;
-        m.material = creaseLive
-          ? (shapedNow ? GEAR_GHOST : i === HEAD ? MASK_GHOST : JERSEY_GHOST)
-          : (shapedNow ? GEAR_MAT : PART_MAT[PART_NAMES[i]!]);
-        m.castShadow = !creaseLive;
+        m.material = shapedNow ? GEAR_MAT : PART_MAT[PART_NAMES[i]!];
+        m.castShadow = !firstPerson;
       }
     }
   });
