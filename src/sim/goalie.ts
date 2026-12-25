@@ -205,9 +205,13 @@ export function updateGoalie(
     const tpush = (k & KEY.TPUSH) !== 0 && latIn !== 0 && stance !== 'butterfly';
     const latMax = (stance === 'butterfly' ? G.butterflySlideSpeed : tpush ? G.tPushSpeed : G.shuffleSpeed) * (covering ? 0.45 : 1);
     const latAcc = stance === 'butterfly' ? G.butterflySlideAccel : tpush ? G.tPushAccel : G.shuffleAccel;
+    // Butterfly slides glide with lower pad-on-ice friction; skate edges bite crisply when stopping upright.
+    const latDecel = stance === 'butterfly' ? G.stopDecel * 0.46 : G.stopDecel * 1.12;
     let vf = g.vx * g.fx + g.vy * g.fy;
     let vl = g.vx * g.rx + g.vy * g.ry;
-    vl = approach(vl, latIn * latMax, (latIn !== 0 ? latAcc : G.stopDecel) * DT);
+    const hardEdgeStop = !down && latIn !== 0 && vl * latIn < -5.5;
+    if (hardEdgeStop && tick % 18 === 0) events.push({ tick, kind: 'skate', strength: 0.55 });
+    vl = approach(vl, latIn * latMax, (latIn !== 0 ? latAcc : latDecel) * DT);
     vf = approach(vf, fwdIn * G.depthSpeed, (fwdIn !== 0 ? G.depthAccel : G.stopDecel) * DT);
     g.vx = vf * g.fx + vl * g.rx;
     g.vy = vf * g.fy + vl * g.ry;
@@ -227,15 +231,19 @@ export function updateGoalie(
   const ca = dcos(g.alpha), sa = dsin(g.alpha);
   g.fx = -ca; g.fy = -sa; g.rx = -sa; g.ry = ca;
 
-  // Body parts move toward the stance pose at limited speed.
+  // Body parts move toward the stance pose at limited speed (with subtle lateral weight transfer on crease pushes).
   const pose = STANCES[stance];
   const bodyStep = (down ? G.dropSpeed : G.recoverSpeed) * DT;
+  const latVel = g.vx * g.rx + g.vy * g.ry;
+  const weightShift = clamp(latVel * 0.011, -0.14, 0.14) * s;
   for (let i = 0; i < PART_COUNT; i++) {
     if (i === GLOVE || i === BLOCKER || recovering) continue;
     const pp = pose[PART_NAMES[i]];
     const o = i * 6;
+    const shiftLat = (i === 2 || i === HEAD) ? weightShift : 0; // torso & head lean subtly into lateral push
     for (let j = 0; j < 3; j++) {
-      g.local[o + j] = approach(g.local[o + j], pp.c[j] * s, bodyStep);
+      const targetC = pp.c[j] * s + (j === 1 ? shiftLat : 0);
+      g.local[o + j] = approach(g.local[o + j], targetC, bodyStep);
       g.local[o + 3 + j] = approach(g.local[o + 3 + j], pp.e[j] * s, bodyStep);
     }
   }

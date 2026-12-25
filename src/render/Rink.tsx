@@ -211,10 +211,9 @@ function Net({ side }: { side: 1 | -1 }) {
   const lampLightRef = useRef<THREE.PointLight>(null);
 
   useFrame(() => {
-    if (side !== 1) return;
-    const isGoal = feedbackState.kind === 'goal';
+    const isGoal = feedbackState.kind === 'goal' && (feedbackState.hitX === 0 ? side === 1 : feedbackState.hitX * side > 0);
     const elapsed = isGoal ? performance.now() - feedbackState.t0 : -1;
-    // Net mesh ripple (< 360ms) on goal impact.
+    // Net mesh ripple on goal impact (works for both nets in 3-on-3 OT and main net in standard modes).
     const mg = meshGroupRef.current;
     if (mg) {
       if (isGoal && !prefersReducedMotion() && elapsed >= 0 && elapsed < FEEDBACK.netRipple.durationMs) {

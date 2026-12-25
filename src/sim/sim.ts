@@ -721,6 +721,22 @@ function flightTick(sim: Sim, t: number, continuousPlay = false): void {
     if (bestKind === 1 && bestIdx === BLOCKER) {
       const steer = cfg.equipment.blockerSteer * -vn;
       rx += g.rx * steer; ry += g.ry * steer;
+    } else if (bestKind === 1 && (bestIdx === 0 || bestIdx === 1) && g.stance !== 'postL' && g.stance !== 'postR') {
+      // Pad saves angle rebounds gently toward the corresponding corner (padL -> left, padR -> right) and keep them low.
+      const padDir = bestIdx === 0 ? -1 : 1;
+      const steer = (g.stance === 'butterfly' ? 0.11 : 0.07) * -vn * padDir;
+      rx += g.rx * steer; ry += g.ry * steer;
+      if (rz > 5.5) rz = 5.5;
+    } else if (bestKind === 1 && bestIdx === 2) {
+      // Chest/torso absorbs impact so rebounds drop softly near the crease for a G cover instead of bouncing out to the slot.
+      rx *= 0.62; ry *= 0.62;
+      if (rz > 2.8) rz = 2.8;
+    } else if (bestKind === 1 && (bestIdx === 6 || bestIdx === 7) && g.stance !== 'postL' && g.stance !== 'postR') {
+      // Stick blade & paddle deflect rebounds toward the outside corner away from the slot.
+      const outSign = (cy - g.y) >= 0 ? 1 : -1;
+      const steer = 0.14 * -vn * outSign;
+      rx += g.rx * steer; ry += g.ry * steer;
+      if (rz > 7.5) rz = 7.5;
     }
     if (bestKind === 2) sim.events.push({ tick: t, kind: 'post', strength: Math.min(1, -vn / 100) });
   }

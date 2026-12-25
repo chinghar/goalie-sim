@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_CONFIG, NET, PUCK, RINK } from '../../src/sim/config';
+import { createGoalie, updateGoalie } from '../../src/sim/goalie';
+import { KEY, type InputState } from '../../src/sim/input';
 import { createLoosePuckState, stepLoosePuck } from '../../src/sim/loosePuck';
 import { compilePossession } from '../../src/sim/possession';
 import { launchPuck, makePuck } from '../../src/sim/puck';
@@ -105,5 +107,31 @@ describe('Hard goal-cage boundary, NHL loose-puck reactions & solid goalie body'
     launchPuck(frontPk, 80, 0, 0);
     const hitFront = collidePuckOutsideGoal(frontPk, RINK.goalLineX - 1.0, 0, 1.0, 1);
     expect(hitFront).toBe(false);
+  });
+
+  it('gives butterfly slides lower-friction glide momentum than upright skate-edge stops', () => {
+    const gSlide = createGoalie(DEFAULT_CONFIG, DEFAULT_CONFIG.goalie.heightFt);
+    const gUpright = createGoalie(DEFAULT_CONFIG, DEFAULT_CONFIG.goalie.heightFt);
+    const pushSlide: InputState = { keys: KEY.BUTTERFLY | KEY.RIGHT, aimLat: 0, aimH: 0 };
+    const pushUp: InputState = { keys: KEY.RIGHT, aimLat: 0, aimH: 0 };
+    const coastSlide: InputState = { keys: KEY.BUTTERFLY, aimLat: 0, aimH: 0 };
+    const coastUp: InputState = { keys: 0, aimLat: 0, aimH: 0 };
+
+    // Build identical initial lateral velocity
+    for (let t = 0; t < 40; t++) {
+      updateGoalie(gSlide, pushSlide, false, 60, 0, DEFAULT_CONFIG, [], t);
+      updateGoalie(gUpright, pushUp, false, 60, 0, DEFAULT_CONFIG, [], t);
+    }
+    gSlide.vy = 8;
+    gUpright.vy = 8;
+    const ySlide0 = gSlide.y;
+    const yUp0 = gUpright.y;
+
+    // Release movement keys: butterfly pad glide should carry farther than upright skate-edge stop
+    for (let t = 40; t < 80; t++) {
+      updateGoalie(gSlide, coastSlide, false, 60, 0, DEFAULT_CONFIG, [], t);
+      updateGoalie(gUpright, coastUp, false, 60, 0, DEFAULT_CONFIG, [], t);
+    }
+    expect(gSlide.y - ySlide0).toBeGreaterThan(gUpright.y - yUp0);
   });
 });

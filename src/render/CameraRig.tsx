@@ -29,6 +29,7 @@ function applyShake(cam: THREE.PerspectiveCamera, steady: boolean): void {
 export function CameraRig() {
   const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera;
   const look = useMemo(() => new THREE.Vector3(), []);
+  const smoothRoll = useMemo(() => ({ v: 0 }), []);
   useFrame((_, dt) => {
     const v = session.view;
     const st = useStore.getState();
@@ -89,9 +90,18 @@ export function CameraRig() {
       }
       // Goalie's local right vector in sim coords is (-sin(a), cos(a)).
       toThree(e[0] - (h ? Math.sin(a) * h.leanY : 0), e[1] + (h ? Math.cos(a) * h.leanY : 0), e[2] + (h ? h.leanZ : 0), camera.position);
+      // Subtle first-person lateral weight-shift roll during crease pushes (off when Steady Camera or reduced motion is active).
+      let targetRoll = 0;
+      if (!st.settings.a11y.steadyCamera && !prefersReducedMotion()) {
+        const dvx = (session.cur[S_GOALIE] - session.prev[S_GOALIE]) * 240;
+        const dvy = (session.cur[S_GOALIE + 1] - session.prev[S_GOALIE + 1]) * 240;
+        const latV = dvx * -Math.sin(a) + dvy * Math.cos(a);
+        targetRoll = Math.max(-0.032, Math.min(0.032, -latV * 0.0022));
+      }
+      smoothRoll.v += (targetRoll - smoothRoll.v) * (1 - Math.exp(-Math.min(dt, 0.05) * 14));
       camera.rotation.order = 'YXZ';
       // Sim facing angle is PI + alpha; a Three camera looks down -Z, so subtract PI/2.
-      camera.rotation.set(-(FP_PITCH + v[S_LOOK]) + (h ? h.pitch : 0), Math.PI + a - Math.PI / 2 + (h ? h.yaw : 0), 0);
+      camera.rotation.set(-(FP_PITCH + v[S_LOOK]) + (h ? h.pitch : 0), Math.PI + a - Math.PI / 2 + (h ? h.yaw : 0), smoothRoll.v);
       applyShake(camera, st.settings.a11y.steadyCamera);
       return;
     }
