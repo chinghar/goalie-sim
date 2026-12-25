@@ -907,8 +907,10 @@ export function stepOvertime(sim: OvertimeSim, homeGoalieInput: InputState | nul
   // 4. Puck physics, goal detection, Home goalie collision, and Away goalie AI.
   if (sim.carrier >= 0 && (sim.puckState === 'controlled' || sim.puckState === 'corral')) {
     const c = sim.skaters[sim.carrier]!;
-    pk.x = clamp(c.x + c.fc * 1.45, -MAX_X + 0.5, MAX_X - 0.5);
-    pk.y = clamp(c.y + c.fs * 1.45, -MAX_Y + 0.5, MAX_Y - 0.5);
+    const handSign = sim.carrier % 2 === 0 ? 1 : -1;
+    const stickLat = handSign * 0.65;
+    pk.x = clamp(c.x + c.fc * 1.52 + c.fs * stickLat, -MAX_X + 0.5, MAX_X - 0.5);
+    pk.y = clamp(c.y + c.fs * 1.52 - c.fc * stickLat, -MAX_Y + 0.5, MAX_Y - 0.5);
     pk.z = PUCK_REST_Z;
     pk.vx = c.vx; pk.vy = c.vy; pk.vz = 0; pk.onIce = true;
 
@@ -1163,10 +1165,18 @@ export function writeOvertimeSnapshot(sim: OvertimeSim, b: Float64Array): void {
     b[o] = k.x; b[o + 1] = k.y; b[o + 2] = k.fc; b[o + 3] = k.fs;
     b[o + 4] = k.team === 'home' ? 4 : 3;
     b[o + 5] = k.anim;
+    const dxp = pk.x - k.x, dyp = pk.y - k.y;
+    const distPuckSq = dxp * dxp + dyp * dyp;
+    const inFront = dxp * k.fc + dyp * k.fs > -0.4;
     if (i === sim.carrier) {
-      b[o + 6] = pk.x; b[o + 7] = pk.y; b[o + 8] = 0.05;
+      b[o + 6] = pk.x; b[o + 7] = pk.y; b[o + 8] = Math.max(0.05, pk.z);
+    } else if (distPuckSq < 3.4 * 3.4 && inFront && pk.z < 2.0) {
+      b[o + 6] = pk.x; b[o + 7] = pk.y; b[o + 8] = Math.max(0.05, Math.min(1.6, pk.z));
     } else {
-      b[o + 6] = k.x + k.fc * 1.85; b[o + 7] = k.y + k.fs * 1.85; b[o + 8] = 0.05;
+      const handSign = i % 2 === 0 ? 1 : -1;
+      b[o + 6] = k.x + k.fc * 1.5 + k.fs * handSign * 0.65;
+      b[o + 7] = k.y + k.fs * 1.5 - k.fc * handSign * 0.65;
+      b[o + 8] = 0.05;
     }
   }
 }

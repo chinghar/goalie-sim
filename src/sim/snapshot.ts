@@ -91,12 +91,20 @@ export function writeSnapshot(sim: Sim, b: Float64Array): void {
     const passTick = sh.releaseTick - sh.passTicks;
     const anim = k.role === 'passer' ? (t - passTick + 30) / 60 : (t - sh.releaseTick) / 30;
     b[o + 5] = anim < 0 ? 0 : anim > 1 ? 1 : anim;
+    const dxp = pk.x - sx, dyp = pk.y - sy;
+    const distPuckSq = dxp * dxp + dyp * dyp;
+    const inFront = dxp * fc + dyp * fs > -0.4;
     if (sh.blade && (k.role === 'tip' || k.role === 'defender') && t >= sh.releaseTick - 36 && (sx - sh.blade.x) * (sx - sh.blade.x) + (sy - sh.blade.y) * (sy - sh.blade.y) < 36) {
       b[o + 6] = sh.blade.x; b[o + 7] = sh.blade.y; b[o + 8] = sh.blade.z;
     } else if (k.role === 'passer' && sh.oneTimer && t >= passTick - 30 && t <= passTick + 30 && (sx - sh.start.x) * (sx - sh.start.x) + (sy - sh.start.y) * (sy - sh.start.y) < 36) {
       b[o + 6] = sh.start.x; b[o + 7] = sh.start.y; b[o + 8] = 0.05 + 1.5 * b[o + 5] * b[o + 5];
+    } else if (distPuckSq < 3.4 * 3.4 && inFront && pk.z < 2.0) {
+      b[o + 6] = pk.x; b[o + 7] = pk.y; b[o + 8] = Math.max(0.05, Math.min(1.6, pk.z));
     } else {
-      b[o + 6] = sx + fc * 1.8; b[o + 7] = sy + fs * 1.8; b[o + 8] = 0.05;
+      const handSign = i % 2 === 0 ? 1 : -1;
+      b[o + 6] = sx + fc * 1.5 + fs * handSign * 0.65;
+      b[o + 7] = sy + fs * 1.5 - fc * handSign * 0.65;
+      b[o + 8] = 0.05;
     }
   }
 }
@@ -114,7 +122,7 @@ function writePlay(sim: Sim, b: Float64Array, t: number, phase: number): void {
   if (clampPointToRink(sbx, sby, SKATER_WALL_MARGIN, snapWallTmp)) { sbx = snapWallTmp[0]!; sby = snapWallTmp[1]!; }
   if (clampPointOutsideGoal(sbx, sby, SKATER_GOAL_MARGIN, snapWallTmp)) { sbx = snapWallTmp[0]!; sby = snapWallTmp[1]!; }
   b[S_SHOOTER] = sbx + fc * CF + fs * ps * CL;
-  b[S_SHOOTER + 1] = sby - fc * ps * CL;
+  b[S_SHOOTER + 1] = sby + fs * CF - fc * ps * CL;
   b[S_SHOOTER + 2] = fc; b[S_SHOOTER + 3] = fs;
   const p = tt > 0 ? ((tt - 1) * cp.n + i) * 4 : o;
   const dx = cp.track[(tt * cp.n + i) * 4]! - cp.track[p]!, dy = cp.track[(tt * cp.n + i) * 4 + 1]! - cp.track[p + 1]!;
@@ -126,9 +134,13 @@ function writePlay(sim: Sim, b: Float64Array, t: number, phase: number): void {
       b[S_SHOOTER + 5] = 0.6 * (u < 0.5 ? u * 2 : (1 - u) * 2);
     }
   }
+  const lpCarrier = phase === 3 && sim.loosePuck && (sim.loosePuck.controlState === 'corral' || sim.loosePuck.controlState === 'controlled')
+    ? sim.loosePuck.carrier
+    : -1;
   let slot = 0;
   for (let k = 0; k < cp.n && slot < MAX_SKATERS; k++) {
     if (k === i) continue;
+    const curSlot = slot;
     const s = S_SKATERS + slot++ * SKATER_FIELDS, q = k * 4;
     let x = pos[q]!, y = pos[q + 1]!;
     if (clampPointToRink(x, y, SKATER_WALL_MARGIN, snapWallTmp)) { x = snapWallTmp[0]!; y = snapWallTmp[1]!; }
@@ -140,12 +152,20 @@ function writePlay(sim: Sim, b: Float64Array, t: number, phase: number): void {
     for (const ps2 of cp.passes) if (ps2.who === k && t - ps2.tick > -30 && t - ps2.tick < 30) pt = ps2.tick;
     if (pt >= 0) anim = (t - pt + 30) / 60;
     b[s + 5] = anim;
+    const dxp = sim.puck.x - x, dyp = sim.puck.y - y;
+    const distPuckSq = dxp * dxp + dyp * dyp;
+    const inFront = dxp * c + dyp * sn > -0.4;
     if (pt >= 0) {
       b[s + 6] = cp.puck[pt * 2]!; b[s + 7] = cp.puck[pt * 2 + 1]!; b[s + 8] = 0.05 + 1.5 * anim * anim;
-    } else if (phase < 3 && cp.holder[tt] === k) {
-      b[s + 6] = sim.puck.x; b[s + 7] = sim.puck.y; b[s + 8] = 0.05;
+    } else if (lpCarrier === k || (phase < 3 && cp.holder[tt] === k)) {
+      b[s + 6] = sim.puck.x; b[s + 7] = sim.puck.y; b[s + 8] = Math.max(0.05, sim.puck.z);
+    } else if (distPuckSq < 3.4 * 3.4 && inFront && sim.puck.z < 2.0) {
+      b[s + 6] = sim.puck.x; b[s + 7] = sim.puck.y; b[s + 8] = Math.max(0.05, Math.min(1.6, sim.puck.z));
     } else {
-      b[s + 6] = x + c * 1.8; b[s + 7] = y + sn * 1.8; b[s + 8] = 0.05;
+      const handSign = curSlot % 2 === 0 ? 1 : -1;
+      b[s + 6] = x + c * 1.5 + sn * handSign * 0.65;
+      b[s + 7] = y + sn * 1.5 - c * handSign * 0.65;
+      b[s + 8] = 0.05;
     }
   }
   for (; slot < MAX_SKATERS; slot++) b[S_SKATERS + slot * SKATER_FIELDS + 4] = 0;

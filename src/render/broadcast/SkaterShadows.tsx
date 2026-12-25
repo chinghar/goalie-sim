@@ -65,7 +65,7 @@ export function SkaterShadows() {
     const fc = v[S_SHOOTER + 2], fs = v[S_SHOOTER + 3], hand = v[S_SHOOTER + 6];
     const ps = v[S_SHOOTER + 7] === 3 ? -hand : hand;
     const sx = v[S_SHOOTER] - fc * carryForward - fs * ps * carryLateral;
-    const sy = v[S_SHOOTER + 1] + fc * ps * carryLateral;
+    const sy = v[S_SHOOTER + 1] - fs * carryForward + fc * ps * carryLateral;
     toThree(sx, sy, 0.015, p);
     dummy.position.copy(p);
     dummy.scale.set(1, 1, 1);

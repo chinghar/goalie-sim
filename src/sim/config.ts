@@ -282,8 +282,8 @@ export const DEFAULT_CONFIG = {
   },
   shooter: {
     readySeconds: 1.0,
-    carryForward: 1.7, // puck ahead of the shooter's skates
-    carryLateral: 1.1, // puck to the forehand side
+    carryForward: 1.5, // puck ahead of the shooter's skates
+    carryLateral: 0.95, // puck to the forehand side
   },
   /** Scripted plays (Milestone 3): passes, defenders, rebounds, shooter skill. */
   play: {

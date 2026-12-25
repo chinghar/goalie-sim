@@ -1013,9 +1013,11 @@ export function stepLoosePuck(
     const cIdx = st.carrier;
     const co = cIdx * 4;
     const cx = pos[co]!, cy = pos[co + 1]!, cfc = pos[co + 2]!, cfs = pos[co + 3]!;
-    // Keep puck on carrier's stick blade while corralling/carrying.
-    pk.x = clamp(cx + cfc * 1.45, BLUE_X + 1, MAX_X);
-    pk.y = clamp(cy + cfs * 1.45, -MAX_Y + 0.5, MAX_Y - 0.5);
+    // Keep puck nestled on the carrier's forehand stick blade pocket (with subtle lateral stickhandling).
+    const handSign = cIdx % 2 === 0 ? 1 : -1;
+    const stickLat = handSign * 0.65;
+    pk.x = clamp(cx + cfc * 1.52 + cfs * stickLat, BLUE_X + 1, MAX_X);
+    pk.y = clamp(cy + cfs * 1.52 - cfc * stickLat, -MAX_Y + 0.5, MAX_Y - 0.5);
     pk.z = PUCK_REST_Z;
     pk.vx = st.vx[cIdx]!;
     pk.vy = st.vy[cIdx]!;

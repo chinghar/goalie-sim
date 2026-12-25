@@ -323,7 +323,7 @@ export function compilePlay(cfg: SimConfig, play: Play, rng: Rng, typeOverride: 
     const o = at(Math.min(t, H), i);
     const fc = tr[o + 2]!, fs = tr[o + 3]!, ps = side(i);
     out[0] = tr[o]! + fc * cf + fs * ps * cl;
-    out[1] = tr[o + 1]! - fc * ps * cl;
+    out[1] = tr[o + 1]! + fs * cf - fc * ps * cl;
   };
   const puck = new Float64Array((H + 1) * 2);
   const holder = new Int8Array(H + 1);

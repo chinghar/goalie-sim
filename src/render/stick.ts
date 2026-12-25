@@ -101,6 +101,7 @@ export type HockeyStick = {
   topHand: THREE.Vector3;
   bottomHand: THREE.Vector3;
   heelLocal: THREE.Vector3;
+  pocketLocal: THREE.Vector3;
   toeLocal: THREE.Vector3;
   dispose: () => void;
 };
@@ -179,6 +180,12 @@ export function makeHockeyStick(): HockeyStick {
   const bottomHand = new THREE.Vector3(0, -L * STICK_SPEC.bottomHandFrac, 0);
   const heelLocal = new THREE.Vector3(0, -L, 0);
   const toeAngle = -(Math.PI - STICK_SPEC.lieRad);
+  const pocketU = 0.45;
+  const pocketLocal = new THREE.Vector3(
+    Math.cos(toeAngle) * STICK_SPEC.bladeLen * pocketU,
+    -L + Math.sin(toeAngle) * STICK_SPEC.bladeLen * pocketU,
+    0,
+  );
   const toeLocal = new THREE.Vector3(
     Math.cos(toeAngle) * STICK_SPEC.bladeLen,
     -L + Math.sin(toeAngle) * STICK_SPEC.bladeLen,
@@ -196,7 +203,13 @@ export function makeHockeyStick(): HockeyStick {
       posAttr.needsUpdate = true;
       shaftGeo.computeVertexNormals();
       // Slight heel lag as the shaft bows back during drive.
-      bladeMesh.rotation.z = toeAngle - f * 0.14;
+      const ang = toeAngle - f * 0.14;
+      bladeMesh.rotation.z = ang;
+      pocketLocal.set(
+        Math.cos(ang) * STICK_SPEC.bladeLen * pocketU,
+        -L + Math.sin(ang) * STICK_SPEC.bladeLen * pocketU,
+        0,
+      );
       bottomHand.x = -f * 0.34 * Math.sin(((STICK_SPEC.bottomHandFrac - 0.25) / 0.75) * Math.PI);
     }
     if (hand !== lastHand) {
@@ -213,6 +226,7 @@ export function makeHockeyStick(): HockeyStick {
     topHand,
     bottomHand,
     heelLocal,
+    pocketLocal,
     toeLocal,
     dispose: () => { shaftGeo.dispose(); },
   };

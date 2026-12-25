@@ -318,7 +318,9 @@ const FIG_MAT = FABRIC_MAT;
 function shooterBody(b: Float64Array, axis: 0 | 1): number {
   const fc = b[S_SHOOTER + 2], fs = b[S_SHOOTER + 3], hand = b[S_SHOOTER + 6];
   const ps = b[S_SHOOTER + 7] === 3 ? -hand : hand;
-  return axis === 0 ? b[S_SHOOTER] - fc * carryForward - fs * ps * carryLateral : b[S_SHOOTER + 1] + fc * ps * carryLateral;
+  return axis === 0
+    ? b[S_SHOOTER] - fc * carryForward - fs * ps * carryLateral
+    : b[S_SHOOTER + 1] - fs * carryForward + fc * ps * carryLateral;
 }
 const HANDS_FWD = 0.72, HANDS_UP = 3.05, HANDS_LAT = 0.42;
 const { carryForward, carryLateral } = DEFAULT_CONFIG.shooter;
@@ -353,6 +355,7 @@ export function Shooter() {
   const tmp = useMemo(() => ({
     topHand: new THREE.Vector3(), botHand: new THREE.Vector3(),
     heel: new THREE.Vector3(), butt: new THREE.Vector3(), dir: new THREE.Vector3(), q: new THREE.Quaternion(),
+    pocket: new THREE.Vector3(), pocketOff: new THREE.Vector3(), heelOff: new THREE.Vector3(),
   }), []);
 
   useEffect(() => {
@@ -464,35 +467,70 @@ export function Shooter() {
     applyPose(rig, pose);
     pose.shift = savedShift; pose.twist = savedTwist; pose.lean = savedLean;
 
-    // Position the realistic curved L-shaped stick: top hand sits naturally in front of the waist/hip,
-    // shaft leans forward/sideways at ~45° so the 135° blade rests flat on the ice (y >= 0.02) at the puck.
-    const sway = -pose.twist * 0.3;
-    const buttX = 0.85 - 0.16 * load + 0.24 * drive + 0.3 * follow;
-    const buttY = 2.68 - 0.18 * drive + 0.18 * follow;
-    const buttZ = -hand * 0.42 + sway * 0.35 + ps * (0.14 * drive);
+    // Position the curved L-shaped stick by locking its mid-blade pocket directly to the puck when carrying,
+    // solving backward from blade pocket -> butt so the puck never floats detached from the blade.
+    const sway = -pose.twist * 0.25;
+    const buttX = 0.52 - 0.14 * load + 0.22 * drive + 0.26 * follow;
+    const buttY = 2.65 - 0.16 * drive + 0.18 * follow;
+    const buttZ = -hand * 0.36 + sway * 0.3 + ps * (0.12 * drive);
     tmp.butt.set(buttX, buttY, buttZ);
 
-    // Target heel point along the ice (forward & to the puck side so shaft angle ≈ 45° and butt stays at waist height).
-    const heelX = carryForward + 1.05 - 0.65 * load + 0.35 * drive + 0.55 * follow;
-    const heelY = Math.max(0.02, 0.03 + (type === 2 ? 1.85 : 0.42) * Math.max(0, load - drive * 0.8) + 0.65 * follow);
-    const heelZ = ps * (carryLateral + 0.55) + sway * 0.2 - ps * 0.22 * follow;
-    tmp.heel.set(heelX, heelY, heelZ);
+    // Transform the interpolated world puck into shooter-local Three.js space:
+    // local +X = forward (fc, fs), local +Z = right (fs, -fc), local +Y = up (z).
+    const dxPuck = v[S_PUCK] - bx, dyPuck = v[S_PUCK + 1] - by;
+    const pLocX = dxPuck * fc + dyPuck * fs;
+    const pLocZ = dxPuck * fs - dyPuck * fc;
+    const pLocY = Math.max(0.06, v[S_PUCK + 2]);
+    const puckInReach = pLocX > -0.6 && pLocX < 3.6 && Math.abs(pLocZ) < 2.8 && pLocY < 2.2;
 
-    // Orient stick shaft from butt end toward heel, placing butt end at waist height so hands stay natural.
-    tmp.dir.subVectors(tmp.heel, tmp.butt);
+    const cp = sim?.shot.play;
+    const ttPlay = cp ? Math.min(tick, cp.releaseTick) : 0;
+    const lpCarrier = phase === 3 && sim?.loosePuck && (sim.loosePuck.controlState === 'corral' || sim.loosePuck.controlState === 'controlled')
+      ? sim.loosePuck.carrier
+      : -1;
+    const shooterCarrying = cp
+      ? (phase < 3 ? cp.holder[ttPlay] === cp.shooter : lpCarrier === cp.shooter)
+      : (phase < 3 && v[S_SHOOTER + 8] === 1);
+
+    // Default ready-stance pocket sits at the exact sim carry spot (carryForward, 0.08, ps * carryLateral).
+    let pktX = carryForward + 0.45 * follow;
+    let pktY = Math.max(0.06, 0.08 + 0.65 * follow);
+    let pktZ = ps * carryLateral + sway * 0.14 - ps * 0.24 * follow;
+
+    if (shooterCarrying && puckInReach) {
+      // Lock mid-blade pocket directly to the actual puck; only lift back during a slapshot backswing.
+      const slapLift = type === 2 ? Math.max(0, load - drive * 0.85) : 0;
+      pktX = pLocX - 0.75 * slapLift;
+      pktY = Math.max(0.06, pLocY + 1.85 * slapLift);
+      pktZ = pLocZ;
+    } else if (phase < 3 && puckInReach) {
+      // Waiting for an arriving pass / one-timer: smoothly meet the incoming puck with the blade.
+      const reachDist = Math.hypot(pLocX - carryForward, pLocZ - ps * carryLateral);
+      const blend = Math.max(0, Math.min(1, 1 - reachDist / 3.2));
+      pktX += (pLocX - pktX) * blend;
+      pktY += (pLocY - pktY) * blend;
+      pktZ += (pLocZ - pktZ) * blend;
+    }
+    tmp.pocket.set(pktX, pktY, pktZ);
+
+    // Orient shaft from desired butt toward target blade pocket, then anchor root so pocketLocal lands on tmp.pocket.
+    tmp.dir.subVectors(tmp.pocket, tmp.butt);
     const dLen = tmp.dir.length();
     if (dLen > 1e-4) tmp.dir.divideScalar(dLen);
-    else tmp.dir.set(0.65, -0.75, 0).normalize();
+    else tmp.dir.set(0.55, -0.83, 0).normalize();
 
-    stick.root.position.copy(tmp.butt);
-    // Guarantee heel never dips below y = 0.02 above the ice.
-    const heelEndY = stick.root.position.y + tmp.dir.y * STICK_SPEC.shaftLen;
-    if (heelEndY < 0.02) stick.root.position.y += 0.02 - heelEndY;
-    stick.root.quaternion.setFromUnitVectors(STICK_DOWN, tmp.dir);
-    // Wrist roll on release & follow-through + subtle windup angle.
-    stick.root.rotateY(ps * (dragMax * 0.35 * load + 0.55 * follow));
-    stick.root.rotateZ(liftMax * 0.18 * load + 0.22 * follow);
     stick.update(flex, hand);
+    stick.root.quaternion.setFromUnitVectors(STICK_DOWN, tmp.dir);
+    // Subtle wrist roll on release & follow-through + slapshot windup.
+    stick.root.rotateY(ps * (dragMax * 0.22 * load + 0.48 * follow));
+    stick.root.rotateZ(liftMax * 0.12 * load + 0.2 * follow);
+
+    tmp.pocketOff.copy(stick.pocketLocal).applyQuaternion(stick.root.quaternion);
+    stick.root.position.copy(tmp.pocket).sub(tmp.pocketOff);
+    // Guarantee heel never penetrates below y = 0.02 above the ice.
+    tmp.heelOff.copy(stick.heelLocal).applyQuaternion(stick.root.quaternion);
+    const heelEndY = stick.root.position.y + tmp.heelOff.y;
+    if (heelEndY < 0.02) stick.root.position.y += 0.02 - heelEndY;
     stick.root.updateMatrixWorld(true);
 
     // Solve 2-bone arm IK: top hand (butt end) = opposite of shot hand; bottom hand (36% down) = shot hand.
@@ -666,9 +704,15 @@ function Skater({ slot }: { slot: number }) {
       applyPose(rig, pose);
       publishSkateSpray(slot + 1, v[o], v[o + 1], walk.ctrl.sprayIntensity, walk.ctrl.sprayDirX, walk.ctrl.sprayDirY);
     } else j.material = role === 4 ? DEFENDER : SH.jersey;
-    // Stick: from the top hand (in front of the chest) to the blade point (clamped above ice).
-    toThree(v[o] + fc * 0.72, v[o + 1] + fs * 0.72, 2.95, tmp.hands);
+    // Stick: from the top hand (in front of the chest) to the blade heel, offset so the mid-blade pocket
+    // sits directly on the target puck/blade point (v[o+6..o+8]) with zero visual gap.
+    toThree(v[o] + fc * 0.65, v[o + 1] + fs * 0.65, 2.95, tmp.hands);
     toThree(v[o + 6], v[o + 7], Math.max(0.03, v[o + 8]), tmp.tip);
+    const bladeRotY = g.rotation.y + (slot % 2 === 0 ? Math.PI / 2 : -Math.PI / 2);
+    const pocketOff = STICK_SPEC.bladeLen * 0.45;
+    // Blade local +X runs in Three.js world (cos(bladeRotY), 0, -sin(bladeRotY)); shift heel back by pocketOff.
+    tmp.tip.x -= Math.cos(bladeRotY) * pocketOff;
+    tmp.tip.z += Math.sin(bladeRotY) * pocketOff;
     tmp.dir.subVectors(tmp.tip, tmp.hands);
     const len = tmp.dir.length();
     if (rig) {
@@ -683,7 +727,7 @@ function Skater({ slot }: { slot: number }) {
     st.scale.set(1, len, 1);
     st.quaternion.setFromUnitVectors(UP, tmp.dir.normalize());
     bl.position.copy(tmp.tip);
-    bl.rotation.y = g.rotation.y + Math.PI / 2;
+    bl.rotation.y = bladeRotY;
   });
   return (
     <>
