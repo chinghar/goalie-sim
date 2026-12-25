@@ -144,6 +144,7 @@ export interface LoosePuckState {
 
 const GX = RINK.goalLineX; // 89
 const BLUE_X = 25;
+const MIN_X = -RINK.halfLength + SKATER_WALL_MARGIN;
 const MAX_X = RINK.halfLength - 2.5;
 const MAX_Y = RINK.halfWidth - 2.5;
 const wallTmp = new Float64Array(4);
@@ -872,7 +873,7 @@ export function stepLoosePuck(
     const vMag = Math.sqrt(st.vx[i]! * st.vx[i]! + st.vy[i]! * st.vy[i]!);
     if (vMag > speedCap) { st.vx[i] = (st.vx[i]! * speedCap) / vMag; st.vy[i] = (st.vy[i]! * speedCap) / vMag; }
 
-    let nx = clamp(x + st.vx[i]! * DT, BLUE_X + 2, MAX_X);
+    let nx = clamp(x + st.vx[i]! * DT, MIN_X, MAX_X);
     let ny = clamp(y + st.vy[i]! * DT, -MAX_Y, MAX_Y);
     if (clampPointToRink(nx, ny, SKATER_WALL_MARGIN, wallTmp)) {
       nx = wallTmp[0]!;
@@ -925,11 +926,11 @@ export function stepLoosePuck(
       if (d < minBody && d > 1e-4) {
         const half = (minBody - d) * 0.5;
         const ux = dx / d, uy = dy / d;
-        pos[io] = clamp(pos[io]! + ux * half, BLUE_X + 2, MAX_X);
+        pos[io] = clamp(pos[io]! + ux * half, MIN_X, MAX_X);
         pos[io + 1] = clamp(pos[io + 1]! + uy * half, -MAX_Y, MAX_Y);
         if (clampPointToRink(pos[io]!, pos[io + 1]!, SKATER_WALL_MARGIN, wallTmp)) { pos[io] = wallTmp[0]!; pos[io + 1] = wallTmp[1]!; }
         if (clampPointOutsideGoal(pos[io]!, pos[io + 1]!, SKATER_GOAL_MARGIN, wallTmp)) { pos[io] = wallTmp[0]!; pos[io + 1] = wallTmp[1]!; }
-        pos[jo] = clamp(pos[jo]! - ux * half, BLUE_X + 2, MAX_X);
+        pos[jo] = clamp(pos[jo]! - ux * half, MIN_X, MAX_X);
         pos[jo + 1] = clamp(pos[jo + 1]! - uy * half, -MAX_Y, MAX_Y);
         if (clampPointToRink(pos[jo]!, pos[jo + 1]!, SKATER_WALL_MARGIN, wallTmp)) { pos[jo] = wallTmp[0]!; pos[jo + 1] = wallTmp[1]!; }
         if (clampPointOutsideGoal(pos[jo]!, pos[jo + 1]!, SKATER_GOAL_MARGIN, wallTmp)) { pos[jo] = wallTmp[0]!; pos[jo + 1] = wallTmp[1]!; }

@@ -201,7 +201,7 @@ function makeAgent(id: string, team: Team, role: string, x: number, y: number, m
   const d = Math.sqrt(dx * dx + dy * dy) || 1;
   return {
     id, team, role, hand,
-    x: clamp(x, 10, MAX_X - 2),
+    x: clamp(x, -RINK.halfLength + 6, MAX_X - 2),
     y: clamp(y, -MAX_Y + 2, MAX_Y - 2),
     vx: 0, vy: 0,
     fc: dx / d, fs: dy / d,
@@ -217,31 +217,53 @@ function buildRoster(scenario: PossessionScenario, side: 1 | -1, rng: Rng): { ag
   const hand = () => (nextFloat(rng) < 0.5 ? 'L' : 'R') as 'L' | 'R';
 
   if (scenario === 'breakaway') {
+    // Full 5v5 on-ice roster: breakaway forward in front, 4 trailing attackers & 5 backchecking defenders skating up-ice.
     const agents: Agent[] = [
       makeAgent('C', 'att', 'BREAK', 28 + jx(3), side * 3 + jy(3), 33.5, hand()),
+      makeAgent('LW', 'att', 'TRAIL_L', -6 + jx(3), 16 + jy(2.5), 31.0, hand()),
+      makeAgent('RW', 'att', 'TRAIL_R', -8 + jx(3), -16 + jy(2.5), 31.0, hand()),
+      makeAgent('LD', 'att', 'TRAIL_DL', -28 + jx(3), 13 + jy(2.5), 27.5, hand()),
+      makeAgent('RD', 'att', 'TRAIL_DR', -30 + jx(3), -13 + jy(2.5), 27.5, hand()),
       makeAgent('D_LD', 'def', 'TRAIL', 16 + jx(2), side * 6 + jy(2), 29.5, hand()),
+      makeAgent('D_RD', 'def', 'BACKCHECK_R', 6 + jx(2), -side * 8 + jy(2), 29.0, hand()),
+      makeAgent('D_C', 'def', 'BACKCHECK', -4 + jx(2.5), side * 2 + jy(2), 30.2, hand()),
+      makeAgent('D_LW', 'def', 'BACKCHECK_L', -18 + jx(2.5), 14 + jy(2), 29.5, hand()),
+      makeAgent('D_RW', 'def', 'BACKCHECK_W', -20 + jx(2.5), -14 + jy(2), 29.5, hand()),
     ];
     return { agents, carrier: 0 };
   }
 
   if (scenario === 'twoOnOne') {
+    // Full 5v5 on-ice roster: 2-on-1 rush in front, 3 trailing attackers & 3 backchecking defenders skating up-ice.
     const agents: Agent[] = [
       makeAgent('LW', 'att', 'RUSH_CARRIER', 34 + jx(2), side * 14 + jy(2), 32.0, hand()),
       makeAgent('RW', 'att', 'RUSH_WING', 32 + jx(2), -side * 12 + jy(2), 32.5, hand()),
+      makeAgent('C', 'att', 'TRAIL_MID', 8 + jx(2.5), jy(2.5), 30.8, hand()),
+      makeAgent('LD', 'att', 'TRAIL_DL', -12 + jx(3), 15 + jy(2.5), 27.5, hand()),
+      makeAgent('RD', 'att', 'TRAIL_DR', -14 + jx(3), -15 + jy(2.5), 27.5, hand()),
       makeAgent('D_LD', 'def', 'RUSH_D', 58 + jx(2), side * 1.5 + jy(1.5), 27.5, hand()),
       makeAgent('D_C', 'def', 'BACKCHECK', 22 + jx(2), side * 4 + jy(2), 30.0, hand()),
+      makeAgent('D_RD', 'def', 'BACKCHECK_R', 10 + jx(2), -side * 10 + jy(2), 28.5, hand()),
+      makeAgent('D_LW', 'def', 'BACKCHECK_L', -6 + jx(2.5), 16 + jy(2), 29.2, hand()),
+      makeAgent('D_RW', 'def', 'BACKCHECK_W', -8 + jx(2.5), -16 + jy(2), 29.2, hand()),
     ];
     return { agents, carrier: 0 };
   }
 
   if (scenario === 'threeOnTwo') {
+    // Full 5v5 on-ice roster: 3-on-2 rush in front, 2 trailing D & 3 backchecking forwards skating up-ice.
     const midCarrier = nextFloat(rng) < 0.45;
     const agents: Agent[] = [
       makeAgent('C', 'att', 'RUSH_MID', 34 + jx(2), jy(2.5), 31.5, hand()),
       makeAgent('LW', 'att', 'RUSH_L', 36 + jx(2), 17 + jy(2), 32.0, hand()),
       makeAgent('RW', 'att', 'RUSH_R', 36 + jx(2), -17 + jy(2), 32.0, hand()),
+      makeAgent('LD', 'att', 'TRAIL_DL', 6 + jx(2.5), 14 + jy(2), 27.5, hand()),
+      makeAgent('RD', 'att', 'TRAIL_DR', 6 + jx(2.5), -14 + jy(2), 27.5, hand()),
       makeAgent('D_LD', 'def', 'RUSH_DL', 60 + jx(2), 8 + jy(1.5), 27.0, hand()),
       makeAgent('D_RD', 'def', 'RUSH_DR', 60 + jx(2), -8 + jy(1.5), 27.0, hand()),
+      makeAgent('D_C', 'def', 'BACKCHECK', 18 + jx(2), jy(2.5), 30.0, hand()),
+      makeAgent('D_LW', 'def', 'BACKCHECK_L', 8 + jx(2), 15 + jy(2), 29.5, hand()),
+      makeAgent('D_RW', 'def', 'BACKCHECK_W', 8 + jx(2), -15 + jy(2), 29.5, hand()),
     ];
     return { agents, carrier: midCarrier ? 0 : (side > 0 ? 1 : 2) };
   }
@@ -343,6 +365,18 @@ function computeAttackTarget(
 ): void {
   const pkSide = pkY >= 0 ? 1 : -1;
   const wideBoost = slotCongestion >= 2 ? 4.5 : 0;
+
+  // Trailing offensive skaters during breakaways and odd-man rushes skate hard up-ice toward offensive support lanes.
+  if (a.role === 'TRAIL_L' || a.role === 'TRAIL_R' || a.role === 'TRAIL_MID') {
+    out[0] = 66;
+    out[1] = a.role === 'TRAIL_L' ? 17 : a.role === 'TRAIL_R' ? -17 : -pkSide * 2;
+    return;
+  }
+  if (a.role === 'TRAIL_DL' || a.role === 'TRAIL_DR') {
+    out[0] = 46;
+    out[1] = a.role === 'TRAIL_DL' ? 15 : -15;
+    return;
+  }
 
   // Special rush / breakaway formations.
   if (scenario === 'breakaway') {
@@ -568,10 +602,11 @@ function computeDefenseTarget(
   const cy = carrier >= 0 ? agents[carrier]!.y : pkY;
   const pkSide = pkY >= 0 ? 1 : -1;
 
-  if (a.role === 'TRAIL' || a.role === 'BACKCHECK') {
-    // Chase the puck carrier from behind without warping ahead.
-    out[0] = clamp(cx - 5.5, 12, GX - 8);
-    out[1] = clamp(cy * 0.85, -MAX_Y + 3, MAX_Y - 3);
+  if (a.role === 'TRAIL' || a.role === 'BACKCHECK' || a.role === 'BACKCHECK_R' || a.role === 'BACKCHECK_L' || a.role === 'BACKCHECK_W') {
+    // Backcheck hard up-ice toward the slot / defensive lanes without warping ahead of the rush.
+    const latOff = a.role === 'BACKCHECK_L' ? 12 : a.role === 'BACKCHECK_W' ? -12 : a.role === 'BACKCHECK_R' ? -6 : 0;
+    out[0] = clamp(cx - 4.5, 22, GX - 8.5);
+    out[1] = clamp(cy * 0.55 + latOff, -MAX_Y + 3, MAX_Y - 3);
     return;
   }
 
@@ -665,12 +700,14 @@ function choosePassTarget(
   rng: Rng,
 ): number {
   const ca = agents[carrier]!;
+  if (scenario === 'breakaway') return -1;
   let bestIdx = -1;
   let bestScore = 0.25;
 
   for (let i = 0; i < attCount; i++) {
     if (i === carrier) continue;
     const t = agents[i]!;
+    if ((scenario === 'twoOnOne' || scenario === 'threeOnTwo') && t.x < BLUE_X + 4) continue;
     const d = dist(ca.x, ca.y, t.x, t.y);
     if (d < 7 || d > 54) continue;
 
@@ -1006,8 +1043,8 @@ export function compilePossession(
               passer.repostY = passer.y > 0 ? -5.0 : 5.0;
               passer.repostTimer = 1.0;
 
-              // Role rotation in standard 5v5 formations (keep 1-3-1 umbrella slots stable on PP/6v5).
-              if (attCount === 5 && scenario !== 'powerPlay5v4') {
+              // Role rotation in standard 5v5 formations (keep 1-3-1 umbrella & rush roles stable).
+              if (attCount === 5 && scenario !== 'powerPlay5v4' && scenario !== 'breakaway' && scenario !== 'twoOnOne' && scenario !== 'threeOnTwo') {
                 if ((passer.role === 'C' && (recv.role === 'LW' || recv.role === 'RW')) || ((passer.role === 'LW' || passer.role === 'RW') && recv.role === 'C')) {
                   const tmp = passer.role;
                   passer.role = recv.role;
@@ -1117,7 +1154,7 @@ export function compilePossession(
         a.vx *= speedCap / vMag;
         a.vy *= speedCap / vMag;
       }
-      const minX = scenario === 'breakaway' || scenario === 'twoOnOne' || scenario === 'threeOnTwo' ? 10 : BLUE_X + 2;
+      const minX = scenario === 'breakaway' || scenario === 'twoOnOne' || scenario === 'threeOnTwo' ? -RINK.halfLength + 4 : BLUE_X + 2;
       a.x = clamp(a.x + a.vx * DT, minX, MAX_X);
       a.y = clamp(a.y + a.vy * DT, -MAX_Y, MAX_Y);
       if (clampPointToRink(a.x, a.y, SKATER_WALL_MARGIN, wallTmp)) {
@@ -1149,7 +1186,7 @@ export function compilePossession(
 
     // Hard body-collision resolution so skaters never skate through one another.
     const minBodyDist = 2.2;
-    const minXBound = scenario === 'breakaway' || scenario === 'twoOnOne' || scenario === 'threeOnTwo' ? 10 : BLUE_X + 2;
+    const minXBound = scenario === 'breakaway' || scenario === 'twoOnOne' || scenario === 'threeOnTwo' ? -RINK.halfLength + 4 : BLUE_X + 2;
     for (let i = 0; i < n; i++) {
       const a = agents[i]!;
       for (let j = i + 1; j < n; j++) {

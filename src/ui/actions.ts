@@ -139,7 +139,7 @@ export function nextShot(restart = false): void {
   }
   const liveScenario = st.possessionLock
     ? { ...plan.scenario, play: null, ai5v5: true, possession: st.possessionLock }
-    : (!plan.scenario.play && !plan.scenario.release && !plan.scenario.possession && plan.scenario.preset !== 'breakaway' && mode !== 'imported')
+    : (!plan.scenario.play && !plan.scenario.release && !plan.scenario.possession && mode !== 'imported')
       ? (() => {
         const nextPos = pickPossessionScenario(plan.scenario.preset, createRng(seed ^ 0x51a7), mode === 'free' ? lastFreePossession : null);
         if (mode === 'free') lastFreePossession = nextPos;

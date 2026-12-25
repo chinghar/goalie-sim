@@ -5,7 +5,9 @@ import { place, type Placement } from '../audio/spatial';
 import { currentArena } from './arena';
 import { calloutAfterStep } from './callouts';
 import { CAPTION, clearCaptions, pushCaption } from './captions';
-import { analyzeShot, type Analysis } from '../sim/analysis';
+import type { Analysis } from '../sim/analysis';
+let analyzeShotFn: ((sim: Sim) => Analysis | null) | null = null;
+const loadAnalysis = () => import('../sim/analysis').then((m) => (analyzeShotFn = m.analyzeShot));
 import { AIM_PLANE_DIST, FP_FOV, FP_PITCH } from '../render/coords';
 import { AIM_UNITS_PER_FT, DT, TICK_HZ } from '../sim/config';
 import { goalieEye } from '../sim/goalie';
@@ -96,6 +98,7 @@ class Session {
     this.track.on = 0;
     this.track.total = 0;
     this.sim = createSim(scenario, seed);
+    if (!analyzeShotFn) void loadAnalysis();
     this.mode = 'live';
     this.log = [];
     this.lastReplay = { version: 1, seed: this.sim.seed, scenario, inputs: this.log };
@@ -285,17 +288,20 @@ class Session {
   private liveResult(sim: Sim): void {
     const st = useStore.getState();
     const result = getResult(sim)!;
-    const analysis = analyzeShot(sim);
-    const timeScale = playSpeed(st);
-    st.set({ result, analysis, resultScale: timeScale });
-    if (analysis && this.recordAs !== null) {
-      const t = Date.now();
-      addRecord(makeRecord({
-        t, session: sessionFor(t), mode: this.recordAs, seed: sim.seed, scenario: sim.scenario, result, analysis,
-        lagMs: st.settings.lagMs, timeScale,
-      }));
-    }
-    this.onLiveResult?.(result, analysis);
+    const finish = (analysis: Analysis | null) => {
+      const timeScale = playSpeed(st);
+      st.set({ result, analysis, resultScale: timeScale });
+      if (analysis && this.recordAs !== null) {
+        const t = Date.now();
+        addRecord(makeRecord({
+          t, session: sessionFor(t), mode: this.recordAs, seed: sim.seed, scenario: sim.scenario, result, analysis,
+          lagMs: st.settings.lagMs, timeScale,
+        }));
+      }
+      this.onLiveResult?.(result, analysis);
+    };
+    if (analyzeShotFn) finish(analyzeShotFn(sim));
+    else void loadAnalysis().then((fn) => finish(fn(sim)));
   }
 
   get phase(): Sim['phase'] | null {

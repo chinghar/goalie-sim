@@ -51,9 +51,13 @@ function scenarioFor(kind: Kind, traffic: Traffic | null, level: Level, difficul
   const preset: PresetId = isPreset ? (kind as PresetId) : 'slot';
   const { goalieHeightFt: _h, ...base } = makeScenario(preset, difficulty);
   let possession: PossessionScenario | null = KIND_POSSESSION[kind] ?? null;
-  if (!possession && isPreset && preset !== 'breakaway' && shotSeed !== undefined) {
-    const pool = FULL_GAME_5V5_POOL[preset];
-    possession = pool[Math.floor(nextFloat(createRng(shotSeed ^ 0x51a7)) * pool.length)]!;
+  if (!possession && isPreset && shotSeed !== undefined) {
+    if (preset === 'breakaway') {
+      possession = 'breakaway';
+    } else {
+      const pool = FULL_GAME_5V5_POOL[preset];
+      possession = pool[Math.floor(nextFloat(createRng(shotSeed ^ 0x51a7)) * pool.length)]!;
+    }
   }
   return { ...base, level, traffic, ai5v5: isPreset, possession, play: isPreset ? null : PLAY_PRESETS[kind as PlayPresetId] };
 }
