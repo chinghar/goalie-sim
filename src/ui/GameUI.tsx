@@ -1,6 +1,9 @@
+import { useEffect, useState } from 'react';
+import { TICK_HZ } from '../sim/config';
 import { gameState, savePct } from '../fullgame/plan';
 import css from './app.module.css';
-import { clockText, currentGame, currentPlan, leaveGame, nextGameStep, startGame, watchBestSave } from './fullgame';
+import { clockText, currentGame, currentPlan, isLiveShotRecorded, leaveGame, nextGameStep, startGame, watchBestSave } from './fullgame';
+import { session } from './session';
 import { useStore } from './store';
 import { TeamBadge } from './TeamBadge';
 
@@ -10,18 +13,73 @@ const LEVEL = { youth: ' · Youth', junior: ' · Junior', pro: '' } as const;
 
 export function Scoreboard() {
   useStore((s) => s.game); // re-render on every shot and result
+  const replayActive = useStore((s) => s.replayActive);
+  const [live, setLive] = useState({ elapsedS: 0, liveGoal: false, running: false });
+
+  // Dynamically tick the NHL period clock and live goal score from the 240 Hz simulation clock.
+  useEffect(() => {
+    let raf = 0;
+    let lastShownTick = -1;
+    let lastLiveGoal = false;
+    let lastRunning = false;
+    const poll = () => {
+      const sim = session.sim;
+      const recorded = isLiveShotRecorded();
+      if (sim && !replayActive) {
+        const stopped = sim.outcome !== null || sim.phase === 'done';
+        const running = !stopped && !session.paused;
+        // Count down 1s per second of live simulation time, stopping cleanly on whistle/goal.
+        const elapsedS = Math.min(45, sim.tick / TICK_HZ);
+        const liveGoal = !recorded && sim.outcome === 'goal';
+        // Update React state at ~10 Hz (every 24 sim ticks) or immediately on goal/stoppage change.
+        const bucket = Math.floor(elapsedS * 10);
+        if (bucket !== lastShownTick || liveGoal !== lastLiveGoal || running !== lastRunning) {
+          lastShownTick = bucket;
+          lastLiveGoal = liveGoal;
+          lastRunning = running;
+          setLive({ elapsedS, liveGoal, running });
+        }
+      }
+      raf = requestAnimationFrame(poll);
+    };
+    raf = requestAnimationFrame(poll);
+    return () => cancelAnimationFrame(raf);
+  }, [replayActive]);
+
   const plan = currentPlan(), g = currentGame();
   if (!plan || !g) return null;
   const st = gameState(plan, g.outcomes);
-  const when = g.shootout ? 'SO' : st.next ? `${ORD[st.period]} · ${clockText(st.clock)}` : 'End of 3rd';
+
+  // Live clock counts down dynamically from the current play's period clock during live regulation play.
+  const liveClockS = st.next && !g.shootout
+    ? Math.max(0, st.clock - (isLiveShotRecorded() ? 0 : live.elapsedS))
+    : st.clock;
+  const displayClock = liveClockS < 60 && liveClockS > 0 ? liveClockS.toFixed(1) : clockText(liveClockS);
+  const when = g.shootout ? 'SO' : st.next ? `${ORD[st.period]} · ${displayClock}` : 'End of 3rd';
+
   const home = g.homeTeam ?? 'HOME';
   const away = g.awayTeam ?? 'AWAY';
+  const liveHome = st.home;
+  const liveAway = st.away + (live.liveGoal ? 1 : 0);
+  const homeScored = st.newGoals.length > 0;
+  const awayScored = live.liveGoal;
+
   return (
     <span className={css.scorebug} data-testid="scoreboard" style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
       <TeamBadge abbr={home} size="sm" />
-      <span>{`${home} ${st.home} – ${st.away}`}</span>
+      <span style={homeScored ? { color: '#4ade80', fontWeight: 800 } : undefined}>
+        {`${home} ${liveHome}`}
+      </span>
+      <span>–</span>
+      <span style={awayScored ? { color: '#f87171', fontWeight: 800 } : undefined}>
+        {`${liveAway}`}
+      </span>
       <TeamBadge abbr={away} size="sm" />
-      <span>{`${away} · ${when}${st.pp && !g.shootout ? '  PK' : ''}${LEVEL[g.level]}`}</span>
+      <span>{away}</span>
+      <span style={{ opacity: 0.7 }}>·</span>
+      <span style={{ fontVariantNumeric: 'tabular-nums', color: live.running ? '#f8fafc' : '#cbd5e1' }}>
+        {`${when}${st.pp && !g.shootout ? '  PK' : ''}${LEVEL[g.level]}`}
+      </span>
     </span>
   );
 }

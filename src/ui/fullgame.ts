@@ -23,12 +23,20 @@ let plan: GamePlan | null = null;
 let game: SavedGame | null = null;
 let best: { replay: Replay; mph: number } | null = null;
 let card: GameCard | null = null;
+/** Number of outcomes recorded when the current live shot began (detects unrecorded live goals). */
+let liveShotBaseOutcomes = -1;
 
 export const currentPlan = (): GamePlan | null => plan;
 export const currentGame = (): SavedGame | null => game;
+export const isLiveShotRecorded = (): boolean => !game || game.outcomes.length > liveShotBaseOutcomes;
 const toShot = (o: ShotResult['outcome']): ShotOutcome => (o === 'goal' || o === 'save' ? o : 'miss');
 const ORD = ['', '1st', '2nd', '3rd'];
-export const clockText = (s: number): string => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+export const clockText = (s: number): string => {
+  const clamped = Math.max(0, s);
+  if (clamped < 60 && clamped % 1 !== 0) return clamped.toFixed(1);
+  const whole = Math.floor(clamped);
+  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`;
+};
 
 function show(c: GameCard | null, note: string | null = null): void {
   card = c;
@@ -44,6 +52,7 @@ function save(): void {
 
 function face(scenario: GameScenario, seed: number, onResult: (r: ShotResult) => void): void {
   unlockAudio();
+  liveShotBaseOutcomes = game ? game.outcomes.length : -1;
   const st = useStore.getState();
   session.paused = false;
   session.freezeAtRelease = false;
@@ -178,5 +187,6 @@ export function leaveGame(): void {
   plan = null;
   game = null;
   card = null;
+  liveShotBaseOutcomes = -1;
   toMenu();
 }
