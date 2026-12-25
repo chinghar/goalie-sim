@@ -400,7 +400,9 @@ function triggerReactionLatency(sim: OvertimeSim): void {
     const dx = pk.x - k.x, dy = pk.y - k.y;
     const d = Math.sqrt(dx * dx + dy * dy) || 1;
     const faceDot = k.fc * (dx / d) + k.fs * (dy / d);
-    const reactS = clamp(0.14 + (0.6 - faceDot) * 0.045 + clamp(d / 80, 0, 1) * 0.035, 0.12, 0.22);
+    // Skaters already looking right at a nearby puck react almost immediately instead of drifting past it.
+    if (d < 9.0 && faceDot > 0.35) continue;
+    const reactS = clamp(0.065 + (0.6 - faceDot) * 0.032 + clamp(d / 90, 0, 1) * 0.025, 0.05, 0.13);
     const until = t + Math.round(reactS * TICK_HZ);
     if (until > k.reactUntil) k.reactUntil = until;
   }
@@ -451,14 +453,24 @@ function assignRolesAndTargets(sim: OvertimeSim): void {
     : (sim.puckState === 'passFlight' && sim.passTarget >= 0 ? sk[sim.passTarget]!.team : null);
 
   if (!posTeam) {
-    // Loose puck / shot flight: 1 primary pursuer per team (lowest ETA), 2nd supports, 3rd holds defensive depth!
+    // Loose puck / shot flight: 1 committed primary pursuer per team (lowest ETA + cooldown-aware),
+    // 2nd jumps in to support tight battles or opens a lane, 3rd holds defensive depth.
+    const t = sim.tick;
     for (const team of ['home', 'away'] as const) {
       const base = team === 'home' ? 0 : 3;
       const ownGx = ownGoalX(team);
-      let p1 = base, bestD = 1e9;
+      let p1 = base, bestScore = 1e9, bestD = 1e9;
       for (let i = base; i < base + 3; i++) {
-        const d = dist(sk[i]!.x, sk[i]!.y, pk.x + pk.vx * 0.25, pk.y + pk.vy * 0.25);
-        if (d < bestD) { bestD = d; p1 = i; }
+        const k = sk[i]!;
+        const dNow = dist(k.x, k.y, pk.x, pk.y);
+        const leadS = clamp(dNow / 42, 0.04, 0.22);
+        const lx = clamp(pk.x + pk.vx * leadS, -MAX_X + 2, MAX_X - 2);
+        const ly = clamp(pk.y + pk.vy * leadS, -MAX_Y + 2, MAX_Y - 2);
+        const d = dist(k.x, k.y, lx, ly);
+        const vAlign = d > 0.5 ? (k.vx * ((lx - k.x) / d) + k.vy * ((ly - k.y) / d)) / k.maxSpeed : 0;
+        const cdPen = t < k.cooldown ? 14.0 : 0;
+        const score = d - vAlign * 4.5 + cdPen;
+        if (score < bestScore) { bestScore = score; p1 = i; bestD = dNow; }
       }
       const others = [base, base + 1, base + 2].filter((i) => i !== p1);
       // Closer of the other two to own goal holds defensive safety
@@ -467,17 +479,25 @@ function assignRolesAndTargets(sim: OvertimeSim): void {
       const safe = d0 < d1 ? others[0]! : others[1]!;
       const sup = safe === others[0]! ? others[1]! : others[0]!;
 
+      const p1Lead = clamp(bestD / 44, 0.03, 0.20);
       sk[p1]!.role = 'pursuer';
-      sk[p1]!.targetX = clamp(pk.x + pk.vx * 0.22, -MAX_X + 2, MAX_X - 2);
-      sk[p1]!.targetY = clamp(pk.y + pk.vy * 0.22, -MAX_Y + 2, MAX_Y - 2);
+      sk[p1]!.targetX = clamp(pk.x + pk.vx * p1Lead, -MAX_X + 1.5, MAX_X - 1.5);
+      sk[p1]!.targetY = clamp(pk.y + pk.vy * p1Lead, -MAX_Y + 1.5, MAX_Y - 1.5);
 
+      // If the loose puck is a tight battle near the boards/crease, support closes in aggressively.
+      const supD = dist(sk[sup]!.x, sk[sup]!.y, pk.x, pk.y);
       sk[sup]!.role = 'support1';
-      sk[sup]!.targetX = clamp(pk.x + attDir(team) * 14, -MAX_X + 6, MAX_X - 6);
-      sk[sup]!.targetY = clamp(-pk.y * 0.65, -24, 24);
+      if (supD < 16 && bestD > 5.5) {
+        sk[sup]!.targetX = clamp(pk.x + attDir(team) * 4.5, -MAX_X + 4, MAX_X - 4);
+        sk[sup]!.targetY = clamp(pk.y + (pk.y >= 0 ? -5.5 : 5.5), -MAX_Y + 4, MAX_Y - 4);
+      } else {
+        sk[sup]!.targetX = clamp(pk.x + attDir(team) * 12, -MAX_X + 6, MAX_X - 6);
+        sk[sup]!.targetY = clamp(-pk.y * 0.6, -22, 22);
+      }
 
       sk[safe]!.role = 'slotSafety';
-      sk[safe]!.targetX = clamp((pk.x + ownGx) * 0.52, -MAX_X + 10, MAX_X - 10);
-      sk[safe]!.targetY = clamp(pk.y * 0.3, -14, 14);
+      sk[safe]!.targetX = clamp((pk.x + ownGx) * 0.50, -MAX_X + 10, MAX_X - 10);
+      sk[safe]!.targetY = clamp(pk.y * 0.35, -14, 14);
     }
     return;
   }
@@ -556,10 +576,10 @@ function assignRolesAndTargets(sim: OvertimeSim): void {
   const laneIdx = dA < dB ? defOthers[0]! : defOthers[1]!;
   const safeIdx = laneIdx === defOthers[0]! ? defOthers[1]! : defOthers[0]!;
 
-  // Pressure defender angles carrier toward the boards while keeping goal-side leverage.
+  // Pressure defender actively closes the gap on the carrier and angles them toward the boards.
   sk[pressIdx]!.role = 'pressure';
-  sk[pressIdx]!.targetX = clamp(carrier.x + dir * 5.2, -GX + 7, GX - 7);
-  sk[pressIdx]!.targetY = clamp(carrier.y * 0.85, -30, 30);
+  sk[pressIdx]!.targetX = clamp(carrier.x + dir * 2.1, -GX + 6, GX - 6);
+  sk[pressIdx]!.targetY = clamp(carrier.y * 0.92, -32, 32);
 
   // Lane-cover defender protects the cross-ice passing lane to support1.
   sk[laneIdx]!.role = 'laneCover';
@@ -778,33 +798,35 @@ export function stepOvertime(sim: OvertimeSim, homeGoalieInput: InputState | nul
 
   // 3. Assign dynamic roles & steer all 6 skaters along realistic skating arcs.
   assignRolesAndTargets(sim);
-  const maxAccel = 40.0;
+  const maxAccel = 44.0;
   for (let i = 0; i < 6; i++) {
     const k = sim.skaters[i]!;
     const reacting = t < k.reactUntil && sim.phase === 'live';
     const toX = k.targetX - k.x, toY = k.targetY - k.y;
     const toD = Math.sqrt(toX * toX + toY * toY);
+    const isUrgent = k.role === 'pursuer' || k.role === 'pressure' || i === sim.carrier || i === sim.passTarget;
     const spdCap = i === sim.carrier ? k.maxSpeed * 0.96 : k.maxSpeed;
+    const arriveR = isUrgent ? 1.2 : 3.2;
     let desVx = 0, desVy = 0;
     if (reacting) {
-      desVx = k.vx * 0.88;
-      desVy = k.vy * 0.88;
-    } else if (toD > 0.3) {
-      const sp = toD < 4.5 ? spdCap * (toD / 4.5) : spdCap;
+      desVx = k.vx * 0.90;
+      desVy = k.vy * 0.90;
+    } else if (toD > 0.2) {
+      const sp = toD < arriveR ? spdCap * (toD / arriveR) : spdCap;
       desVx = (toX / toD) * sp;
       desVy = (toY / toD) * sp;
     }
 
-    // Teammate/opponent spatial separation
+    // Teammate/opponent spatial separation (reduced for pursuers contesting a loose puck)
     let sepX = 0, sepY = 0;
     for (let j = 0; j < 6; j++) {
       if (i === j) continue;
       const b = sim.skaters[j]!;
       const dx = k.x - b.x, dy = k.y - b.y;
       const d = Math.sqrt(dx * dx + dy * dy);
-      const minSep = k.team === b.team ? 5.5 : 3.6;
+      const minSep = k.team === b.team ? 5.2 : (isUrgent ? 2.6 : 3.4);
       if (d < minSep && d > 0.05) {
-        const push = ((minSep - d) / minSep) * 11.0;
+        const push = ((minSep - d) / minSep) * (k.team === b.team ? 10.0 : 6.5);
         sepX += (dx / d) * push;
         sepY += (dy / d) * push;
       }
@@ -815,9 +837,10 @@ export function stepOvertime(sim: OvertimeSim, homeGoalieInput: InputState | nul
 
     const curSpd = Math.sqrt(k.vx * k.vx + k.vy * k.vy);
     const reversing = curSpd > 8 && desSpd > 2 && (k.vx * desVx + k.vy * desVy) < 0;
-    let ax = (desVx - k.vx) * (reversing ? 3.4 : 4.6);
-    let ay = (desVy - k.vy) * (reversing ? 3.4 : 4.6);
-    const aCap = reversing ? maxAccel * 0.78 : maxAccel;
+    const steerGain = reversing ? 4.8 : (isUrgent ? 5.8 : 4.8);
+    let ax = (desVx - k.vx) * steerGain;
+    let ay = (desVy - k.vy) * steerGain;
+    const aCap = reversing ? maxAccel * 0.95 : (isUrgent ? maxAccel * 1.12 : maxAccel);
     const aMag = Math.sqrt(ax * ax + ay * ay);
     if (aMag > aCap) { ax *= aCap / aMag; ay *= aCap / aMag; }
     k.vx += ax * DT; k.vy += ay * DT;
@@ -1061,7 +1084,7 @@ export function stepOvertime(sim: OvertimeSim, homeGoalieInput: InputState | nul
         if (t < k.cooldown) continue;
         if (sim.puckState === 'passFlight' && i === sim.passFrom) continue;
         const isTarget = sim.puckState === 'passFlight' && i === sim.passTarget;
-        const reach = isTarget ? REBOUND_PASS_CFG.reachStretchFt : 2.75;
+        const reach = isTarget ? REBOUND_PASS_CFG.reachStretchFt : 3.15;
         const d = dist(pk.x, pk.y, k.x, k.y);
         if (d < reach) {
           let extraBobble = 0;

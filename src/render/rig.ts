@@ -120,8 +120,8 @@ export function applyPose(rig: Rig, pose: Pose): void {
   rig.pelvis.rotation.set(pose.roll, lowerYaw, 0);
   // Counter-rotate torso by -lowerYaw so upper body & stick stay locked on tactical facing target.
   rig.torso.rotation.set(0, pose.twist - lowerYaw * 0.78, -pose.lean);
-  // Keep head up facing the net even under a 30-45° forward skating lean, compensating for torso twist.
-  rig.helmet.rotation.set(0, -pose.twist * 0.45, pose.lean * 0.72);
+  // Keep head rock-steady and eyes level facing the play even under deep forward lean, torso twist, or turn bank.
+  rig.helmet.rotation.set(-pose.roll * 0.45, -pose.twist * 0.65, pose.lean * 0.78);
   rig.root.updateWorldMatrix(true, false);
   inv.copy(rig.root.matrixWorld).invert();
   rig.pelvis.updateMatrixWorld(true);

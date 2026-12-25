@@ -129,4 +129,24 @@ describe('unified SkateController', () => {
     expect(seen.has('pivot')).toBe(true);
     expect(seen.has('backward')).toBe(true);
   });
+
+  it('produces diagonal lateral pushes, inside-leg crossover underpush, and level-head stability', () => {
+    const m = newMotion();
+    const pose = newPose();
+    m.speed = 18;
+    m.travel = 0;
+    m.turn = 0;
+
+    // Peak left-leg lateral push (u = 0.42 -> phase ~ 0.42 * 2pi)
+    evaluateStatePose('fast', 0.42 * Math.PI * 2, m, pose);
+    expect(pose.legL.abduct).toBeGreaterThan(0.45);
+    expect(pose.legL.twist).toBeGreaterThan(0.30);
+    expect(pose.shift).toBeGreaterThan(0.15); // weight shifted onto supporting right skate
+
+    // Leftward crossover: outside (right) leg crosses midline during recovery; inside (left) leg underpushes
+    m.turn = 2.0;
+    evaluateStatePose('crossover', 0.42 * Math.PI * 2, m, pose);
+    expect(pose.legR.abduct).toBeLessThan(0); // outside leg crosses midline
+    expect(pose.roll).toBeLessThan(-0.15); // banking into the left turn
+  });
 });

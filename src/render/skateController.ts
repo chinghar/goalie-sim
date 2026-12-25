@@ -177,24 +177,25 @@ function blendPose(dst: Pose, src: Pose, t: number): void {
  * 0.58..0.88: low recovery sweep back under hip (knee flexes cleanly)
  * 0.88..1.00: weight-transfer glide on supporting skate
  */
-function hockeyLegPhase(u: number): { push: number; release: number; recover: number } {
+function hockeyLegPhase(u: number): { push: number; release: number; recover: number; glide: number } {
   const f = ((u % 1) + 1) % 1;
-  if (f < 0.45) {
-    const t = f / 0.45;
+  if (f < 0.42) {
+    const t = f / 0.42;
     const push = t * t * (3 - 2 * t);
-    return { push, release: 0, recover: 0 };
+    return { push, release: 0, recover: 0, glide: 0 };
   }
-  if (f < 0.58) {
-    const t = (f - 0.45) / 0.13;
-    const push = 1 - t * 0.18;
-    return { push, release: Math.sin(t * Math.PI), recover: 0 };
+  if (f < 0.54) {
+    const t = (f - 0.42) / 0.12;
+    const push = 1 - t * 0.16;
+    return { push, release: Math.sin(t * Math.PI), recover: 0, glide: 0 };
   }
-  if (f < 0.88) {
-    const t = (f - 0.58) / 0.30;
+  if (f < 0.84) {
+    const t = (f - 0.54) / 0.30;
     const smooth = t * t * (3 - 2 * t);
-    return { push: (1 - smooth) * 0.82, release: 0, recover: Math.sin(t * Math.PI) };
+    return { push: (1 - smooth) * 0.84, release: 0, recover: Math.sin(t * Math.PI), glide: 0 };
   }
-  return { push: 0, release: 0, recover: 0 };
+  const g = (f - 0.84) / 0.16;
+  return { push: 0, release: 0, recover: 0, glide: Math.sin(g * Math.PI) };
 }
 
 /** Evaluate desired tactical skating state with hysteresis so players don't flicker at thresholds. */
@@ -259,14 +260,14 @@ function selectNextState(c: SkateController, speed: number, accel: number, trave
 /** Speed-adaptive stride cycle length (ft) so foot speed matches ground travel without moonwalking. */
 function strideLengthForState(state: SkateState, speed: number): number {
   switch (state) {
-    case 'accelerate': return 4.2 + clamp(speed / 19, 0, 1) * 1.4; // short choppy explosive pushes
-    case 'fast': return 8.2 + clamp((speed - 18) / 10, 0, 1) * 1.4; // long powerful NHL strides
-    case 'crossover': return 5.8;
-    case 'backward': return 5.4;
-    case 'shuffle': return 4.6;
+    case 'accelerate': return 3.9 + clamp(speed / 19, 0, 1) * 1.3; // short, powerful explosive initial strides
+    case 'fast': return 8.4 + clamp((speed - 18) / 12, 0, 1) * 1.4; // long powerful NHL sprint strides
+    case 'crossover': return 5.5;
+    case 'backward': return 5.2;
+    case 'shuffle': return 4.4;
     case 'turnLeft':
-    case 'turnRight': return 7.2;
-    case 'stride': return 6.0 + clamp((speed - 6) / 14, 0, 1) * 1.6;
+    case 'turnRight': return 7.0;
+    case 'stride': return 6.4 + clamp((speed - 6) / 14, 0, 1) * 1.7; // smooth cruising with clear glide phase
     default: return 0; // idle, glide, brake, hockeyStop, pivot do not advance stride cycle
   }
 }
@@ -307,12 +308,12 @@ function evalHockeyLeg(
   if (state === 'brake' || state === 'hockeyStop') {
     const hard = state === 'hockeyStop' ? 1 : 0.55;
     const stopSide = travel >= 0 ? 1 : -1;
-    o.flex = K.glideFlex - 0.14 * hard + side * stopSide * 0.10 * hard;
-    o.abduct = K.glideAbduct + 0.18 * hard;
+    o.flex = K.glideFlex - 0.16 * hard + side * stopSide * 0.12 * hard;
+    o.abduct = K.glideAbduct + 0.22 * hard;
     // Rotate both skates sideways across direction of travel (carving edge bite).
-    o.twist = side * stopSide * 0.88 * hard;
-    o.knee = clamp(K.glideKnee + 0.28 * hard + kneeBias, 0.8, 1.52);
-    o.ankle = K.glideAnkle + 0.14 * hard;
+    o.twist = side * stopSide * 1.02 * hard;
+    o.knee = clamp(K.glideKnee + 0.34 * hard + kneeBias, 0.85, 1.54);
+    o.ankle = K.glideAnkle + 0.16 * hard;
     return;
   }
 
@@ -326,27 +327,27 @@ function evalHockeyLeg(
     return;
   }
 
-  // Active striding states: asymmetric push / toe-snap release / low recovery sweep.
-  const { push, release, recover } = hockeyLegPhase(u);
+  // Active striding states: asymmetric lateral push / toe-snap release / low recovery sweep / glide.
+  const { push, release, recover, glide } = hockeyLegPhase(u);
   const e = push * push;
 
   if (state === 'backward') {
-    // Backward C-cut: heel pushes outward (twist < 0), skate arcs forward & out, knees stay deep.
-    o.flex = K.strideFlex + K.backPushFwd * amp * e - 0.08 * recover;
-    o.abduct = K.glideAbduct + K.pushAbduct * 0.82 * amp * push;
-    o.twist = -K.backTwist * amp * push;
-    o.knee = K.strideKnee + K.backKnee - 0.42 * e + 0.12 * recover + kneeBias;
-    o.ankle = K.strideAnkle - 0.22 * e;
+    // Backward C-cut: heel pushes outward (twist < 0), skate arcs out & forward, knees stay deep.
+    o.flex = K.strideFlex + K.backPushFwd * 1.08 * amp * e - 0.06 * recover;
+    o.abduct = K.glideAbduct + K.pushAbduct * 0.94 * amp * push;
+    o.twist = -K.backTwist * 1.12 * amp * push;
+    o.knee = K.strideKnee + K.backKnee + 0.08 - 0.38 * e + 0.10 * recover + kneeBias;
+    o.ankle = K.strideAnkle - 0.20 * e;
     return;
   }
 
   if (state === 'shuffle') {
-    // Defensive lateral shuffle: wide base, side-push without crossing legs or turning away.
-    o.flex = K.glideFlex - 0.06 * push;
-    o.abduct = K.glideAbduct + 0.48 * amp * push;
-    o.twist = 0.18 * push;
-    o.knee = K.glideKnee + 0.14 - 0.34 * e + kneeBias;
-    o.ankle = K.glideAnkle - 0.18 * e;
+    // Defensive lateral shuffle: wide base, controlled side-push without crossing legs or turning away.
+    o.flex = K.glideFlex - 0.05 * push;
+    o.abduct = K.glideAbduct + 0.52 * amp * push;
+    o.twist = 0.20 * push;
+    o.knee = K.glideKnee + 0.18 - 0.32 * e + kneeBias;
+    o.ankle = K.glideAnkle - 0.16 * e;
     return;
   }
 
@@ -356,26 +357,32 @@ function evalHockeyLeg(
   const isCross = state === 'crossover';
   const isTurn = state === 'turnLeft' || state === 'turnRight';
 
-  // Outside leg in a crossover crosses cleanly across the midline during recovery.
+  // In a crossover, the outside leg crosses cleanly over the midline while the inside leg executes an underpush.
   const isOutside = (turn < 0 && side === -1) || (turn > 0 && side === 1);
   const crossFactor = isCross && isOutside ? 1 : 0;
+  const underPushFactor = isCross && !isOutside ? 1 : 0;
 
-  const pushBackScale = isAccel ? 0.82 : isFast ? 1.18 : isTurn ? 0.85 : 1.0;
-  const pushAbdScale = isAccel ? 1.12 : isFast ? 1.14 : isTurn ? 0.88 : 1.0;
-  const strideKneeBase = (isAccel ? 1.38 : isFast ? 1.34 : K.strideKnee) + kneeBias;
+  // Emphasize diagonal lateral extension over straight-back running kick.
+  const pushBackScale = isAccel ? 0.76 : isFast ? 1.08 : isTurn ? 0.80 : 0.90;
+  const pushAbdScale = isAccel ? 1.24 : isFast ? 1.26 : isTurn ? 0.96 : 1.14;
+  const strideKneeBase = (isAccel ? 1.42 : isFast ? 1.38 : isTurn ? 1.36 : K.strideKnee + 0.06) + kneeBias;
 
-  o.flex = K.strideFlex - K.pushBack * pushBackScale * amp * e + 0.10 * recover;
-  o.abduct = K.glideAbduct * 0.6 + K.pushAbduct * pushAbdScale * amp * push * (1 - crossFactor * 0.38);
-  // Crossover pulls the recovering outside skate across the midline without clipping the inside leg.
+  o.flex = K.strideFlex - K.pushBack * pushBackScale * amp * e + 0.06 * recover;
+  // Lateral extension leads early (sqrt-like ramp via push) while backward extension trails (e = push^2).
+  o.abduct = K.glideAbduct * 0.55 + K.pushAbduct * pushAbdScale * amp * push * (1 - crossFactor * 0.42);
   if (crossFactor > 0) {
-    o.abduct -= K.crossAbduct * amp * (0.45 + 0.55 * recover);
-    o.flex += 0.16 * recover;
+    // Outside leg crosses cleanly across the midline without clipping the inside skate.
+    o.abduct -= K.crossAbduct * 1.18 * amp * (0.42 + 0.58 * recover);
+    o.flex += 0.18 * recover;
+  } else if (underPushFactor > 0) {
+    // Inside leg pushes underneath toward the outside of the turn.
+    o.abduct -= 0.22 * amp * push;
   }
-  // V-track outward blade angle during diagonal push; toe extends last at release.
-  o.twist = 0.34 * amp * push + (isTurn ? side * Math.sign(turn) * 0.14 : 0);
-  // Deep knee bend on weight leg & recovery; full extension at push release.
-  o.knee = strideKneeBase * (1 - e) + K.pushKnee * e + 0.14 * recover;
-  o.ankle = K.strideAnkle * (1 - e) + K.pushAnkle * e - 0.12 * release;
+  // V-track outward blade angle during diagonal inside-edge push; toe extends last at release.
+  o.twist = 0.40 * amp * push + (isTurn || isCross ? side * Math.sign(turn) * 0.18 : 0);
+  // Deep knee bend on supporting glide leg & low recovery; clean extension at push release.
+  o.knee = strideKneeBase * (1 - e) + K.pushKnee * e + 0.10 * recover + 0.06 * glide;
+  o.ankle = K.strideAnkle * (1 - e) + K.pushAnkle * e - 0.14 * release;
 }
 
 /**
@@ -407,23 +414,24 @@ export function evaluateStatePose(
     || state === 'turnLeft' || state === 'turnRight';
 
   // Lateral weight transfer over supporting glide skate + subtle hip dip peaking once per push.
-  const shiftScale = state === 'fast' ? 1.15 : state === 'accelerate' ? 1.05 : state === 'glide' || state === 'idle' ? 0 : 0.92;
-  out.shift = activeStride ? K.shiftFt * shiftScale * amp * pushDelta : idleSway * 0.025;
-  out.pelvisDip = activeStride ? 0.08 * amp * Math.max(pL, pR) : 0;
+  const shiftScale = state === 'fast' ? 1.22 : state === 'accelerate' ? 1.12 : state === 'glide' || state === 'idle' ? 0 : 0.96;
+  out.shift = activeStride ? K.shiftFt * shiftScale * amp * pushDelta : idleSway * 0.02;
+  out.pelvisDip = activeStride ? 0.07 * amp * Math.max(pL, pR) : 0;
 
-  // Coordinated shoulder/torso counter-rotation (stable head stays aimed at net in applyPose).
-  out.twist = activeStride ? -K.twistRad * amp * pushDelta : 0;
+  // Restrained upper-body shoulder/hip counter-rotation (quiet cruising torso, stronger drive in sprint/accel).
+  const twistScale = state === 'stride' ? 0.72 : state === 'fast' || state === 'accelerate' ? 0.95 : 0.82;
+  out.twist = activeStride ? -K.twistRad * twistScale * amp * pushDelta : 0;
 
   // Forward torso lean depends on skating state (deepest in explosive acceleration & high-speed skating).
   let lean = K.leanStand + (K.leanTop - K.leanStand) * amp;
-  if (state === 'idle') lean = K.leanStand - 0.04;
-  else if (state === 'accelerate') lean = Math.min(0.84, lean + 0.14);
-  else if (state === 'fast') lean = Math.min(0.82, lean + 0.08);
+  if (state === 'idle') lean = K.leanStand - 0.03;
+  else if (state === 'accelerate') lean = Math.min(0.86, lean + 0.16);
+  else if (state === 'fast') lean = Math.min(0.84, lean + 0.10);
   else if (state === 'glide') lean = lerp(K.leanStand, K.leanTop, amp * 0.72);
   else if (state === 'backward') lean = K.backLean;
   else if (state === 'shuffle') lean = K.leanStand * 0.75;
-  else if (state === 'brake') lean = Math.max(0.24, lean - 0.22);
-  else if (state === 'hockeyStop') lean = Math.max(0.14, lean - 0.40);
+  else if (state === 'brake') lean = Math.max(0.22, lean - 0.24);
+  else if (state === 'hockeyStop') lean = Math.max(0.12, lean - 0.44);
   else if (state === 'pivot') lean = K.leanStand * 0.65;
   out.lean = clamp(lean + leanBias, 0.10, 0.88);
 

@@ -148,8 +148,8 @@ const MIN_X = -RINK.halfLength + SKATER_WALL_MARGIN;
 const MAX_X = RINK.halfLength - 2.5;
 const MAX_Y = RINK.halfWidth - 2.5;
 const wallTmp = new Float64Array(4);
-const COMMIT_TICKS = Math.round(0.32 * TICK_HZ); // 0.32 s commitment window
-const HYSTERESIS_BONUS = 2.4; // new pursuer must be meaningfully better to steal role
+const COMMIT_TICKS = Math.round(0.22 * TICK_HZ); // 0.22 s commitment window
+const HYSTERESIS_BONUS = 1.9; // new pursuer must be meaningfully better to steal role
 const velTmp = new Float64Array(3);
 const passVelTmp = new Float64Array(2);
 const interceptTmp = new Float64Array(3);
@@ -426,6 +426,7 @@ function pursuitCost(
   cp: CompiledPlay,
   pos: Float64Array,
   st: LoosePuckState,
+  t: number,
   isDef: boolean,
   currentPrimary: number,
   maxSpeed: number,
@@ -472,9 +473,11 @@ function pursuitCost(
     dangerPenalty = 0.75;
   }
 
+  // Penalize skaters currently on stick/shot cooldown so a ready teammate jumps on the puck immediately.
+  const cdPen = t < st.cooldown[i]! && st.eta[i]! < 1.2 ? 0.55 : 0;
   // Hysteresis bonus to keep existing primary pursuer stable unless clearly beaten.
-  const hyst = i === currentPrimary ? HYSTERESIS_BONUS * 0.16 : 0;
-  return eta - alignBonus + dangerPenalty - hyst;
+  const hyst = i === currentPrimary ? HYSTERESIS_BONUS * 0.14 : 0;
+  return eta - alignBonus + dangerPenalty + cdPen - hyst;
 }
 
 /** Assign coordinated tactical roles for both teams with board-aware prediction, commitment window & hysteresis. */
@@ -492,9 +495,11 @@ function updateRoles(
   st.context = ctx;
   st.postShotState = classifyPostShotState(pk, st.pred, blockedByDefender, st.possession);
 
-  const urgentReeval = ctx !== st.lastContext || st.primaryAtt < 0 || st.primaryDef < 0 || t >= st.commitUntil;
+  const primaryCooling = (st.primaryAtt >= 0 && t < st.cooldown[st.primaryAtt]!)
+    || (st.primaryDef >= 0 && t < st.cooldown[st.primaryDef]!);
+  const urgentReeval = ctx !== st.lastContext || st.primaryAtt < 0 || st.primaryDef < 0 || primaryCooling || t >= st.commitUntil;
   if (!urgentReeval) {
-    // Keep primary pursuer's predicted intercept fresh without flipping roles inside the commitment window.
+    // Keep BOTH primary pursuers' predicted intercepts fresh without flipping roles inside the commitment window.
     if (st.primaryAtt >= 0) {
       const o = st.primaryAtt * 4;
       findBestIntercept(st.pred, pos[o]!, pos[o + 1]!, st.vx[st.primaryAtt]!, st.vy[st.primaryAtt]!, cfg.play.rebounderSpeed, interceptTmp);
@@ -503,6 +508,13 @@ function updateRoles(
       st.eta[st.primaryAtt] = interceptTmp[2]!;
       st.interceptX = st.skaterInterceptX[st.primaryAtt]!;
       st.interceptY = st.skaterInterceptY[st.primaryAtt]!;
+    }
+    if (st.primaryDef >= 0) {
+      const o = st.primaryDef * 4;
+      findBestIntercept(st.pred, pos[o]!, pos[o + 1]!, st.vx[st.primaryDef]!, st.vy[st.primaryDef]!, cfg.play.rebounderSpeed * 0.94, interceptTmp);
+      st.skaterInterceptX[st.primaryDef] = clamp(interceptTmp[0]!, BLUE_X + 1, MAX_X);
+      st.skaterInterceptY[st.primaryDef] = clamp(interceptTmp[1]!, -MAX_Y, MAX_Y);
+      st.eta[st.primaryDef] = interceptTmp[2]!;
     }
     return;
   }
@@ -519,7 +531,7 @@ function updateRoles(
     const isDef = cp.teams[i] === 'def';
     if (isDef) defCount++; else attCount++;
     const spd = isDef ? cfg.play.rebounderSpeed * 0.92 : cfg.play.rebounderSpeed;
-    const cost = pursuitCost(i, cp, pos, st, isDef, isDef ? prevDef : prevAtt, spd);
+    const cost = pursuitCost(i, cp, pos, st, t, isDef, isDef ? prevDef : prevAtt, spd);
     if (!isDef) {
       if (cost < bestAttCost) { secondAtt = bestAtt; secondAttCost = bestAttCost; bestAtt = i; bestAttCost = cost; }
       else if (cost < secondAttCost) { secondAtt = i; secondAttCost = cost; }
@@ -543,15 +555,17 @@ function updateRoles(
   st.lastContext = ctx;
   st.commitUntil = t + COMMIT_TICKS;
 
-  // Allow a secondary pursuer ONLY when context justifies it (crease scramble or tight contest).
+  // Allow a secondary pursuer when context justifies it (crease scramble, tight corner/boards/blocked battle).
   const allowSecondAtt = secondAtt >= 0 && (
     ctx === 'creaseRebound'
-    || (ctx === 'blocked' && secondAttCost < 0.75)
-    || (ctx === 'boards' && secondAttCost < 0.55)
+    || (ctx === 'blocked' && secondAttCost < 0.90)
+    || (ctx === 'boards' && secondAttCost < 0.85)
+    || (ctx === 'behindNet' && secondAttCost < 0.75)
   );
   const allowSecondDef = secondDef >= 0 && (
     ctx === 'creaseRebound'
-    || (ctx === 'blocked' && secondDefCost < 0.75)
+    || (ctx === 'blocked' && secondDefCost < 0.90)
+    || (ctx === 'boards' && secondDefCost < 0.75)
   );
 
   // Whether the opponent is clearly winning the race (triggers backcheck/high-coverage conservatism).
@@ -785,7 +799,9 @@ export function stepLoosePuck(
         const dx = pk.x - pos[o]!, dy = pk.y - pos[o + 1]!;
         const d = Math.sqrt(dx * dx + dy * dy) || 1;
         const faceDot = pos[o + 2]! * (dx / d) + pos[o + 3]! * (dy / d); // -1..1
-        const reactS = clamp(0.15 + (0.6 - faceDot) * 0.045 + clamp(d / 60, 0, 1) * 0.035, 0.12, 0.22);
+        // Skaters already right on top of a puck they are facing react immediately rather than gliding past it.
+        if (d < 5.5 && faceDot > 0.5) continue;
+        const reactS = clamp(0.115 + (0.6 - faceDot) * 0.032 + clamp(d / 75, 0, 1) * 0.022, 0.105, 0.165);
         const until = t + Math.round(reactS * TICK_HZ);
         if (until > st.reactUntil[i]!) st.reactUntil[i] = until;
       }
@@ -804,18 +820,19 @@ export function stepLoosePuck(
     const isPursuer = role === 'primaryPursuer' || role === 'secondaryPursuer';
     const speedCap = isPursuer
       ? (isDef ? P.rebounderSpeed * 0.92 : P.rebounderSpeed)
-      : (isDef ? 24.0 : 25.5);
+      : (isDef ? 25.0 : 27.5);
+    const arriveR = isPursuer || i === st.carrier ? 1.2 : slowR;
 
     const reacting = t < st.reactUntil[i]!;
     const toX = st.targetX[i]! - x, toY = st.targetY[i]! - y;
     const toD = Math.sqrt(toX * toX + toY * toY);
     let desVx = 0, desVy = 0;
     if (reacting) {
-      // During human perception latency, glide/decelerate along current momentum rather than snapping instantly.
-      desVx = st.vx[i]! * 0.88;
-      desVy = st.vy[i]! * 0.88;
-    } else if (toD > 0.25) {
-      const spd = toD < slowR ? speedCap * (toD / slowR) : speedCap;
+      // During brief human perception latency, glide along current momentum rather than snapping instantly.
+      desVx = st.vx[i]! * 0.90;
+      desVy = st.vy[i]! * 0.90;
+    } else if (toD > 0.2) {
+      const spd = toD < arriveR ? speedCap * (toD / arriveR) : speedCap;
       desVx = (toX / toD) * spd;
       desVy = (toY / toD) * spd;
     }
@@ -859,13 +876,13 @@ export function stepLoosePuck(
       desVy *= speedCap / desSpd;
     }
 
-    // Realistic edge-work braking: reversing momentum at speed requires carving/stopping before accelerating.
+    // Realistic edge-work braking: crisp cutting/stopping so pursuers never overshoot in wide aimless loops.
     const curSpd = Math.sqrt(st.vx[i]! * st.vx[i]! + st.vy[i]! * st.vy[i]!);
     const reversing = curSpd > 8 && desSpd > 2 && (st.vx[i]! * desVx + st.vy[i]! * desVy) < 0;
-    const steerGain = reversing ? 3.4 : 4.8;
+    const steerGain = reversing ? (isDef ? 4.0 : 4.8) : (isPursuer && !isDef ? 5.8 : 5.0);
     let ax = (desVx - st.vx[i]!) * steerGain;
     let ay = (desVy - st.vy[i]!) * steerGain;
-    const aCap = reversing ? maxAccel * 0.78 : maxAccel;
+    const aCap = reversing ? (isDef ? maxAccel * 0.85 : maxAccel * 0.94) : (isPursuer && !isDef ? maxAccel * 1.12 : maxAccel);
     const aMag = Math.sqrt(ax * ax + ay * ay);
     if (aMag > aCap) { ax *= aCap / aMag; ay *= aCap / aMag; }
     st.vx[i] = st.vx[i]! + ax * DT;
@@ -1176,7 +1193,7 @@ export function stepLoosePuck(
       const isRecv = st.controlState === 'passFlight' && i === st.passTarget;
       const reach = isRecv && st.passQualifying
         ? REBOUND_PASS_CFG.reachStretchFt
-        : (role === 'primaryPursuer' || role === 'secondaryPursuer' ? P.reach : P.reach * 0.72);
+        : (role === 'primaryPursuer' || role === 'secondaryPursuer' ? P.reach : P.reach * 0.92);
       const o = i * 4;
       const dSkater = dist(pk.x, pk.y, pos[o]!, pos[o + 1]!);
       if (dSkater < reach) {
@@ -1276,7 +1293,7 @@ export function stepLoosePuck(
     for (let i = 0; i < n; i++) {
       if (cp.teams[i] !== 'def' || t < st.cooldown[i]!) continue;
       const role = st.roles[i]!;
-      const reach = role === 'primaryPursuer' || role === 'secondaryPursuer' ? P.reach * 0.94 : P.reach * 0.68;
+      const reach = role === 'primaryPursuer' || role === 'secondaryPursuer' ? P.reach * 0.94 : P.reach * 0.76;
       const o = i * 4;
       if (dist(pk.x, pk.y, pos[o]!, pos[o + 1]!) < reach) {
         if (st.awaitingErrorRecovery) { recordErrorRecovery('def'); st.awaitingErrorRecovery = false; }
