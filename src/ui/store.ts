@@ -133,6 +133,8 @@ interface UIState {
   imported: ImportedShot[];
   /** Full-game mode: set while a game is on screen. `card` covers the result panel (intermission, shootout start, final); `note` is a line on the result panel. */
   game: { card: GameCard | null; note: string | null } | null;
+  /** Active NHL matchup on-ice jersey colors (set in Full Game mode, null otherwise). */
+  teamColors: { home: string; away: string } | null;
   challenge: { card: 'intro' | 'end' | null; mine: string } | null;
   embed: { title: string; openUrl: string; error?: string } | null;
   /** Experimental webcam head tracking runtime state (never persisted). */
@@ -214,6 +216,7 @@ export const useStore = create<UIState>()(
       notice: null,
       imported: [],
       game: null,
+      teamColors: null,
       challenge: null,
       embed: null,
       headTrack: 'off',

@@ -4,6 +4,7 @@ import { PLAY_PRESETS, type PlayPresetId } from '../sim/plays';
 import type { PossessionScenario } from '../sim/possession';
 import { createRng, nextFloat, type Rng } from '../sim/rng';
 import { makeScenario, type Scenario } from '../sim/scenario';
+import { getNhlTeam } from './nhlTeams';
 
 // Full-game mode: one seed plans a whole made-up game (shots against, opponent power plays, your team's goals);
 // score, period, clock and result come from the plan plus your outcomes. No browser APIs.
@@ -14,7 +15,11 @@ export type Period = 1 | 2 | 3;
 export type GameScenario = Omit<Scenario, 'goalieHeightFt'>;
 export interface GameShot { k: number; period: Period; t: number; pp: boolean; scenario: GameScenario; seed: number }
 export interface TeamGoal { period: Period; t: number }
-export interface GamePlan { seed: number; level: Level; difficulty: Difficulty; shots: GameShot[]; goals: TeamGoal[]; pps: { start: number; end: number }[] }
+export interface GamePlan {
+  seed: number; level: Level; difficulty: Difficulty;
+  homeTeam?: string; awayTeam?: string;
+  shots: GameShot[]; goals: TeamGoal[]; pps: { start: number; end: number }[];
+}
 export type ShotOutcome = 'goal' | 'save' | 'miss';
 export interface GameState {
   home: number; away: number; period: Period; clock: number; pp: boolean; shots: number; saves: number;
@@ -68,10 +73,20 @@ function periodTimes(r: Rng, c: number, start: number): number[] {
   return Array.from({ length: c }, () => Math.floor(nextFloat(r) * span)).sort((a, b) => a - b).map((u, i) => start + G.edgeS + u + G.minGapS * i);
 }
 
-export function planGame(seed: number, level: Level, difficulty: Difficulty): GamePlan {
+export function planGame(
+  seed: number,
+  level: Level,
+  difficulty: Difficulty,
+  matchup?: { home?: string; away?: string },
+): GamePlan {
   const r = createRng(seed);
   const seeds = createRng(seed ^ 0x9e3779b9);
-  const n = int(r, G.shots[0], G.shots[1]);
+  const homeInfo = getNhlTeam(matchup?.home);
+  const awayInfo = getNhlTeam(matchup?.away);
+  const baseN = int(r, G.shots[0], G.shots[1]);
+  const n = awayInfo
+    ? Math.max(G.shots[0] - 2, Math.min(G.shots[1] + 3, Math.round(baseN * awayInfo.offense)))
+    : baseN;
   const counts = [0, 1, 2].map((p) => Math.floor(n / 3) + (p < n % 3 ? 1 : 0));
   for (let m = 0; m < G.periodMoves; m++) {
     const from = int(r, 0, 2), to = int(r, 0, 2);
@@ -125,9 +140,10 @@ export function planGame(seed: number, level: Level, difficulty: Difficulty): Ga
   });
 
   // Your team's goals: Poisson count (inverse transform), at whole seconds after the first shot, never on a shot.
-  const l = dexp(-G.teamGoalsMean);
+  const goalsMean = homeInfo ? G.teamGoalsMean * homeInfo.scoring : G.teamGoalsMean;
+  const l = dexp(-goalsMean);
   let count = 0;
-  for (let prob = l, cum = l, x = nextFloat(r); x > cum && count < G.teamGoalsCap; ) { count++; prob *= G.teamGoalsMean / count; cum += prob; }
+  for (let prob = l, cum = l, x = nextFloat(r); x > cum && count < G.teamGoalsCap; ) { count++; prob *= goalsMean / count; cum += prob; }
   const first = times[0]!, taken = new Set(times);
   const goals = Array.from({ length: count }, () => {
     let t = first + 1 + Math.floor(nextFloat(r) * (3 * G.periodS - 1 - first));
@@ -135,7 +151,7 @@ export function planGame(seed: number, level: Level, difficulty: Difficulty): Ga
     return t;
   }).sort((a, b) => a - b).map((t) => ({ period: periodOf(t), t }));
 
-  return { seed, level, difficulty, shots, goals, pps };
+  return { seed, level, difficulty, homeTeam: homeInfo?.abbr, awayTeam: awayInfo?.abbr, shots, goals, pps };
 }
 
 export function gameState(plan: GamePlan, outcomes: readonly ShotOutcome[]): GameState {

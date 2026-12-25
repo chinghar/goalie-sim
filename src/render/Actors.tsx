@@ -332,13 +332,18 @@ export function Shooter() {
   const legL = useRef<THREE.Mesh>(null);
   const legR = useRef<THREE.Mesh>(null);
   const shaped = useStore((s) => s.settings.quality) !== 'low';
+  const teamColors = useStore((s) => s.teamColors);
+  const attackHex = teamColors?.away ?? LOOK.figure.attack;
+  useEffect(() => {
+    SH.jersey.color.set(attackHex);
+  }, [attackHex]);
   // The rig and curved flexing hockey stick are built on Medium and High; Low draws box players.
   const skate = useMemo(() => (shaped ? {
-    rig: makeRig(LOOK.figure.attack, FIG_MAT, 'shooter'),
+    rig: makeRig(attackHex, FIG_MAT, 'shooter'),
     stick: makeHockeyStick(),
     ctrl: createSkateController(0),
     showcasePhase: 0,
-  } : null), [shaped]);
+  } : null), [shaped, attackHex]);
   const tmp = useMemo(() => ({
     topHand: new THREE.Vector3(), botHand: new THREE.Vector3(),
     heel: new THREE.Vector3(), butt: new THREE.Vector3(), dir: new THREE.Vector3(), q: new THREE.Quaternion(),
@@ -580,16 +585,22 @@ function Skater({ slot }: { slot: number }) {
   const stick = useRef<THREE.Mesh>(null);
   const blade = useRef<THREE.Mesh>(null);
   const shaped = useStore((s) => s.settings.quality) !== 'low';
+  const teamColors = useStore((s) => s.teamColors);
+  const attackHex = teamColors?.away ?? LOOK.figure.attack;
+  const defendHex = teamColors?.home ?? LOOK.figure.defend;
+  useEffect(() => {
+    DEFENDER.color.set(defendHex);
+  }, [defendHex]);
   // The rig is built only on Medium and High; Low draws box players.
   const walk = useMemo(() => ({
     role: 0,
-    rig: shaped ? makeRig(LOOK.figure.attack, FIG_MAT, 'skater') : null,
+    rig: shaped ? makeRig(attackHex, FIG_MAT, 'skater') : null,
     ctrl: createSkateController(slot + 1),
-  }), [shaped, slot]);
+  }), [shaped, slot, attackHex]);
   const figs = useMemo(() => ({
-    attack: { torso: torsoGeometry(LOOK.figure.attack), upper: upperArmGeometry(LOOK.figure.attack), fore: forearmGeometry(LOOK.figure.attack), shin: shinGeometry(LOOK.figure.attack) },
-    defend: { torso: torsoGeometry(LOOK.figure.defend), upper: upperArmGeometry(LOOK.figure.defend), fore: forearmGeometry(LOOK.figure.defend), shin: shinGeometry(LOOK.figure.defend) },
-  }), []);
+    attack: { torso: torsoGeometry(attackHex), upper: upperArmGeometry(attackHex), fore: forearmGeometry(attackHex), shin: shinGeometry(attackHex) },
+    defend: { torso: torsoGeometry(defendHex), upper: upperArmGeometry(defendHex), fore: forearmGeometry(defendHex), shin: shinGeometry(defendHex) },
+  }), [attackHex, defendHex]);
   const tmp = useMemo(() => ({
     hands: new THREE.Vector3(), botHand: new THREE.Vector3(), tip: new THREE.Vector3(), dir: new THREE.Vector3(), local: new THREE.Vector3(),
   }), []);

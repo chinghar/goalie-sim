@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import css from './app.module.css';
 import { continueLabel, droppedThisVisit, loadGame } from './gameSave';
+import { MatchupPicker } from './MatchupPicker';
 
 // Full-game mode's part of the main menu (its own small chunk, to keep the entry download under its limit).
 const fg = () => import('./fullgame');
@@ -9,21 +10,38 @@ const ch = () => import('./challenge');
 export function GameMenu() {
   const [saved] = useState(loadGame);
   const [ask, setAsk] = useState(false);
+  const [picking, setPicking] = useState<null | 'new' | 'over'>(null);
+
+  if (picking) {
+    return (
+      <MatchupPicker
+        onStart={(home, away) => {
+          const mode = picking;
+          setPicking(null);
+          void fg().then((m) => (mode === 'over' ? m.newGameOver(home, away) : m.startGame(home, away)));
+        }}
+        onCancel={() => setPicking(null)}
+      />
+    );
+  }
+
   return (
     <>
       {saved.current ? (
         <div className={`${css.row} ${css.modeSpan}`} style={{ marginTop: 0 }}>
-          <button type="button" className={css.secondary} onClick={() => void fg().then((m) => m.continueGame())}>{continueLabel(saved.current.summary)}</button>
+          <button type="button" className={css.secondary} onClick={() => void fg().then((m) => m.continueGame())}>
+            {continueLabel(saved.current.summary, saved.current.homeTeam, saved.current.awayTeam)}
+          </button>
           <button type="button" className={css.secondary} onClick={() => setAsk(true)}>New game</button>
         </div>
       ) : (
-        <button type="button" className={css.secondary} onClick={() => void fg().then((m) => m.startGame())}>Full game</button>
+        <button type="button" className={css.secondary} onClick={() => setPicking('new')}>Full game (NHL)</button>
       )}
       <button type="button" className={css.secondary} onClick={() => void ch().then((m) => m.startChallenge())}>Challenge a friend</button>
       {ask && (
         <p className={`${css.meta} ${css.modeSpan}`}>
           Abandon the game in progress? It counts as a loss.{' '}
-          <button type="button" className={css.link} onClick={() => void fg().then((m) => m.newGameOver())}>Yes</button>{' '}
+          <button type="button" className={css.link} onClick={() => { setAsk(false); setPicking('over'); }}>Yes</button>{' '}
           <button type="button" className={css.link} onClick={() => setAsk(false)}>No</button>
         </p>
       )}

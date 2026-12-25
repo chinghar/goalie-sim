@@ -9,6 +9,8 @@ export interface SavedGame {
   planVersion: number; seed: number; level: Level; difficulty: Difficulty; outcomes: ShotOutcome[];
   shootout: { theirs: boolean[]; mine: boolean[] } | null;
   summary: { home: number; away: number; period: 1 | 2 | 3 | 'SO' };
+  homeTeam?: string;
+  awayTeam?: string;
 }
 export interface GameFile { current: SavedGame | null; record: { wins: number; losses: number }; dropped: boolean }
 
@@ -70,4 +72,21 @@ export function finishGame(won: boolean): void {
 export const abandonGame = (): void => finishGame(false);
 
 const ORD = ['', '1st', '2nd', '3rd'];
-export const continueLabel = (s: SavedGame['summary']): string => `Continue game (${s.home}–${s.away}, ${s.period === 'SO' ? 'SO' : ORD[s.period]})`;
+export const continueLabel = (s: SavedGame['summary'], homeTeam?: string, awayTeam?: string): string => {
+  const teams = homeTeam && awayTeam ? `${homeTeam}–${awayTeam}` : 'game';
+  return `Continue ${teams} (${s.home}–${s.away}, ${s.period === 'SO' ? 'SO' : ORD[s.period]})`;
+};
+
+const MATCHUP_KEY = 'goalie-sim-matchup';
+export function loadLastMatchup(): { home: string; away: string } {
+  try {
+    const raw = JSON.parse(localStorage.getItem(MATCHUP_KEY) ?? 'null') as { home?: unknown; away?: unknown } | null;
+    if (raw && typeof raw.home === 'string' && typeof raw.away === 'string' && raw.home !== raw.away) {
+      return { home: raw.home, away: raw.away };
+    }
+  } catch { /* ignore storage errors */ }
+  return { home: 'EDM', away: 'FLA' };
+}
+export function saveLastMatchup(home: string, away: string): void {
+  try { localStorage.setItem(MATCHUP_KEY, JSON.stringify({ home, away })); } catch { /* ignore */ }
+}

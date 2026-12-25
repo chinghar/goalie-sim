@@ -1,9 +1,10 @@
 import type { ShotResult } from '../sim/sim';
 import type { Replay } from '../sim/replay';
 import { gameState, planGame, PLAN_VERSION, shootoutDone, shootoutShot, type GamePlan, type GameScenario, type ShotOutcome } from '../fullgame/plan';
+import { resolveMatchupJerseys } from '../fullgame/nhlTeams';
 import { unlockAudio } from '../audio/sfx';
 import { randomSeed, toMenu } from './actions';
-import { abandonGame, finishGame, loadGame, saveCurrent, type SavedGame } from './gameSave';
+import { abandonGame, finishGame, loadGame, loadLastMatchup, saveCurrent, type SavedGame } from './gameSave';
 import { session } from './session';
 import { useStore } from './store';
 
@@ -11,9 +12,12 @@ import { useStore } from './store';
 // final card. The save (gameSave.ts) is written after every shot; everything else is rebuilt from the plan.
 
 export type GameCard =
-  | { kind: 'intermission'; period: 1 | 2; home: number; away: number; shots: number; saves: number }
-  | { kind: 'shootout'; home: number; away: number }
-  | { kind: 'final'; won: boolean; home: number; away: number; so: boolean; shots: number; saves: number; best: boolean };
+  | { kind: 'intermission'; period: 1 | 2; home: number; away: number; shots: number; saves: number; homeAbbr: string; awayAbbr: string }
+  | { kind: 'shootout'; home: number; away: number; homeAbbr: string; awayAbbr: string }
+  | { kind: 'final'; won: boolean; home: number; away: number; so: boolean; shots: number; saves: number; best: boolean; homeAbbr: string; awayAbbr: string };
+
+const homeAbbrOf = (g: SavedGame | null): string => g?.homeTeam ?? 'HOME';
+const awayAbbrOf = (g: SavedGame | null): string => g?.awayTeam ?? 'AWAY';
 
 let plan: GamePlan | null = null;
 let game: SavedGame | null = null;
@@ -61,8 +65,9 @@ function faceRegulation(): void {
     if (r.outcome === 'save' && session.lastReplay && r.speedMph > (best?.mph ?? -1)) best = { replay: session.lastReplay, mph: r.speedMph };
     save();
     const st = gameState(plan!, game.outcomes);
+    const hName = homeAbbrOf(game);
     let home = st.home - st.newGoals.length;
-    show(null, st.newGoals.map((t) => `HOME scores — ${++home}–${st.away}, ${ORD[t.period]} ${clockText(t.period * 1200 - t.t)}`).join(' · ') || null);
+    show(null, st.newGoals.map((t) => `${hName} scores — ${++home}–${st.away}, ${ORD[t.period]} ${clockText(t.period * 1200 - t.t)}`).join(' · ') || null);
   });
 }
 
@@ -74,16 +79,18 @@ function faceShootout(): void {
     const mine = shootoutDone(theirs, so.mine) ? so.mine : [...so.mine, att.homeScores];
     game = { ...g, shootout: { theirs, mine } };
     save();
-    show(null, mine.length > so.mine.length ? `HOME shooter ${att.homeScores ? 'scores' : 'is stopped'}` : null);
+    const hName = homeAbbrOf(game);
+    show(null, mine.length > so.mine.length ? `${hName} shooter ${att.homeScores ? 'scores' : 'is stopped'}` : null);
   });
 }
 
 function finish(won: boolean, so: boolean): void {
   const st = gameState(plan!, game!.outcomes);
+  const homeAbbr = homeAbbrOf(game), awayAbbr = awayAbbrOf(game);
   finishGame(won);
   game = null;
   session.onLiveResult = null;
-  show({ kind: 'final', won, home: st.home + (so && won ? 1 : 0), away: st.away + (so && !won ? 1 : 0), so, shots: st.shots, saves: st.saves, best: !!best });
+  show({ kind: 'final', won, home: st.home + (so && won ? 1 : 0), away: st.away + (so && !won ? 1 : 0), so, shots: st.shots, saves: st.saves, best: !!best, homeAbbr, awayAbbr });
 }
 
 /** Move the game on: from a result (Next) or a card's button. */
@@ -101,20 +108,26 @@ export function nextGameStep(): void {
   if (st.endOfPeriod) {
     // The card's score stops at the end of the period (a goal early in the next one is not in it yet).
     const ended = (st.period - 1) as 1 | 2;
-    show({ kind: 'intermission', period: ended, home: plan.goals.filter((g) => g.t < ended * 1200).length, away: st.away, shots: st.shots, saves: st.saves });
+    show({ kind: 'intermission', period: ended, home: plan.goals.filter((g) => g.t < ended * 1200).length, away: st.away, shots: st.shots, saves: st.saves, homeAbbr: homeAbbrOf(game), awayAbbr: awayAbbrOf(game) });
     return;
   }
   if (st.home !== st.away) { finish(st.home > st.away, false); return; }
   game = { ...game, shootout: { theirs: [], mine: [] } };
   save();
-  show({ kind: 'shootout', home: st.home, away: st.away });
+  show({ kind: 'shootout', home: st.home, away: st.away, homeAbbr: homeAbbrOf(game), awayAbbr: awayAbbrOf(game) });
 }
 
 function begin(g: SavedGame): void {
   game = g;
-  plan = planGame(g.seed, g.level, g.difficulty);
+  plan = planGame(g.seed, g.level, g.difficulty, g.homeTeam && g.awayTeam ? { home: g.homeTeam, away: g.awayTeam } : undefined);
   best = null;
   card = null;
+  if (g.homeTeam && g.awayTeam) {
+    const j = resolveMatchupJerseys(g.homeTeam, g.awayTeam);
+    useStore.getState().set({ teamColors: { home: j.homeJersey, away: j.awayJersey } });
+  } else {
+    useStore.getState().set({ teamColors: null });
+  }
   const st = gameState(plan, g.outcomes);
   if (g.shootout || !st.regulationOver) {
     if (g.shootout) nextGameStep();
@@ -122,10 +135,16 @@ function begin(g: SavedGame): void {
   } else nextGameStep();
 }
 
-export function startGame(): void {
+export function startGame(homeTeam?: string, awayTeam?: string): void {
   const { settings } = useStore.getState();
-  const g: SavedGame = { planVersion: PLAN_VERSION, seed: randomSeed(), level: settings.level, difficulty: settings.difficulty, outcomes: [],
-    shootout: null, summary: { home: 0, away: 0, period: 1 } };
+  const def = loadLastMatchup();
+  const home = homeTeam ?? def.home;
+  const away = awayTeam ?? def.away;
+  const g: SavedGame = {
+    planVersion: PLAN_VERSION, seed: randomSeed(), level: settings.level, difficulty: settings.difficulty,
+    outcomes: [], shootout: null, summary: { home: 0, away: 0, period: 1 },
+    homeTeam: home, awayTeam: away,
+  };
   saveCurrent(g);
   begin(g);
 }
@@ -136,9 +155,9 @@ export function continueGame(): void {
 }
 
 /** "New game" over a saved one: the saved game counts as a loss. */
-export function newGameOver(): void {
+export function newGameOver(homeTeam?: string, awayTeam?: string): void {
   abandonGame();
-  startGame();
+  startGame(homeTeam, awayTeam);
 }
 
 export function watchBestSave(): void {
