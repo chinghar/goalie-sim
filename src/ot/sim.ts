@@ -13,7 +13,8 @@ import {
   computePassReleaseVelocity, evaluateReceptionQuality, nextDet01, REBOUND_PASS_CFG,
 } from '../sim/reboundPass';
 import {
-  clampPointOutsideGoal, clampPointToRink, SKATER_GOAL_MARGIN, SKATER_WALL_MARGIN,
+  clampPointOutsideGoal, clampPointToRink, collidePuckOutsideGoal, containPuckInsideGoal,
+  SKATER_GOAL_MARGIN, SKATER_WALL_MARGIN,
 } from '../sim/rinkBounds';
 import { redirectVelocity } from '../sim/shot';
 import {
@@ -896,6 +897,9 @@ export function stepOvertime(sim: OvertimeSim, homeGoalieInput: InputState | nul
   }
 
   if (sim.phase === 'goal') {
+    // Keep integrating the game-winning puck so it hits the back twine and settles strictly inside the net.
+    integratePuck(pk, sim.cfg.physics, sim.cfg.puckMotion.vertFrac);
+    containPuckInsideGoal(pk, sim.winner === 'away' ? 1 : -1);
     sim.tick++;
     return;
   }
@@ -938,6 +942,9 @@ export function stepOvertime(sim: OvertimeSim, homeGoalieInput: InputState | nul
       if (sim.puckState === 'shotFlight') { sim.stats.missedShots++; sim.puckState = 'loose'; sim.shotTeam = null; }
       triggerReactionLatency(sim);
     }
+    // Exterior net mesh hard boundary on both goals (+89 and -89) during live play.
+    collidePuckOutsideGoal(pk, x0, y0, z0, 1);
+    collidePuckOutsideGoal(pk, x0, y0, z0, -1);
     const x1 = pk.x, y1 = pk.y, z1 = pk.z;
 
     // Home goalie (+89) swept 8-box save / catch / rebound collision

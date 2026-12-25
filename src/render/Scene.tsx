@@ -3,10 +3,12 @@ import { Component, lazy, Suspense, type ReactNode } from 'react';
 import { session } from '../ui/session';
 import { currentArena } from '../ui/arena';
 import { playSpeed, useStore, type Quality } from '../ui/store';
-import { Goalie, Puck, Shooter, Skaters } from './Actors';
 import { FP_FOV } from './coords';
 import { LOOK } from './look';
 
+const Actors = lazy(() => import('./Actors').then((m) => ({
+  default: () => (<><m.Goalie /><m.Shooter /><m.Skaters /><m.Puck /></>),
+})));
 const CameraRig = lazy(() => import('./CameraRig').then((m) => ({ default: m.CameraRig })));
 const KeyLight = lazy(() => import('./KeyLight').then((m) => ({ default: m.KeyLight })));
 
@@ -72,11 +74,8 @@ export function Scene() {
           </Suspense>
         </ChunkGuard>
       )}
-      <Goalie />
+      <Suspense fallback={null}><Actors /></Suspense>
       <Suspense fallback={null}><FarGoalie /></Suspense>
-      <Shooter />
-      <Skaters />
-      <Puck />
       <Suspense fallback={null}><AnalysisOverlay /></Suspense>
       <Suspense fallback={null}><ClipTap /></Suspense>
       <Suspense fallback={null}><CameraRig /></Suspense>

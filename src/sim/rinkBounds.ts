@@ -1,4 +1,5 @@
-import { NET, RINK } from './config';
+import { NET, PUCK, RINK } from './config';
+import type { Puck } from './puck';
 
 /**
  * Hard NHL rounded-corner rink wall boundary for skaters (halfLength = 100, halfWidth = 42.5, cornerRadius = 28).
@@ -158,6 +159,116 @@ export function isInsideRink(x: number, y: number, margin = SKATER_WALL_MARGIN):
     const dy = ay - CORNER_Y;
     const maxR = RINK.cornerRadius - margin + 1e-4;
     if (dx * dx + dy * dy > maxR * maxR) return false;
+  }
+  return true;
+}
+
+/**
+ * Hard 3D interior netting boundary for a puck after a goal is scored into the net at `goalSign * goalLineX`.
+ * Guarantees the puck can NEVER escape through the back mesh, left/right side mesh, or top roof mesh.
+ */
+export function containPuckInsideGoal(pk: Puck, goalSign: 1 | -1 = 1): void {
+  const R = PUCK.radius;
+  const maxY = NET.halfWidth - R;
+  const maxZ = NET.height - R;
+  const backX = RINK.goalLineX + NET.depth - R;
+  const sx = pk.x * goalSign;
+  const svx = pk.vx * goalSign;
+
+  // Back netting: deaden velocity like soft hockey twine so the puck drops cleanly in the net.
+  if (sx > backX) {
+    pk.x = backX * goalSign;
+    pk.vx = svx > 0 ? -svx * 0.08 * goalSign : pk.vx * 0.25;
+    pk.vy *= 0.25;
+    pk.vz *= 0.2;
+  }
+  // Left / right side netting
+  if (pk.y > maxY) {
+    pk.y = maxY;
+    if (pk.vy > 0) pk.vy = -pk.vy * 0.12;
+    pk.vx *= 0.45;
+  } else if (pk.y < -maxY) {
+    pk.y = -maxY;
+    if (pk.vy < 0) pk.vy = -pk.vy * 0.12;
+    pk.vx *= 0.45;
+  }
+  // Top roof netting
+  if (pk.z > maxZ) {
+    pk.z = maxZ;
+    if (pk.vz > 0) pk.vz = -pk.vz * 0.12;
+    pk.vx *= 0.5;
+    pk.vy *= 0.5;
+  }
+}
+
+/**
+ * Hard 3D exterior netting boundary during live play: prevents pucks behind, beside, or above the net
+ * from passing through the exterior back, side, or roof mesh (while leaving the open front goal mouth untouched).
+ */
+export function collidePuckOutsideGoal(
+  pk: Puck,
+  x0: number,
+  y0: number,
+  z0: number,
+  goalSign: 1 | -1 = 1,
+): boolean {
+  const R = PUCK.radius;
+  const minX = RINK.goalLineX + NET.postRadius * 2 + R;
+  const maxX = RINK.goalLineX + NET.depth + R;
+  const maxY = NET.halfWidth + R;
+  const maxZ = NET.height + R;
+
+  const sx1 = pk.x * goalSign;
+  if (sx1 <= minX || sx1 >= maxX || pk.y <= -maxY || pk.y >= maxY || pk.z >= maxZ) return false;
+
+  const sx0 = x0 * goalSign;
+  // If the puck entered through the open front mouth of the net, do NOT block it (it's a legal goal).
+  if (sx0 <= minX && y0 > -NET.halfWidth && y0 < NET.halfWidth && z0 < NET.height) return false;
+
+  // Resolve against the exterior face the puck crossed from (back, left/right side, or top roof).
+  if (sx0 >= maxX) {
+    pk.x = maxX * goalSign;
+    if (pk.vx * goalSign < 0) pk.vx = -pk.vx * 0.22;
+    pk.vy *= 0.72;
+    return true;
+  }
+  if (y0 >= maxY) {
+    pk.y = maxY;
+    if (pk.vy < 0) pk.vy = -pk.vy * 0.22;
+    pk.vx *= 0.72;
+    return true;
+  }
+  if (y0 <= -maxY) {
+    pk.y = -maxY;
+    if (pk.vy > 0) pk.vy = -pk.vy * 0.22;
+    pk.vx *= 0.72;
+    return true;
+  }
+  if (z0 >= maxZ) {
+    pk.z = maxZ;
+    if (pk.vz < 0) pk.vz = -pk.vz * 0.22;
+    pk.vx *= 0.78;
+    pk.vy *= 0.78;
+    return true;
+  }
+
+  // Fallback for already-embedded exterior puck: push out along shallowest exterior face (never forward into mouth).
+  const dBack = maxX - sx1;
+  const dPosY = maxY - pk.y;
+  const dNegY = pk.y + maxY;
+  const dTop = maxZ - pk.z;
+  if (dBack <= dPosY && dBack <= dNegY && dBack <= dTop) {
+    pk.x = maxX * goalSign;
+    if (pk.vx * goalSign < 0) pk.vx = -pk.vx * 0.22;
+  } else if (dPosY <= dNegY && dPosY <= dTop) {
+    pk.y = maxY;
+    if (pk.vy < 0) pk.vy = -pk.vy * 0.22;
+  } else if (dNegY <= dTop) {
+    pk.y = -maxY;
+    if (pk.vy > 0) pk.vy = -pk.vy * 0.22;
+  } else {
+    pk.z = maxZ;
+    if (pk.vz < 0) pk.vz = -pk.vz * 0.22;
   }
   return true;
 }

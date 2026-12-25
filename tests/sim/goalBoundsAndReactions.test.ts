@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_CONFIG, NET, RINK } from '../../src/sim/config';
+import { DEFAULT_CONFIG, NET, PUCK, RINK } from '../../src/sim/config';
 import { createLoosePuckState, stepLoosePuck } from '../../src/sim/loosePuck';
 import { compilePossession } from '../../src/sim/possession';
 import { launchPuck, makePuck } from '../../src/sim/puck';
-import { clampPointOutsideGoal, isOutsideGoal, SKATER_GOAL_MARGIN } from '../../src/sim/rinkBounds';
+import {
+  clampPointOutsideGoal, collidePuckOutsideGoal, containPuckInsideGoal, isOutsideGoal, SKATER_GOAL_MARGIN,
+} from '../../src/sim/rinkBounds';
 import { createRng } from '../../src/sim/rng';
 import { gearShapes } from '../../src/render/gear';
 import { gearColors } from '../../src/render/look';
@@ -72,5 +74,36 @@ describe('Hard goal-cage boundary, NHL loose-puck reactions & solid goalie body'
       expect(shapes.parts.torso.attributes.position.count).toBeGreaterThan(600);
       expect(shapes.parts.head.attributes.position.count).toBeGreaterThan(100);
     }
+  });
+
+  it('traps scored pucks strictly inside the 3D net cavity and blocks exterior pucks from passing through the mesh', () => {
+    const R = PUCK.radius;
+    // 1. High-speed angled roof goal: must never escape back, side, or top netting
+    const pk = makePuck(RINK.goalLineX + NET.depth + 2.0, NET.halfWidth + 1.5);
+    pk.z = NET.height + 1.2;
+    launchPuck(pk, 90, 45, 25);
+    containPuckInsideGoal(pk, 1);
+    expect(pk.x).toBeLessThanOrEqual(RINK.goalLineX + NET.depth - R + 1e-6);
+    expect(Math.abs(pk.y)).toBeLessThanOrEqual(NET.halfWidth - R + 1e-6);
+    expect(pk.z).toBeLessThanOrEqual(NET.height - R + 1e-6);
+    expect(pk.vx).toBeLessThanOrEqual(0);
+    expect(pk.vy).toBeLessThanOrEqual(0);
+    expect(pk.vz).toBeLessThanOrEqual(0);
+
+    // 2. Live puck behind the net moving toward the back mesh must bounce off and stay outside
+    const backPk = makePuck(RINK.goalLineX + NET.depth - 0.5, 0.4);
+    backPk.z = 0.5;
+    launchPuck(backPk, -30, 0, 0);
+    const hitBack = collidePuckOutsideGoal(backPk, RINK.goalLineX + NET.depth + 1.0, 0.4, 0.5, 1);
+    expect(hitBack).toBe(true);
+    expect(backPk.x).toBeGreaterThanOrEqual(RINK.goalLineX + NET.depth + R - 1e-6);
+    expect(backPk.vx).toBeGreaterThan(0);
+
+    // 3. Live puck entering through the open front mouth is NOT blocked (legal goal)
+    const frontPk = makePuck(RINK.goalLineX + 0.5, 0);
+    frontPk.z = 1.0;
+    launchPuck(frontPk, 80, 0, 0);
+    const hitFront = collidePuckOutsideGoal(frontPk, RINK.goalLineX - 1.0, 0, 1.0, 1);
+    expect(hitFront).toBe(false);
   });
 });

@@ -8,6 +8,7 @@ import { KEY, type InputState } from './input';
 import { createLoosePuckState, stepLoosePuck, type LoosePuckState } from './loosePuck';
 import type { PossessionScenario, ShotStyle } from './possession';
 import { boardBounce, integratePuck, launchPuck, makePuck, PUCK_REST_Z, type Puck } from './puck';
+import { collidePuckOutsideGoal, containPuckInsideGoal } from './rinkBounds';
 import { createRng, nextFloat, range } from './rng';
 import type { Scenario } from './scenario';
 import { boxNormal, capsuleNormal, makeCapsule, sweep, type Box, type Capsule } from './shapes';
@@ -523,8 +524,7 @@ export function step(sim: Sim, input: InputState): void {
     pk.x = g.world[GLOVE * 3]; pk.y = g.world[GLOVE * 3 + 1]; pk.z = g.world[GLOVE * 3 + 2];
   }
   if (sim.outcome === 'goal') {
-    const back = RINK.goalLineX + NET.depth - PUCK.radius;
-    if (pk.x > back) { pk.x = back; pk.vx = 0; pk.vy = 0; }
+    containPuckInsideGoal(pk, 1);
   }
 
   if (sim.phase === 'flight') {
@@ -622,10 +622,14 @@ function flightTick(sim: Sim, t: number, continuousPlay = false): void {
     const tt = (missX - x0) / (x1 - x0);
     if (tt < bestT) { bestT = tt; bestKind = 4; }
   }
-  if (bestKind === 0) return;
+  if (bestKind === 0) {
+    if (sim.outcome !== 'goal') collidePuckOutsideGoal(pk, x0, y0, z0, 1);
+    return;
+  }
   if (bestKind === 4) {
     if (continuousPlay) {
-      // Wide shot bounces live off the end boards in continuous play instead of stopping immediately.
+      // Wide shot bounces live off the end boards / exterior net in continuous play instead of stopping immediately.
+      if (sim.outcome !== 'goal') collidePuckOutsideGoal(pk, x0, y0, z0, 1);
       sim.shotInFlight = false;
       return;
     }
