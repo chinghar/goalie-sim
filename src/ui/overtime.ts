@@ -1,6 +1,7 @@
 // Lazy-loaded 3-on-3 Sudden-Death Overtime controller (zero entry-bundle cost).
 import { crowdFrame, crowdReact } from '../audio/crowd';
 import { playEvent, setVolume, startGoalHorn, stopGoalHorn, unlockAudio } from '../audio/sfx';
+import { resolveMatchupJerseys } from '../fullgame/nhlTeams';
 import { createOvertimeSim, stepOvertime, writeOvertimeSnapshot, type OvertimeSim } from '../ot/sim';
 import { clearFeedback, triggerFeedback } from '../render/feedbackState';
 import { LOOK } from '../render/look';
@@ -9,6 +10,7 @@ import { KEY, type InputState } from '../sim/input';
 import { S_DISCRETE, S_EYE, S_GOALIE, S_SIZE } from '../sim/snapshot';
 import { currentArena } from './arena';
 import { randomSeed, toMenu } from './actions';
+import { loadLastMatchup } from './gameSave';
 import { session } from './session';
 import { useStore } from './store';
 
@@ -39,6 +41,8 @@ function syncUi(force = false): void {
       phase: otSim.tacticalPhase,
       homeScore: otSim.scoreHome,
       awayScore: otSim.scoreAway,
+      homeTeam: prev?.homeTeam,
+      awayTeam: prev?.awayTeam,
     },
   });
 }
@@ -104,11 +108,19 @@ function advanceOvertime(realDt: number): void {
   syncUi(false);
 }
 
-export function startOvertime(cam: 'broadcast' | 'goalie' = 'broadcast'): void {
+export function startOvertime(
+  cam: 'broadcast' | 'goalie' = 'broadcast',
+  homeTeam?: string,
+  awayTeam?: string,
+): void {
   unlockAudio();
   stopGoalHorn();
   clearFeedback();
   const st = useStore.getState();
+  const def = loadLastMatchup();
+  const home = homeTeam ?? def.home;
+  const away = awayTeam ?? def.away;
+  const jerseys = resolveMatchupJerseys(home, away);
   otSim = createOvertimeSim(randomSeed(), st.settings.difficulty);
   acc = 0;
   eventIdx = 0;
@@ -128,6 +140,7 @@ export function startOvertime(cam: 'broadcast' | 'goalie' = 'broadcast'): void {
     analysis: null,
     replayActive: false,
     game: null,
+    teamColors: { home: jerseys.homeJersey, away: jerseys.awayJersey },
     shootout: null,
     realGame: null,
     challenge: null,
@@ -143,6 +156,8 @@ export function startOvertime(cam: 'broadcast' | 'goalie' = 'broadcast'): void {
       phase: 'Opening faceoff',
       homeScore: 0,
       awayScore: 0,
+      homeTeam: home,
+      awayTeam: away,
     },
   });
 }

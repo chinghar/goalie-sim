@@ -1,3 +1,4 @@
+import { getNhlTeam } from '../fullgame/nhlTeams';
 import css from './app.module.css';
 import { currentOvertimeSim, exitOvertimeToMenu, startOvertime, toggleOvertimeCam } from './overtime';
 import { useStore } from './store';
@@ -8,11 +9,28 @@ function fmtOtClock(s: number): string {
   return `${m}:${String(sec).padStart(2, '0')}`;
 }
 
+function Swatch({ abbr }: { abbr: string }) {
+  const t = getNhlTeam(abbr);
+  if (!t) return null;
+  return (
+    <span
+      aria-hidden="true"
+      style={{
+        display: 'inline-block', width: 9, height: 9, borderRadius: 2,
+        background: t.primary, border: `1.5px solid ${t.secondary}`,
+        marginRight: 5, verticalAlign: 'middle',
+      }}
+    />
+  );
+}
+
 export function OvertimeUI() {
   const ot = useStore((s) => s.ot);
   if (!ot?.active) return null;
   const sim = currentOvertimeSim();
   const stats = sim?.stats;
+  const home = ot.homeTeam ?? 'HOME';
+  const away = ot.awayTeam ?? 'AWAY';
 
   return (
     <>
@@ -20,7 +38,7 @@ export function OvertimeUI() {
         <span data-testid="ot-scorebug" style={{ fontWeight: 700, letterSpacing: '0.03em' }}>
           OT 3v3 · SUDDEN DEATH
           <span className={css.hudSep}>/</span>
-          HOME {ot.homeScore} – {ot.awayScore} AWAY
+          <Swatch abbr={home} />{home} {ot.homeScore} – {ot.awayScore} <Swatch abbr={away} />{away}
           <span className={css.hudSep}>/</span>
           {fmtOtClock(ot.elapsedS)}
           <span className={css.hudSep}>/</span>
@@ -37,7 +55,7 @@ export function OvertimeUI() {
       {ot.winner && (
         <div className={css.panel} data-testid="ot-victory" style={{ pointerEvents: 'auto', maxWidth: 360 }}>
           <h2 style={{ marginBottom: 4 }}>
-            {ot.winner === 'home' ? 'HOME WINS IN OVERTIME!' : 'AWAY WINS IN OVERTIME!'}
+            {ot.winner === 'home' ? `${home} WINS IN OVERTIME!` : `${away} WINS IN OVERTIME!`}
           </h2>
           <p className={css.meta}>
             Sudden-death winner by <strong>{ot.scorer}</strong> at {fmtOtClock(ot.elapsedS)} of OT
@@ -55,7 +73,7 @@ export function OvertimeUI() {
             </div>
           )}
           <div className={css.btns}>
-            <button type="button" className={css.primary} onClick={() => startOvertime(ot.cam)}>
+            <button type="button" className={css.primary} onClick={() => startOvertime(ot.cam, home, away)}>
               Rematch
             </button>
             <button type="button" className={css.secondary} onClick={exitOvertimeToMenu}>

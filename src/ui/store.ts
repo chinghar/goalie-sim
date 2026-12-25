@@ -124,7 +124,7 @@ interface UIState {
   /** Locked possession scenario (e.g. 5v4 Penalty Kill or 6v5 Empty-Net mode; never persisted, cleared on menu). */
   possessionLock: PossessionScenario | null;
   /** Continuous 3-on-3 sudden-death overtime runtime state (never persisted). */
-  ot: { active: boolean; cam: 'broadcast' | 'goalie'; winner: 'home' | 'away' | null; scorer: string | null; elapsedS: number; phase: string; homeScore: number; awayScore: number } | null;
+  ot: { active: boolean; cam: 'broadcast' | 'goalie'; winner: 'home' | 'away' | null; scorer: string | null; elapsedS: number; phase: string; homeScore: number; awayScore: number; homeTeam?: string; awayTeam?: string } | null;
   /** Seed for the next shot only (from a share link), or null. */
   seedOnce: number | null;
   /** A one-line message for the player (e.g. a broken share link), or null. */

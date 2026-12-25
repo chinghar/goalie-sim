@@ -52,8 +52,8 @@ function TeamSelect({
 }
 
 export function MatchupPicker({
-  onStart, onCancel,
-}: { onStart: (home: string, away: string) => void; onCancel: () => void }) {
+  title = 'NHL FULL GAME MATCHUP', onStart, onCancel,
+}: { title?: string; onStart: (home: string, away: string) => void; onCancel: () => void }) {
   const initial = loadLastMatchup();
   const [home, setHome] = useState(initial.home);
   const [away, setAway] = useState(initial.away);
@@ -83,7 +83,7 @@ export function MatchupPicker({
       data-testid="nhl-matchup-picker"
     >
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <span style={{ fontSize: 13, fontWeight: 700, letterSpacing: '0.03em' }}>NHL FULL GAME MATCHUP</span>
+        <span style={{ fontSize: 13, fontWeight: 700, letterSpacing: '0.03em' }}>{title}</span>
         <div style={{ display: 'flex', gap: 10 }}>
           <button type="button" className={css.link} onClick={swap}>Swap</button>
           <button type="button" className={css.link} onClick={randomize}>Random</button>
