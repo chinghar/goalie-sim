@@ -4,7 +4,6 @@ import type { ShotResult } from '../sim/sim';
 import { DEFAULT_CONFIG } from '../sim/config';
 import { stopGoalHorn, unlockAudio } from '../audio/sfx';
 import { validatePlay } from '../sim/play';
-import { PLAY_PRESETS } from '../sim/plays';
 import { pickPossessionScenario, type PossessionScenario } from '../sim/possession';
 import { createRng } from '../sim/rng';
 import { bestChoice, isRoutine, pickScript, planShot, RECORDED, ROUTINE_LENGTH, utcDay, type ModeId, type SaveChoice } from './drills';
@@ -168,7 +167,10 @@ export function openEditor(): void {
   const st = useStore.getState();
   if (st.shootout || st.realGame || st.game || st.challenge || st.embed) return;
   session.paused = true;
-  st.set({ screen: 'editor', panel: null, prompt: null, blackout: false, tutorialStep: null, play: st.play ?? structuredClone(PLAY_PRESETS.twoOnOne) });
+  const openWith = (play: typeof st.play) =>
+    useStore.getState().set({ screen: 'editor', panel: null, prompt: null, blackout: false, tutorialStep: null, play });
+  if (st.play) { openWith(st.play); return; }
+  void import('../sim/plays').then(({ PLAY_PRESETS }) => openWith(structuredClone(PLAY_PRESETS.twoOnOne)));
 }
 
 /** Leave the editor and face the play. Returns an error message if the play is invalid. */

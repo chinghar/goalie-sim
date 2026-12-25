@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { RINK } from '../sim/config';
 import type { LooseRole } from '../sim/loosePuck';
 import { getObservedPatternCounts, OFFENSIVE_PATTERNS } from '../sim/offensivePatterns';
+import { getReboundPassStats } from '../sim/reboundPass';
 import { session } from '../ui/session';
 
 const ROLE_TAG: Record<LooseRole, string> = {
@@ -131,6 +132,13 @@ export function AiDebugHud() {
         }
         const obs = getObservedPatternCounts();
         const totalObs = OFFENSIVE_PATTERNS.reduce((s, k) => s + obs[k], 0);
+        const rps = getReboundPassStats();
+        if (rps.attempts > 0) {
+          const pct = (v: number) => `${Math.round((v / rps.attempts) * 100)}%`;
+          ctx.fillStyle = '#38bdf8';
+          ctx.font = '500 8px monospace';
+          ctx.fillText(`RP(${rps.attempts}): cln:${pct(rps.clean)} bob:${pct(rps.imperfect)} def:${pct(rps.deflected)} slp:${pct(rps.slipped)} fl:${pct(rps.failedControl)}`, 8, H - 15);
+        }
         if (totalObs > 0) {
           ctx.fillStyle = '#64748b';
           ctx.font = '500 8px monospace';

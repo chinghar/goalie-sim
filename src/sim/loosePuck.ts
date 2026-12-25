@@ -7,6 +7,16 @@ import { DT, MPH_TO_FPS, NET, RINK, TICK_HZ, type SimConfig } from './config';
 import { clamp } from './math';
 import { clampPointToRink, SKATER_WALL_MARGIN } from './rinkBounds';
 import { createPuckPrediction, findBestIntercept, updatePuckPrediction, type PuckPrediction } from './puckPredict';
+import {
+  classifyReboundPass,
+  computePassReleaseVelocity,
+  evaluateReceptionQuality,
+  REBOUND_PASS_CFG,
+  recordErrorRecovery,
+  recordReboundPassOutcome,
+  type ReboundPassKind,
+  type ReboundPassOutcome,
+} from './reboundPass';
 import type { CompiledPlay } from './play';
 import { launchPuck, PUCK_REST_Z, type Puck } from './puck';
 import { redirectVelocity } from './shot';
@@ -72,6 +82,22 @@ export interface LoosePuckState {
   passStartTick: number;
   /** Count of passes intercepted or deflected by defenders during rebound sequences. */
   passesDisrupted: number;
+  /** True while an offensive possession recovered outside the crease remains in its post-rebound passing sequence. */
+  postReboundActive: boolean;
+  /** Tick when post-rebound state settles into ordinary established-zone possession. */
+  postReboundEndTick: number;
+  /** Deterministic per-play LCG state for pass execution & reception physics (zero Math.random). */
+  rngBox: Uint32Array;
+  /** True when the active passFlight is a qualifying post-rebound offensive pass. */
+  passQualifying: boolean;
+  passKind: ReboundPassKind;
+  passDist: number;
+  passPressure: number;
+  /** Closest distance reached between the sliding pass and its intended receiver (detects slipped passes). */
+  passClosestDist: number;
+  /** True after a missed/bobbled/deflected pass until either team establishes recovery. */
+  awaitingErrorRecovery: boolean;
+  lastPassOutcome: ReboundPassOutcome | null;
   /** Board-aware puck trajectory prediction over the next 1.4 s. */
   pred: PuckPrediction;
   /** Predicted interception point for the primary pursuing skater. */
@@ -118,6 +144,7 @@ const wallTmp = new Float64Array(4);
 const COMMIT_TICKS = Math.round(0.32 * TICK_HZ); // 0.32 s commitment window
 const HYSTERESIS_BONUS = 2.4; // new pursuer must be meaningfully better to steal role
 const velTmp = new Float64Array(3);
+const passVelTmp = new Float64Array(2);
 const interceptTmp = new Float64Array(3);
 
 function dist(ax: number, ay: number, bx: number, by: number): number {
@@ -315,6 +342,16 @@ export function createLoosePuckState(cp: CompiledPlay, initVel: Float64Array | n
     passFrom: -1,
     passStartTick: -1,
     passesDisrupted: 0,
+    postReboundActive: false,
+    postReboundEndTick: -1,
+    rngBox: new Uint32Array([((cp.releaseTick + 1) * 2654435761 ^ (n * 97)) >>> 0]),
+    passQualifying: false,
+    passKind: 'short',
+    passDist: 0,
+    passPressure: 0,
+    passClosestDist: 99,
+    awaitingErrorRecovery: false,
+    lastPassOutcome: null,
     pred: createPuckPrediction(),
     interceptX: GX - 10,
     interceptY: 0,
@@ -674,7 +711,31 @@ export function stepLoosePuck(
   blockedByDefender: boolean,
 ): LoosePuckStepOutcome {
   const P = cfg.play;
-  if (st.passTarget >= 0 && t > st.passUntil) {
+  // Expire post-rebound state if settled duration elapses or puck leaves offensive zone.
+  if (st.postReboundActive && (pk.x < BLUE_X || (st.postReboundEndTick > 0 && t >= st.postReboundEndTick))) {
+    st.postReboundActive = false;
+  }
+
+  // Detect a qualifying pass that slips past the intended receiver without contact (remains live!).
+  if (st.controlState === 'passFlight' && st.passTarget >= 0 && st.passTarget < cp.n) {
+    const ro = st.passTarget * 4;
+    const dRecv = dist(pk.x, pk.y, pos[ro]!, pos[ro + 1]!);
+    if (dRecv < st.passClosestDist) st.passClosestDist = dRecv;
+    const passedBy = t >= st.passStartTick + 16 && st.passClosestDist < 8.5 && dRecv > st.passClosestDist + 0.85 && dRecv > REBOUND_PASS_CFG.reachStretchFt;
+    const expired = t > st.passUntil;
+    if (passedBy || expired) {
+      if (st.passQualifying) {
+        recordReboundPassOutcome('slipped', st.passKind, st.passDist, st.passPressure);
+        st.lastPassOutcome = 'slipped';
+        st.passQualifying = false;
+        st.awaitingErrorRecovery = true;
+      }
+      st.passTarget = -1;
+      st.passFrom = -1;
+      st.controlState = 'loose';
+      st.possession = 'loose';
+    }
+  } else if (st.passTarget >= 0 && t > st.passUntil) {
     st.passTarget = -1;
     st.passFrom = -1;
     if (st.controlState === 'passFlight') st.controlState = 'loose';
@@ -838,23 +899,30 @@ export function stepLoosePuck(
   }
 
   // 4. Live pass interception / deflection check while a pass is sliding across the ice.
-  if (st.controlState === 'passFlight' && t >= st.passStartTick + 10) {
+  if (st.controlState === 'passFlight' && t >= st.passStartTick + 8) {
     const passTeam = st.passFrom >= 0 ? cp.teams[st.passFrom] : 'att';
     for (let i = 0; i < n; i++) {
       if (cp.teams[i] === passTeam || t < st.cooldown[i]!) continue;
       const o = i * 4;
       const d = dist(pk.x, pk.y, pos[o]!, pos[o + 1]!);
-      if (d < 2.35 && pk.z <= 0.55) {
+      if (d < REBOUND_PASS_CFG.defInterceptReachFt && pk.z <= 0.55) {
         st.passesDisrupted++;
+        if (st.passQualifying) {
+          recordReboundPassOutcome('deflected', st.passKind, st.passDist, st.passPressure);
+          st.lastPassOutcome = 'deflected';
+          st.passQualifying = false;
+        }
         st.passTarget = -1;
         st.passFrom = -1;
         st.cooldown[i] = t + Math.round(0.45 * TICK_HZ);
-        if (cp.teams[i] === 'def' && d < 1.75) {
-          // Clean defensive interception & clear!
+        if (cp.teams[i] === 'def' && d < 1.85) {
+          // Clean defensive interception & clear! Ends post-rebound offensive state.
+          if (st.awaitingErrorRecovery) { recordErrorRecovery('def'); st.awaitingErrorRecovery = false; }
           const side = pk.y >= 0 ? 1 : -1;
           launchPuck(pk, -36, side * 34, 2.5);
           st.controlState = 'loose';
           st.possession = 'defense';
+          st.postReboundActive = false;
           st.postShotState = 'defensiveBreakout';
           return { action: 'defenderClear', actor: i };
         }
@@ -864,6 +932,7 @@ export function stepLoosePuck(
         launchPuck(pk, deflVx, deflVy, 1.2);
         st.controlState = 'loose';
         st.possession = 'loose';
+        st.awaitingErrorRecovery = true;
         st.airbornePeakZ = 0;
         st.settledTicks = 0;
         return { action: 'none', actor: i };
@@ -902,6 +971,7 @@ export function stepLoosePuck(
       st.prepPassTarget = -1;
       st.controlState = 'loose';
       st.possession = 'defense';
+      st.postReboundActive = false;
       st.postShotState = 'defensiveBreakout';
       st.cooldown[cIdx] = t + Math.round(0.6 * TICK_HZ);
       return { action: 'defenderClear', actor: nearestDefIdx };
@@ -916,15 +986,34 @@ export function stepLoosePuck(
       const target = st.prepPassTarget;
       st.prepPassTarget = -1;
       const to = target * 4;
-      const dPass = dist(pk.x, pk.y, pos[to]!, pos[to + 1]!);
+      const rx = pos[to]!, ry = pos[to + 1]!;
+      const dPass = dist(pk.x, pk.y, rx, ry);
       const passFps = clamp(28 + dPass * 0.58, 36, 52) * MPH_TO_FPS;
-      const leadS = Math.min(0.45, (dPass / passFps) * 0.85);
-      let tx = pos[to]! + st.vx[target]! * leadS;
-      let ty = pos[to + 1]! + st.vy[target]! * leadS;
-      if (clampPointToRink(tx, ty, SKATER_WALL_MARGIN, wallTmp)) { tx = wallTmp[0]!; ty = wallTmp[1]!; }
-      const pdx = tx - pk.x, pdy = ty - pk.y;
-      const plen = Math.sqrt(pdx * pdx + pdy * pdy) || 1;
-      launchPuck(pk, (pdx / plen) * passFps, (pdy / plen) * passFps, 0);
+      const pdx0 = rx - pk.x, pdy0 = ry - pk.y;
+      const plen0 = Math.sqrt(pdx0 * pdx0 + pdy0 * pdy0) || 1;
+      const faceDot = cfc * (pdx0 / plen0) + cfs * (pdy0 / plen0);
+      const crossIce = pk.y * ry < -12;
+      if (st.postReboundActive) {
+        computePassReleaseVelocity(
+          pk.x, pk.y, rx, ry, st.vx[target]!, st.vy[target]!, passFps,
+          nearestDef, faceDot, crossIce, st.rngBox, passVelTmp,
+        );
+        launchPuck(pk, passVelTmp[0]!, passVelTmp[1]!, 0);
+        st.passQualifying = true;
+        st.passKind = classifyReboundPass(pk.x, pk.y, rx, ry);
+        st.passDist = dPass;
+        st.passPressure = clamp((8.0 - nearestDef) / 6.0, 0, 1);
+        st.passClosestDist = dPass;
+      } else {
+        const leadS = Math.min(0.45, (dPass / passFps) * 0.85);
+        let tx = rx + st.vx[target]! * leadS;
+        let ty = ry + st.vy[target]! * leadS;
+        if (clampPointToRink(tx, ty, SKATER_WALL_MARGIN, wallTmp)) { tx = wallTmp[0]!; ty = wallTmp[1]!; }
+        const pdx = tx - pk.x, pdy = ty - pk.y;
+        const plen = Math.sqrt(pdx * pdx + pdy * pdy) || 1;
+        launchPuck(pk, (pdx / plen) * passFps, (pdy / plen) * passFps, 0);
+        st.passQualifying = false;
+      }
       st.carrier = -1;
       st.controlState = 'passFlight';
       st.passFrom = cIdx;
@@ -954,6 +1043,7 @@ export function stepLoosePuck(
       st.carrier = -1;
       st.controlState = 'loose';
       st.possession = 'loose';
+      st.postReboundActive = false; // new shot starts a fresh rebound evaluation
       st.cooldown[cIdx] = t + cdTicks;
       st.passTarget = -1;
       st.airbornePeakZ = 0;
@@ -1033,14 +1123,63 @@ export function stepLoosePuck(
       if (cp.teams[i] !== 'att' || t < st.cooldown[i]!) continue;
       if (st.controlState === 'passFlight' && i === st.passFrom) continue;
       const role = st.roles[i]!;
-      const reach = role === 'primaryPursuer' || role === 'secondaryPursuer' ? P.reach : P.reach * 0.72;
+      const isRecv = st.controlState === 'passFlight' && i === st.passTarget;
+      const reach = isRecv && st.passQualifying
+        ? REBOUND_PASS_CFG.reachStretchFt
+        : (role === 'primaryPursuer' || role === 'secondaryPursuer' ? P.reach : P.reach * 0.72);
       const o = i * 4;
-      if (dist(pk.x, pk.y, pos[o]!, pos[o + 1]!) < reach) {
+      const dSkater = dist(pk.x, pk.y, pos[o]!, pos[o + 1]!);
+      if (dSkater < reach) {
         const goodSpot = isGoodShootingSpot(pk.x, pk.y, cp, pos);
-        const fromFlatPass = st.controlState === 'passFlight' && i === st.passTarget;
+        const fromFlatPass = isRecv;
 
-        // Immediate one-timer / crease tap-in when arriving flat in a prime scoring spot!
-        if (goodSpot && (fromFlatPass || (speed < 22 && pk.x > GX - 14 && Math.abs(pk.y) < 10))) {
+        // Physically evaluate reception quality on qualifying post-rebound passes!
+        let extraBobbleS = 0;
+        if (fromFlatPass && st.passQualifying) {
+          const rx = pos[o]!, ry = pos[o + 1]!, rfc = pos[o + 2]!, rfs = pos[o + 3]!;
+          const toPuckX = pk.x - rx, toPuckY = pk.y - ry;
+          const toPuckLen = Math.sqrt(toPuckX * toPuckX + toPuckY * toPuckY) || 1;
+          const recvFaceDot = rfc * (toPuckX / toPuckLen) + rfs * (toPuckY / toPuckLen);
+          const recvSpd = Math.sqrt(st.vx[i]! * st.vx[i]! + st.vy[i]! * st.vy[i]!);
+          const behindSkates = recvSpd > 6 && (toPuckX * st.vx[i]! + toPuckY * st.vy[i]!) < -0.5;
+          const qual = evaluateReceptionQuality(dSkater, speed, recvFaceDot, recvSpd, behindSkates, st.rngBox);
+          recordReboundPassOutcome(qual, st.passKind, st.passDist, st.passPressure);
+          st.lastPassOutcome = qual;
+          st.passQualifying = false;
+
+          if (qual === 'failedControl') {
+            // Puck contacts stick blade awkwardly and bounces away — stays LIVE for either team to recover!
+            const side = pk.y >= 0 ? -1 : 1;
+            launchPuck(pk, pk.vx * -0.28 + rfc * 10, pk.vy * -0.28 + side * 12, 1.35);
+            st.cooldown[i] = t + Math.round(0.35 * TICK_HZ);
+            st.passTarget = -1;
+            st.passFrom = -1;
+            st.controlState = 'loose';
+            st.possession = 'loose';
+            st.awaitingErrorRecovery = true;
+            st.airbornePeakZ = 0;
+            st.settledTicks = 0;
+            return { action: 'none', actor: i };
+          }
+          if (qual === 'imperfect') {
+            extraBobbleS = REBOUND_PASS_CFG.bobbleCorralExtraS;
+          }
+        }
+
+        if (st.awaitingErrorRecovery) {
+          recordErrorRecovery('att');
+          st.awaitingErrorRecovery = false;
+        }
+
+        // Activate post-rebound offensive passing state when recovering a live rebound outside the crease.
+        const outsideCrease = !(pk.x > GX - 10 && Math.abs(pk.y) < 10);
+        if (outsideCrease && !st.postReboundActive) {
+          st.postReboundActive = true;
+          st.postReboundEndTick = t + Math.round(REBOUND_PASS_CFG.settledSeconds * TICK_HZ);
+        }
+
+        // Immediate one-timer / crease tap-in when arriving cleanly in a prime scoring spot!
+        if (goodSpot && extraBobbleS === 0 && (fromFlatPass || (speed < 22 && pk.x > GX - 14 && Math.abs(pk.y) < 10))) {
           const hurried = st.airbornePeakZ > 1.5;
           const cornerInset = hurried ? 1.15 : 0.42;
           const ty = goalieY > 0 ? -(NET.halfWidth - cornerInset) : NET.halfWidth - cornerInset;
@@ -1054,17 +1193,19 @@ export function stepLoosePuck(
           st.passFrom = -1;
           st.controlState = 'loose';
           st.possession = 'loose';
+          st.postReboundActive = false;
           st.airbornePeakZ = 0;
           st.settledTicks = 0;
           return { action: 'reboundShot', actor: i };
         }
 
-        // Otherwise corral & acquire controlled possession (collection time scales with puck speed & approach angle).
+        // Otherwise corral & acquire controlled possession (longer settle if bobbled/imperfect reception).
         const approachDot = speed > 1.0
           ? ((pk.vx * pos[o + 2]! + pk.vy * pos[o + 3]!) / speed)
           : 0;
         const speedFactor = clamp(speed / 36, 0, 1);
-        const corralS = fromFlatPass ? 0.08 : clamp(0.10 + speedFactor * 0.14 + (approachDot > 0.3 ? 0.04 : 0), 0.10, 0.28);
+        const baseCorralS = fromFlatPass ? 0.08 : clamp(0.10 + speedFactor * 0.14 + (approachDot > 0.3 ? 0.04 : 0), 0.10, 0.28);
+        const corralS = baseCorralS + extraBobbleS;
         st.carrier = i;
         st.controlState = 'corral';
         st.corralUntil = t + Math.round(corralS * TICK_HZ);
@@ -1088,6 +1229,8 @@ export function stepLoosePuck(
       const reach = role === 'primaryPursuer' || role === 'secondaryPursuer' ? P.reach * 0.94 : P.reach * 0.68;
       const o = i * 4;
       if (dist(pk.x, pk.y, pos[o]!, pos[o + 1]!) < reach) {
+        if (st.awaitingErrorRecovery) { recordErrorRecovery('def'); st.awaitingErrorRecovery = false; }
+        st.postReboundActive = false;
         // Check nearest forechecking attacker distance to decide controlled breakout pass vs. immediate crease clear.
         let nearestAtt = 99;
         for (let a = 0; a < n; a++) {

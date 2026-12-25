@@ -3,7 +3,6 @@ import { Scene } from '../render/Scene';
 import { applyShare, currentScenario } from './actions';
 import css from './app.module.css';
 import { LOOK } from '../render/look';
-import { attachInput } from './input';
 import { session } from './session';
 import { useStore } from './store';
 
@@ -40,7 +39,12 @@ export function App() {
   const panel = useStore((s) => s.panel);
   const embed = useStore((s) => s.embed);
   const wrap = useRef<HTMLDivElement>(null);
-  useEffect(() => attachInput(wrap.current!), []);
+  useEffect(() => {
+    let stop: (() => void) | undefined;
+    let dead = false;
+    void import('./input').then((m) => { if (!dead && wrap.current) stop = m.attachInput(wrap.current); });
+    return () => { dead = true; stop?.(); };
+  }, []);
   useEffect(() => {
     let stop: (() => void) | undefined;
     let dead = false;
