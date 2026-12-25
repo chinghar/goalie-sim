@@ -1,27 +1,12 @@
-import { getNhlTeam } from '../fullgame/nhlTeams';
 import { gameState, savePct } from '../fullgame/plan';
 import css from './app.module.css';
 import { clockText, currentGame, currentPlan, leaveGame, nextGameStep, startGame, watchBestSave } from './fullgame';
 import { useStore } from './store';
+import { TeamBadge } from './TeamBadge';
 
 // Full-game mode's screens (lazy chunk): the HUD scoreboard and the cards over the result panel.
 const ORD = ['', '1st', '2nd', '3rd'];
 const LEVEL = { youth: ' · Youth', junior: ' · Junior', pro: '' } as const;
-
-function TeamSwatch({ abbr }: { abbr: string }) {
-  const t = getNhlTeam(abbr);
-  if (!t) return null;
-  return (
-    <span
-      aria-hidden="true"
-      style={{
-        display: 'inline-block', width: 9, height: 9, borderRadius: 2,
-        background: t.primary, border: `1.5px solid ${t.secondary}`,
-        marginRight: 5, verticalAlign: 'middle',
-      }}
-    />
-  );
-}
 
 export function Scoreboard() {
   useStore((s) => s.game); // re-render on every shot and result
@@ -32,11 +17,11 @@ export function Scoreboard() {
   const home = g.homeTeam ?? 'HOME';
   const away = g.awayTeam ?? 'AWAY';
   return (
-    <span className={css.scorebug} data-testid="scoreboard">
-      <TeamSwatch abbr={home} />
-      {`${home} ${st.home} – ${st.away} `}
-      <TeamSwatch abbr={away} />
-      {`${away} · ${when}${st.pp && !g.shootout ? '  PK' : ''}${LEVEL[g.level]}`}
+    <span className={css.scorebug} data-testid="scoreboard" style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+      <TeamBadge abbr={home} size="sm" />
+      <span>{`${home} ${st.home} – ${st.away}`}</span>
+      <TeamBadge abbr={away} size="sm" />
+      <span>{`${away} · ${when}${st.pp && !g.shootout ? '  PK' : ''}${LEVEL[g.level]}`}</span>
     </span>
   );
 }
@@ -51,21 +36,27 @@ export function GameCard() {
       {c.kind === 'intermission' && (
         <>
           <p className={css.outcome}>End of {ORD[c.period]}</p>
-          <p className={css.meta}>{c.homeAbbr} {c.home} – {c.away} {c.awayAbbr} · Shots {c.shots} · Saves {c.saves} · {savePct(c.saves, c.shots)}</p>
+          <p className={css.meta} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', justifyContent: 'center' }}>
+            <TeamBadge abbr={c.homeAbbr} size="sm" /> {c.homeAbbr} {c.home} – {c.away} <TeamBadge abbr={c.awayAbbr} size="sm" /> {c.awayAbbr} · Shots {c.shots} · Saves {c.saves} · {savePct(c.saves, c.shots)}
+          </p>
           <div className={css.btns}><button type="button" className={css.primary} onClick={nextGameStep}>Start {ORD[c.period + 1]} period</button></div>
         </>
       )}
       {c.kind === 'shootout' && (
         <>
           <p className={css.outcome}>Shootout</p>
-          <p className={css.meta}>End of 3rd · {c.homeAbbr} {c.home} – {c.away} {c.awayAbbr}. Three rounds, then sudden death. {c.awayAbbr} shoots first.</p>
+          <p className={css.meta} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', justifyContent: 'center' }}>
+            End of 3rd · <TeamBadge abbr={c.homeAbbr} size="sm" /> {c.homeAbbr} {c.home} – {c.away} <TeamBadge abbr={c.awayAbbr} size="sm" /> {c.awayAbbr}. Three rounds, then sudden death. {c.awayAbbr} shoots first.
+          </p>
           <div className={css.btns}><button type="button" className={css.primary} onClick={nextGameStep}>Start shootout</button></div>
         </>
       )}
       {c.kind === 'final' && (
         <>
           <p className={`${css.outcome} ${c.won ? css.save : css.goal}`}>{c.won ? 'WIN' : 'LOSS'}</p>
-          <p className={css.meta}>{c.homeAbbr} {c.home}–{c.away} {c.awayAbbr}{c.so ? ' SO' : ''} · Shots {c.shots} · Saves {c.saves} · {savePct(c.saves, c.shots)}</p>
+          <p className={css.meta} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', justifyContent: 'center' }}>
+            <TeamBadge abbr={c.homeAbbr} size="sm" /> {c.homeAbbr} {c.home}–{c.away} <TeamBadge abbr={c.awayAbbr} size="sm" /> {c.awayAbbr}{c.so ? ' SO' : ''} · Shots {c.shots} · Saves {c.saves} · {savePct(c.saves, c.shots)}
+          </p>
           <div className={css.btns}>
             {c.best && <button type="button" className={css.secondary} onClick={watchBestSave}>Watch best save</button>}
             <button type="button" className={css.secondary} onClick={() => startGame(c.homeAbbr, c.awayAbbr)}>Rematch</button>

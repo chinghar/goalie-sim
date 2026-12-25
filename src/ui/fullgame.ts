@@ -123,8 +123,8 @@ function begin(g: SavedGame): void {
   best = null;
   card = null;
   if (g.homeTeam && g.awayTeam) {
-    const j = resolveMatchupJerseys(g.homeTeam, g.awayTeam);
-    useStore.getState().set({ teamColors: { home: j.homeJersey, away: j.awayJersey } });
+    const j = resolveMatchupJerseys(g.homeTeam, g.awayTeam, g.youAreHome !== false);
+    useStore.getState().set({ teamColors: { your: j.your, opp: j.opp } });
   } else {
     useStore.getState().set({ teamColors: null });
   }
@@ -135,15 +135,16 @@ function begin(g: SavedGame): void {
   } else nextGameStep();
 }
 
-export function startGame(homeTeam?: string, awayTeam?: string): void {
+export function startGame(homeTeam?: string, awayTeam?: string, youAreHome?: boolean): void {
   const { settings } = useStore.getState();
   const def = loadLastMatchup();
   const home = homeTeam ?? def.home;
   const away = awayTeam ?? def.away;
+  const isHome = youAreHome ?? def.youAreHome;
   const g: SavedGame = {
     planVersion: PLAN_VERSION, seed: randomSeed(), level: settings.level, difficulty: settings.difficulty,
     outcomes: [], shootout: null, summary: { home: 0, away: 0, period: 1 },
-    homeTeam: home, awayTeam: away,
+    homeTeam: home, awayTeam: away, youAreHome: isHome,
   };
   saveCurrent(g);
   begin(g);
@@ -155,9 +156,9 @@ export function continueGame(): void {
 }
 
 /** "New game" over a saved one: the saved game counts as a loss. */
-export function newGameOver(homeTeam?: string, awayTeam?: string): void {
+export function newGameOver(homeTeam?: string, awayTeam?: string, youAreHome?: boolean): void {
   abandonGame();
-  startGame(homeTeam, awayTeam);
+  startGame(homeTeam, awayTeam, youAreHome);
 }
 
 export function watchBestSave(): void {

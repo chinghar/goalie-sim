@@ -17,11 +17,11 @@ export function GameMenu() {
     return (
       <MatchupPicker
         title={picking === 'ot' ? 'NHL 3-ON-3 OVERTIME MATCHUP' : 'NHL FULL GAME MATCHUP'}
-        onStart={(home, away) => {
+        onStart={(home, away, youAreHome) => {
           const mode = picking;
           setPicking(null);
-          if (mode === 'ot') void ot().then((m) => m.startOvertime('broadcast', home, away));
-          else void fg().then((m) => (mode === 'over' ? m.newGameOver(home, away) : m.startGame(home, away)));
+          if (mode === 'ot') void ot().then((m) => m.startOvertime('broadcast', home, away, youAreHome));
+          else void fg().then((m) => (mode === 'over' ? m.newGameOver(home, away, youAreHome) : m.startGame(home, away, youAreHome)));
         }}
         onCancel={() => setPicking(null)}
       />

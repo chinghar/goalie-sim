@@ -67,34 +67,47 @@ export function getNhlTeam(abbr: string | undefined | null): NhlTeam | null {
   return BY_ABBR.get(abbr.toUpperCase()) ?? null;
 }
 
-function hexToRgb(hex: string): [number, number, number] {
-  const n = parseInt(hex.replace('#', ''), 16);
-  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+export interface TeamJerseyKit {
+  base: string;
+  trim: string;
+  accent: string;
+  isWhite: boolean;
 }
 
-function colorDist(a: string, b: string): number {
-  const [r1, g1, b1] = hexToRgb(a);
-  const [r2, g2, b2] = hexToRgb(b);
-  const dr = r1 - r2, dg = g1 - g2, db = b1 - b2;
-  return Math.sqrt(dr * dr + dg * dg + db * db);
-}
+export const ROAD_WHITE = '#eef2f6';
 
 /**
- * Resolve on-ice jersey colors for a matchup so Home (your teammates) and Away (opponents)
- * always have strong visual contrast on the ice. If primary colors are too close, Away wears
- * crisp road-white with their primary accent.
+ * Resolve on-ice jersey kits using authentic NHL Home (Dark) vs Away (Road White) rules.
+ * `yourTeamAbbr` is the team you play goalie for (your goalie + your teammates);
+ * `oppTeamAbbr` is the opposing team (attacking shooters/skaters + far goalie).
+ * Setting `youAreHome = false` puts your team in Road White with its authentic primary/secondary
+ * stripes while the opponent wears its Primary Dark home jersey — zero color clashes across all 32x31 matchups.
  */
-export function resolveMatchupJerseys(homeAbbr: string, awayAbbr: string): {
-  homeJersey: string;
-  awayJersey: string;
-  awayIsWhite: boolean;
+export function resolveMatchupJerseys(
+  yourTeamAbbr: string,
+  oppTeamAbbr: string,
+  youAreHome = true,
+): {
+  your: TeamJerseyKit;
+  opp: TeamJerseyKit;
 } {
-  const home = getNhlTeam(homeAbbr) ?? BY_ABBR.get(DEFAULT_HOME_TEAM)!;
-  const away = getNhlTeam(awayAbbr) ?? BY_ABBR.get(DEFAULT_AWAY_TEAM)!;
-  const close = colorDist(home.primary, away.primary) < 120;
-  return {
-    homeJersey: home.primary,
-    awayJersey: close ? '#e4eaf1' : away.primary,
-    awayIsWhite: close,
-  };
+  const yourTeam = getNhlTeam(yourTeamAbbr) ?? BY_ABBR.get(DEFAULT_HOME_TEAM)!;
+  const oppTeam = getNhlTeam(oppTeamAbbr) ?? BY_ABBR.get(DEFAULT_AWAY_TEAM)!;
+
+  const darkKit = (t: NhlTeam): TeamJerseyKit => ({
+    base: t.primary,
+    trim: t.secondary,
+    accent: t.secondary === '#ffffff' ? '#dce4ee' : t.secondary,
+    isWhite: false,
+  });
+  const whiteKit = (t: NhlTeam): TeamJerseyKit => ({
+    base: ROAD_WHITE,
+    trim: t.primary,
+    accent: t.secondary === '#ffffff' ? t.primary : t.secondary,
+    isWhite: true,
+  });
+
+  return youAreHome
+    ? { your: darkKit(yourTeam), opp: whiteKit(oppTeam) }
+    : { your: whiteKit(yourTeam), opp: darkKit(oppTeam) };
 }

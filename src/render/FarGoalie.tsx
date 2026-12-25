@@ -1,5 +1,5 @@
 import { useFrame } from '@react-three/fiber';
-import { useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { PART_NAMES, RINK, STANCES, type PartName } from '../sim/config';
 import { S_PUCK } from '../sim/snapshot';
@@ -24,7 +24,16 @@ const FAR_MAT: Record<PartName, THREE.Material> = {
 /** Opposing goalie stationed in the far crease (-goalLineX) watching play for full-rink broadcast realism. */
 export function FarGoalie() {
   const shaped = useStore((s) => s.settings.quality) !== 'low';
-  const shapes = useMemo(() => (shaped ? gearShapes(FAR_GOALIE_COLORS) : null), [shaped]);
+  const teamColors = useStore((s) => s.teamColors);
+  const colors = useMemo(() => (teamColors
+    ? { ...FAR_GOALIE_COLORS, jersey: teamColors.opp.base, trim: teamColors.opp.trim, mask: teamColors.opp.trim }
+    : FAR_GOALIE_COLORS), [teamColors]);
+  const shapes = useMemo(() => (shaped ? gearShapes(colors) : null), [shaped, colors]);
+  useEffect(() => {
+    FAR_JERSEY.color.set(colors.jersey);
+    FAR_TRIM.color.set(colors.trim);
+    FAR_MASK.color.set(colors.mask);
+  }, [colors]);
   const grp = useRef<THREE.Group>(null);
   const smoothZ = useRef(0);
   const smoothYaw = useRef(0);

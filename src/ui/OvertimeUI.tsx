@@ -1,27 +1,12 @@
-import { getNhlTeam } from '../fullgame/nhlTeams';
 import css from './app.module.css';
 import { currentOvertimeSim, exitOvertimeToMenu, startOvertime, toggleOvertimeCam } from './overtime';
 import { useStore } from './store';
+import { TeamBadge } from './TeamBadge';
 
 function fmtOtClock(s: number): string {
   const m = Math.floor(s / 60);
   const sec = Math.floor(s % 60);
   return `${m}:${String(sec).padStart(2, '0')}`;
-}
-
-function Swatch({ abbr }: { abbr: string }) {
-  const t = getNhlTeam(abbr);
-  if (!t) return null;
-  return (
-    <span
-      aria-hidden="true"
-      style={{
-        display: 'inline-block', width: 9, height: 9, borderRadius: 2,
-        background: t.primary, border: `1.5px solid ${t.secondary}`,
-        marginRight: 5, verticalAlign: 'middle',
-      }}
-    />
-  );
 }
 
 export function OvertimeUI() {
@@ -35,12 +20,15 @@ export function OvertimeUI() {
   return (
     <>
       <div className={css.hudTop} style={{ pointerEvents: 'auto', gap: 10 }}>
-        <span data-testid="ot-scorebug" style={{ fontWeight: 700, letterSpacing: '0.03em' }}>
-          OT 3v3 · SUDDEN DEATH
+        <span data-testid="ot-scorebug" style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontWeight: 700, letterSpacing: '0.03em' }}>
+          <span>OT 3v3 · SUDDEN DEATH</span>
           <span className={css.hudSep}>/</span>
-          <Swatch abbr={home} />{home} {ot.homeScore} – {ot.awayScore} <Swatch abbr={away} />{away}
+          <TeamBadge abbr={home} size="sm" />
+          <span>{home} {ot.homeScore} – {ot.awayScore}</span>
+          <TeamBadge abbr={away} size="sm" />
+          <span>{away}</span>
           <span className={css.hudSep}>/</span>
-          {fmtOtClock(ot.elapsedS)}
+          <span>{fmtOtClock(ot.elapsedS)}</span>
           <span className={css.hudSep}>/</span>
           <span className={css.hudMeta}>{ot.phase}</span>
         </span>
@@ -54,7 +42,8 @@ export function OvertimeUI() {
 
       {ot.winner && (
         <div className={css.panel} data-testid="ot-victory" style={{ pointerEvents: 'auto', maxWidth: 360 }}>
-          <h2 style={{ marginBottom: 4 }}>
+          <h2 style={{ marginBottom: 4, display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+            <TeamBadge abbr={ot.winner === 'home' ? home : away} size="md" />
             {ot.winner === 'home' ? `${home} WINS IN OVERTIME!` : `${away} WINS IN OVERTIME!`}
           </h2>
           <p className={css.meta}>

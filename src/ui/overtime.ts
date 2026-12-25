@@ -112,6 +112,7 @@ export function startOvertime(
   cam: 'broadcast' | 'goalie' = 'broadcast',
   homeTeam?: string,
   awayTeam?: string,
+  youAreHome?: boolean,
 ): void {
   unlockAudio();
   stopGoalHorn();
@@ -120,7 +121,8 @@ export function startOvertime(
   const def = loadLastMatchup();
   const home = homeTeam ?? def.home;
   const away = awayTeam ?? def.away;
-  const jerseys = resolveMatchupJerseys(home, away);
+  const isHome = youAreHome ?? def.youAreHome;
+  const jerseys = resolveMatchupJerseys(home, away, isHome);
   otSim = createOvertimeSim(randomSeed(), st.settings.difficulty);
   acc = 0;
   eventIdx = 0;
@@ -140,7 +142,7 @@ export function startOvertime(
     analysis: null,
     replayActive: false,
     game: null,
-    teamColors: { home: jerseys.homeJersey, away: jerseys.awayJersey },
+    teamColors: { your: jerseys.your, opp: jerseys.opp },
     shootout: null,
     realGame: null,
     challenge: null,

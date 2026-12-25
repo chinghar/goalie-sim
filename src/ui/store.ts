@@ -133,8 +133,11 @@ interface UIState {
   imported: ImportedShot[];
   /** Full-game mode: set while a game is on screen. `card` covers the result panel (intermission, shootout start, final); `note` is a line on the result panel. */
   game: { card: GameCard | null; note: string | null } | null;
-  /** Active NHL matchup on-ice jersey colors (set in Full Game mode, null otherwise). */
-  teamColors: { home: string; away: string } | null;
+  /** Active NHL matchup on-ice jersey kits (`your` = goalie + teammates, `opp` = opponents + far goalie). */
+  teamColors: {
+    your: { base: string; trim: string; accent: string };
+    opp: { base: string; trim: string; accent: string };
+  } | null;
   challenge: { card: 'intro' | 'end' | null; mine: string } | null;
   embed: { title: string; openUrl: string; error?: string } | null;
   /** Experimental webcam head tracking runtime state (never persisted). */

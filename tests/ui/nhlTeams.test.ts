@@ -24,21 +24,36 @@ describe('NHL 32-team Full Game matchup system', () => {
     expect(divs).toEqual({ Atlantic: 8, Metropolitan: 8, Central: 8, Pacific: 8 });
   });
 
-  it('resolves jersey contrast automatically when two teams share similar primary colors', () => {
-    // Distinct colors (EDM navy vs FLA red) -> both keep primary
-    const distinct = resolveMatchupJerseys('EDM', 'FLA');
-    expect(distinct.awayIsWhite).toBe(false);
-    expect(distinct.homeJersey).toBe(getNhlTeam('EDM')!.primary);
-    expect(distinct.awayJersey).toBe(getNhlTeam('FLA')!.primary);
+  it('assigns exact NHL Home (Dark) vs Away (Road White) jerseys without ever swapping team colors', () => {
+    // SJS (Away) as your team vs EDM (Home) as opponent:
+    // Your goalie & teammates wear Road White with SJS Teal trim; EDM wears EDM Navy with EDM Orange trim!
+    const sjsAway = resolveMatchupJerseys('SJS', 'EDM', false);
+    expect(sjsAway.your.isWhite).toBe(true);
+    expect(sjsAway.your.base).toBe('#eef2f6');
+    expect(sjsAway.your.trim).toBe(getNhlTeam('SJS')!.primary); // SJS teal
+    expect(sjsAway.opp.isWhite).toBe(false);
+    expect(sjsAway.opp.base).toBe(getNhlTeam('EDM')!.primary); // EDM navy
+    expect(sjsAway.opp.trim).toBe(getNhlTeam('EDM')!.secondary); // EDM orange
 
-    // Clashing colors (BOS black vs PIT black, EDM navy vs WPG navy) -> away wears road white
-    const clash1 = resolveMatchupJerseys('BOS', 'PIT');
-    expect(clash1.awayIsWhite).toBe(true);
-    expect(clash1.awayJersey).toBe('#e4eaf1');
+    // SJS (Home) as your team vs EDM (Away) as opponent:
+    const sjsHome = resolveMatchupJerseys('SJS', 'EDM', true);
+    expect(sjsHome.your.isWhite).toBe(false);
+    expect(sjsHome.your.base).toBe(getNhlTeam('SJS')!.primary);
+    expect(sjsHome.opp.isWhite).toBe(true);
+    expect(sjsHome.opp.base).toBe('#eef2f6');
+    expect(sjsHome.opp.trim).toBe(getNhlTeam('EDM')!.primary);
 
-    const clash2 = resolveMatchupJerseys('EDM', 'WPG');
-    expect(clash2.awayIsWhite).toBe(true);
-    expect(clash2.awayJersey).toBe('#e4eaf1');
+    // Every 32x31 NHL matchup always has exactly one Home Dark kit and one Road White kit (zero color clashes)
+    for (const a of NHL_TEAMS) {
+      for (const b of NHL_TEAMS) {
+        if (a.abbr === b.abbr) continue;
+        const k = resolveMatchupJerseys(a.abbr, b.abbr, true);
+        expect(k.your.isWhite).toBe(false);
+        expect(k.opp.isWhite).toBe(true);
+        expect(k.your.base).toBe(a.primary);
+        expect(k.opp.trim).toBe(b.primary);
+      }
+    }
   });
 
   it('plans deterministic Full Games with NHL matchup metadata and rating scaling', () => {

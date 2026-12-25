@@ -20,9 +20,9 @@ const trimFor = (jersey: string) => (jersey === F.attack ? TRIM_ATK : TRIM_DEF);
 const accentFor = (jersey: string) => (jersey === F.attack ? GOLD : '#94a3b8');
 
 /** Contoured athletic hockey torso: sculpted V-taper jersey, shoulder-pad yoke, draped hem, and padded breezers. */
-const torso = (jersey: string): Piece[] => {
-  const tr = trimFor(jersey);
-  const ac = accentFor(jersey);
+const torso = (jersey: string, trim?: string, accent?: string): Piece[] => {
+  const tr = trim ?? trimFor(jersey);
+  const ac = accent ?? accentFor(jersey);
   return [
     // Smoothly contoured hockey jersey torso (wide athletic chest tapering to waist, flaring gently at hem)
     lathe(
@@ -116,9 +116,9 @@ const thigh = (): Piece[] => [
 ];
 
 /** Pivot at the knee, 0.95 ft down to the ankle: sculpted shin pad wrapped in tapered team hockey sock. */
-const shin = (jersey: string = F.attack): Piece[] => {
-  const tr = trimFor(jersey);
-  const ac = accentFor(jersey);
+const shin = (jersey: string = F.attack, trim?: string, accent?: string): Piece[] => {
+  const tr = trim ?? trimFor(jersey);
+  const ac = accent ?? accentFor(jersey);
   return [
     lathe(
       [
@@ -161,8 +161,8 @@ const steelRunner = (): Piece[] => [
 const arm = (jersey: string): Piece[] => [capsule(0.12, 0.9, 0, -0.65, 0, jersey), ball(0.17, 0, -1.25, 0, F.glove)];
 
 /** Upper arm: pivot at shoulder, 0.78 ft down to elbow, contoured jersey sleeve + rounded elbow cap. */
-const upperArm = (jersey: string): Piece[] => {
-  const tr = trimFor(jersey);
+const upperArm = (jersey: string, trim?: string): Piece[] => {
+  const tr = trim ?? trimFor(jersey);
   return [
     ball(0.175, 0, -0.02, 0, jersey),
     lathe(
@@ -181,8 +181,8 @@ const upperArm = (jersey: string): Piece[] => {
 };
 
 /** Forearm + pro hockey glove: pivot at elbow, 0.76 ft down to grip center, with tapered sleeve, flared cuff & fingers. */
-const forearm = (jersey: string): Piece[] => {
-  const ac = accentFor(jersey);
+const forearm = (jersey: string, accent?: string): Piece[] => {
+  const ac = accent ?? accentFor(jersey);
   return [
     lathe(
       [
@@ -208,14 +208,18 @@ const once = (key: string, f: () => Piece[]) => {
   if (!g) { g = merge(f()); cache.set(key, g); }
   return g;
 };
-export const torsoGeometry = (jersey: string) => once('torso' + jersey, () => torso(jersey));
+export const torsoGeometry = (jersey: string, trim?: string, accent?: string) =>
+  once(`torso|${jersey}|${trim ?? ''}|${accent ?? ''}`, () => torso(jersey, trim, accent));
 export const armGeometry = (jersey: string) => once('arm' + jersey, () => arm(jersey));
-export const upperArmGeometry = (jersey: string) => once('upperArm' + jersey, () => upperArm(jersey));
-export const forearmGeometry = (jersey: string) => once('forearm' + jersey, () => forearm(jersey));
+export const upperArmGeometry = (jersey: string, trim?: string) =>
+  once(`upperArm|${jersey}|${trim ?? ''}`, () => upperArm(jersey, trim));
+export const forearmGeometry = (jersey: string, accent?: string) =>
+  once(`forearm|${jersey}|${accent ?? ''}`, () => forearm(jersey, accent));
 export const helmetGeometry = () => once('helmet', helmet);
 export const helmetShellGeometry = () => once('helmetShell', helmetShell);
 export const visorGlassGeometry = () => once('visorGlass', visorGlass);
 export const thighGeometry = () => once('thigh', thigh);
-export const shinGeometry = (jersey: string = F.attack) => once('shin' + jersey, () => shin(jersey));
+export const shinGeometry = (jersey: string = F.attack, trim?: string, accent?: string) =>
+  once(`shin|${jersey}|${trim ?? ''}|${accent ?? ''}`, () => shin(jersey, trim, accent));
 export const footGeometry = () => once('foot', foot);
 export const steelRunnerGeometry = () => once('steelRunner', steelRunner);

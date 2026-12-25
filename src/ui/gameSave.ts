@@ -11,6 +11,7 @@ export interface SavedGame {
   summary: { home: number; away: number; period: 1 | 2 | 3 | 'SO' };
   homeTeam?: string;
   awayTeam?: string;
+  youAreHome?: boolean;
 }
 export interface GameFile { current: SavedGame | null; record: { wins: number; losses: number }; dropped: boolean }
 
@@ -78,15 +79,15 @@ export const continueLabel = (s: SavedGame['summary'], homeTeam?: string, awayTe
 };
 
 const MATCHUP_KEY = 'goalie-sim-matchup';
-export function loadLastMatchup(): { home: string; away: string } {
+export function loadLastMatchup(): { home: string; away: string; youAreHome: boolean } {
   try {
-    const raw = JSON.parse(localStorage.getItem(MATCHUP_KEY) ?? 'null') as { home?: unknown; away?: unknown } | null;
+    const raw = JSON.parse(localStorage.getItem(MATCHUP_KEY) ?? 'null') as { home?: unknown; away?: unknown; youAreHome?: unknown } | null;
     if (raw && typeof raw.home === 'string' && typeof raw.away === 'string' && raw.home !== raw.away) {
-      return { home: raw.home, away: raw.away };
+      return { home: raw.home, away: raw.away, youAreHome: raw.youAreHome !== false };
     }
   } catch { /* ignore storage errors */ }
-  return { home: 'EDM', away: 'FLA' };
+  return { home: 'EDM', away: 'FLA', youAreHome: true };
 }
-export function saveLastMatchup(home: string, away: string): void {
-  try { localStorage.setItem(MATCHUP_KEY, JSON.stringify({ home, away })); } catch { /* ignore */ }
+export function saveLastMatchup(home: string, away: string, youAreHome = true): void {
+  try { localStorage.setItem(MATCHUP_KEY, JSON.stringify({ home, away, youAreHome })); } catch { /* ignore */ }
 }

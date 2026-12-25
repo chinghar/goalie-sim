@@ -43,14 +43,18 @@ const PART_MAT: Record<PartName, THREE.Material> = {
 export function Goalie() {
   const shaped = useStore((s) => s.settings.quality) !== 'low';
   const gear = useStore((s) => s.settings.gear);
-  const colors = useMemo(() => gearColors(gear), [gear]);
+  const teamColors = useStore((s) => s.teamColors);
+  const colors = useMemo(() => {
+    const base = gearColors(gear);
+    return teamColors ? { ...base, jersey: teamColors.your.base, trim: teamColors.your.trim } : base;
+  }, [gear, teamColors]);
   // Medium and High: shapes rebuilt in the design's colours (the old design's are disposed). Low: recoloured boxes.
   const shapes = useMemo(() => gearShapes(colors), [colors]); // useFrame below always runs the latest closure
   useEffect(() => {
     const c = lowColors(gear);
-    PAD.color.set(c.main); TRIM.color.set(c.trim); NAVY.color.set(c.accent);
-    MASK.color.set(c.mask); JERSEY.color.set(c.jersey);
-  }, [gear]);
+    PAD.color.set(c.main); TRIM.color.set(teamColors ? teamColors.your.trim : c.trim); NAVY.color.set(c.accent);
+    MASK.color.set(c.mask); JERSEY.color.set(teamColors ? teamColors.your.base : c.jersey);
+  }, [gear, teamColors]);
   const refs = useRef<(THREE.Mesh | null)[]>(Array.from({ length: PART_COUNT }, () => null));
   useFrame(() => {
     const v = session.view;
@@ -333,17 +337,19 @@ export function Shooter() {
   const legR = useRef<THREE.Mesh>(null);
   const shaped = useStore((s) => s.settings.quality) !== 'low';
   const teamColors = useStore((s) => s.teamColors);
-  const attackHex = teamColors?.away ?? LOOK.figure.attack;
+  const attackBase = teamColors?.opp.base ?? LOOK.figure.attack;
+  const attackTrim = teamColors?.opp.trim;
+  const attackAcc = teamColors?.opp.accent;
   useEffect(() => {
-    SH.jersey.color.set(attackHex);
-  }, [attackHex]);
+    SH.jersey.color.set(attackBase);
+  }, [attackBase]);
   // The rig and curved flexing hockey stick are built on Medium and High; Low draws box players.
   const skate = useMemo(() => (shaped ? {
-    rig: makeRig(attackHex, FIG_MAT, 'shooter'),
+    rig: makeRig(attackBase, FIG_MAT, 'shooter', attackTrim, attackAcc),
     stick: makeHockeyStick(),
     ctrl: createSkateController(0),
     showcasePhase: 0,
-  } : null), [shaped, attackHex]);
+  } : null), [shaped, attackBase, attackTrim, attackAcc]);
   const tmp = useMemo(() => ({
     topHand: new THREE.Vector3(), botHand: new THREE.Vector3(),
     heel: new THREE.Vector3(), butt: new THREE.Vector3(), dir: new THREE.Vector3(), q: new THREE.Quaternion(),
@@ -586,21 +592,39 @@ function Skater({ slot }: { slot: number }) {
   const blade = useRef<THREE.Mesh>(null);
   const shaped = useStore((s) => s.settings.quality) !== 'low';
   const teamColors = useStore((s) => s.teamColors);
-  const attackHex = teamColors?.away ?? LOOK.figure.attack;
-  const defendHex = teamColors?.home ?? LOOK.figure.defend;
+  const oppBase = teamColors?.opp.base ?? LOOK.figure.attack;
+  const oppTrim = teamColors?.opp.trim;
+  const oppAcc = teamColors?.opp.accent;
+  const yourBase = teamColors?.your.base ?? LOOK.figure.defend;
+  const yourTrim = teamColors?.your.trim;
+  const yourAcc = teamColors?.your.accent;
   useEffect(() => {
-    DEFENDER.color.set(defendHex);
-  }, [defendHex]);
+    DEFENDER.color.set(yourBase);
+  }, [yourBase]);
   // The rig is built only on Medium and High; Low draws box players.
   const walk = useMemo(() => ({
     role: 0,
-    rig: shaped ? makeRig(attackHex, FIG_MAT, 'skater') : null,
+    rig: shaped ? makeRig(oppBase, FIG_MAT, 'skater', oppTrim, oppAcc) : null,
     ctrl: createSkateController(slot + 1),
-  }), [shaped, slot, attackHex]);
+  }), [shaped, slot, oppBase, oppTrim, oppAcc]);
   const figs = useMemo(() => ({
-    attack: { torso: torsoGeometry(attackHex), upper: upperArmGeometry(attackHex), fore: forearmGeometry(attackHex), shin: shinGeometry(attackHex) },
-    defend: { torso: torsoGeometry(defendHex), upper: upperArmGeometry(defendHex), fore: forearmGeometry(defendHex), shin: shinGeometry(defendHex) },
-  }), [attackHex, defendHex]);
+    attack: {
+      torso: torsoGeometry(oppBase, oppTrim, oppAcc),
+      upper: upperArmGeometry(oppBase, oppTrim),
+      fore: forearmGeometry(oppBase, oppAcc),
+      shin: shinGeometry(oppBase, oppTrim, oppAcc),
+    },
+    defend: {
+      torso: torsoGeometry(yourBase, yourTrim, yourAcc),
+      upper: upperArmGeometry(yourBase, yourTrim),
+      fore: forearmGeometry(yourBase, yourAcc),
+      shin: shinGeometry(yourBase, yourTrim, yourAcc),
+    },
+  }), [oppBase, oppTrim, oppAcc, yourBase, yourTrim, yourAcc]);
+  // Reset cached role whenever team jersey kits change so skaters immediately re-apply updated geometries.
+  useEffect(() => {
+    walk.role = 0;
+  }, [figs, walk]);
   const tmp = useMemo(() => ({
     hands: new THREE.Vector3(), botHand: new THREE.Vector3(), tip: new THREE.Vector3(), dir: new THREE.Vector3(), local: new THREE.Vector3(),
   }), []);
