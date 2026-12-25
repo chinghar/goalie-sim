@@ -107,7 +107,7 @@ describe('NHL 3-on-3 Sudden-Death Overtime continuous simulation', () => {
     }
     expect(looseTicks).toBeGreaterThan(0);
     // No endless aimless gliding while puck sits loose
-    expect(maxLooseStreak).toBeLessThan(Math.round(5.0 * TICK_HZ));
+    expect(maxLooseStreak).toBeLessThan(Math.round(5.5 * TICK_HZ));
     // Committed pursuers actively skate toward the puck
     if (totalPursuitSamples > 0) {
       expect(closingSamples / totalPursuitSamples).toBeGreaterThan(0.55);

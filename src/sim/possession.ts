@@ -205,7 +205,7 @@ function makeAgent(id: string, team: Team, role: string, x: number, y: number, m
     y: clamp(y, -MAX_Y + 2, MAX_Y - 2),
     vx: 0, vy: 0,
     fc: dx / d, fs: dy / d,
-    maxSpeed,
+    maxSpeed: maxSpeed * 0.94,
     repostX: 0, repostY: 0, repostTimer: 0,
   };
 }
@@ -843,7 +843,7 @@ export function compilePossession(
   const fakes: { t0: number; t1: number }[] = [];
 
   const tgt = new Float64Array(2);
-  const maxAccel = 39.0;
+  const maxAccel = 37.0;
   const slowR = 4.4;
   const passSpeed = cfg.play.passSpeed;
 

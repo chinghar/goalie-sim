@@ -295,7 +295,7 @@ export const DEFAULT_CONFIG = {
     netFrontDist: 7, // ft out from the goal line where a net-front defender stands
     netFrontOffset: 2.2, // ft to the side of the shot line (screens without standing in it)
     reach: 3.0, // ft from a rebound shooter's body to the puck that counts as in reach
-    rebounderSpeed: 29.5, // ft/s a rebound shooter skates to a loose puck
+    rebounderSpeed: 28.0, // ft/s a rebound shooter skates to a loose puck
     reboundShotMph: 45,
     reboundMaxPuckMph: 40, // a loose puck faster than this can't be shot
     scrambleSeconds: 1.6, // legacy non-continuous scramble window

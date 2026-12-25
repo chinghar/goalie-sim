@@ -172,7 +172,7 @@ const ownGoalX = (team: OtTeam): number => (team === 'away' ? -GX : GX);
 function makeSkater(idx: number, id: string, team: OtTeam, tendency: OtTendency, x: number, y: number, maxSpeed: number): OtSkater {
   const dir = attDir(team);
   return {
-    idx, id, team, tendency, x, y, vx: 0, vy: 0, fc: dir, fs: 0, maxSpeed,
+    idx, id, team, tendency, x, y, vx: 0, vy: 0, fc: dir, fs: 0, maxSpeed: maxSpeed * 0.94,
     role: 'support1', targetX: x, targetY: y, decision: 'faceoff', decisionUntil: 0,
     cooldown: 0, reactUntil: 0, anim: 0,
   };
@@ -798,7 +798,7 @@ export function stepOvertime(sim: OvertimeSim, homeGoalieInput: InputState | nul
 
   // 3. Assign dynamic roles & steer all 6 skaters along realistic skating arcs.
   assignRolesAndTargets(sim);
-  const maxAccel = 44.0;
+  const maxAccel = 41.5;
   for (let i = 0; i < 6; i++) {
     const k = sim.skaters[i]!;
     const reacting = t < k.reactUntil && sim.phase === 'live';
