@@ -79,6 +79,7 @@ export type Mesh = { pos: number[]; nor: number[]; ao: number[]; idx: number[] }
 export function sculpt(s: Sdf, lo: P3, hi: P3, cell: number, around: Sdf = s): Mesh {
   const nx = Math.ceil((hi[0] - lo[0]) / cell) + 1, ny = Math.ceil((hi[1] - lo[1]) / cell) + 1, nz = Math.ceil((hi[2] - lo[2]) / cell) + 1;
   const f = new Float32Array(nx * ny * nz).fill(1e9);
+  const layer = nx * ny;
   const at = (i: number, j: number, k: number) => i + nx * (j + ny * k);
   // Boxes far from the surface take their centre's value; the rest split until they are small enough to sample.
   const fill = (i0: number, j0: number, k0: number, n: number) => {
@@ -97,10 +98,10 @@ export function sculpt(s: Sdf, lo: P3, hi: P3, cell: number, around: Sdf = s): M
   for (let k = 0; k < nz; k += 32) for (let j = 0; j < ny; j += 32) for (let i = 0; i < nx; i += 32) fill(i, j, k, 32);
   const out: Mesh = { pos: [], nor: [], ao: [], idx: [] };
   const id = new Int32Array(nx * ny * nz).fill(-1);
-  const e = cell * 0.35;
+  const e = cell * 0.35, near = cell * 4;
   for (let k = 0; k < nz - 1; k++) for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) {
-    const c0 = f[at(i, j, k)]!;
-    if (abs(c0) > cell * 4) continue;
+    const o0 = i + nx * (j + ny * k);
+    if (abs(f[o0]!) > near) continue;
     let cx = 0, cy = 0, cz = 0, n = 0;
     const edge = (a: number, b: number, x: number, y: number, z: number, ax: number) => {
       const u = f[a]!, v = f[b]!;
@@ -110,9 +111,10 @@ export function sculpt(s: Sdf, lo: P3, hi: P3, cell: number, around: Sdf = s): M
     };
     for (let q = 0; q < 4; q++) {
       const a = q & 1, b = q >> 1;
-      edge(at(i, j + a, k + b), at(i + 1, j + a, k + b), 0, a, b, 0);
-      edge(at(i + a, j, k + b), at(i + a, j + 1, k + b), a, 0, b, 1);
-      edge(at(i + a, j + b, k), at(i + a, j + b, k + 1), a, b, 0, 2);
+      const ex = o0 + a * nx + b * layer, ey = o0 + a + b * layer, ez = o0 + a + b * nx;
+      edge(ex, ex + 1, 0, a, b, 0);
+      edge(ey, ey + nx, a, 0, b, 1);
+      edge(ez, ez + layer, a, b, 0, 2);
     }
     if (!n) continue;
     let x = lo[0] + (i + cx / n) * cell, y = lo[1] + (j + cy / n) * cell, z = lo[2] + (k + cz / n) * cell;
@@ -132,7 +134,8 @@ export function sculpt(s: Sdf, lo: P3, hi: P3, cell: number, around: Sdf = s): M
     if (flip) out.idx.push(p, r, q, p, t, r); else out.idx.push(p, q, r, p, r, t);
   };
   for (let k = 1; k < nz - 1; k++) for (let j = 1; j < ny - 1; j++) for (let i = 1; i < nx - 1; i++) {
-    const v = f[at(i, j, k)]! < 0;
+    const c0 = f[i + nx * (j + ny * k)]!, v = c0 < 0;
+    if (abs(c0) > near) continue;
     if (v !== f[at(i + 1, j, k)]! < 0) quad(at(i, j - 1, k - 1), at(i, j, k - 1), at(i, j, k), at(i, j - 1, k), !v);
     if (v !== f[at(i, j + 1, k)]! < 0) quad(at(i - 1, j, k - 1), at(i - 1, j, k), at(i, j, k), at(i, j, k - 1), !v);
     if (v !== f[at(i, j, k + 1)]! < 0) quad(at(i - 1, j - 1, k), at(i, j - 1, k), at(i, j, k), at(i - 1, j, k), !v);

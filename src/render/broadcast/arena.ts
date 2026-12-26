@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { RINK } from '../../sim/config';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { box, merge, type Piece } from '../gear';
+import { box, merge, tint, type Piece } from '../gear';
 import { LOOK, type ArenaPreset } from '../look';
 
 // Pure arena geometry builders: no DOM or WebGL, so they run in Node tests.
@@ -93,20 +93,20 @@ export function boardsGeometry(A: ArenaPreset['colors'] = LOOK.arena): THREE.Buf
   return mergeGeometries([wall, posts]);
 }
 
-/** Ad strip on the boards all the way round. `uv.x` counts strips of ADS_FT feet, a whole number of them in one lap. */
-export function adsGeometry(): THREE.BufferGeometry {
+/** A band around the whole rink, facing the ice. `uv.x` counts repeats of `unitFt` (a whole number in one lap), `uv.y` is 0..1. */
+export function strip(offset: number, h0: number, h1: number, unitFt: number): THREE.BufferGeometry {
   const segs = ring(6, 0).filter((s) => s.a.x !== s.b.x || s.a.z !== s.b.z);
-  const len = segs.map((s) => Math.hypot(s.b.x - s.a.x, s.b.z - s.a.z));
-  const lap = len.reduce((x, y) => x + y, 0), scale = Math.round(lap / ADS_FT) / lap;
+  const at = (p: Pt) => [p.x + p.nx * offset, p.z + p.nz * offset] as const;
+  const len = segs.map((s) => { const a = at(s.a), b = at(s.b); return Math.hypot(b[0] - a[0], b[1] - a[1]); });
+  const lap = len.reduce((x, y) => x + y, 0), scale = Math.round(lap / unitFt) / lap;
   const pos: number[] = [], uv: number[] = [], nor: number[] = [], idx: number[] = [];
-  let at = 0;
+  let u = 0;
   segs.forEach((s, i) => {
-    for (const [p, u] of [[s.a, at], [s.b, at + len[i]!]] as const) {
-      for (const [h, v] of [[1.12, 0], [3.3, 1]] as const) {
-        pos.push(p.x - p.nx * 0.035, h, p.z - p.nz * 0.035); nor.push(-p.nx, 0, -p.nz); uv.push(u * scale, v);
-      }
+    for (const [p, d] of [[s.a, u], [s.b, u + len[i]!]] as const) {
+      const [x, z] = at(p);
+      for (const [h, v] of [[h0, 0], [h1, 1]] as const) { pos.push(x, h, z); nor.push(-p.nx, 0, -p.nz); uv.push(d * scale, v); }
     }
-    at += len[i]!;
+    u += len[i]!;
     const o = i * 4;
     idx.push(o, o + 1, o + 3, o, o + 3, o + 2);
   });
@@ -117,7 +117,16 @@ export function adsGeometry(): THREE.BufferGeometry {
   g.setIndex(idx);
   return g;
 }
+/** Ad strip on the boards: one repeat is ADS_FT feet. */
+export const adsGeometry = () => strip(-0.035, 1.12, 3.3, ADS_FT);
 export const ADS_FT = 104;
+const BOWL_TOP = () => rowTop(S.rows - 1);
+/** LED ribbon under the suites. */
+export const RIBBON_FT = 90;
+export const ribbonGeometry = () => strip(rowOffset(S.rows) + S.concourseDepth - 0.5, BOWL_TOP() + 7.8, BOWL_TOP() + 9.5, RIBBON_FT);
+/** Everything behind and above the last row, up to the roof: concourse, suites, upper wall. One repeat is one suite. */
+export const SUITE_FT = 14;
+export const upperWallGeometry = () => strip(rowOffset(S.rows) + S.concourseDepth - 0.2, BOWL_TOP(), A.roofHeight, SUITE_FT);
 
 /** Clear glass panels between the stanchions, from the cap rail up. */
 export function glassGeometry(): THREE.BufferGeometry {
@@ -147,9 +156,9 @@ export function standsGeometry(A: ArenaPreset['colors'] = LOOK.arena): THREE.Buf
   for (let i = 0; i < S.rows; i++) {
     const seat = i % 2 ? A.seatB : A.seatA;
     const pick = (s: Seg, c: string) => (s.gap ? A.aisle : c);
-    // The riser faces the ice, so it is what the player sees: it carries the seat color.
     faces.push(
-      { o0: rowOffset(i), h0: i ? rowTop(i - 1) : 0, o1: rowOffset(i), h1: rowTop(i), color: (s) => pick(s, seat) },
+      { o0: rowOffset(i), h0: i ? rowTop(i - 1) : 0, o1: rowOffset(i), h1: rowTop(i), color: (s) => pick(s, tint(seat, 0.5)) },
+      { o0: rowOffset(i) - 0.02, h0: rowTop(i) - 0.14, o1: rowOffset(i) - 0.02, h1: rowTop(i), color: (s) => (s.gap ? '#c9b98a' : null) }, // lit step edge
       { o0: rowOffset(i), h0: rowTop(i), o1: rowOffset(i + 1), h1: rowTop(i), color: (s) => pick(s, A.riser) },
     );
   }
@@ -157,13 +166,22 @@ export function standsGeometry(A: ArenaPreset['colors'] = LOOK.arena): THREE.Buf
   faces.push(
     { o0: rowOffset(S.rows), h0: top, o1: back, h1: top, color: all(A.concourse) },
     { o0: back, h0: top, o1: back, h1: top + S.wallHeight, color: all(A.wall) },
-    // Subtle dark-blue LED arena ribbon fascia ringing the upper bowl concourse.
-    { o0: rowOffset(S.rows) - 0.1, h0: top + 0.2, o1: rowOffset(S.rows) - 0.1, h1: top + 1.5, color: all('#163152') },
+    // Rail along the concourse.
+    { o0: rowOffset(S.rows) - 0.1, h0: top + 3.3, o1: rowOffset(S.rows) - 0.1, h1: top + 3.45, color: all('#7d8894') },
   );
   return sweep(segs, faces);
 }
 
-/** Dark roof slab, steel rafters/trusses, housed LED light banks, and a 4-sided broadcast jumbotron. */
+/** Square steel member from a to b. */
+const beam = (a: readonly [number, number, number], b: readonly [number, number, number], t: number, color: string): Piece => {
+  const d = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]), len = d.length();
+  const g = new THREE.BoxGeometry(t, t, len);
+  g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), d.normalize()));
+  g.translate((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2);
+  return { g, color };
+};
+
+/** Roof deck on purlins, open steel trusses, catwalks, ducts, speaker clusters, light housings, benches and the scoreboard frame. */
 export function roofGeometry(A: ArenaPreset['colors'] = LOOK.arena): THREE.BufferGeometry {
   const out = rowOffset(S.rows) + S.concourseDepth;
   const outline = ring(1e9, 0).map((s) => new THREE.Vector2(s.a.x + s.a.nx * out, s.a.z + s.a.nz * out));
@@ -171,28 +189,50 @@ export function roofGeometry(A: ArenaPreset['colors'] = LOOK.arena): THREE.Buffe
   slab.rotateX(-Math.PI / 2);
   slab.translate(0, A.roofHeight, 0);
   const pieces: Piece[] = [{ g: slab, color: A.roof }];
-  // Steel arena roof trusses spanning across the bowl & longitudinal catwalk rails (visibly lit architecture)
-  const trussCol = '#243246';
-  const trussY = A.roofHeight - 1.6;
-  for (const x of [-80, -55, -30, 0, 30, 55, 80]) {
-    pieces.push(box(1.2, 1.6, 154, x, trussY, 0, trussCol));
+  const steel = '#55606e', dark = '#20262e', y1 = A.roofHeight - 0.8, y0 = y1 - 5.2;
+  for (let z = -84; z <= 84; z += 7) pieces.push(box(258, 0.5, 0.35, 0, A.roofHeight - 0.35, z, tint(steel, 0.6)));
+  // Trusses: two top chords, one bottom chord, zigzag webs between them.
+  for (const x of [-100, -66, -33, 0, 33, 66, 100]) {
+    const half = Math.abs(x) > 90 ? 70 : 84;
+    for (const dx of [-1.6, 1.6]) pieces.push(box(0.5, 0.5, half * 2, x + dx, y1, 0, steel));
+    pieces.push(box(0.6, 0.6, half * 2, x, y0, 0, steel));
+    for (let z = -half; z < half; z += 7) for (const dx of [-1.6, 1.6]) {
+      pieces.push(beam([x + dx, y1, z], [x, y0, z + 3.5], 0.28, steel), beam([x, y0, z + 3.5], [x + dx, y1, z + 7], 0.28, steel));
+    }
   }
-  for (const z of [-34, 0, 34]) {
-    pieces.push(box(180, 1.0, 1.1, 0, trussY - 1.2, z, '#2d3e55'));
+  // Catwalks with rails, and air ducts.
+  for (const z of [-46, 46]) {
+    pieces.push(box(210, 0.25, 3.2, 0, y0 + 0.5, z, tint(steel, 0.7)));
+    for (const dz of [-1.6, 1.6]) for (const h of [1.8, 3.2]) pieces.push(box(210, 0.12, 0.12, 0, y0 + h, z + dz, steel));
+    for (let x = -105; x <= 105; x += 10) for (const dz of [-1.6, 1.6]) pieces.push(box(0.12, 3.2, 0.12, x, y0 + 1.8, z + dz, steel));
   }
-  // Modeled suspended LED arena light rigs: dark aluminum fixture rail, individual LED pods & steel hangers
+  for (const z of [-62, 62]) {
+    const duct = new THREE.CylinderGeometry(1.9, 1.9, 200, 16);
+    duct.rotateZ(Math.PI / 2);
+    duct.translate(0, y0 + 1.6, z);
+    pieces.push({ g: duct, color: '#8b95a1' });
+    for (let x = -90; x <= 90; x += 20) {
+      const ringG = new THREE.CylinderGeometry(2.05, 2.05, 0.5, 16);
+      ringG.rotateZ(Math.PI / 2);
+      ringG.translate(x, y0 + 1.6, z);
+      pieces.push({ g: ringG, color: '#69737f' });
+    }
+  }
+  // Curved line-array speakers.
+  for (const x of [-52, 0, 52]) for (const s of [-1, 1]) {
+    pieces.push(box(0.15, 6, 0.15, x, y0 - 0.5, s * 27, dark));
+    for (let k = 0; k < 7; k++) {
+      const piece = box(4, 0.95, 1.7, 0, 0, 0, dark);
+      piece.g.rotateX(s * (0.06 + k * 0.085));
+      piece.g.translate(x, y0 - 3 - k * 0.98, s * (27 - 0.03 * k * k));
+      pieces.push(piece);
+    }
+  }
+  // Light rows: rail, hangers and one housing per lamp cluster (the lamps themselves are lampGeometry).
   for (const x of A.bankXs) {
-    pieces.push(box(2.2, 0.7, A.bankLength + 1.0, x, A.bankHeight + 0.45, 0, '#18212d'));
-    // Steel hanger rods up to the roof truss
-    for (const hz of [-28, 0, 28]) {
-      pieces.push(box(0.22, A.roofHeight - A.bankHeight - 1.2, 0.22, x, (A.roofHeight + A.bankHeight) * 0.5, hz, '#222d3d'));
-    }
-    // 6 distinct stadium LED light fixture pods per truss line (replacing flat solid glowing bars)
-    for (let pod = 0; pod < 6; pod++) {
-      const pz = -A.bankLength * 0.42 + (pod / 5) * (A.bankLength * 0.84);
-      pieces.push(box(2.7, 0.55, 6.2, x, A.bankHeight + 0.12, pz, '#121923'));
-      pieces.push(box(2.1, 0.22, 5.2, x, A.bankHeight - 0.14, pz, A.bank));
-    }
+    pieces.push(box(0.5, 0.5, A.bankLength + 1, x, A.bankHeight + 0.9, 0, dark));
+    for (const hz of [-28, 0, 28]) pieces.push(box(0.16, A.roofHeight - A.bankHeight - 1, 0.16, x, (A.roofHeight + A.bankHeight) * 0.5, hz, dark));
+    for (const pz of podZs(A)) pieces.push(box(3.1, 0.55, 5.6, x, A.bankHeight + 0.42, pz, dark));
   }
   // Recessed team benches (z = +44.5) and penalty boxes (z = -44.5) near center ice
   for (const bz of [-44.6, 44.6]) {
@@ -200,20 +240,42 @@ export function roofGeometry(A: ArenaPreset['colors'] = LOOK.arena): THREE.Buffe
     pieces.push(box(44, 3.4, 0.4, 0, 1.7, bz + s * 2.2, '#141c27')); // bench back wall
     pieces.push(box(42, 0.45, 1.4, 0, 1.6, bz + s * 1.1, '#263448')); // players bench seat
     for (const bx of [-22, -2, 2, 22]) {
-      pieces.push(box(0.35, 3.6, 4.4, bx, 1.8, bz, '#1e2938')); // bench / penalty box dividers
+      pieces.push(box(0.35, 3.6, 3.5, bx, 1.8, bz + s * 0.3, '#1e2938')); // bench / penalty box dividers
     }
   }
-  // 4-sided center-ice broadcast jumbotron with dark frame, glowing LED rings, and display screens
+  // Scoreboard: core, tapered crown and skirt, corner posts framing the four screens, winch cables.
   const sb = A.bankHeight - 12;
-  pieces.push(box(17, 7.6, 17, 0, sb, 0, A.scoreboard));
-  pieces.push(box(17.6, 0.55, 17.6, 0, sb + 3.9, 0, '#234a78'));
-  pieces.push(box(17.6, 0.55, 17.6, 0, sb - 3.9, 0, '#234a78'));
-  for (const [dx, dz, w, d] of [[8.55, 0, 0.14, 13.6], [-8.55, 0, 0.14, 13.6], [0, 8.55, 13.6, 0.14], [0, -8.55, 13.6, 0.14]]) {
-    pieces.push(box(w, 4.8, d, dx, sb, dz, A.scoreboardFace));
+  pieces.push(box(16.6, 9.4, 16.6, 0, sb, 0, A.scoreboard));
+  for (const s of [-1, 1]) {
+    const cone = new THREE.CylinderGeometry(s > 0 ? 8.4 : 12.9, s > 0 ? 12.9 : 9.4, 2.4, 4, 1);
+    cone.rotateY(Math.PI / 4);
+    cone.translate(0, sb + s * 6.9, 0);
+    pieces.push({ g: cone.toNonIndexed(), color: dark });
+    pieces.at(-1)!.g.computeVertexNormals();
+    for (const t of [-1, 1]) pieces.push(box(0.9, 10.4, 0.9, s * 8.6, sb, t * 8.6, steel));
   }
-  // Jumbotron support cables up to the roof truss
-  for (const sx of [-6, 6]) for (const sz of [-6, 6]) {
-    pieces.push(box(0.28, 12, 0.28, sx, sb + 9.5, sz, '#1a222f'));
+  for (const sx of [-6, 6]) for (const sz of [-6, 6]) pieces.push(box(0.14, 9, 0.14, sx, sb + 12, sz, dark));
+  return merge(pieces);
+}
+
+const podZs = (A: ArenaPreset['colors']) => Array.from({ length: 6 }, (_, i) => (i / 5 - 0.5) * A.bankLength * 0.84);
+/** The lamps: six small lenses per housing, facing down. */
+export function lampGeometry(A: ArenaPreset['colors'] = LOOK.arena): THREE.BufferGeometry {
+  const pieces: Piece[] = [];
+  for (const x of A.bankXs) for (const pz of podZs(A)) for (const dx of [-0.75, 0.75]) for (const dz of [-1.75, 0, 1.75]) {
+    pieces.push(box(1.15, 0.12, 1.35, x + dx, A.bankHeight + 0.1, pz + dz, A.bank));
   }
   return merge(pieces);
+}
+
+/** Light shafts under the lamp rows. `uv.y` runs from 0 at the lamp to 1 at the ice. */
+export function beamGeometry(A: ArenaPreset['colors'] = LOOK.arena): THREE.BufferGeometry {
+  const h = A.bankHeight - 3;
+  return mergeGeometries(A.bankXs.flatMap((x) => [-22, 0, 22].map((z) => {
+    const g = new THREE.CylinderGeometry(1.4, 9.5, h, 24, 1, true);
+    g.translate(x * 1.03, h / 2 + 3, z * 1.15);
+    const uv = g.attributes.uv!;
+    for (let i = 0; i < uv.count; i++) uv.setY(i, 1 - uv.getY(i));
+    return g;
+  })));
 }

@@ -12,7 +12,7 @@ import { gearShapes } from './gear';
 import { makeGoalieLinks } from './goalieLinks';
 import { gearColors, LOOK, lowColors } from './look';
 import { FABRIC_MAT, GOALIE_GEAR_MAT } from './materials';
-import { applyPose, makeRig, solveArmIK } from './rig';
+import { applyPose, makeRig, setDetail, solveArmIK } from './rig';
 import {
   createSkateController, evaluateStatePose, publishSkateSpray, resetSkateController, stepSkateController,
 } from './skateController';
@@ -400,7 +400,7 @@ export function Shooter() {
     return out;
   }, []);
 
-  useFrame(() => {
+  useFrame((state) => {
     const v = session.view;
     const g = root.current;
     if (!g || !torso.current) return;
@@ -414,6 +414,7 @@ export function Shooter() {
     const ps = backhand ? -hand : hand; // side the puck is carried on
     const bx = shooterBody(v, 0), by = shooterBody(v, 1);
     toThree(bx, by, 0, g.position);
+    if (skate?.rig) setDetail(skate.rig, state.camera.position.distanceTo(g.position) > LOOK.detail.farFt);
     g.rotation.y = Math.atan2(fs, fc);
 
     // 4-phase shooting envelope blended over the skating stride (Load -> Drive -> Release -> Follow-through).
@@ -490,7 +491,7 @@ export function Shooter() {
     // Position the curved L-shaped stick by locking its mid-blade pocket directly to the puck when carrying,
     // solving backward from blade pocket -> butt so the puck never floats detached from the blade.
     const sway = -pose.twist * 0.25;
-    const buttX = 0.52 - 0.14 * load + 0.22 * drive + 0.26 * follow;
+    const buttX = 0.95 - 0.14 * load + 0.22 * drive + 0.26 * follow;
     const buttY = 2.65 - 0.16 * drive + 0.18 * follow;
     const buttZ = -hand * 0.36 + sway * 0.3 + ps * (0.12 * drive);
     tmp.butt.set(buttX, buttY, buttZ);
@@ -540,15 +541,18 @@ export function Shooter() {
     else tmp.dir.set(0.55, -0.83, 0).normalize();
 
     stick.update(flex, hand);
+    // The puck is carried close in: fit the shaft between it and the hands, or the butt end would run through the chest.
+    const fit = Math.max(0.68, Math.min(1, dLen / stick.pocketLocal.length()));
+    stick.root.scale.set(1, fit, 1);
     stick.root.quaternion.setFromUnitVectors(STICK_DOWN, tmp.dir);
     // Subtle wrist roll on release & follow-through + slapshot windup.
     stick.root.rotateY(ps * (dragMax * 0.22 * load + 0.48 * follow));
     stick.root.rotateZ(liftMax * 0.12 * load + 0.2 * follow);
 
-    tmp.pocketOff.copy(stick.pocketLocal).applyQuaternion(stick.root.quaternion);
+    tmp.pocketOff.copy(stick.pocketLocal).multiply(stick.root.scale).applyQuaternion(stick.root.quaternion);
     stick.root.position.copy(tmp.pocket).sub(tmp.pocketOff);
     // Guarantee heel never penetrates below y = 0.02 above the ice.
-    tmp.heelOff.copy(stick.heelLocal).applyQuaternion(stick.root.quaternion);
+    tmp.heelOff.copy(stick.heelLocal).multiply(stick.root.scale).applyQuaternion(stick.root.quaternion);
     const heelEndY = stick.root.position.y + tmp.heelOff.y;
     if (heelEndY < 0.02) stick.root.position.y += 0.02 - heelEndY;
     stick.root.updateMatrixWorld(true);
@@ -682,7 +686,7 @@ function Skater({ slot }: { slot: number }) {
   const tmp = useMemo(() => ({
     hands: new THREE.Vector3(), botHand: new THREE.Vector3(), tip: new THREE.Vector3(), dir: new THREE.Vector3(), local: new THREE.Vector3(),
   }), []);
-  useFrame(() => {
+  useFrame((state) => {
     const v = session.view;
     const o = S_SKATERS + slot * SKATER_FIELDS;
     const role = v[o + 4];
@@ -697,6 +701,7 @@ function Skater({ slot }: { slot: number }) {
     } // a slot filled later starts from its own motion
     const fc = v[o + 2], fs = v[o + 3];
     toThree(v[o], v[o + 1], 0, g.position);
+    if (walk.rig) setDetail(walk.rig, state.camera.position.distanceTo(g.position) > LOOK.detail.farFt);
     g.rotation.y = Math.atan2(fs, fc);
     const rig = walk.rig;
     if (rig) {

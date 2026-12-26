@@ -24,6 +24,7 @@ export type Rig = {
   armL: Arm; armR: Arm;
   shoulderL: THREE.Vector3; shoulderR: THREE.Vector3; // torso-local
   legL: Leg; legR: Leg;
+  meshes: THREE.Mesh[];
 };
 
 const HIP_Y = 2.6, HIP_Z = 0.35, THIGH = 1.25, SHIN = 0.95, BLADE_Y = -0.4, BLADE_X = 0.1;
@@ -93,11 +94,22 @@ export function makeRig(jersey: string, material: THREE.Material, kind: 'shooter
   helmet.add(visor);
   const armL = makeArm(torso, jersey, material, sx, sy, -0.62, trim, accent);
   const armR = makeArm(torso, jersey, material, sx, sy, 0.62, trim, accent);
-  return {
+  const rig: Rig = {
     root, pelvis, torso, torsoMesh, numberMesh, helmet, shellMesh: shell, armL, armR,
     shoulderL: armL.shoulder.position.clone(), shoulderR: armR.shoulder.position.clone(),
     legL: makeLeg(pelvis, jersey, material, -1, trim, accent), legR: makeLeg(pelvis, jersey, material, 1, trim, accent),
+    meshes: [],
   };
+  root.traverse((o) => { if ((o as THREE.Mesh).isMesh) rig.meshes.push(o as THREE.Mesh); });
+  return rig;
+}
+
+/** Swap every piece to its distant or its close-up shape. */
+export function setDetail(rig: Rig, far: boolean): void {
+  for (const m of rig.meshes) {
+    const other = far ? m.geometry.userData.far : m.geometry.userData.near;
+    if (other) m.geometry = other as THREE.BufferGeometry;
+  }
 }
 
 const inv = new THREE.Matrix4();

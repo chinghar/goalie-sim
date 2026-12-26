@@ -9,12 +9,13 @@ import { feedbackState } from '../feedbackState';
 import { KeyLight } from '../KeyLight';
 import { LOOK, type ArenaId } from '../look';
 import { Rink } from '../Rink';
-import { adsGeometry, boardsGeometry, glassGeometry, nettingGeometry, roofGeometry, standsGeometry } from './arena';
+import { adsGeometry, beamGeometry, boardsGeometry, glassGeometry, lampGeometry, nettingGeometry, ribbonGeometry, roofGeometry, standsGeometry, upperWallGeometry } from './arena';
 import { arenaEnvironment } from './envmap';
-import { Crowd } from './Crowd';
+import { Crowd, Seats } from './Crowd';
 import { Finish } from './Finish';
 import { Ice, notReflected } from './Ice';
 import { adsTexture, boardMaterial, glassMaterial } from './boards';
+import { beamMaterial, bowlMaterial, ledMaterial, ribbonTexture, scoreboardTexture, upperWallMaterial } from './upper';
 import { ImpactParticles } from './ImpactParticles';
 import { SkaterShadows } from './SkaterShadows';
 import { SkateSpray } from './SkateSpray';
@@ -87,22 +88,26 @@ export default function BroadcastStage({ quality, arena }: { quality: 'medium' |
   const scene = useThree((s) => s.scene);
   const p = LOOK.arenas[arena];
   const a = p.colors;
-  const crowd = Math.round(LOOK.crowd[quality] * p.crowdFill);
+  const seatColors = useMemo(() => [a.seatA, a.seatB] as const, [a]);
 
   const parts = useMemo(() => {
-    const vc = (extra: THREE.MeshStandardMaterialParameters) => new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, ...extra });
+    const lamp = new THREE.MeshBasicMaterial({ color: a.bank });
+    lamp.color.multiplyScalar(7); // far brighter than white, so only the lamps bloom
     return {
       boards: { g: boardsGeometry(a), m: boardMaterial(null) },
       ads: { g: adsGeometry(), m: boardMaterial(adsTexture(a.ads, arena !== 'practice')) },
-      stands: { g: standsGeometry(a), m: vc({ roughness: 0.9 }) },
-      roof: { g: roofGeometry(a), m: new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }) },
+      stands: { g: standsGeometry(a), m: bowlMaterial(p.glow.bowl) },
+      roof: { g: roofGeometry(a), m: new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }) },
+      lamps: { g: lampGeometry(a), m: lamp },
+      upper: { g: upperWallGeometry(), m: upperWallMaterial(a.wall, p.glow) },
+      ribbon: { g: ribbonGeometry(), m: ledMaterial(ribbonTexture(), 24, p.glow.led) },
       glass: { g: glassGeometry(), m: glassMaterial(a.glassOpacity) },
       net: {
         g: nettingGeometry(),
         m: new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: a.nettingOpacity, depthWrite: false, side: THREE.DoubleSide }),
       },
     };
-  }, [a, arena]);
+  }, [a, arena, p]);
 
   useEffect(() => () => Object.values(parts).forEach(({ g, m }) => { g.dispose(); if ('map' in m) m.map?.dispose(); m.dispose(); }), [parts]);
 
@@ -122,57 +127,17 @@ export default function BroadcastStage({ quality, arena }: { quality: 'medium' |
     };
   }, [gl, scene, p]);
 
-  const jumbotron = useMemo(() => {
-    if (typeof document === 'undefined') return null;
-    const jc = document.createElement('canvas');
-    jc.width = 256; jc.height = 128;
-    const jx = jc.getContext('2d');
-    if (jx) {
-      jx.fillStyle = '#070e18';
-      jx.fillRect(0, 0, 256, 128);
-      jx.fillStyle = '#1e3a5f';
-      jx.fillRect(0, 0, 256, 22);
-      jx.fillStyle = '#38bdf8';
-      jx.fillRect(0, 22, 256, 4);
-      jx.fillStyle = '#f8fafc';
-      jx.font = '800 28px "Barlow Condensed", system-ui, sans-serif';
-      jx.textAlign = 'center';
-      jx.fillText('NIGHT GAME LIVE', 128, 62);
-      jx.fillStyle = '#94a3b8';
-      jx.font = '700 18px "JetBrains Mono", monospace';
-      jx.fillText('GOALIE SIM ARENA', 128, 96);
-    }
-    const t = new THREE.CanvasTexture(jc);
-    t.colorSpace = THREE.SRGBColorSpace;
-    t.anisotropy = 4;
-    return t;
-  }, []);
-
-  useEffect(() => () => { jumbotron?.dispose(); }, [jumbotron]);
-
-  const beamTex = useMemo(() => {
-    if (typeof document === 'undefined') return null;
-    const c = document.createElement('canvas');
-    c.width = 64; c.height = 128;
-    const ctx = c.getContext('2d');
-    if (!ctx) return null;
-    // Soft vertical fade from overhead fixture down toward the ice so cones have zero hard edges.
-    const g = ctx.createLinearGradient(0, 0, 0, 128);
-    g.addColorStop(0, 'rgba(205, 232, 255, 0.42)');
-    g.addColorStop(0.35, 'rgba(205, 232, 255, 0.14)');
-    g.addColorStop(1, 'rgba(205, 232, 255, 0)');
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, 64, 128);
-    const tex = new THREE.CanvasTexture(c);
-    tex.needsUpdate = true;
-    return tex;
-  }, []);
-
-  useEffect(() => () => { beamTex?.dispose(); }, [beamTex]);
+  const show = useMemo(() => ({
+    screen: ledMaterial(scoreboardTexture(), 128, p.glow.led),
+    beams: beamGeometry(a),
+    beam: beamMaterial(p.glow.beams),
+  }), [a, p]);
+  useEffect(() => () => { show.screen.map?.dispose(); show.screen.dispose(); show.beams.dispose(); show.beam.dispose(); }, [show]);
+  useFrame((s) => { show.beam.uniforms.uTime!.value = s.clock.elapsedTime; });
 
   return (
     <>
-      <fog attach="fog" args={['#060a10', 115, 310]} />
+      <fog attach="fog" args={[p.glow.haze, 90, 330]} />
       <hemisphereLight args={['#e6f2ff', '#455c75', p.light.hemisphere]} />
       <KeyLight mapSize={LOOK.shadow[quality]} intensity={p.light.key} />
       {/* Cool rim light from the far zone: separates players from the ice and the crowd. */}
@@ -181,34 +146,22 @@ export default function BroadcastStage({ quality, arena }: { quality: 'medium' |
       <DynamicGoalLights />
       <SkaterShadows />
       <SkateSpray />
-      {/* Subtle soft-faded volumetric arena light shafts descending from overhead LED pods. */}
-      {arena !== 'practice' && beamTex && (
-        <group>
-          {[-60, -25, 10, 45, 72].map((bx) => (
-            <mesh key={bx} position={[bx, 25, 0]} renderOrder={3}>
-              <coneGeometry args={[30, 46, 20, 1, true]} />
-              <meshBasicMaterial map={beamTex} color="#cde6ff" transparent opacity={0.042} depthWrite={false} side={THREE.DoubleSide} blending={THREE.AdditiveBlending} />
-            </mesh>
-          ))}
-        </group>
-      )}
-      {crowd > 0 && <Crowd count={crowd} />}
+      {p.glow.beams > 0 && <mesh ref={hideFromIce} geometry={show.beams} material={show.beam} renderOrder={3} />}
+      {p.crowdFill > 0 && <Crowd count={LOOK.crowd.seats} fill={p.crowdFill} nearFt={LOOK.crowd.nearFt[quality]} light={p.glow.bowl} />}
+      <Seats count={LOOK.crowd.seats} colors={seatColors} light={p.glow.bowl} />
       <TeamBenches />
       <ImpactParticles />
       <Rink quality={quality} arena />
-      {(['boards', 'ads', 'stands', 'roof', 'glass', 'net'] as const).map((k) => (
+      {(['boards', 'ads', 'stands', 'roof', 'lamps', 'upper', 'ribbon', 'glass', 'net'] as const).map((k) => (
         <mesh key={k} ref={k === 'glass' || k === 'net' ? hideFromIce : undefined} geometry={parts[k].g} material={parts[k].m} renderOrder={k === 'glass' || k === 'net' ? 2 : 0} receiveShadow={k === 'boards' || k === 'ads'} />
       ))}
-      {jumbotron && (
-        <group position={[0, a.bankHeight - 12, 0]}>
-          {([[8.72, 0, Math.PI / 2], [-8.72, 0, -Math.PI / 2], [0, 8.72, 0], [0, -8.72, Math.PI]] as const).map(([x, z, ry], i) => (
-            <mesh key={`jb${i}`} position={[x, 0, z]} rotation-y={ry}>
-              <planeGeometry args={[13.4, 4.7]} />
-              <meshStandardMaterial map={jumbotron} emissiveMap={jumbotron} emissive="#ffffff" emissiveIntensity={1.35} roughness={0.25} />
-            </mesh>
-          ))}
-        </group>
-      )}
+      <group position={[0, a.bankHeight - 12, 0]}>
+        {([[8.45, 0, Math.PI / 2], [-8.45, 0, -Math.PI / 2], [0, 8.45, 0], [0, -8.45, Math.PI]] as const).map(([x, z, ry]) => (
+          <mesh key={`${x},${z}`} position={[x, 0, z]} rotation-y={ry} material={show.screen}>
+            <planeGeometry args={[16.2, 9.2]} />
+          </mesh>
+        ))}
+      </group>
       <Finish quality={quality} grade={p.grade} />
     </>
   );

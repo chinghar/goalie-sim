@@ -82,6 +82,48 @@ export function merge(pieces: Piece[]): THREE.BufferGeometry {
   return mergeGeometries(geos, false);
 }
 
+/**
+ * Coarser copy for viewing from a distance: points in one grid cell become one. Edges between colours stay closed.
+ * Needs an indexed geometry from `merge`.
+ */
+export function coarsen(g: THREE.BufferGeometry, cell: number): THREE.BufferGeometry {
+  const { position: P, normal: N, color: C, aSurf: S } = g.attributes as Record<string, THREE.BufferAttribute>;
+  const spot = new Map<string, number>(), spots: number[][] = []; // summed position, count
+  const vert = new Map<string, number>(), nor: number[] = [], col: number[] = [], surf: number[] = [], at: number[] = [];
+  const to: number[] = [];
+  for (let i = 0; i < P!.count; i++) {
+    const x = P!.getX(i), y = P!.getY(i), z = P!.getZ(i);
+    const k = `${Math.round(x / cell)},${Math.round(y / cell)},${Math.round(z / cell)}`;
+    let q = spot.get(k);
+    if (q === undefined) { q = spots.length; spot.set(k, q); spots.push([0, 0, 0, 0]); }
+    const sum = spots[q]!;
+    sum[0]! += x; sum[1]! += y; sum[2]! += z; sum[3]!++;
+    const vk = `${q}|${C!.getX(i)},${C!.getY(i)},${C!.getZ(i)}`;
+    let v = vert.get(vk);
+    if (v === undefined) {
+      v = at.length; vert.set(vk, v); at.push(q);
+      nor.push(0, 0, 0); col.push(C!.getX(i), C!.getY(i), C!.getZ(i)); surf.push(S!.getX(i), S!.getY(i));
+    }
+    nor[v * 3]! += N!.getX(i); nor[v * 3 + 1]! += N!.getY(i); nor[v * 3 + 2]! += N!.getZ(i);
+    to.push(v);
+  }
+  const idx: number[] = [], index = g.index!;
+  for (let t = 0; t < index.count; t += 3) {
+    const a = to[index.getX(t)]!, b = to[index.getX(t + 1)]!, c = to[index.getX(t + 2)]!;
+    if (at[a] !== at[b] && at[b] !== at[c] && at[a] !== at[c]) idx.push(a, b, c);
+  }
+  const pos = at.flatMap((q) => { const s = spots[q]!; return [s[0]! / s[3]!, s[1]! / s[3]!, s[2]! / s[3]!]; });
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  out.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  out.normalizeNormals();
+  out.setAttribute('uv', new THREE.Float32BufferAttribute(at.flatMap((_, i) => [pos[i * 3]! + pos[i * 3 + 2]!, pos[i * 3 + 1]!]), 2));
+  out.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  out.setAttribute('aSurf', new THREE.Float32BufferAttribute(surf, 2));
+  out.setIndex(idx);
+  return out;
+}
+
 /** Merge colored pieces and fit the result to the unit box. */
 function build(pieces: Piece[]): THREE.BufferGeometry {
   const out = merge(pieces);

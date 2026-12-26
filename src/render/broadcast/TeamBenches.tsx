@@ -7,7 +7,10 @@ import { session } from '../../ui/session';
 import { useStore } from '../../ui/store';
 import { prefersReducedMotion } from '../feedbackConfig';
 import { feedbackState } from '../feedbackState';
-import { box, lathe, merge } from '../gear';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { forearmGeometry, helmetGeometry, helmetShellGeometry, shinGeometry, thighGeometry, torsoGeometry, upperArmGeometry } from '../figure';
+import { coarsen } from '../gear';
+import { FABRIC_MAT } from '../materials';
 import { LOOK } from '../look';
 
 /**
@@ -24,38 +27,26 @@ export const BENCH_LAYOUT = {
   awayX: [-28.4, -25.4, -22.2, -19.0, -15.8, -12.6, -9.4, -6.2] as const,
 } as const;
 
-/** Build one seated/leaning reserve hockey player geometry (torso, arms, pants, helmet, visor, upright stick). */
-function makeBenchPlayerGeometry(jerseyHex: string, trimHex: string, isBackupGoalie: boolean): THREE.BufferGeometry {
-  const helmet = isBackupGoalie ? trimHex : '#141923';
-  const head = new THREE.SphereGeometry(0.38, 10, 8);
-  head.translate(0, 4.35, 0.06);
-  const shell = new THREE.SphereGeometry(0.41, 10, 6, 0, Math.PI * 2, 0, Math.PI * 0.6);
-  shell.translate(0, 4.42, 0.04);
-  const stick = new THREE.CylinderGeometry(0.045, 0.045, 4.4, 6);
-  stick.translate(0.54, 2.3, 0.42);
-  stick.rotateZ(-0.08);
-
-  return merge([
-    // Seated thighs / hockey pants
-    box(1.15, 0.65, 1.05, 0, 1.85, 0.25, '#191e27', 0.06),
-    // Jersey torso + shoulder pads
-    lathe(
-      [[0.52, 2.05], [0.58, 2.85], [0.68, 3.65], [0.54, 3.92], [0.22, 4.02]],
-      0, 0, 0, jerseyHex, 0.78, 1.15, 12,
-    ),
-    // Chest / shoulder stripe accent
-    box(1.22, 0.24, 0.88, 0, 3.52, 0, trimHex, 0.04),
-    // Arms resting forward toward dasher rail + hockey gloves
-    box(0.32, 1.15, 0.34, -0.68, 3.1, 0.22, jerseyHex, 0.06),
-    box(0.32, 1.15, 0.34, 0.68, 3.1, 0.22, jerseyHex, 0.06),
-    box(0.30, 0.34, 0.36, -0.64, 2.48, 0.42, '#1c222d', 0.05),
-    box(0.30, 0.34, 0.36, 0.64, 2.48, 0.42, '#1c222d', 0.05),
-    // Head + helmet shell
-    { g: head, color: '#e3b899' },
-    { g: shell, color: helmet },
-    // Upright hockey stick leaning along the dasher rail
-    { g: stick, color: isBackupGoalie ? trimHex : '#1b2029' },
-  ]);
+/** One seated reserve, built from the same sculpted pieces as the players on the ice. Faces the rink (+Z). */
+function makeBenchPlayerGeometry(jersey: string, trim: string, isBackupGoalie: boolean): THREE.BufferGeometry {
+  const out: THREE.BufferGeometry[] = [];
+  const add = (g: THREE.BufferGeometry, x: number, y: number, z: number, tilt = 0) => { const c = g.clone(); c.userData = {}; c.rotateZ(tilt); c.translate(x, y, z); out.push(c); };
+  const y = 3.35; // torso origin above the ice: bench floors are raised
+  add(torsoGeometry(jersey, trim), 0, y, 0, -0.16);
+  add(helmetGeometry(), 0.24, y + 1.38, 0, -0.05);
+  add(helmetShellGeometry(isBackupGoalie ? trim : jersey), 0.24, y + 1.38, 0, -0.05);
+  for (const s of [-1, 1]) {
+    add(thighGeometry(jersey), 0.02, y - 0.8, s * 0.27, 1.45);
+    add(shinGeometry(jersey, trim), 1.24, y - 0.65, s * 0.29, 0.08);
+    add(upperArmGeometry(jersey, trim), 0.1, y + 0.66, s * 0.6, 0.55);
+    add(forearmGeometry(jersey), 0.5, y + 0.02, s * 0.58, 1.35);
+  }
+  const full = mergeGeometries(out);
+  for (const c of out) c.dispose();
+  const g = coarsen(full, 0.075); // always seen from across the boards
+  full.dispose();
+  g.rotateY(-Math.PI / 2);
+  return g;
 }
 
 /**
@@ -69,7 +60,7 @@ export function TeamBenches() {
 
   // Match the exact on-ice jerseys: your team defends +89 (Home bench), opp attacks +89 (Away bench).
   const homeBase = teamColors?.your.base ?? LOOK.figure.defend;
-  const homeTrim = teamColors?.your.trim ?? '#38bdf8';
+  const homeTrim = teamColors?.your.trim ?? '#1e3a6e';
   const awayBase = teamColors?.opp.base ?? LOOK.figure.attack;
   const awayTrim = teamColors?.opp.trim ?? '#eef2f6';
 
@@ -78,14 +69,13 @@ export function TeamBenches() {
     const homeGoalie = makeBenchPlayerGeometry(homeBase, homeTrim, true);
     const awaySkater = makeBenchPlayerGeometry(awayBase, awayTrim, false);
     const awayGoalie = makeBenchPlayerGeometry(awayBase, awayTrim, true);
-    const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72, metalness: 0.06 });
     const benchMat = new THREE.MeshStandardMaterial({ color: '#1b222c', roughness: 0.78, metalness: 0.12 });
     const railMat = new THREE.MeshStandardMaterial({ color: '#2b3442', roughness: 0.55, metalness: 0.2 });
     const glassMat = new THREE.MeshPhysicalMaterial({
-      color: '#cfe8ff', transparent: true, opacity: 0.22,
+      color: '#cfe8ff', transparent: true, opacity: 0.08,
       roughness: 0.08, metalness: 0.05, depthWrite: false, side: THREE.DoubleSide,
     });
-    return { homeSkater, homeGoalie, awaySkater, awayGoalie, mat, benchMat, railMat, glassMat };
+    return { homeSkater, homeGoalie, awaySkater, awayGoalie, benchMat, railMat, glassMat };
   }, [homeBase, homeTrim, awayBase, awayTrim]);
 
   useEffect(() => () => {
@@ -93,7 +83,6 @@ export function TeamBenches() {
     geos.homeGoalie.dispose();
     geos.awaySkater.dispose();
     geos.awayGoalie.dispose();
-    geos.mat.dispose();
     geos.benchMat.dispose();
     geos.railMat.dispose();
     geos.glassMat.dispose();
@@ -168,7 +157,7 @@ export function TeamBenches() {
             key={`hb${i}`}
             position={[x, 0, zSeat]}
             geometry={i === homeX.length - 1 ? geos.homeGoalie : geos.homeSkater}
-            material={geos.mat}
+            material={FABRIC_MAT}
           />
         ))}
       </group>
@@ -180,7 +169,7 @@ export function TeamBenches() {
             key={`ab${i}`}
             position={[x, 0, zSeat]}
             geometry={i === 0 ? geos.awayGoalie : geos.awaySkater}
-            material={geos.mat}
+            material={FABRIC_MAT}
           />
         ))}
       </group>

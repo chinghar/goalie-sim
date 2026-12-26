@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { band, digit, folds, layers, merge, SKIN, tint, toGeometry, visorArc, type Piece, type Print } from './gear';
+import { band, coarsen, digit, folds, layers, merge, SKIN, tint, toGeometry, visorArc, type Piece, type Print } from './gear';
 import { LOOK } from './look';
 import { blend, carve, clip, cone, ellipsoid, inflate, join, mirror, paint, sculpt, slab, trunk, type Sdf } from './sdf';
 
@@ -166,8 +166,10 @@ const once = (key: string, f: () => Piece[]) => {
   let g = cache.get(key);
   if (!g) {
     g = merge(f());
+    // Each shape carries its distant version, and points back from it (see setDetail in rig.ts).
+    if (g.index) { const far = coarsen(g, LOOK.detail.cell); g.userData.far = far; far.userData.near = g; }
     cache.set(key, g);
-    if (cache.size > KEEP) { const old = cache.keys().next().value!; cache.get(old)!.dispose(); cache.delete(old); }
+    if (cache.size > KEEP) { const old = cache.keys().next().value!; const o = cache.get(old)!; (o.userData.far as THREE.BufferGeometry | undefined)?.dispose(); o.dispose(); cache.delete(old); }
   }
   return g;
 };

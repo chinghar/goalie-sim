@@ -6,13 +6,32 @@ import { RINK } from '../../sim/config';
 import { MAX_SKATERS, S_GOALIE, S_SHOOTER, S_SKATERS, SKATER_FIELDS } from '../../sim/snapshot';
 import { session } from '../../ui/session';
 import { LOOK } from '../look';
-import { NOISE_GLSL } from '../materials';
 import { roundedRect } from '../Rink';
 import { skateSprayBuffer, SPRAY_FIELDS, SPRAY_SLOTS } from '../skateController';
 import { wearStrokes } from './iceWear';
 
 const SCRATCH = '#ff0000', SNOW = '#00ff00';
 const NO_GROUP = new THREE.Group();
+
+/** Repeating value noise: 64 random cells a side, smoothly joined, four texels each. */
+function noiseTile(): THREE.DataTexture {
+  const N = 64, K = 4, W = N * K, data = new Uint8Array(W * W);
+  const cell = (x: number, y: number) => { const h = Math.sin(((x + N) % N) * 127.1 + ((y + N) % N) * 311.7) * 43758.5453; return h - Math.floor(h); };
+  const ease = (t: number) => t * t * (3 - 2 * t);
+  for (let y = 0; y < W; y++) for (let x = 0; x < W; x++) {
+    const i = Math.floor(x / K), j = Math.floor(y / K), u = ease((x % K) / K), v = ease((y % K) / K);
+    const a = cell(i, j) * (1 - u) + cell(i + 1, j) * u, b = cell(i, j + 1) * (1 - u) + cell(i + 1, j + 1) * u;
+    data[y * W + x] = 255 * (a * (1 - v) + b * v);
+  }
+  const t = new THREE.DataTexture(data, W, W, THREE.RedFormat);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.magFilter = THREE.LinearFilter;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.generateMipmaps = true;
+  t.anisotropy = 4;
+  t.needsUpdate = true;
+  return t;
+}
 
 /** Objects left out of the ice reflection (crowd, glass): costly, and too blurred to miss. */
 export const notReflected = new Set<THREE.Object3D>();
@@ -23,14 +42,17 @@ const VERTEX = `
 const FRAGMENT = `
   varying vec2 vIce; varying vec3 vIceWorld; varying vec4 vMirror;
   uniform sampler2D uWear, uMirror; uniform float uMirrorOn; uniform vec3 uRed, uBlue, uCrease;
-  ${NOISE_GLSL}
+  uniform sampler2D uNoise;
+  float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+  // Smooth noise 0..1 with features one unit across, read from a tile: far cheaper than computing it, and it fades out with distance.
+  float soft(vec2 p, float seed) { return texture2D(uNoise, p / 64.0 + vec2(seed * 0.37, seed * 0.73)).r; }
   // Exact box-filtered line: stays smooth when thinner than a pixel. a = signed distance to the line's centre, h = half width.
   float line(float a, float h) { float w = max(fwidth(a) * 1.2, 1e-4); return clamp((a + h) / w + 0.5, 0.0, 1.0) - clamp((a - h) / w + 0.5, 0.0, 1.0); }
   float fill(float d) { return clamp(0.5 - d / max(fwidth(d) * 1.2, 1e-4), 0.0, 1.0); }
   float streaks(vec2 p, float a, float seed) {
     vec2 q = mat2(cos(a), sin(a), -sin(a), cos(a)) * p;
     q.y += 0.35 * sin(q.x * 0.13 + seed);
-    return smoothstep(0.80, 0.97, noise3(vec3(q.x * 0.22, q.y * 9.0, seed)));
+    return smoothstep(0.80, 0.97, soft(vec2(q.x * 0.22, q.y * 9.0), seed));
   }
   vec3 iceNormal; float iceRough, iceSnow;
   void iceSurface(inout vec3 albedo) {
@@ -49,7 +71,7 @@ const FRAGMENT = `
     float blue = line(B.x - ${RINK.blueLineX.toFixed(1)}, 0.5) + line(length(Q) - 14.915, 0.085) + line(length(Q) - 11.0, 0.4) + fill(length(Q) - 0.5);
 
     vec2 wear = texture2D(uWear, P / vec2(${(2 * RINK.halfLength).toFixed(1)}, ${(2 * RINK.halfWidth).toFixed(1)}) + 0.5).rg;
-    float broad = noise3(vec3(P * 0.09, 1.0)) * 0.6 + noise3(vec3(P * 0.31, 5.0)) * 0.4;
+    float broad = soft(P * 0.09, 1.0) * 0.6 + soft(P * 0.31, 5.0) * 0.4;
     // Fine blade scratches, faded out before they can shimmer.
     float near = 1.0 - smoothstep(0.05, 0.22, px);
     float fine = near > 0.0 ? near * (streaks(P, 0.35, 1.0) + streaks(P, 1.9, 7.0) + streaks(P, 2.7, 13.0)) * (0.35 + 0.65 * broad) : 0.0;
@@ -57,7 +79,7 @@ const FRAGMENT = `
     // Snow pushed against the boards.
     vec2 q = A - vec2(${(RINK.halfLength - RINK.cornerRadius).toFixed(1)}, ${(RINK.halfWidth - RINK.cornerRadius).toFixed(1)});
     float edge = ${RINK.cornerRadius.toFixed(1)} - length(max(q, 0.0)) - min(max(q.x, q.y), 0.0);
-    float drift = noise3(vec3(P * 1.7, 3.0)) * 0.6 + noise3(vec3(P * 6.0, 9.0)) * 0.4 * near + 0.2 * (1.0 - near);
+    float drift = soft(P * 1.7, 3.0) * 0.6 + soft(P * 6.0, 9.0) * 0.4 * near + 0.2 * (1.0 - near);
     iceSnow = clamp(wear.g + smoothstep(1.0, 0.05, edge + drift * 0.8) * 0.75, 0.0, 1.0);
 
     albedo *= 0.95 + 0.09 * broad;
@@ -70,9 +92,9 @@ const FRAGMENT = `
 
     iceRough = clamp(0.10 + 0.07 * broad + 0.34 * scratch + 0.6 * iceSnow, 0.06, 0.95);
     vec2 e = vec2(0.6, 0.0);
-    float h0 = noise3(vec3(P * 0.8, 2.0));
-    vec2 slope = vec2(noise3(vec3((P + e.xy) * 0.8, 2.0)) - h0, noise3(vec3((P + e.yx) * 0.8, 2.0)) - h0) * 0.012;
-    slope += (vec2(hash3(floor(vec3(P * 40.0, 1.0))), hash3(floor(vec3(P * 40.0, 2.0)))) - 0.5) * 0.10 * near * (scratch + iceSnow);
+    float h0 = soft(P * 0.8, 2.0);
+    vec2 slope = vec2(soft((P + e.xy) * 0.8, 2.0) - h0, soft((P + e.yx) * 0.8, 2.0) - h0) * 0.012;
+    slope += (vec2(hash(floor(P * 40.0)), hash(floor(P * 40.0) + 7.0)) - 0.5) * 0.10 * near * (scratch + iceSnow);
     iceNormal = normalize(vec3(-slope.x, 1.0, slope.y));
   }
 `;
@@ -117,8 +139,9 @@ export function Ice({ quality, wearScale = 1 }: { quality: 'medium' | 'high'; we
       texture.generateMipmaps = true;
       texture.minFilter = THREE.LinearMipmapLinearFilter;
     }
+    const noise = noiseTile();
     const uniforms = {
-      uWear: { value: wear }, uMirror: { value: texture }, uMirrorOn: { value: 0 },
+      uNoise: { value: noise }, uWear: { value: wear }, uMirror: { value: texture }, uMirrorOn: { value: 0 },
       uMirrorMatrix: { value: mirror ? (mirror.material as THREE.ShaderMaterial).uniforms.textureMatrix!.value : new THREE.Matrix4() },
       uRed: { value: new THREE.Color(L.red) }, uBlue: { value: new THREE.Color(L.blue) }, uCrease: { value: new THREE.Color(L.crease) },
     };
@@ -137,7 +160,7 @@ export function Ice({ quality, wearScale = 1 }: { quality: 'medium' | 'high'; we
             float facing = clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0);
             float fresnel = (0.05 + 0.85 * pow(1.0 - facing, 3.6)) * (1.0 - 0.8 * iceSnow);
             vec2 uv = vMirror.xy / vMirror.w + iceNormal.xz * 0.35;
-            float lod = 0.7 + 4.6 * iceRough;
+            float lod = 1.2 + 4.6 * iceRough;
             vec2 spread = vec2(0.004, 0.016) * (0.6 + 3.0 * iceRough);
             vec3 image = textureLod(uMirror, uv, lod).rgb * 0.4;
             image += (textureLod(uMirror, uv + spread * vec2(0.7, 1.0), lod).rgb + textureLod(uMirror, uv - spread * vec2(-0.7, 1.0), lod).rgb) * 0.2;
@@ -157,12 +180,13 @@ export function Ice({ quality, wearScale = 1 }: { quality: 'medium' | 'high'; we
     // Last skater and goalie positions, for blade marks.
     const prevPos = new Float32Array((MAX_SKATERS + 2) * 2);
     prevPos.fill(1e9);
-    return { geometry, wear, material, mirror, uniforms, mesh, ctx: c, k, hl, hw, prevPos, frame: 0 };
+    return { geometry, wear, noise, material, mirror, uniforms, mesh, ctx: c, k, hl, hw, prevPos, frame: 0 };
   }, [quality, L, wearScale]);
 
   useEffect(() => () => {
     parts.geometry.dispose();
     parts.wear.dispose();
+    parts.noise.dispose();
     parts.material.dispose();
     parts.mirror?.dispose();
   }, [parts]);

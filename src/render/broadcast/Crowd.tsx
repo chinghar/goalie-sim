@@ -7,12 +7,13 @@ import { useStore } from '../../ui/store';
 import { toThree } from '../coords';
 import { FEEDBACK, prefersReducedMotion } from '../feedbackConfig';
 import { feedbackState } from '../feedbackState';
-import { box, lathe, merge } from '../gear';
+import { box, merge } from '../gear';
 import { LOOK } from '../look';
+import { notReflected } from './Ice';
+import { SHOULDER_Y, spectator } from './people';
 import { SEAT_STRIDE, seatLayout } from './seats';
 
 const C = LOOK.crowd;
-const HEAD_Y = 2.25; // vertices at or above this height are the head (torso top is 2.2) (kept skin-coloured)
 
 export interface CrowdKits {
   homeBase: string;
@@ -33,7 +34,7 @@ export type TeamColorsInput = {
 export function resolveCrowdKits(teamColors: TeamColorsInput): CrowdKits {
   if (!teamColors) {
     return {
-      homeBase: LOOK.figure.defend,
+      homeBase: C.home,
       homeTrim: '#38bdf8',
       awayBase: LOOK.figure.attack,
       awayTrim: '#e5a93b',
@@ -58,32 +59,37 @@ export function isHomeFan(index: number, section: number, tier: number): boolean
   return fanRoll >= awayChance;
 }
 
-/** Contoured seated spectator silhouette: tapered jacket torso, rounded shoulders, arms, neck, head & hair/cap (~110 tris). */
-function figureGeometry() {
-  const head = new THREE.SphereGeometry(0.35, 8, 6);
-  head.translate(0.02, 2.6, 0);
-  const hair = new THREE.SphereGeometry(0.365, 8, 4, 0, Math.PI * 2, 0, Math.PI * 0.56);
-  hair.translate(0, 2.67, 0);
-  return merge([
-    lathe([[0.46, 0.3], [0.54, 1.05], [0.58, 1.85], [0.42, 2.15], [0.18, 2.22]], -0.04, 0, 0, '#ffffff', 0.68, 1.08, 10),
-    box(0.42, 1.02, 0.22, 0.06, 1.18, -0.64, '#ffffff', 0.08),
-    box(0.42, 1.02, 0.22, 0.06, 1.18, 0.64, '#ffffff', 0.08),
-    { g: head, color: C.skin },
-    { g: hair, color: '#27201b' },
-  ]);
-}
-
 /** Deterministic hash in 0..1 for assigning cheering pockets and individual fan cadence. */
 function hash01(n: number): number {
   const s = Math.sin(n * 127.1 + 311.7) * 43758.5453;
   return s - Math.floor(s);
 }
 
+/** Arena light falls off up the bowl, so the play stays the brightest thing in view. Shared by people, seats and stands. `k`: arena level. */
+export const bowlGlsl = (k: number) => `
+  float bowlLight(float y) { return ${k.toFixed(2)} * mix(${C.lightLow.toFixed(2)}, ${C.lightHigh.toFixed(2)}, smoothstep(2.0, 27.0, y)); }
+`;
+
+/** Very dark team colours (navy, black) would vanish in the dim stands: lift them, keeping the hue. */
+const vivid = (c: THREE.Color) => {
+  const top = Math.max(c.r, c.g, c.b);
+  return top < 0.22 ? c.multiplyScalar(0.22 / Math.max(top, 0.02)) : c;
+};
+const SKINS = ['#e3b79a', '#d3a07e', '#b57f5c', '#8a5a3c', '#5b3a28'].map((c) => new THREE.Color(c));
+const HAIRS = ['#15110f', '#2a1c14', '#4a3020', '#7a5836', '#a8895a', '#8b8b8d'].map((c) => new THREE.Color(c));
+const SECTORS = 20; // around the bowl, each split into lower and upper rows: small enough to skip those off screen
+
+const VERTEX = `
+  attribute vec2 aPart; attribute vec4 aCheer; attribute vec3 aTrim; attribute vec3 aSkin; attribute vec3 aHair; attribute vec2 aLook;
+  uniform float uTime, uFlash, uGoalAge, uCheer, uEnergy, uOtWin, uCheerTeam;
+  varying vec3 vBody; varying vec3 vTrim; varying vec3 vShade; varying vec2 vPart;
+`;
+
 /**
- * One draw call of spectators: per-instance shirt colour, idle sway, and sectioned
- * goal-celebration cheering (fans in active pockets stand, jump, and ripple in a wave).
+ * Spectators in sectors: each is one draw call, skipped when off screen, with a finer mesh when near. Per person: build,
+ * pose, skin, hair or hat, jersey design; idle sway, and sectioned goal cheering (stand, jump, arms up, in a wave).
  */
-export function Crowd({ count }: { count: number }) {
+export function Crowd({ count, fill, nearFt, light }: { count: number; fill: number; nearFt: readonly [number, number]; light: number }) {
   const teamColors = useStore((s) => s.teamColors);
   const uTime = useMemo(() => ({ value: 0 }), []);
   const uFlash = useMemo(() => ({ value: 0 }), []);
@@ -93,123 +99,161 @@ export function Crowd({ count }: { count: number }) {
   const uOtWin = useMemo(() => ({ value: 0 }), []);
   const uCheerTeam = useMemo(() => ({ value: -1 }), []); // 1 = home goal, 0 = away goal, -1 = none
 
-  const { mesh, geo, mat, fanIsHome } = useMemo(() => {
-    const geo = figureGeometry();
+  const crowd = useMemo(() => {
+    const shapes = [spectator(0.17), spectator(0.28), spectator(0.44)];
     const seats = seatLayout(count);
-    // Per-instance cheer metadata: x = cheer strength (0.12 seated stir .. 1.0 erupting section), y = wave delay (s), z = fan phase.
-    const cheerAttr = new Float32Array(count * 3);
-    // Per-instance allegiance: 1.0 = home fan (~90%), 0.0 = away fan (~10%).
-    const teamAttr = new Float32Array(count);
-    const fanIsHome = new Uint8Array(count);
-    const p = new THREE.Vector3();
-    for (let i = 0; i < count; i++) {
-      const o = i * SEAT_STRIDE;
-      toThree(seats[o], seats[o + 1], seats[o + 2], p);
-      // Divide the bowl into ~18 angular sections + upper/lower tiers so distinct sections erupt on a goal.
-      const ang = Math.atan2(p.z, p.x);
-      const sec = Math.floor(((ang + Math.PI) / (Math.PI * 2)) * 18);
-      const tier = p.y > 12 ? 1 : 0;
-      const secScore = hash01(sec * 13 + tier * 37 + 5);
-      const fanNoise = hash01(i * 1.37 + 19);
-      const home = isHomeFan(i, sec, tier);
-      fanIsHome[i] = home ? 1 : 0;
-      teamAttr[i] = home ? 1 : 0;
-      // Active pockets erupt strongly when their own team scores; away fans always stand strongly on away goals.
-      const active = !home
-        ? (0.78 + fanNoise * 0.22)
-        : secScore > 0.36
-          ? (fanNoise > 0.12 ? 0.74 + fanNoise * 0.26 : 0.25)
-          : (fanNoise > 0.78 ? 0.82 : 0.22);
-      // Wave ripples outward from the playable net (x = +goalLineX) across the bowl over ~0.45s.
-      const distNorm = Math.min(1, Math.max(0, (RINK.goalLineX - p.x) / (RINK.halfLength * 2)));
-      const waveDelay = distNorm * 0.42 + fanNoise * 0.08;
-      cheerAttr[i * 3] = active;
-      cheerAttr[i * 3 + 1] = waveDelay;
-      cheerAttr[i * 3 + 2] = fanNoise * Math.PI * 2;
-    }
-    geo.setAttribute('aCheer', new THREE.InstancedBufferAttribute(cheerAttr, 3));
-    geo.setAttribute('aTeam', new THREE.InstancedBufferAttribute(teamAttr, 1));
-
-    // Keep material shade near full brightness (0.92) so deep NHL primary colors (royal blue, teal, navy) stay vivid instead of turning grey.
-    const mat = new THREE.MeshLambertMaterial({ vertexColors: true, color: new THREE.Color(0.92, 0.92, 0.92) });
+    const mat = new THREE.MeshLambertMaterial();
     mat.onBeforeCompile = (sh) => {
-      sh.uniforms.uTime = uTime;
-      sh.uniforms.uFlash = uFlash;
-      sh.uniforms.uGoalAge = uGoalAge;
-      sh.uniforms.uCheer = uCheer;
-      sh.uniforms.uEnergy = uEnergy;
-      sh.uniforms.uOtWin = uOtWin;
-      sh.uniforms.uCheerTeam = uCheerTeam;
-      sh.vertexShader = 'attribute vec3 aCheer;\nattribute float aTeam;\nuniform float uTime;\nuniform float uFlash;\nuniform float uGoalAge;\nuniform float uCheer;\nuniform float uEnergy;\nuniform float uOtWin;\nuniform float uCheerTeam;\n' + sh.vertexShader
-        .replace('#include <color_vertex>', `#include <color_vertex>
-          vColor.rgb = mix(vColor.rgb, color.rgb, step(${HEAD_Y.toFixed(2)}, position.y));
-          float crowdTeamLit = uCheerTeam < -0.5 ? 0.0 : (uCheerTeam > 0.5 ? aTeam : (1.0 - aTeam));
-          float crowdColorMag = mix(aCheer.x, 1.0, uOtWin) * crowdTeamLit;
-          float wLit = uCheer * crowdColorMag * smoothstep(0.0, 0.25, max(0.0, uGoalAge - aCheer.y));
-          vColor.rgb += vec3(0.42, 0.14, 0.14) * (uFlash * crowdTeamLit) + vec3(0.32, 0.22, 0.14) * wLit;`)
+      Object.assign(sh.uniforms, { uTime, uFlash, uGoalAge, uCheer, uEnergy, uOtWin, uCheerTeam });
+      sh.vertexShader = VERTEX + bowlGlsl(light) + sh.vertexShader
+        .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
+          float ph = aCheer.z;
+          float crowdTeam = uCheerTeam < -0.5 ? 0.0 : (uCheerTeam > 0.5 ? aCheer.w : (1.0 - aCheer.w));
+          float crowdMag = mix(aCheer.x, 1.0, uOtWin) * crowdTeam;
+          float wave = uCheer * crowdMag * smoothstep(0.0, 0.28, max(0.0, uGoalAge - aCheer.y));
+          // Arms turn about the shoulder: resting in the lap, or up in the air for a goal.
+          float isArm = aPart.x > 0.5 && aPart.x < 1.5 || (aPart.x > 1.5 && aPart.x < 2.5 && position.y < 2.4) ? 1.0 : 0.0;
+          float up = isArm * (aLook.y * (1.0 - wave) + wave * (1.95 + 0.35 * sin(uGoalAge * 11.0 + ph)));
+          float cu = cos(up), su = sin(up);
+          objectNormal.xy = mat2(cu, su, -su, cu) * objectNormal.xy;`)
         .replace('#include <begin_vertex>', `#include <begin_vertex>
-          float ph = instanceMatrix[3].x * 0.7 + instanceMatrix[3].z * 1.3 + aCheer.z;
-          float crowdTeamWave = uCheerTeam < -0.5 ? 0.0 : (uCheerTeam > 0.5 ? aTeam : (1.0 - aTeam));
-          float crowdWaveMag = mix(aCheer.x, 1.0, uOtWin) * crowdTeamWave;
-          float wave = uCheer * crowdWaveMag * smoothstep(0.0, 0.28, max(0.0, uGoalAge - aCheer.y));
-          // Anticipatory stand-up in active home pockets when scoring pressure peaks (uEnergy > 0.62).
-          float suspenseLift = smoothstep(0.62, 0.98, uEnergy) * aCheer.x * 0.28;
-          float standLift = wave * (0.52 + uOtWin * 0.16) + suspenseLift;
-          float jump = wave * abs(sin(uGoalAge * 10.5 + ph * 1.7)) * (0.58 + uOtWin * 0.22);
-          float pump = wave * sin(uGoalAge * 13.0 + ph) * 0.15 * position.y;
-          float swaySpeed = 1.5 + uEnergy * 1.4;
-          float leanAmp = 0.06 + uEnergy * 0.05;
-          transformed.z += sin(uTime * swaySpeed + ph) * leanAmp * position.y + pump;
-          transformed.y += sin(uTime * (2.3 + uEnergy * 1.6) + ph * 2.0) * (0.04 + uEnergy * 0.05) + standLift + jump + uFlash * crowdTeamWave * 0.2;`);
+          transformed.y -= ${SHOULDER_Y.toFixed(2)} * isArm;
+          transformed.xy = mat2(cu, su, -su, cu) * transformed.xy;
+          transformed.y += ${SHOULDER_Y.toFixed(2)} * isArm;
+          // Heads get up a little when scoring pressure peaks (uEnergy > 0.62).
+          float standLift = wave * (0.8 + uOtWin * 0.2) + smoothstep(0.62, 0.98, uEnergy) * aCheer.x * 0.28;
+          float jump = wave * abs(sin(uGoalAge * 10.5 + ph * 1.7)) * (0.5 + uOtWin * 0.22);
+          float lean = max(0.0, transformed.y - 1.3);
+          transformed.z += sin(uTime * (0.9 + uEnergy * 1.4) + ph) * (0.03 + uEnergy * 0.05) * lean + wave * sin(uGoalAge * 13.0 + ph) * 0.1 * lean;
+          transformed.x += sin(uTime * 0.6 + ph * 3.0) * 0.03 * lean + sin(ph * 5.0) * 0.08 * lean;
+          transformed.y += standLift + jump + uFlash * crowdTeam * 0.2;
+          vBody = position; vTrim = aTrim; vPart = vec2(aPart.x, aLook.x);
+          float seatY = instanceMatrix[3].y;
+          // Bodies shade each other: darker towards the feet and in creases.
+          vShade = vec3(bowlLight(seatY) * mix(0.45, 1.0, aPart.y) * mix(0.35, 1.0, smoothstep(0.8, 2.7, position.y)));
+          vShade *= 1.0 + vec3(0.85, 0.45, 0.35) * uFlash * crowdTeam + vec3(0.40, 0.30, 0.2) * wave;`)
+        .replace('#include <color_vertex>', `
+          vec3 base = instanceColor;
+          vColor = vec4(aPart.x < 1.5 ? base : aPart.x < 2.5 ? aSkin : aPart.x < 3.5 ? aHair : vec3(0.018, 0.022, 0.034), 1.0);`);
+      sh.fragmentShader = `varying vec3 vBody; varying vec3 vTrim; varying vec3 vShade; varying vec2 vPart;\n${sh.fragmentShader}`
+        .replace('#include <color_fragment>', `#include <color_fragment>
+          // Jersey designs: hem and sleeve stripes, a yoke, or plain with a scarf. Blended out where they would flicker.
+          float w = fwidth(vBody.y) + 0.015, keep = 1.0 - smoothstep(0.12, 0.3, w), y = vBody.y;
+          float torso = 1.0 - step(0.5, vPart.x), arm = step(0.5, vPart.x) * (1.0 - step(1.5, vPart.x));
+          #define BAND(a, b) (smoothstep(a - w, a + w, y) - smoothstep(b - w, b + w, y))
+          float mark = vPart.y < 0.45 ? torso * BAND(1.55, 1.78) + arm * BAND(2.15, 2.38)
+            : vPart.y < 0.7 ? torso * smoothstep(2.62 - w, 2.62 + w, y) + arm * smoothstep(2.6 - w, 2.6 + w, y)
+            : vPart.y < 0.85 ? torso * (BAND(2.82, 3.1) + (1.0 - smoothstep(0.08, 0.1 + w, abs(vBody.z - 0.12))) * step(0.0, vBody.x)) : 0.0;
+          diffuseColor.rgb = mix(diffuseColor.rgb, vTrim, clamp(mark, 0.0, 1.0) * mix(0.25, 1.0, keep));
+          // Eyes, brows and mouth, close up only.
+          float face = step(1.5, vPart.x) * (1.0 - step(2.5, vPart.x)) * step(0.16, vBody.x) * step(3.0, y) * keep;
+          float side = abs(vBody.z);
+          float eye = smoothstep(1.0 + w * 9.0, 1.0 - w * 9.0, length(vec2((side - 0.11) / 0.045, (y - 3.56) / 0.028)));
+          float brow = smoothstep(1.0 + w * 9.0, 1.0 - w * 9.0, length(vec2((side - 0.11) / 0.075, (y - 3.635) / 0.018)));
+          float mouth = smoothstep(1.0 + w * 9.0, 1.0 - w * 9.0, length(vec2(side / 0.085, (y - 3.34) / 0.018)));
+          diffuseColor.rgb *= 1.0 - face * clamp(0.85 * eye + 0.55 * brow + 0.5 * mouth, 0.0, 0.9);
+          diffuseColor.rgb *= vShade;`);
     };
+    mat.customProgramCacheKey = () => `crowd${light}`;
 
-    const mesh = new THREE.InstancedMesh(geo, mat, count);
-    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), sc = new THREE.Vector3();
+    // Who sits where: first the seats taken (busier low down when the building is not full), then sectors.
+    const groups: number[][] = Array.from({ length: SECTORS * 2 }, () => []);
+    const at = new THREE.Vector3();
     for (let i = 0; i < count; i++) {
       const o = i * SEAT_STRIDE;
-      toThree(seats[o], seats[o + 1], seats[o + 2], p);
-      // Procedural per-spectator body variation (height, shoulder breadth, slight seated yaw offset).
-      const hVar = 0.88 + hash01(i * 3.1 + 7) * 0.24;
-      const wVar = 0.90 + hash01(i * 5.7 + 13) * 0.20;
-      const yawJitter = (hash01(i * 2.3 + 3) - 0.5) * 0.24;
-      sc.set(wVar, hVar, wVar);
-      m.compose(p, q.setFromAxisAngle(up, seats[o + 3] + yawJitter), sc);
-      mesh.setMatrixAt(i, m);
+      toThree(seats[o]!, seats[o + 1]!, seats[o + 2]!, at);
+      if (hash01(i * 2.71 + 3) > (fill < 1 ? fill * (1.3 - at.y / 42) : C.packed)) continue;
+      const sec = Math.min(SECTORS - 1, Math.floor(((Math.atan2(at.z, at.x) + Math.PI) / (Math.PI * 2)) * SECTORS));
+      groups[sec * 2 + (at.y > 10 ? 1 : 0)]!.push(i);
     }
-    mesh.frustumCulled = false;
-    return { mesh, geo, mat, fanIsHome };
-  }, [count, uTime, uFlash, uGoalAge, uCheer, uEnergy, uOtWin, uCheerTeam]);
+    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), upAxis = new THREE.Vector3(0, 1, 0), sc = new THREE.Vector3();
+    const sectors = groups.filter((g) => g.length).map((ids) => {
+      const n = ids.length;
+      const cheer = new Float32Array(n * 4), skin = new Float32Array(n * 3), hair = new Float32Array(n * 3), look = new Float32Array(n * 2);
+      const trim = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3);
+      const hairAttr = new THREE.InstancedBufferAttribute(hair, 3);
+      const shared: Record<string, THREE.InstancedBufferAttribute> = {
+        aCheer: new THREE.InstancedBufferAttribute(cheer, 4), aSkin: new THREE.InstancedBufferAttribute(skin, 3), aHair: hairAttr,
+        aLook: new THREE.InstancedBufferAttribute(look, 2), aTrim: trim,
+      };
+      const geos = shapes.map((base) => {
+        const g = new THREE.BufferGeometry();
+        g.setIndex(base.index);
+        for (const [k, v] of Object.entries(base.attributes)) g.setAttribute(k, v);
+        for (const [k, v] of Object.entries(shared)) g.setAttribute(k, v);
+        return g;
+      });
+      const mesh = new THREE.InstancedMesh(geos[2]!, mat, n);
+      ids.forEach((i, j) => {
+        const o = i * SEAT_STRIDE;
+        toThree(seats[o]!, seats[o + 1]!, seats[o + 2]!, at);
+        // ~18 sections in two tiers erupt separately on a goal; away fans always stand for theirs.
+        const sec = Math.floor(((Math.atan2(at.z, at.x) + Math.PI) / (Math.PI * 2)) * 18), tier = at.y > 12 ? 1 : 0;
+        const noise = hash01(i * 1.37 + 19), home = isHomeFan(i, sec, tier);
+        cheer[j * 4] = !home ? 0.78 + noise * 0.22
+          : hash01(sec * 13 + tier * 37 + 5) > 0.36 ? (noise > 0.12 ? 0.74 + noise * 0.26 : 0.25) : (noise > 0.78 ? 0.82 : 0.22);
+        // The wave runs outward from the player's net over about 0.45 s.
+        cheer[j * 4 + 1] = Math.min(1, Math.max(0, (RINK.goalLineX - at.x) / (RINK.halfLength * 2))) * 0.42 + noise * 0.08;
+        cheer[j * 4 + 2] = noise * Math.PI * 2;
+        cheer[j * 4 + 3] = home ? 1 : 0;
+        SKINS[Math.floor(hash01(i * 6.1 + 2) ** 1.5 * SKINS.length)]!.toArray(skin, j * 3);
+        HAIRS[Math.floor(hash01(i * 8.3 + 4) * HAIRS.length)]!.toArray(hair, j * 3);
+        look[j * 2] = hash01(i * 3.7 + 31);
+        const pose = hash01(i * 5.3 + 41);
+        look[j * 2 + 1] = pose > 0.93 ? 1.1 + pose * 0.4 : pose * 0.35; // a few hold a drink or a phone up
+        const child = hash01(i * 7.7 + 9) > 0.93 ? 0.8 : 1, wide = 0.9 + hash01(i * 5.7 + 13) * 0.2;
+        sc.set(wide, child * (0.93 + hash01(i * 3.1 + 7) * 0.13), wide);
+        m.compose(at, q.setFromAxisAngle(upAxis, seats[o + 3]! + (hash01(i * 2.3 + 3) - 0.5) * 0.7), sc);
+        mesh.setMatrixAt(j, m);
+      });
+      mesh.computeBoundingSphere();
+      mesh.boundingSphere!.radius += 2; // room to stand and jump
+      return { mesh, geos, ids, cheer, trim, hairAttr, hairs: hair.slice() };
+    });
+    const group = new THREE.Group();
+    group.add(...sectors.map((x) => x.mesh));
+    return { group, sectors, mat, shapes };
+  }, [count, fill, light, uTime, uFlash, uGoalAge, uCheer, uEnergy, uOtWin, uCheerTeam]);
 
-  // Paint ~90% home primary jerseys and ~10% away primary jerseys (no greyed-out whites), updating live on team change.
+  // About 90% home and 10% away colours, always vivid, updating live on team change. Some wear the trim colour or a team hat.
   useEffect(() => {
     const kits = resolveCrowdKits(teamColors);
-    const homeBase = new THREE.Color(kits.homeBase);
-    const homeTrim = new THREE.Color(kits.homeTrim);
-    const homeTrimIsWhite = (homeTrim.r + homeTrim.g + homeTrim.b) > 2.3;
-    const awayBase = new THREE.Color(kits.awayBase);
-    const awayTrim = new THREE.Color(kits.awayTrim);
-    const awayTrimIsWhite = (awayTrim.r + awayTrim.g + awayTrim.b) > 2.3;
-    const col = new THREE.Color();
-
-    for (let i = 0; i < count; i++) {
-      const r = hash01(i * 4.17 + 53);
-      const jitter = (hash01(i * 9.13 + 17) - 0.5) * 0.08; // subtle +/-4% natural fabric lightness variance
-      if (fanIsHome[i] === 1) {
-        if (r < 0.82 || homeTrimIsWhite) col.copy(homeBase);
-        else col.copy(homeTrim);
-      } else {
-        if (r < 0.85 || awayTrimIsWhite) col.copy(awayBase);
-        else col.copy(awayTrim);
-      }
-      col.offsetHSL(0, 0.04, jitter);
-      mesh.setColorAt(i, col);
+    const set = [kits.awayBase, kits.awayTrim, kits.homeBase, kits.homeTrim].map((c) => vivid(new THREE.Color(c)));
+    const pale = (c: THREE.Color) => c.r + c.g + c.b > 2.3;
+    const white = new THREE.Color('#dfe5ec'), col = new THREE.Color(), hat = new THREE.Color();
+    for (const { mesh, ids, cheer, trim, hairAttr, hairs } of crowd.sectors) {
+      ids.forEach((i, j) => {
+        const k = cheer[j * 4 + 3]! * 2, base = set[k]!, second = set[k + 1]!;
+        const r = hash01(i * 4.17 + 53), swap = r > 0.86 && !pale(second);
+        col.copy(swap ? second : base).multiplyScalar(0.72 + hash01(i * 9.13 + 17) * 0.4);
+        mesh.setColorAt(j, col);
+        const t = r < 0.45 ? white : swap ? base : second;
+        trim.setXYZ(j, t.r, t.g, t.b);
+        if (hash01(i * 11.9 + 6) > 0.66) { hat.copy(r < 0.6 ? base : second).multiplyScalar(0.8); hairAttr.setXYZ(j, hat.r, hat.g, hat.b); }
+        else hairAttr.setXYZ(j, hairs[j * 3]!, hairs[j * 3 + 1]!, hairs[j * 3 + 2]!);
+      });
+      mesh.instanceColor!.needsUpdate = true;
+      trim.needsUpdate = true;
+      hairAttr.needsUpdate = true;
     }
-    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-  }, [mesh, fanIsHome, count, teamColors]);
+  }, [crowd, teamColors]);
 
-  useEffect(() => () => { mesh.dispose(); geo.dispose(); mat.dispose(); }, [mesh, geo, mat]);
+  useEffect(() => {
+    notReflected.add(crowd.group);
+    return () => {
+      notReflected.delete(crowd.group);
+      for (const { mesh, geos } of crowd.sectors) { mesh.dispose(); for (const g of geos) g.dispose(); }
+      for (const g of crowd.shapes) g.dispose();
+      crowd.mat.dispose();
+    };
+  }, [crowd]);
 
   useFrame((s) => {
+    for (const { mesh, geos } of crowd.sectors) {
+      const b = mesh.boundingSphere!;
+      const d = s.camera.position.distanceTo(b.center) - b.radius;
+      mesh.geometry = geos[d < nearFt[0] ? 0 : d < nearFt[1] ? 1 : 2]!;
+    }
     uTime.value = s.clock.elapsedTime;
     const reduced = prefersReducedMotion();
     uEnergy.value = reduced || session.paused ? 0 : session.crowdEnergy;
@@ -242,5 +286,32 @@ export function Crowd({ count }: { count: number }) {
     }
   });
 
+  return <primitive object={crowd.group} />;
+}
+
+/** Folding seats under everyone (and on show when the building is empty). One draw call. */
+export function Seats({ count, colors, light }: { count: number; colors: readonly [string, string]; light: number }) {
+  const { mesh, geo, mat } = useMemo(() => {
+    const geo = merge([box(0.16, 1.5, 1.42, -0.55, 2.05, 0, '#ffffff'), box(1.15, 0.2, 1.36, 0.05, 1.06, 0, '#c9c9c9'), box(0.9, 0.9, 0.1, -0.1, 0.5, 0.6, '#3a3d42')]);
+    const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
+    mat.onBeforeCompile = (sh) => {
+      sh.vertexShader = bowlGlsl(light) + sh.vertexShader.replace('#include <color_vertex>', '#include <color_vertex>\n vColor.rgb *= bowlLight(instanceMatrix[3].y) * mix(0.3, 1.0, smoothstep(0.6, 2.4, position.y));');
+    };
+    mat.customProgramCacheKey = () => `seats${light}`;
+    const seats = seatLayout(count), mesh = new THREE.InstancedMesh(geo, mat, count);
+    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), at = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1);
+    const pair = colors.map((c) => new THREE.Color(c)), row = LOOK.stands.rows;
+    for (let i = 0; i < count; i++) {
+      const o = i * SEAT_STRIDE;
+      toThree(seats[o]!, seats[o + 1]!, seats[o + 2]!, at);
+      mesh.setMatrixAt(i, m.compose(at, q.setFromAxisAngle(up, seats[o + 3]!), one));
+      mesh.setColorAt(i, pair[(i % row) % 2]!);
+    }
+    return { mesh, geo, mat };
+  }, [count, colors, light]);
+  useEffect(() => {
+    notReflected.add(mesh);
+    return () => { notReflected.delete(mesh); mesh.dispose(); geo.dispose(); mat.dispose(); };
+  }, [mesh, geo, mat]);
   return <primitive object={mesh} />;
 }
