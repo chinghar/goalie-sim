@@ -26,3 +26,15 @@ test('only the newest 3 are kept, newest last', () => {
   expect(recentCaptions(100, out)).toBe(3);
   expect(out.slice(0, 3)).toEqual(['[pads]', '[post]', '[net]']);
 });
+
+test('a burst of sounds does not push out a fresh callout', () => {
+  const out: string[] = [];
+  pushCaption('Screen!', 0);
+  for (const k of ['skate', 'stick', 'skate', 'puck'] as const) pushCaption(CAPTION[k], 20);
+  expect(recentCaptions(100, out)).toBe(3);
+  expect(out.slice(0, 3)).toEqual(['Screen!', '[skates]', '[pads]']);
+  // Once it has expired, it gives up its place.
+  pushCaption(CAPTION.net, 1210);
+  expect(recentCaptions(1210, out)).toBe(3);
+  expect(out.slice(0, 3)).toEqual(['[skates]', '[pads]', '[net]']);
+});
