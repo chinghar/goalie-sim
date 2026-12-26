@@ -392,7 +392,7 @@ export function gearShapes(c: GearColors, who: 'near' | 'far' = 'near'): GearSha
   const parts = {} as Record<PartName, THREE.BufferGeometry>;
   for (const n of Object.keys(BUILDERS) as PartName[]) parts[n] = n === 'padL' || n === 'padR' ? upright : build(BUILDERS[n](c));
   const links = {
-    upperArm: merge(sleeve(c.jersey, c.accent, 0.27, 0.215, false)), forearm: merge(sleeve(c.jersey, c.accent, 0.215, 0.155, true)),
+    upperArm: merge(sleeve(c.jersey, c.accent, 0.33, 0.28, false)), forearm: merge(sleeve(c.jersey, c.accent, 0.28, 0.22, true)),
     thigh: merge(pantsLeg()), shaft: merge(shaft(c)), neck: merge(neck(c)),
   };
   const shapes = { parts, lyingPad: lying, links };

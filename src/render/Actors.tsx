@@ -96,8 +96,8 @@ export function Goalie() {
       links.parts[k + 3] = v[o + 3]; links.parts[k + 4] = v[o + 5]; links.parts[k + 5] = v[o + 4];
     }
     links.place();
-    // First person (live POV & 1-Goalie replay): hide upper arms and neck/collar so nothing clips across the camera lens.
-    links.arms[0]!.visible = links.arms[2]!.visible = !firstPerson;
+    // First person (live POV & 1-Goalie replay): hide arms and neck/collar so no floating peg-sleeves or collar clip the view.
+    for (let i = 0; i < links.arms.length; i++) links.arms[i]!.visible = !firstPerson;
     links.body[2]!.visible = !firstPerson;
   });
   return (

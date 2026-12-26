@@ -19,13 +19,13 @@ export type GoalieLinks = {
   place: () => void;
 };
 
-/** Stretch a mesh modelled down -Y with length `len` so it runs from p to q. */
-function span(m: THREE.Mesh, p: THREE.Vector3, q: THREE.Vector3, len: number): void {
+/** Stretch a mesh modelled down -Y with length `len` so it runs from p to q (with optional max stretch clamp). */
+function span(m: THREE.Mesh, p: THREE.Vector3, q: THREE.Vector3, len: number, maxScale = 2.0): void {
   dir.subVectors(q, p);
   const d = dir.length() || 1e-4;
   m.position.copy(p);
   m.quaternion.setFromUnitVectors(DOWN, dir.divideScalar(d));
-  m.scale.set(1, d / len, 1);
+  m.scale.set(1, Math.min(maxScale, d / len), 1);
 }
 
 export function makeGoalieLinks(shapes: LinkShapes, material: THREE.Material): GoalieLinks {
@@ -39,17 +39,23 @@ export function makeGoalieLinks(shapes: LinkShapes, material: THREE.Material): G
     const t = TORSO * 6;
     for (let k = 0; k < 2; k++) {
       const s = k ? 1 : -1, h = (k ? BLOCKER : GLOVE) * 6;
-      // Shoulder inside the jersey to the wrist at the bottom of the glove or blocker, elbow out and down.
-      a.set(parts[t]! - 0.02, parts[t + 1]! + parts[t + 4]! * 0.46, parts[t + 2]! + s * parts[t + 5]! * 0.76);
-      b.set(parts[h]! - 0.12, parts[h + 1]! - parts[h + 4]! * 0.72, parts[h + 2]!);
+      // Shoulder leans subtly toward reach side; wrist enters cleanly into the back cuff of the glove/blocker.
+      const reachZ = parts[h + 2]! - (parts[t + 2]! + s * parts[t + 5]! * 0.8);
+      const reachY = parts[h + 1]! - (parts[t + 1]! + parts[t + 4]! * 0.44);
+      a.set(
+        parts[t]! + 0.04,
+        parts[t + 1]! + parts[t + 4]! * 0.44 + Math.max(-0.22, Math.min(0.22, reachY * 0.22)),
+        parts[t + 2]! + s * parts[t + 5]! * 0.8 + Math.max(-0.35, Math.min(0.35, reachZ * 0.26)),
+      );
+      b.set(parts[h]! - 0.16, parts[h + 1]! - parts[h + 4]! * 0.22, parts[h + 2]!);
       dir.subVectors(b, a);
       const d = dir.length() || 1e-4;
       dir.divideScalar(d);
-      const L = Math.max(SLEEVE, d * 0.53);
+      const L = Math.max(SLEEVE, Math.min(SLEEVE * 1.22, d * 0.52));
       pole.set(-0.35, -0.75, s * 0.7).addScaledVector(dir, -(-0.35 * dir.x - 0.75 * dir.y + s * 0.7 * dir.z)).normalize();
       mid.addVectors(a, b).multiplyScalar(0.5).addScaledVector(pole, Math.sqrt(Math.max(0, L * L - d * d * 0.25)));
-      span(arms[k * 2]!, a, mid, SLEEVE);
-      span(arms[k * 2 + 1]!, mid, b, SLEEVE);
+      span(arms[k * 2]!, a, mid, SLEEVE, 1.24);
+      span(arms[k * 2 + 1]!, mid, b, SLEEVE, 1.24);
       // Hip to knee. Standing: the knee is behind the top of the pad. Butterfly: at the pad's inner end.
       const p = k * 6, up = parts[p + 4]!, lat = parts[p + 5]!;
       const lie = Math.max(0, Math.min(1, (lat - up) / 0.5 + 0.5));
