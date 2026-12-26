@@ -2,9 +2,10 @@
 // Pure, deterministic 240 Hz fixed-timestep simulation (zero browser APIs, zero per-tick allocations).
 // Both teams have 3 skaters + 1 active goalie on the full 200x85 ft rink; first goal wins immediately.
 import {
-  DEFAULT_CONFIG, DT, GLOVE, MPH_TO_FPS, NET, PART_COUNT, PART_NAMES, PUCK, RINK, TICK_HZ,
+  BLOCKER, DEFAULT_CONFIG, DT, GLOVE, MPH_TO_FPS, NET, PART_COUNT, PART_NAMES, PUCK, RINK, TICK_HZ,
   type Difficulty, type SimConfig,
 } from '../sim/config';
+import { blendSkaterFacing, stepSkaterVelocity } from '../sim/skaterMove';
 import { clamp } from '../sim/math';
 import { createGoalie, goalieEye, updateGoalie, type GoalieState } from '../sim/goalie';
 import { KEY, type InputState } from '../sim/input';
@@ -48,6 +49,7 @@ export interface OtSkater {
   cooldown: number;
   reactUntil: number;
   anim: number;
+  animUntil: number;
 }
 
 export interface OtFarGoalie {
@@ -139,6 +141,8 @@ const wallTmp = new Float64Array(4);
 const passVelTmp = new Float64Array(2);
 const shotVelTmp = new Float64Array(3);
 const nrmTmp = new Float64Array(3);
+const velStepTmp = new Float64Array(2);
+const faceStepTmp = new Float64Array(2);
 const aiGoalieInp: InputState = { keys: 0, aimLat: 0, aimH: 0 };
 
 function dist(ax: number, ay: number, bx: number, by: number): number {
@@ -170,12 +174,12 @@ const attDir = (team: OtTeam): number => (team === 'away' ? 1 : -1);
 const targetGoalX = (team: OtTeam): number => (team === 'away' ? GX : -GX);
 const ownGoalX = (team: OtTeam): number => (team === 'away' ? -GX : GX);
 
-function makeSkater(idx: number, id: string, team: OtTeam, tendency: OtTendency, x: number, y: number, maxSpeed: number): OtSkater {
+function makeSkater(idx: number, id: string, team: OtTeam, tendency: OtTendency, x: number, y: number, maxSpeed: number, speedScale: number): OtSkater {
   const dir = attDir(team);
   return {
-    idx, id, team, tendency, x, y, vx: 0, vy: 0, fc: dir, fs: 0, maxSpeed: maxSpeed * 0.89,
+    idx, id, team, tendency, x, y, vx: 0, vy: 0, fc: dir, fs: 0, maxSpeed: maxSpeed * speedScale,
     role: 'support1', targetX: x, targetY: y, decision: 'faceoff', decisionUntil: 0,
-    cooldown: 0, reactUntil: 0, anim: 0,
+    cooldown: 0, reactUntil: 0, anim: 0, animUntil: 0,
   };
 }
 
@@ -217,13 +221,14 @@ function positionForFaceoff(sim: OvertimeSim, fx: number, fy: number): void {
 
 export function createOvertimeSim(seed: number, difficulty: Difficulty = 'medium', cfg: SimConfig = DEFAULT_CONFIG): OvertimeSim {
   const rngBox = new Uint32Array([(seed ^ 0x9e3779b9) >>> 0 || 1]);
+  const sc = cfg.skating.otSpeedScale;
   const skaters: OtSkater[] = [
-    makeSkater(0, 'H_C', 'home', 'playmaker', 3.2, 0, 32.0),
-    makeSkater(1, 'H_W', 'home', 'scorer', 9.5, 14, 33.2),
-    makeSkater(2, 'H_D', 'home', 'defender', 15.5, -12, 29.8),
-    makeSkater(3, 'A_C', 'away', 'speedster', -3.2, 0, 32.6),
-    makeSkater(4, 'A_W', 'away', 'scorer', -9.5, -14, 33.0),
-    makeSkater(5, 'A_D', 'away', 'patient', -15.5, 12, 29.6),
+    makeSkater(0, 'H_C', 'home', 'playmaker', 3.2, 0, 32.0, sc),
+    makeSkater(1, 'H_W', 'home', 'scorer', 9.5, 14, 33.2, sc),
+    makeSkater(2, 'H_D', 'home', 'defender', 15.5, -12, 29.8, sc),
+    makeSkater(3, 'A_C', 'away', 'speedster', -3.2, 0, 32.6, sc),
+    makeSkater(4, 'A_W', 'away', 'scorer', -9.5, -14, 33.0, sc),
+    makeSkater(5, 'A_D', 'away', 'patient', -15.5, 12, 29.6, sc),
   ];
   const sim: OvertimeSim = {
     cfg, difficulty, seed, rngBox,
@@ -724,6 +729,8 @@ function firePass(sim: OvertimeSim, fromIdx: number, toIdx: number, nearestDef: 
   sim.lastTouchTeam = c.team;
   sim.lastTouchIdx = fromIdx;
   c.cooldown = sim.tick + Math.round(0.55 * TICK_HZ);
+  c.animUntil = sim.tick + Math.round(sim.cfg.skating.shotAnimSeconds * TICK_HZ);
+  c.anim = 1;
   c.decision = isDrop ? `drop -> ${r.id}` : `pass -> ${r.id}`;
   c.decisionUntil = sim.tick + Math.round(0.35 * TICK_HZ);
   sim.stats.passes++;
@@ -733,7 +740,8 @@ function firePass(sim: OvertimeSim, fromIdx: number, toIdx: number, nearestDef: 
 function fireShot(sim: OvertimeSim, fromIdx: number, goalX: number, nearestDef: number): void {
   const c = sim.skaters[fromIdx]!, pk = sim.puck;
   const diffScale = sim.difficulty === 'hard' ? 1.08 : sim.difficulty === 'easy' ? 0.85 : 1.0;
-  const mph = clamp((61 + nextDet01(sim.rngBox) * 22) * diffScale, 50, 89);
+  const baseMph = sim.cfg.play.reboundShotMph;
+  const mph = clamp((baseMph - 8 + nextDet01(sim.rngBox) * 22) * diffScale, 50, 89);
   const pressErr = nearestDef < 6 ? 1.15 : 0.42;
   const aimSide = nextDet01(sim.rngBox) < 0.5 ? 1 : -1;
   const ty = aimSide * (NET.halfWidth - 0.38) + (nextDet01(sim.rngBox) - 0.5) * pressErr * 1.4;
@@ -753,6 +761,8 @@ function fireShot(sim: OvertimeSim, fromIdx: number, goalX: number, nearestDef: 
   sim.lastTouchTeam = c.team;
   sim.lastTouchIdx = fromIdx;
   c.cooldown = sim.tick + Math.round(0.65 * TICK_HZ);
+  c.animUntil = sim.tick + Math.round(sim.cfg.skating.shotAnimSeconds * TICK_HZ);
+  c.anim = 1;
   c.decision = `shoot (${Math.round(mph)} mph)`;
   c.decisionUntil = sim.tick + Math.round(0.4 * TICK_HZ);
   sim.stats.shotsOnGoal++;
@@ -797,16 +807,19 @@ export function stepOvertime(sim: OvertimeSim, homeGoalieInput: InputState | nul
 
   if (sim.phase === 'live') sim.stats.elapsedS += DT;
 
-  // 3. Assign dynamic roles & steer all 6 skaters along realistic skating arcs.
+  // 3. Assign dynamic roles & steer all 6 skaters along shared skating kinematics.
   assignRolesAndTargets(sim);
-  const maxAccel = 39.0;
+  const skCfg = sim.cfg.skating;
+  const animSpan = Math.max(1, skCfg.shotAnimSeconds * TICK_HZ);
   for (let i = 0; i < 6; i++) {
     const k = sim.skaters[i]!;
+    k.anim = t < k.animUntil ? clamp((k.animUntil - t) / animSpan, 0, 1) : 0;
     const reacting = t < k.reactUntil && sim.phase === 'live';
     const toX = k.targetX - k.x, toY = k.targetY - k.y;
     const toD = Math.sqrt(toX * toX + toY * toY);
     const isUrgent = k.role === 'pursuer' || k.role === 'pressure' || i === sim.carrier || i === sim.passTarget;
-    const spdCap = i === sim.carrier ? k.maxSpeed * 0.96 : k.maxSpeed;
+    const isDef = k.role === 'pressure' || k.role === 'laneCover' || k.role === 'slotSafety';
+    const spdCap = i === sim.carrier ? k.maxSpeed * skCfg.carrierSpeedFactor : k.maxSpeed;
     const arriveR = isUrgent ? 1.2 : 3.2;
     let desVx = 0, desVy = 0;
     if (reacting) {
@@ -833,20 +846,11 @@ export function stepOvertime(sim: OvertimeSim, homeGoalieInput: InputState | nul
       }
     }
     desVx += sepX; desVy += sepY;
-    const desSpd = Math.sqrt(desVx * desVx + desVy * desVy);
-    if (desSpd > spdCap) { desVx *= spdCap / desSpd; desVy *= spdCap / desSpd; }
 
-    const curSpd = Math.sqrt(k.vx * k.vx + k.vy * k.vy);
-    const reversing = curSpd > 8 && desSpd > 2 && (k.vx * desVx + k.vy * desVy) < 0;
-    const steerGain = reversing ? 4.8 : (isUrgent ? 5.8 : 4.8);
-    let ax = (desVx - k.vx) * steerGain;
-    let ay = (desVy - k.vy) * steerGain;
-    const aCap = reversing ? maxAccel * 0.95 : (isUrgent ? maxAccel * 1.12 : maxAccel);
-    const aMag = Math.sqrt(ax * ax + ay * ay);
-    if (aMag > aCap) { ax *= aCap / aMag; ay *= aCap / aMag; }
-    k.vx += ax * DT; k.vy += ay * DT;
+    stepSkaterVelocity(k.vx, k.vy, desVx, desVy, spdCap, isUrgent, isDef, skCfg, velStepTmp);
+    k.vx = velStepTmp[0]!;
+    k.vy = velStepTmp[1]!;
     const vMag = Math.sqrt(k.vx * k.vx + k.vy * k.vy);
-    if (vMag > spdCap) { k.vx *= spdCap / vMag; k.vy *= spdCap / vMag; }
 
     k.x = clamp(k.x + k.vx * DT, -MAX_X, MAX_X);
     k.y = clamp(k.y + k.vy * DT, -MAX_Y, MAX_Y);
@@ -867,24 +871,21 @@ export function stepOvertime(sim: OvertimeSim, homeGoalieInput: InputState | nul
     else if (vMag > 11 && dist(k.x, k.y, pk.x, pk.y) > 16 && k.role !== 'pressure' && k.role !== 'laneCover') {
       fx = k.vx; fy = k.vy;
     }
-    const fl = Math.sqrt(fx * fx + fy * fy);
-    if (fl > 0.4) {
-      const nc = k.fc + (fx / fl - k.fc) * 6.5 * DT;
-      const ns = k.fs + (fy / fl - k.fs) * 6.5 * DT;
-      const nl = Math.sqrt(nc * nc + ns * ns) || 1;
-      k.fc = nc / nl; k.fs = ns / nl;
-    }
+    blendSkaterFacing(k.fc, k.fs, fx, fy, skCfg.faceBlend, faceStepTmp);
+    k.fc = faceStepTmp[0]!;
+    k.fs = faceStepTmp[1]!;
   }
 
   // Hard body-separation pass
+  const minBody = skCfg.minBodySep;
   for (let i = 0; i < 6; i++) {
     const a = sim.skaters[i]!;
     for (let j = i + 1; j < 6; j++) {
       const b = sim.skaters[j]!;
       const dx = a.x - b.x, dy = a.y - b.y;
       const d = Math.sqrt(dx * dx + dy * dy);
-      if (d < 2.2 && d > 1e-4) {
-        const half = (2.2 - d) * 0.5;
+      if (d < minBody && d > 1e-4) {
+        const half = (minBody - d) * 0.5;
         const ux = dx / d, uy = dy / d;
         a.x += ux * half; a.y += uy * half;
         b.x -= ux * half; b.y -= uy * half;
@@ -914,9 +915,28 @@ export function stepOvertime(sim: OvertimeSim, homeGoalieInput: InputState | nul
     pk.z = PUCK_REST_Z;
     pk.vx = c.vx; pk.vy = c.vy; pk.vz = 0; pk.onIce = true;
 
+    // Home goalie poke check (X / right-click) can strip an approaching carrier in the crease!
+    if (sim.homeGoalie.pokeTicks > 0 && pk.x < GX && pk.z <= sim.cfg.goalie.poke.maxZ) {
+      const g = sim.homeGoalie, P = sim.cfg.goalie.poke;
+      const gdx = pk.x - g.x, gdy = pk.y - g.y;
+      const fwd = gdx * g.fx + gdy * g.fy;
+      const d2 = gdx * gdx + gdy * gdy;
+      const bdx = pk.x - g.world[6 * 3]!, bdy = pk.y - g.world[6 * 3 + 1]!;
+      if (fwd > 0.2 && (d2 <= P.reachFt * P.reachFt || bdx * bdx + bdy * bdy <= 2.4 * 2.4)) {
+        const side = pk.y >= 0 ? 1 : -1;
+        launchPuck(pk, -36, side * 34, 2.5);
+        sim.carrier = -1;
+        sim.puckState = 'loose';
+        c.cooldown = t + Math.round(0.6 * TICK_HZ);
+        sim.stats.saves++;
+        sim.events.push({ tick: t, kind: 'stick', strength: 0.8, x: pk.x, y: pk.y });
+        triggerReactionLatency(sim);
+      }
+    }
+
     // Defensive stick strip / poke check on carrier
     const defBase = c.team === 'home' ? 3 : 0;
-    for (let d = defBase; d < defBase + 3; d++) {
+    for (let d = defBase; d < defBase + 3 && sim.carrier >= 0; d++) {
       const def = sim.skaters[d]!;
       if (t < def.cooldown) continue;
       if (dist(pk.x, pk.y, def.x, def.y) < 1.85) {
@@ -974,7 +994,8 @@ export function stepOvertime(sim: OvertimeSim, homeGoalieInput: InputState | nul
           const pvx = (g.world[bestIdx * 3]! - g.prevWorld[bestIdx * 3]!) / DT;
           const pvy = (g.world[bestIdx * 3 + 1]! - g.prevWorld[bestIdx * 3 + 1]!) / DT;
           const pvz = (g.world[bestIdx * 3 + 2]! - g.prevWorld[bestIdx * 3 + 2]!) / DT;
-          resolveSurfaceCollision(pk, nrmTmp[0]!, nrmTmp[1]!, nrmTmp[2]!, pvx, pvy, pvz, q.e, q.mu);
+          const steerZ = bestIdx === BLOCKER ? sim.cfg.equipment.blockerSteer : 0;
+          resolveSurfaceCollision(pk, nrmTmp[0]!, nrmTmp[1]!, nrmTmp[2]!, pvx, pvy, pvz, q.e, q.mu, steerZ);
           if (pk.vz > 10) pk.vz = 10;
           sim.puckState = 'loose';
           sim.shotTeam = null;
@@ -983,8 +1004,25 @@ export function stepOvertime(sim: OvertimeSim, homeGoalieInput: InputState | nul
       }
     }
 
-    // Home goalie cover on slow loose crease puck
-    if (sim.puckState === 'loose' && (gInp.keys & KEY.COVER) && dist(pk.x, pk.y, sim.homeGoalie.x, sim.homeGoalie.y) < 3.6 && pk.z < 0.8 && Math.abs(pk.vx) + Math.abs(pk.vy) < 28) {
+    // Home goalie poke check on loose crease puck (identical to standard 5v5/Shootout)
+    if (sim.puckState === 'loose' && sim.homeGoalie.pokeTicks > 0 && pk.x < GX && pk.z <= sim.cfg.goalie.poke.maxZ) {
+      const g = sim.homeGoalie, P = sim.cfg.goalie.poke;
+      const gdx = pk.x - g.x, gdy = pk.y - g.y;
+      const fwd = gdx * g.fx + gdy * g.fy;
+      const d2 = gdx * gdx + gdy * gdy;
+      const bdx = pk.x - g.world[6 * 3]!, bdy = pk.y - g.world[6 * 3 + 1]!;
+      if (fwd > 0.2 && (d2 <= P.reachFt * P.reachFt || bdx * bdx + bdy * bdy <= 2.4 * 2.4)) {
+        const side = pk.y >= 0 ? 1 : -1;
+        launchPuck(pk, -36, side * 34, 2.5);
+        sim.events.push({ tick: t, kind: 'stick', strength: 0.8, x: pk.x, y: pk.y });
+        triggerReactionLatency(sim);
+      }
+    }
+
+    // Home goalie cover on slow loose crease puck (using shared cfg.goalie.cover)
+    const cov = sim.cfg.goalie.cover;
+    const pkHorizSpd = Math.sqrt(pk.vx * pk.vx + pk.vy * pk.vy);
+    if (sim.puckState === 'loose' && (gInp.keys & KEY.COVER) && dist(pk.x, pk.y, sim.homeGoalie.x, sim.homeGoalie.y) < cov.reachFt && pk.z < cov.maxZ && pkHorizSpd < cov.maxSpeedFps) {
       triggerCover(sim, GX - 16, pk.y >= 0 ? 22 : -22, 'Home goalie cover');
       sim.tick++;
       return;

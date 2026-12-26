@@ -701,14 +701,28 @@ function Skater({ slot }: { slot: number }) {
         c[o], c[o + 1], c[o + 2], c[o + 3],
         v[o], v[o + 1],
       );
-      applyPose(rig, pose);
+      // Blend shot/pass follow-through twist & drive lean onto lower-body skating pose across all modes.
+      const anim = v[o + 5]!;
+      if (anim > 0.01) {
+        const handSign = slot % 2 === 0 ? 1 : -1;
+        const savedTwist = pose.twist, savedLean = pose.lean, savedShift = pose.shift;
+        pose.twist += handSign * 0.42 * anim;
+        pose.lean += 0.12 * anim;
+        pose.shift += handSign * 0.16 * anim;
+        applyPose(rig, pose);
+        pose.twist = savedTwist; pose.lean = savedLean; pose.shift = savedShift;
+      } else {
+        applyPose(rig, pose);
+      }
       publishSkateSpray(slot + 1, v[o], v[o + 1], walk.ctrl.sprayIntensity, walk.ctrl.sprayDirX, walk.ctrl.sprayDirY);
     } else j.material = role === 4 ? DEFENDER : SH.jersey;
     // Stick: from the top hand (in front of the chest) to the blade heel, offset so the mid-blade pocket
     // sits directly on the target puck/blade point (v[o+6..o+8]) with zero visual gap.
-    toThree(v[o] + fc * 0.65, v[o + 1] + fs * 0.65, 2.95, tmp.hands);
-    toThree(v[o + 6], v[o + 7], Math.max(0.03, v[o + 8]), tmp.tip);
-    const bladeRotY = g.rotation.y + (slot % 2 === 0 ? Math.PI / 2 : -Math.PI / 2);
+    const anim = v[o + 5]!;
+    const handSign = slot % 2 === 0 ? 1 : -1;
+    toThree(v[o] + fc * (0.65 + 0.22 * anim), v[o + 1] + fs * (0.65 + 0.22 * anim), 2.95 + 0.18 * anim, tmp.hands);
+    toThree(v[o + 6] + fc * 0.45 * anim, v[o + 7] + fs * 0.45 * anim, Math.max(0.03, v[o + 8] + 0.95 * anim), tmp.tip);
+    const bladeRotY = g.rotation.y + (handSign > 0 ? Math.PI / 2 : -Math.PI / 2) + handSign * 0.35 * anim;
     const pocketOff = STICK_SPEC.bladeLen * 0.45;
     // Blade local +X runs in Three.js world (cos(bladeRotY), 0, -sin(bladeRotY)); shift heel back by pocketOff.
     tmp.tip.x -= Math.cos(bladeRotY) * pocketOff;

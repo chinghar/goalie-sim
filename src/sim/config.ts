@@ -285,6 +285,24 @@ export const DEFAULT_CONFIG = {
     carryForward: 1.5, // puck ahead of the shooter's skates
     carryLateral: 0.95, // puck to the forehand side
   },
+  /** Shared skater locomotion & shot-animation parameters across all live modes (5v5, Drills, Real Games, 3v3 OT). */
+  skating: {
+    maxAccel: 39.0,           // ft/s^2 base skating acceleration
+    carrierSpeedFactor: 0.96, // puck carrier top-speed multiplier
+    urgentAccelMult: 1.12,    // explosive pursuit / pressure acceleration boost
+    reverseAccelMult: 0.94,   // hockey-stop braking deceleration multiplier
+    defReverseAccelMult: 0.85,
+    steerGain: 5.0,
+    urgentSteerGain: 5.8,
+    reverseSteerGain: 4.8,
+    defReverseSteerGain: 4.0,
+    faceBlend: 6.8,           // facing turn rate blend
+    prepFaceBlend: 11.0,      // faster orientation when prepping a pass or shot
+    minBodySep: 2.2,          // hard skater-to-skater separation (ft)
+    otSpeedScale: 0.89,       // 3-on-3 OT continuous skating speed scale
+    shotAnimSeconds: 0.42,    // duration of visible shot/pass follow-through
+    otShotPrepSeconds: 0.12,  // brief readable blade load before OT shot release
+  },
   /** Scripted plays (Milestone 3): passes, defenders, rebounds, shooter skill. */
   play: {
     passSpeed: 57, // ft/s a pass slides

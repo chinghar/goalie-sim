@@ -150,7 +150,13 @@ function writePlay(sim: Sim, b: Float64Array, t: number, phase: number): void {
     b[s + 4] = cp.teams[k] === 'def' ? ROLE_CODE.defender : ROLE_CODE.passer;
     let anim = 0, pt = -1;
     for (const ps2 of cp.passes) if (ps2.who === k && t - ps2.tick > -30 && t - ps2.tick < 30) pt = ps2.tick;
-    if (pt >= 0) anim = (t - pt + 30) / 60;
+    if (pt >= 0) {
+      anim = (t - pt + 30) / 60;
+    } else if (phase === 3 && sim.loosePuck && t < sim.loosePuck.animUntil[k]!) {
+      const span = Math.max(1, sim.cfg.skating.shotAnimSeconds / DT);
+      const rem = (sim.loosePuck.animUntil[k]! - t) / span;
+      anim = rem < 0 ? 0 : rem > 1 ? 1 : rem;
+    }
     b[s + 5] = anim;
     const dxp = sim.puck.x - x, dyp = sim.puck.y - y;
     const distPuckSq = dxp * dxp + dyp * dyp;

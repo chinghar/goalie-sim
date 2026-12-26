@@ -6,6 +6,7 @@
 import { DT, MPH_TO_FPS, NET, RINK, TICK_HZ, type SimConfig } from './config';
 import { clamp } from './math';
 import { clampPointOutsideGoal, clampPointToRink, SKATER_GOAL_MARGIN, SKATER_WALL_MARGIN } from './rinkBounds';
+import { blendSkaterFacing, stepSkaterVelocity } from './skaterMove';
 import { createPuckPrediction, findBestIntercept, updatePuckPrediction, type PuckPrediction } from './puckPredict';
 import {
   classifyReboundPass,
@@ -100,6 +101,8 @@ export interface LoosePuckState {
   lastPassOutcome: ReboundPassOutcome | null;
   /** Per-skater NHL human reaction-latency deadline after sudden rebounds/deflections/board bounces. */
   reactUntil: Int32Array;
+  /** Per-skater shot/pass follow-through animation deadline (ticks). */
+  animUntil: Int32Array;
   /** Previous puck horizontal velocity to detect sudden direction/speed spikes. */
   lastPkVx: number;
   lastPkVy: number;
@@ -148,6 +151,8 @@ const MIN_X = -RINK.halfLength + SKATER_WALL_MARGIN;
 const MAX_X = RINK.halfLength - 2.5;
 const MAX_Y = RINK.halfWidth - 2.5;
 const wallTmp = new Float64Array(4);
+const velStepTmp = new Float64Array(2);
+const faceStepTmp = new Float64Array(2);
 const COMMIT_TICKS = Math.round(0.22 * TICK_HZ); // 0.22 s commitment window
 const HYSTERESIS_BONUS = 1.9; // new pursuer must be meaningfully better to steal role
 const velTmp = new Float64Array(3);
@@ -360,6 +365,7 @@ export function createLoosePuckState(cp: CompiledPlay, initVel: Float64Array | n
     awaitingErrorRecovery: false,
     lastPassOutcome: null,
     reactUntil: new Int32Array(n),
+    animUntil: new Int32Array(n),
     lastPkVx: 0,
     lastPkVy: 0,
     hasLastPkVel: false,
@@ -785,7 +791,6 @@ export function stepLoosePuck(
   computeTargets(cp, pos, st);
 
   const n = cp.n;
-  const maxAccel = 35.5;
   const slowR = 4.2;
 
   // Detect sudden puck direction/velocity changes (rebounds, pad deflections, board bounces, stick blocks)
@@ -876,19 +881,14 @@ export function stepLoosePuck(
       desVy *= speedCap / desSpd;
     }
 
-    // Realistic edge-work braking: crisp cutting/stopping so pursuers never overshoot in wide aimless loops.
-    const curSpd = Math.sqrt(st.vx[i]! * st.vx[i]! + st.vy[i]! * st.vy[i]!);
-    const reversing = curSpd > 8 && desSpd > 2 && (st.vx[i]! * desVx + st.vy[i]! * desVy) < 0;
-    const steerGain = reversing ? (isDef ? 4.0 : 4.8) : (isPursuer && !isDef ? 5.8 : 5.0);
-    let ax = (desVx - st.vx[i]!) * steerGain;
-    let ay = (desVy - st.vy[i]!) * steerGain;
-    const aCap = reversing ? (isDef ? maxAccel * 0.85 : maxAccel * 0.94) : (isPursuer && !isDef ? maxAccel * 1.12 : maxAccel);
-    const aMag = Math.sqrt(ax * ax + ay * ay);
-    if (aMag > aCap) { ax *= aCap / aMag; ay *= aCap / aMag; }
-    st.vx[i] = st.vx[i]! + ax * DT;
-    st.vy[i] = st.vy[i]! + ay * DT;
+    // Shared edge-work braking, acceleration clamping, and top-speed cap (identical across 5v5 & 3v3 OT).
+    stepSkaterVelocity(
+      st.vx[i]!, st.vy[i]!, desVx, desVy, speedCap,
+      isPursuer, isDef, cfg.skating, velStepTmp,
+    );
+    st.vx[i] = velStepTmp[0]!;
+    st.vy[i] = velStepTmp[1]!;
     const vMag = Math.sqrt(st.vx[i]! * st.vx[i]! + st.vy[i]! * st.vy[i]!);
-    if (vMag > speedCap) { st.vx[i] = (st.vx[i]! * speedCap) / vMag; st.vy[i] = (st.vy[i]! * speedCap) / vMag; }
 
     let nx = clamp(x + st.vx[i]! * DT, MIN_X, MAX_X);
     let ny = clamp(y + st.vy[i]! * DT, -MAX_Y, MAX_Y);
@@ -920,20 +920,14 @@ export function stepLoosePuck(
       fx = st.vx[i]!;
       fy = st.vy[i]!;
     }
-    const fl = Math.sqrt(fx * fx + fy * fy);
-    if (fl > 0.4) {
-      const tc = fx / fl, ts = fy / fl;
-      const blend = (i === st.carrier && st.prepPassTarget >= 0 ? 11.0 : 6.8) * DT;
-      const nc = pos[o + 2]! + (tc - pos[o + 2]!) * blend;
-      const ns = pos[o + 3]! + (ts - pos[o + 3]!) * blend;
-      const nl = Math.sqrt(nc * nc + ns * ns) || 1;
-      pos[o + 2] = nc / nl;
-      pos[o + 3] = ns / nl;
-    }
+    const faceRate = i === st.carrier && st.prepPassTarget >= 0 ? cfg.skating.prepFaceBlend : cfg.skating.faceBlend;
+    blendSkaterFacing(pos[o + 2]!, pos[o + 3]!, fx, fy, faceRate, faceStepTmp);
+    pos[o + 2] = faceStepTmp[0]!;
+    pos[o + 3] = faceStepTmp[1]!;
   }
 
   // 2. Hard body separation so skaters never skate through one another.
-  const minBody = 2.2;
+  const minBody = cfg.skating.minBodySep;
   for (let i = 0; i < n; i++) {
     const io = i * 4;
     for (let j = i + 1; j < n; j++) {
@@ -1068,6 +1062,7 @@ export function stepLoosePuck(
           nearestDef, faceDot, crossIce, st.rngBox, passVelTmp,
         );
         launchPuck(pk, passVelTmp[0]!, passVelTmp[1]!, 0);
+        st.animUntil[cIdx] = t + Math.round(cfg.skating.shotAnimSeconds * TICK_HZ);
         st.passQualifying = true;
         st.passKind = classifyReboundPass(pk.x, pk.y, rx, ry);
         st.passDist = dPass;
@@ -1081,6 +1076,7 @@ export function stepLoosePuck(
         const pdx = tx - pk.x, pdy = ty - pk.y;
         const plen = Math.sqrt(pdx * pdx + pdy * pdy) || 1;
         launchPuck(pk, (pdx / plen) * passFps, (pdy / plen) * passFps, 0);
+        st.animUntil[cIdx] = t + Math.round(cfg.skating.shotAnimSeconds * TICK_HZ);
         st.passQualifying = false;
       }
       st.carrier = -1;
@@ -1109,6 +1105,7 @@ export function stepLoosePuck(
       const shotSpeed = P.reboundShotMph * (hurried ? 0.84 : 1.0) * MPH_TO_FPS;
       redirectVelocity(cfg, pk.x, pk.y, PUCK_REST_Z, shotSpeed, ty, tz, velTmp);
       launchPuck(pk, velTmp[0]!, velTmp[1]!, velTmp[2]!);
+      st.animUntil[cIdx] = t + Math.round(cfg.skating.shotAnimSeconds * TICK_HZ);
       st.carrier = -1;
       st.controlState = 'loose';
       st.possession = 'loose';
@@ -1152,6 +1149,7 @@ export function stepLoosePuck(
     const pdx = outX - pk.x, pdy = outY - pk.y;
     const plen = Math.sqrt(pdx * pdx + pdy * pdy) || 1;
     launchPuck(pk, (pdx / plen) * 30 * MPH_TO_FPS, (pdy / plen) * 30 * MPH_TO_FPS, 0);
+    st.animUntil[cIdx] = t + Math.round(cfg.skating.shotAnimSeconds * TICK_HZ);
     st.carrier = -1;
     st.controlState = 'loose';
     st.possession = 'offense';
@@ -1257,6 +1255,7 @@ export function stepLoosePuck(
           redirectVelocity(cfg, pk.x, pk.y, PUCK_REST_Z, shotSpeed, ty, tz, velTmp);
           pk.z = PUCK_REST_Z;
           launchPuck(pk, velTmp[0]!, velTmp[1]!, velTmp[2]!);
+          st.animUntil[i] = t + Math.round(cfg.skating.shotAnimSeconds * TICK_HZ);
           st.cooldown[i] = t + cdTicks;
           st.passTarget = -1;
           st.passFrom = -1;
@@ -1319,6 +1318,7 @@ export function stepLoosePuck(
             pk.z = PUCK_REST_Z;
             pk.onIce = true;
             launchPuck(pk, (pdx / plen) * passFps, (pdy / plen) * passFps, 0);
+            st.animUntil[i] = t + Math.round(cfg.skating.shotAnimSeconds * TICK_HZ);
             st.cooldown[i] = t + Math.round(0.65 * TICK_HZ);
             st.controlState = 'passFlight';
             st.passFrom = i;
