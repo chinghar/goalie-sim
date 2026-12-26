@@ -50,13 +50,13 @@ function DynamicGoalLights() {
     const t = state.clock.elapsedTime;
     const reduced = prefersReducedMotion();
     const pulse = reduced ? 0.75 : 0.45 + 0.55 * (0.5 + 0.5 * Math.sin(t * 16.0));
-    gl.intensity = (otWin ? 28 : 19) * pulse;
+    gl.intensity = (otWin ? 420 : 300) * pulse;
     gl.position.z = reduced ? 0 : Math.sin(t * 11.0) * 3.2;
-    lm.emissiveIntensity = 0.6 + 3.4 * pulse;
+    lm.emissiveIntensity = 2 + 10 * pulse;
 
     if (otWin) {
       const sweep = reduced ? 0.7 : 0.5 + 0.5 * Math.cos(t * 7.5);
-      ol.intensity = 18 * sweep;
+      ol.intensity = 260 * sweep;
       ol.position.x = Math.sin(t * 2.2) * 32;
     } else {
       ol.intensity = 0;
@@ -65,7 +65,7 @@ function DynamicGoalLights() {
 
   return (
     <group>
-      <pointLight ref={goalLightRef} position={[RINK.goalLineX + 4.8, 5.2, 0]} color="#ff1f2d" intensity={0} distance={48} decay={1.6} />
+      <pointLight ref={goalLightRef} position={[RINK.halfLength - 1.2, 11, 0]} color="#ff1f2d" intensity={0} distance={60} decay={1.6} />
       <pointLight ref={otLightRef} position={[20, 26, 0]} color="#ffaa2b" intensity={0} distance={95} decay={1.4} />
       {/* Red goal lamp on top of the end glass */}
       <group position={[RINK.halfLength + 0.45, 12.35, 0]}>

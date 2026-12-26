@@ -457,6 +457,9 @@ export function Shooter() {
 
     // Unified skating animation controller with hysteresis, speed-adaptive strides, turns & hockey stops.
     const { rig, stick, ctrl } = skate;
+    // The puck replay camera sits on the blade, which would fill the view.
+    const st = useStore.getState();
+    stick.root.visible = !(st.replayActive && st.camera === 'puck');
     const p = session.prev, c = session.cur;
     const x0 = shooterBody(p, 0), y0 = shooterBody(p, 1), x1 = shooterBody(c, 0), y1 = shooterBody(c, 1);
     const sim = session.sim, tick = sim ? sim.tick : 0;

@@ -249,13 +249,21 @@ export function Ice({ quality, wearScale = 1 }: { quality: 'medium' | 'high'; we
         ctx.moveTo(x0 + offX, y0 + offY); ctx.lineTo(x1 + offX, y1 + offY);
         ctx.stroke();
 
-        // Localized powdery snow-scrape patch during hard hockey stops or aggressive cuts
+        // Localized powdery snow scrape during hard hockey stops or aggressive cuts
         if (stopIntensity > 0.48) {
-          ctx.fillStyle = SNOW;
-          ctx.globalAlpha = Math.min(0.24, (stopIntensity - 0.4) * 0.35);
+          // Fine scraped streaks across the travel line: solid patches pile up into white discs.
+          ctx.strokeStyle = SNOW;
+          ctx.lineWidth = 1;
+          ctx.globalAlpha = Math.min(0.2, (stopIntensity - 0.4) * 0.3);
           ctx.beginPath();
-          ctx.arc(x1, y1, (0.55 + stopIntensity * 0.55) * k, 0, Math.PI * 2);
-          ctx.fill();
+          for (let n = 0; n < 7; n++) {
+            const across = (((parts.frame * 5 + n * 11 + i * 7) % 29) / 14 - 1) * 3.6, along = ((parts.frame * 3 + n * 13) % 17) / 17;
+            const reach = 0.25 + ((parts.frame + n * 5) % 7) * 0.07;
+            const mx = x0 + (x1 - x0) * along + offX * across, my = y0 + (y1 - y0) * along + offY * across;
+            ctx.moveTo(mx - (dx / dist) * reach * k, my + (dy / dist) * reach * k);
+            ctx.lineTo(mx + (dx / dist) * reach * k, my - (dy / dist) * reach * k);
+          }
+          ctx.stroke();
         }
         dirty = true;
       }

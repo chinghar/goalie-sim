@@ -1,5 +1,5 @@
 import { useFrame } from '@react-three/fiber';
-import { useEffect, useMemo } from 'react';
+import { useEffect, useLayoutEffect, useMemo } from 'react';
 import * as THREE from 'three';
 import { RINK } from '../../sim/config';
 import { session } from '../../ui/session';
@@ -216,7 +216,8 @@ export function Crowd({ count, fill, nearFt, light }: { count: number; fill: num
   }, [count, fill, light, uTime, uFlash, uGoalAge, uCheer, uEnergy, uOtWin, uCheerTeam]);
 
   // About 90% home and 10% away colours, always vivid, updating live on team change. Some wear the trim colour or a team hat.
-  useEffect(() => {
+  // Layout effect: the shader needs the colours to exist before the first frame compiles it.
+  useLayoutEffect(() => {
     const kits = resolveCrowdKits(teamColors);
     const set = [kits.awayBase, kits.awayTrim, kits.homeBase, kits.homeTrim].map((c) => vivid(new THREE.Color(c)));
     const pale = (c: THREE.Color) => c.r + c.g + c.b > 2.3;

@@ -122,9 +122,15 @@ Lazy chunk: `BroadcastStage` is loaded with `React.lazy`, so its code (arena, cr
 
 Environment map: `envmap.ts` builds a small lit arena scene and bakes it once with `PMREMGenerator`. It lights the gear, players and ice. Medium and High differ in crowd size (`LOOK.crowd`), shadows and the ice reflection (High only).
 
-Arena: `arena.ts` builds the boards, glass, netting, stands and roof from the one row layout in `LOOK.stands`. `Ice.tsx` draws the ice with wear from `iceWear.ts`, a fixed seeded scuff pattern drawn to a canvas texture (heaviest at the nets).
+Arena: `arena.ts` builds the stands, upper wall, roof steel, lamps and light beams from the one row layout in `LOOK.stands`; `upper.ts` holds their materials (light falloff up the bowl, suites, LED ribbon and scoreboard, soft beams). `boards.ts` holds the board, ad and glass materials; every ad name is fictional. Each arena's `glow` in `LOOK.arenas` sets its suite, screen, beam and haze light.
 
-Crowd: `Crowd.tsx` draws all spectators as one instanced mesh. Seat positions come from `seats.ts` (the same rows as the stands). Per-instance shirt color and a slight sway come from a small shader patch, so there is one draw call and no per-frame object creation. Colors are muted and generic.
+Crowd: `Crowd.tsx` draws spectators as instanced meshes, one per sector and tier, so sectors out of view are skipped. Seat positions come from `seats.ts` (the same rows as the stands). `people.ts` sculpts one seated fan at three detail levels, picked by sector distance (`LOOK.crowd.nearFt`). Pose, skin, hair and shirt vary per person in a small shader patch, with no per-frame object creation.
+
+Ice: `Ice.tsx` is one opaque surface. Its shader draws the paint lines as signed distances, so arcs stay smooth at any distance, and reads a wear texture (`iceWear.ts`: blade marks in red, snow in green) that collects marks as players skate. High adds a blurred mirror image weighted by viewing angle; objects in `notReflected` are left out of it. Low keeps the simple ice (`PlainRink` in `Rink.tsx`).
+
+Sculpted shapes: `sdf.ts` describes a shape as a signed distance function, meshes it with surface nets (`sculpt`), and cuts colour edges exactly along a second shape (`paint`). `gear.ts` and `figure.ts` build goalie gear and skaters this way. Each vertex also carries crease darkening and roughness. `coarsen` makes the lighter copy that players use beyond `LOOK.detail.farFt`; `setDetail` in `rig.ts` swaps them.
+
+Snow: `SkateSpray.tsx` and `ImpactParticles.tsx` share the soft puff in `snow.ts`, which fades out where it meets the ice.
 
 Gear fit rule: `gear.ts` builds each goalie gear part as a shaped mesh scaled to fill its unit box, at least 90% of the box on every axis, so the shape matches the collision box the sim uses. A pad whose lateral half extent is larger than its vertical one (butterfly) uses a lying-pad variant.
 
@@ -132,7 +138,9 @@ Stride rule: `figure.ts` builds jointed players, `stride.ts` advances a stride p
 
 Skating motion (Medium and High, Milestone 6 part 2): `skate.ts` holds pure functions; the only state is each player's small smoothing record (`SkateSmooth`), owned by the caller. `motionFrom` reads speed, travel direction (relative to the facing) and turn rate from the previous and current sim snapshots (`session.prev`, `session.cur`); `skatePose` turns that plus the distance-driven stride phase into a pose: stand, glide or stride blended by speed, a side lean into turns, crossovers in sharp turns, and upright backward skating with heel-out C-pushes that swing out and forward. `rig.ts` builds the joints (pelvis, hips, knees, ankles, torso) and applies a pose, then drops the pelvis so the lowest blade rests on the ice. Stick blades and the puck stay where the sim puts them: the shooter's stick hangs off the root, not the rig, and the other skaters' sticks are placed in world space from the sim's blade point. `smoothMotion` eases speed, travel and turn toward the raw motion per elapsed sim tick (`LOOK.skate.smoothTau`, `turnTau`), never per frame, so poses blend instead of snapping, a pause freezes them and replays repeat; a new sim, a tick going back or a position jump snaps to the raw motion. Turn lean and crossovers need a forward stride, so slow pivots stay upright. Tuning is `LOOK.skate`. Low is unchanged: box players; only the shooter swings its legs.
 
-Finish: `Finish.tsx` runs an `EffectComposer` with MSAA (`LOOK.msaa`) on the scene target only (`renderTarget2`, the composer's readBuffer; the grade output target has none), a colour grade in linear light, then `OutputPass`. Tone mapping is applied once, in `OutputPass`, and nowhere else.
+Finish: `Finish.tsx` takes over rendering. It draws the scene into a half-float target with MSAA (`LOOK.msaa`), then half-resolution ambient occlusion (High only) and bloom (only light above a threshold), then one final pass that applies occlusion, bloom, the grade, tone mapping, sRGB and dither. Tone mapping is applied once, there. VR skips Finish.
+
+Shadows: `KeyLight.tsx` casts the key light's shadows over a square that follows the play.
 
 Tuning: rendering values (colors, counts, grade, tone mapping, stride) live in `src/render/look.ts` (`LOOK`). Simulation tuning stays in `src/sim/config.ts`.
 

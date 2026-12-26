@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { toThree } from '../coords';
 import { FEEDBACK, prefersReducedMotion } from '../feedbackConfig';
 import { feedbackState } from '../feedbackState';
+import { snowMaterial, snowTexture } from './snow';
 
 const MAX_P = Math.max(FEEDBACK.particles.saveCount, FEEDBACK.particles.postCount);
 
@@ -13,8 +14,10 @@ const MAX_P = Math.max(FEEDBACK.particles.saveCount, FEEDBACK.particles.postCoun
  */
 export function ImpactParticles() {
   const state = useMemo(() => {
-    const geo = new THREE.BoxGeometry(0.11, 0.11, 0.11);
-    const mat = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0, depthWrite: false });
+    const geo = new THREE.PlaneGeometry(0.2, 0.2);
+    const tex = snowTexture();
+    const mat = snowMaterial(tex);
+    mat.opacity = 0;
     const mesh = new THREE.InstancedMesh(geo, mat, MAX_P);
     mesh.visible = false;
     mesh.frustumCulled = false;
@@ -31,12 +34,13 @@ export function ImpactParticles() {
       speeds[i] = 0.55 + ((i * 5) % 9) * 0.08;
     }
     return {
-      geo, mat, mesh, dirs, speeds,
+      geo, tex, mat, mesh, dirs, speeds,
       origin: new THREE.Vector3(),
       dummy: new THREE.Object3D(),
       color: new THREE.Color(),
       lastSeq: 0,
       active: false,
+      spark: false,
       durMs: 0,
       baseSpeed: 0,
       count: 0,
@@ -47,9 +51,10 @@ export function ImpactParticles() {
     state.mesh.dispose();
     state.geo.dispose();
     state.mat.dispose();
+    state.tex?.dispose();
   }, [state]);
 
-  useFrame(() => {
+  useFrame(({ camera }) => {
     const { mesh, mat, dirs, speeds, origin, dummy } = state;
     if (feedbackState.seq !== state.lastSeq) {
       state.lastSeq = feedbackState.seq;
@@ -62,6 +67,7 @@ export function ImpactParticles() {
         state.count = isPost ? FEEDBACK.particles.postCount : FEEDBACK.particles.saveCount;
         state.color.set(isPost ? FEEDBACK.particles.postColor : FEEDBACK.particles.saveColor);
         mat.color.copy(state.color);
+        state.spark = isPost;
         state.active = true;
         mesh.visible = true;
       } else {
@@ -97,8 +103,9 @@ export function ImpactParticles() {
         Math.max(0.05, origin.y + dirs[i * 3 + 1] * sp * t - 14 * t * t),
         origin.z + dirs[i * 3 + 2] * sp * t,
       );
-      dummy.rotation.set(t * 7 + i, t * 5 + i, 0);
-      dummy.scale.setScalar(Math.max(0.01, (1 - u) * 1.15));
+      dummy.quaternion.copy(camera.quaternion);
+      // Puffs spread as they thin out; sparks shrink.
+      dummy.scale.setScalar(state.spark ? Math.max(0.01, (1 - u) * 0.6) : (0.5 + (i % 4) * 0.45) * (0.7 + u * 1.6));
       dummy.updateMatrix();
       mesh.setMatrixAt(i, dummy.matrix);
     }

@@ -9,7 +9,7 @@ const BASE = {
     attack: '#8f2430', defend: '#e9edf2', pants: '#23262b', helmet: '#15171a',
     visor: '#c9d0d8', glove: '#1d2025', skate: '#d8dde3', steel: '#8a9099',
   },
-  dpr: { low: 1, mediumMax: 1.25, highMax: 1.4 }, // pixel ratio per quality tier
+  dpr: { low: 1, mediumMax: 1.25, highMax: 1.3 }, // pixel ratio per quality tier
   arena: {
     boards: '#d9dfe5', kick: '#c4981c', cap: '#a01824', stanchion: '#5d6976',
     ads: ['#1f4569', '#6e2532', '#224f3e', '#8e96a2'], // subdued broadcast board blocks

@@ -33,7 +33,7 @@ const jerseySdf: Sdf = inflate(
 const shield: Sdf = (_x, y, z) => Math.max(Math.abs(z) - 0.18, (Math.abs(z) - y) * 0.72 - 0.02, y - 0.42 + Math.abs(z) * 0.2);
 
 const torso = (jersey: string, trim = trimFor(jersey), accent = accentFor(jersey)): Piece[] => {
-  const pants = trunk([[-1.2, 0.03, 0.3, 0.48], [-0.95, 0.02, 0.36, 0.53], [-0.6, 0, 0.33, 0.48], [-0.45, 0, 0.27, 0.42]], 2.5, 0.08);
+  const pants = trunk([[-1.1, 0.03, 0.3, 0.47], [-0.95, 0.02, 0.36, 0.53], [-0.6, 0, 0.33, 0.48], [-0.45, 0, 0.27, 0.42]], 2.5, 0.08);
   const ahead = (r: Sdf): Sdf => (x, y, z) => Math.max(r(x, y, z), -x);
   const prints: Print[] = [
     [0, ahead(inflate(shield, -0.075)), trim], [0, ahead(inflate(shield, -0.03)), accent], [0, ahead(shield), trim],

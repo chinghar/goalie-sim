@@ -5,26 +5,10 @@ import { MAX_SKATERS, S_GOALIE } from '../../sim/snapshot';
 import { session } from '../../ui/session';
 import { toThree } from '../coords';
 import { prefersReducedMotion } from '../feedbackConfig';
+import { snowMaterial, snowTexture } from './snow';
 import { skateSprayBuffer, SPRAY_FIELDS, SPRAY_SLOTS } from '../skateController';
 
-const POOL = 120;
-
-function makeSnowPuffTexture(): THREE.CanvasTexture | null {
-  if (typeof document === 'undefined') return null;
-  const c = document.createElement('canvas');
-  c.width = 32; c.height = 32;
-  const ctx = c.getContext('2d');
-  if (!ctx) return null;
-  const g = ctx.createRadialGradient(16, 16, 2, 16, 16, 15);
-  g.addColorStop(0, 'rgba(245, 252, 255, 0.95)');
-  g.addColorStop(0.5, 'rgba(225, 242, 255, 0.55)');
-  g.addColorStop(1, 'rgba(215, 236, 255, 0)');
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, 32, 32);
-  const tex = new THREE.CanvasTexture(c);
-  tex.needsUpdate = true;
-  return tex;
-}
+const POOL = 420;
 
 /**
  * Single-draw-call instanced soft snow-puff spray driven directly by the unified SkateController's
@@ -35,15 +19,9 @@ export function SkateSpray() {
   const st = useMemo(() => {
     // Soft radial snow-puff billboard quad (reads like powdery ice shavings instead of hard polyhedra).
     const geo = new THREE.PlaneGeometry(0.24, 0.24);
-    const tex = makeSnowPuffTexture();
-    const mat = new THREE.MeshBasicMaterial({
-      map: tex ?? undefined,
-      color: '#f2f9ff',
-      transparent: true,
-      opacity: 0.82,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-    });
+    const tex = snowTexture();
+    const mat = snowMaterial(tex);
+    mat.opacity = 0.62;
     const mesh = new THREE.InstancedMesh(geo, mat, POOL);
     mesh.frustumCulled = false;
 
@@ -88,7 +66,7 @@ export function SkateSpray() {
         const perpX = -wDirZ;
         const perpZ = wDirX;
 
-        const n = intensity > 0.7 ? 4 : intensity > 0.4 ? 2 : 1;
+        const n = intensity > 0.7 ? 11 : intensity > 0.4 ? 6 : 3;
         for (let k = 0; k < n; k++) {
           const idx = st.head;
           st.head = (st.head + 1) % POOL;
@@ -102,9 +80,12 @@ export function SkateSpray() {
           vx[idx] = (wDirX + perpX * fan) * spd;
           vy[idx] = 1.8 + intensity * 2.6 + ((idx * 5) % 5) * 0.28;
           vz[idx] = (wDirZ + perpZ * fan) * spd;
-          maxLife[idx] = 0.20 + intensity * 0.16 + (idx % 3) * 0.03;
+          maxLife[idx] = 0.24 + intensity * 0.22 + (idx % 5) * 0.03;
           life[idx] = maxLife[idx];
-          size[idx] = 0.75 + intensity * 0.65;
+          // Mostly small flakes; every fourth is a broad puff that stays low.
+          const puff = idx % 4 === 0;
+          size[idx] = (puff ? 1.7 : 0.28 + (idx % 3) * 0.12) * (0.8 + intensity * 0.65);
+          if (puff) vy[idx] *= 0.4;
         }
       }
 
@@ -120,21 +101,21 @@ export function SkateSpray() {
           toThree(gx, gy, 0.06, tmp);
           const wDirX = gvx / gSpd, wDirZ = -gvy / gSpd;
           const perpX = -wDirZ, perpZ = wDirX;
-          const cnt = gInt > 0.55 ? 3 : 2;
+          const cnt = gInt > 0.55 ? 8 : 5;
           for (let k = 0; k < cnt; k++) {
             const idx = st.head;
             st.head = (st.head + 1) % POOL;
             const fan = ((idx * 7 + k * 3) % 9 - 4) * 0.24;
-            px[idx] = tmp.x + perpX * (k - 0.5) * 0.35;
+            px[idx] = tmp.x + perpX * (k / cnt - 0.5) * 1.6;
             py[idx] = 0.06;
-            pz[idx] = tmp.z + perpZ * (k - 0.5) * 0.35;
+            pz[idx] = tmp.z + perpZ * (k / cnt - 0.5) * 1.6;
             const sp = 2.0 + gInt * 3.6;
             vx[idx] = (wDirX + perpX * fan) * sp;
             vy[idx] = 1.4 + gInt * 1.9;
             vz[idx] = (wDirZ + perpZ * fan) * sp;
             maxLife[idx] = 0.18 + gInt * 0.14;
             life[idx] = maxLife[idx];
-            size[idx] = 0.7 + gInt * 0.55;
+            size[idx] = (idx % 4 === 0 ? 1.5 : 0.4) * (0.8 + gInt * 0.55);
           }
         }
       }
