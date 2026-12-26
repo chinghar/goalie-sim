@@ -171,7 +171,7 @@ function movePuck(): void {
   }
   const t = Math.min(1, Math.max(0, (age * DT - C.holdS) / C.returnS)), pull = C.returnRate * t * t * DT;
   for (let k = 0; k < 3; k++) {
-    p[k]! += vel[k]! * DT;
+    p[k]! += vel[k]! * DT * (1 - t) + (goal[k]! - seen[k]!) * t; // from its own motion to the real puck's
     p[k]! += (goal[k]! - p[k]!) * pull;
     vel[k]! *= 1 - pull;
   }
@@ -282,6 +282,7 @@ export function stepNet(x: number, y: number, z: number, calm: boolean): boolean
   age++;
   if (goal[0]! > 0) fit(goal);
   movePuck();
+  seen.set(goal);
   if (net.moving) moveCloth();
   const off = Math.abs(p[0]! - goal[0]!) + Math.abs(p[1]! - goal[1]!) + Math.abs(p[2]! - goal[2]!);
   if (net.moving && still > 24 && age * DT > C.holdS + C.returnS && off < 0.02) {

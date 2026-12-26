@@ -90,6 +90,17 @@ describe('goal netting', () => {
     }
   });
 
+  it('comes to rest even while the puck still slides away, as in overtime', () => {
+    startNet(RINK.goalLineX + 0.1, 0, 2);
+    let t = 0;
+    for (; t < 10 * TICK_HZ; t++) {
+      const x = t < 6 ? 0.1 + t * 0.55 : 3.2 - (t - 6) * 0.04;
+      if (!stepNet(RINK.goalLineX + x, 0, Math.max(PUCK.halfThickness, 2 - t * 0.02), false) && t > 10) break;
+    }
+    expect(t).toBeGreaterThan(TICK_HZ / 2);
+    expect(t).toBeLessThan(5 * TICK_HZ);
+  });
+
   it('stays at rest with reduced motion, with the puck in front of it', () => {
     startNet(RINK.goalLineX + 1, 0, 3.5);
     expect(stepNet(RINK.goalLineX + NET.depth - PUCK.radius, 0, 3.5, true)).toBe(false);

@@ -216,6 +216,17 @@ Zero-dependency browser WebXR using Three.js's built-in `gl.xr`. On mount, `App.
 - Camera: `onMenuCam` in `coords.ts` says when the menu camera is on. Settings and Controls opened from the menu show the live view, since they change it. `CameraRig` places the title shot or the setup shot from `LOOK.menuCam` (aspect ratios between `tall` and `wide` blend), then swings around the goalie for `moveS` seconds on any change, including into play. Steady camera or reduced motion: no drift, straight cuts.
 - First frame: `index.html` draws `#boot` before any script; `Menu` removes it. `store.sceneReady` turns true once the whole scene has drawn four frames, and the cover over the canvas fades. Buttons work before that; a shot started early waits for the scene.
 
+## Goal netting
+
+`src/render/netCloth.ts` is the netting as cloth: points joined by cords, pinned to the red frame. It is drawn only. `containPuckInsideGoal` in `src/sim/rinkBounds.ts` stays the hard boundary, and the cloth never changes the simulation.
+
+- Time: `session.goalTick` (set in `netGoal.ts`) runs after every simulation tick of a goal, so slow motion, pause and replays move the net exactly like the live goal. The session keeps ticking it after the shot is done, until the net is still. Overtime calls it too.
+- Puck: the simulated boundary is a box, but the drawn mesh slopes, so the simulated puck can be beyond the mesh. `net.puck` is where the puck is drawn: held in the pocket, then eased back to its simulated place (`LOOK.net.holdS`, `returnS`). `Puck` in `Actors.tsx` uses it for the puck, shadow and trail.
+- Drawing: `Net` in `Rink.tsx` writes points and normals only while the net moves. At rest it costs nothing.
+- Reduced motion: the netting stays still and the puck is kept in front of it.
+
+Tuning is in `LOOK.net`. Pucks hitting the outside of the net do not move it.
+
 ## Performance
 
 `scripts/perf.mjs` measures the production build on the real GPU: load times, frame time with the frame cap off, script time (`--capped`), draw calls, triangles and memory (`--shots 20`). Compare two builds by alternating between them; runs then agree within about 0.1 ms.
