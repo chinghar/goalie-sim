@@ -1,14 +1,26 @@
-import { lazy, Suspense, useEffect, useRef } from 'react';
-import { nextShot, openEditor, startTutorial } from './actions';
-import css from './app.module.css';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { currentScenario, nextShot, openEditor, startTutorial } from './actions';
+import css from './menu.module.css';
 import { ModeSelect } from './DrillUI';
-import { DIFFS, PRESETS, Segmented } from './Segmented';
+import { MODE_INFO } from './drills';
+import { ContinueCard, GameDialogs, type GameDialog } from './GameMenu';
+import { droppedThisVisit, loadGame } from './gameSave';
+import { BigIcon, Icon, type ModeIcon } from './MenuIcons';
+import { moveFocus } from './menuNav';
+import { DIFFS, PRESET_LABEL, PRESETS, Segmented } from './Segmented';
 import { session } from './session';
 import { useStore } from './store';
-import { currentScenario } from './actions';
 
-const GameMenu = lazy(() => import('./GameMenu').then((m) => ({ default: m.GameMenu })));
 const vr = () => import('./vr');
+const ch = () => import('./challenge');
+
+type Tray = 'setup' | 'play' | 'situations' | 'daily' | 'create';
+interface Mode { icon: ModeIcon; name: string; desc: string; go: () => void }
+
+const ARROWS: Record<string, readonly [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+
+/** What opened a panel from the menu: gets the focus back when the menu returns. */
+let returnTo: string | null = null;
 
 export function Menu() {
   const settings = useStore((s) => s.settings);
@@ -18,73 +30,143 @@ export function Menu() {
   const vrSupported = useStore((s) => s.vrSupported);
   const vrError = useStore((s) => s.vrError);
   const vrMod = useRef<{ enterVr: () => Promise<void> } | null>(null);
+  const root = useRef<HTMLDivElement>(null);
+  const [saved] = useState(loadGame);
+  const [tray, setTray] = useState<Tray | null>(null);
+  const [dialog, setDialog] = useState<GameDialog | null>(null);
+
   // Preload the tiny vr chunk only when a VR headset is supported so click keeps user activation.
   useEffect(() => {
     if (vrSupported) void vr().then((m) => { vrMod.current = m; });
   }, [vrSupported]);
+  useEffect(() => {
+    document.getElementById('boot')?.remove();
+    if (returnTo) root.current?.querySelector<HTMLElement>(`[data-id="${returnTo}"]`)?.focus();
+    returnTo = null;
+    return () => useStore.getState().set({ menuSetup: false });
+  }, []);
+  // An open tray takes the focus; closing it gives the focus back to the button that opened it.
+  const lastTray = useRef<Tray | null>(null);
+  useEffect(() => {
+    const to = tray ? '[data-tray]' : lastTray.current && `[data-id="${lastTray.current}"]`;
+    if (to) root.current?.querySelector<HTMLElement>(to)?.focus();
+    lastTray.current = tray;
+  }, [tray]);
+
+  const openTray = (t: Tray | null) => {
+    setTray(t);
+    set({ menuSetup: t === 'setup' });
+  };
   const change = (p: Parameters<typeof setSettings>[0]) => {
     setSettings(p);
     session.preview(currentScenario());
   };
+  const face = (possessionLock: 'powerPlay5v4' | 'emptyNet6v5' | null = null) => { set({ activePlay: null, possessionLock }); nextShot(true); };
+  const leave = (id: string, p: Parameters<typeof set>[0]) => { returnTo = id; set(p); };
+
+  const { wins, losses } = saved.record;
+  const groups: { id: Exclude<Tray, 'setup'>; title: string; line: ReactNode; modes: Mode[] }[] = [
+    { id: 'play', title: 'Play', line: wins + losses > 0 ? `Games: ${wins}–${losses}` : 'Full game, overtime, friends', modes: [
+      saved.current
+        ? { icon: 'game', name: 'New game', desc: 'Pick two teams and start over.', go: () => setDialog('abandon') }
+        : { icon: 'game', name: 'Full game (NHL)', desc: 'Pick two teams and play three periods.', go: () => setDialog('new') },
+      { icon: 'overtime', name: '3-on-3 Overtime (NHL)', desc: 'Sudden death: the next goal wins.', go: () => setDialog('ot') },
+      { icon: 'challenge', name: 'Challenge a friend', desc: 'Face 10 shots, then send them the same 10.', go: () => void ch().then((m) => m.startChallenge()) },
+    ] },
+    { id: 'situations', title: 'Situations', line: 'Penalty kill, empty net', modes: [
+      { icon: 'penaltyKill', name: '5v4 Penalty kill', desc: 'Your team is one skater short.', go: () => face('powerPlay5v4') },
+      { icon: 'emptyNet', name: '6v5 Empty net', desc: 'They pulled their goalie for a sixth attacker.', go: () => face('emptyNet6v5') },
+    ] },
+    { id: 'daily', title: 'Daily and real', line: 'Shootout, NHL games', modes: [
+      { icon: 'shootout', name: 'Daily Shootout', desc: 'A new shootout each day. One attempt counts.', go: () => leave('daily', { screen: 'shootout', panel: null }) },
+      { icon: 'real', name: 'Real games', desc: 'Face shots taken from real NHL play-by-play.', go: () => leave('daily', { screen: 'realgames', panel: null }) },
+    ] },
+    { id: 'create', title: 'Create and learn', line: 'Plays, controls', modes: [
+      { icon: 'creator', name: 'Scenario creator', desc: 'Draw a play, then face it.', go: () => { returnTo = 'create'; openEditor(); } },
+      { icon: 'tutorial', name: 'Controls tutorial', desc: 'Learn each move, one step at a time.', go: startTutorial },
+    ] },
+  ];
+  const group = groups.find((g) => g.id === tray);
+  const status = notice ?? vrError ?? (droppedThisVisit() ? 'Your saved game was from an older version and was removed.' : null);
+  const setupLine = [MODE_INFO[settings.mode].label, PRESET_LABEL[settings.preset], DIFFS.find(([d]) => d === settings.difficulty)?.[1]].join(', ');
+
   return (
-    <div className={css.menu}>
-      <h1 className={css.title}>Goalie Sim</h1>
-      <p className={css.sub}>Read 5v5 attacks, track shots, and protect the crease.</p>
-      <button type="button" className={css.primary} onClick={() => { set({ activePlay: null, possessionLock: null }); nextShot(true); }}>
-        Face a shot
-      </button>
-      {vrSupported && (
-        <button type="button" className={css.secondary} onClick={() => void (vrMod.current ? vrMod.current.enterVr() : vr().then((m) => m.enterVr()))}>
-          Enter VR
-        </button>
-      )}
-      {vrError && <p className={css.notice} role="status">{vrError}</p>}
-
-      <div className={css.menuSection}>
-        <div className={css.sectionLabel}>Quick setup</div>
-        <ModeSelect />
-        <div className={css.row}>
-          <span className={css.label}>Shot</span>
-          <Segmented value={settings.preset} options={PRESETS} onChange={(preset) => change({ preset })} />
-        </div>
-        <div className={css.row}>
-          <span className={css.label}>Difficulty</span>
-          <Segmented value={settings.difficulty} options={DIFFS} onChange={(difficulty) => change({ difficulty })} />
+    <div
+      ref={root}
+      className={css.menu}
+      data-testid="menu"
+      onPointerDown={() => { delete document.documentElement.dataset.pad; }}
+      onKeyDown={(e) => {
+        if (dialog) return;
+        if (e.key === 'Escape' && tray) openTray(null);
+        const arrow = ARROWS[e.key];
+        if (arrow && !(e.target instanceof HTMLSelectElement)) { e.preventDefault(); moveFocus(arrow[0], arrow[1]); }
+      }}
+    >
+      <h1 className={css.wordmark} data-dim={tray === 'setup' || undefined}>Goalie <br />Sim</h1>
+      <div className={css.bottom}>
+        {status && <p className={css.status} role={notice ? 'alert' : 'status'}>{status}</p>}
+        {tray && (
+          <section key={tray} className={css.tray} data-tray tabIndex={-1} aria-label={group?.title ?? 'Quick setup'}>
+            <header className={css.trayHead}>
+              <h2>{group?.title ?? 'Quick setup'}</h2>
+              <button type="button" className={css.close} data-back onClick={() => openTray(null)} aria-label="Close"><Icon name="close" /></button>
+            </header>
+            {group ? (
+              <div className={css.modes}>
+                {group.modes.map((m) => (
+                  <button key={m.name} type="button" className={css.mode} onClick={m.go} aria-label={m.name}>
+                    <BigIcon name={m.icon} />
+                    <span><b>{m.name}</b><span className={css.desc}>{m.desc}</span></span>
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <div className={css.setup}>
+                <ModeSelect />
+                <div>
+                  <div className={css.label}>Shot</div>
+                  <div className={css.seg}><Segmented value={settings.preset} options={PRESETS} onChange={(preset) => change({ preset })} /></div>
+                </div>
+                <div>
+                  <div className={css.label}>Difficulty</div>
+                  <div className={css.seg}><Segmented value={settings.difficulty} options={DIFFS} onChange={(difficulty) => change({ difficulty })} /></div>
+                </div>
+              </div>
+            )}
+          </section>
+        )}
+        <div className={saved.current ? css.deckSaved : css.deck}>
+          {saved.current && <ContinueCard game={saved.current} />}
+          <div className={css.start}>
+            <button type="button" className={saved.current ? css.faceSecond : css.face} data-primary={saved.current ? undefined : ''} onClick={() => face()}>Face a shot</button>
+            <button type="button" className={css.change} data-id="setup" aria-expanded={tray === 'setup'} aria-label={`Change setup: ${setupLine}`} onClick={() => openTray(tray === 'setup' ? null : 'setup')}>
+              <span>{setupLine}</span><b>Change setup</b>
+            </button>
+          </div>
+          <nav className={css.groups} aria-label="Game modes">
+            {groups.map((g) => (
+              <button key={g.id} type="button" className={css.group} data-id={g.id} aria-expanded={tray === g.id} onClick={() => openTray(tray === g.id ? null : g.id)}>
+                <b>{g.title}</b><span className={css.desc}>{g.line}</span>
+              </button>
+            ))}
+          </nav>
         </div>
       </div>
-
-      <div className={css.menuSection}>
-        <div className={css.sectionLabel}>Game modes</div>
-        <div className={css.modeGrid}>
-          <Suspense fallback={null}><GameMenu /></Suspense>
-          <button type="button" className={css.secondary} onClick={() => { set({ activePlay: null, possessionLock: 'powerPlay5v4' }); nextShot(true); }}>
-            5v4 Penalty kill
-          </button>
-          <button type="button" className={css.secondary} onClick={() => { set({ activePlay: null, possessionLock: 'emptyNet6v5' }); nextShot(true); }}>
-            6v5 Empty net
-          </button>
-          <button type="button" className={css.secondary} onClick={() => set({ screen: 'shootout', panel: null })}>
-            Daily Shootout
-          </button>
-          <button type="button" className={css.secondary} onClick={() => set({ screen: 'realgames', panel: null })}>
-            Real games
-          </button>
-          <button type="button" className={css.secondary} onClick={openEditor}>
-            Scenario creator
-          </button>
-          <button type="button" className={css.secondary} onClick={startTutorial}>
-            Controls tutorial
-          </button>
-        </div>
-      </div>
-
-      <div className={css.links}>
-        <button type="button" className={css.link} onClick={() => set({ panel: 'setup' })}>Shot setup</button>
-        <button type="button" className={css.link} onClick={() => set({ panel: 'settings' })}>Settings</button>
-        <button type="button" className={css.link} onClick={() => set({ screen: 'calibrate' })}>Calibrate input lag</button>
-        <button type="button" className={css.link} onClick={() => set({ screen: 'stats' })}>Stats and history</button>
-      </div>
-      {notice && <p className={css.notice} role="alert">{notice}</p>}
+      <nav className={css.utility} aria-label="Tools">
+        {vrSupported && (
+          <button type="button" onClick={() => void (vrMod.current ? vrMod.current.enterVr() : vr().then((m) => m.enterVr()))}><Icon name="vr" />Enter VR</button>
+        )}
+        {([
+          ['Settings', 'settings', { panel: 'settings' }],
+          ['Shot setup', 'setup', { panel: 'setup' }],
+          ['Calibrate input lag', 'lag', { screen: 'calibrate' }],
+          ['Stats and history', 'stats', { screen: 'stats' }],
+        ] as const).map(([label, icon, to]) => (
+          <button key={label} type="button" data-id={`u-${icon}`} onClick={() => leave(`u-${icon}`, to)}><Icon name={icon} />{label}</button>
+        ))}
+      </nav>
+      <GameDialogs open={dialog} setOpen={setDialog} />
     </div>
   );
 }

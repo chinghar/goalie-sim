@@ -56,7 +56,7 @@ export function ControlsPanel() {
   const sel = (k: Target['kind'], a: string) => (on(k, a) ? { borderColor: '#3a9bf0', background: '#24425f' } : undefined);
 
   return (
-    <div className={css.panel} data-testid="controls">
+    <div className={css.sheet} data-testid="controls">
       <h2>Controls</h2>
       <p className={css.note}>Click an action, then press the key or button to use. Setting a key already in use takes it from the other action.</p>
       <div className={css.label}>Keyboard</div>
@@ -77,7 +77,7 @@ export function ControlsPanel() {
       </div>
       {msg && <p className={css.warn} role="alert" data-testid="controls-msg">{msg}</p>}
       <button type="button" className={css.secondary} onClick={reset}>Reset to defaults</button>
-      <button type="button" className={css.secondary} onClick={back}>Back</button>
+      <div className={css.sheetBack}><button type="button" className={css.secondary} data-back onClick={back}>Back</button></div>
     </div>
   );
 }

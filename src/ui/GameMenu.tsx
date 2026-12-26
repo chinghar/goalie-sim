@@ -1,56 +1,73 @@
-import { useState } from 'react';
-import css from './app.module.css';
-import { continueLabel, droppedThisVisit, loadGame } from './gameSave';
+import { useEffect, useRef, type ReactNode } from 'react';
+import { getNhlTeam } from '../fullgame/nhlTeams';
+import { continueLabel, type SavedGame } from './gameSave';
 import { MatchupPicker } from './MatchupPicker';
+import css from './menu.module.css';
 
-// Full-game & 3-on-3 OT part of the main menu (its own small chunk, to keep the entry download under its limit).
+// The full game and 3-on-3 overtime on the main menu: the saved game's card, and the dialogs that start one.
 const fg = () => import('./fullgame');
 const ot = () => import('./overtime');
-const ch = () => import('./challenge');
 
-export function GameMenu() {
-  const [saved] = useState(loadGame);
-  const [ask, setAsk] = useState(false);
-  const [picking, setPicking] = useState<null | 'new' | 'over' | 'ot'>(null);
+export type GameDialog = 'abandon' | 'new' | 'over' | 'ot';
 
-  if (picking) {
+/** The saved game as a scorebug: the returning player's first choice. */
+export function ContinueCard({ game }: { game: SavedGame }) {
+  const { summary: s, homeTeam, awayTeam } = game;
+  const team = (abbr: string | undefined, fallback: string, score: number) => (
+    <span className={css.team} style={{ borderColor: (abbr && getNhlTeam(abbr)?.primary) || undefined }}>
+      <span>{abbr ?? fallback}</span><b>{score}</b>
+    </span>
+  );
+  return (
+    <button type="button" className={css.resume} data-primary aria-label={continueLabel(s, homeTeam, awayTeam)} onClick={() => void fg().then((m) => m.continueGame())}>
+      <span className={css.bug}>
+        {team(homeTeam, 'Home', s.home)}
+        {team(awayTeam, 'Away', s.away)}
+      </span>
+      <span className={css.resumeGo}><b>Continue</b><span>{s.period === 'SO' ? 'Shootout' : ['', '1st period', '2nd period', '3rd period'][s.period]}</span></span>
+    </button>
+  );
+}
+
+/** A modal dialog: the browser keeps the focus inside, closes on Escape and gives the focus back. */
+function Modal({ label, onClose, children, wide }: { label: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const d = ref.current!, from = document.activeElement as HTMLElement | null;
+    if (!d.open) d.showModal();
+    // Start on the choice that loses nothing: play the matchup shown, or keep the game.
+    d.querySelector<HTMLElement>('[data-primary], [data-back]:not(:has(~ [data-primary]))')?.focus();
+    return () => { d.close(); from?.focus(); };
+  }, []);
+  return <dialog ref={ref} className={wide ? css.dialogWide : css.dialog} aria-label={label} onCancel={(e) => { e.preventDefault(); onClose(); }}>{children}</dialog>;
+}
+
+export function GameDialogs({ open, setOpen }: { open: GameDialog | null; setOpen: (d: GameDialog | null) => void }) {
+  if (!open) return null;
+  const close = () => setOpen(null);
+  if (open === 'abandon') {
     return (
-      <MatchupPicker
-        title={picking === 'ot' ? 'NHL 3-ON-3 OVERTIME MATCHUP' : 'NHL FULL GAME MATCHUP'}
-        onStart={(home, away, youAreHome) => {
-          const mode = picking;
-          setPicking(null);
-          if (mode === 'ot') void ot().then((m) => m.startOvertime('broadcast', home, away, youAreHome));
-          else void fg().then((m) => (mode === 'over' ? m.newGameOver(home, away, youAreHome) : m.startGame(home, away, youAreHome)));
-        }}
-        onCancel={() => setPicking(null)}
-      />
+      <Modal label="Abandon game" onClose={close}>
+        <h2>Start a new game?</h2>
+        <p>Abandon the game in progress? It counts as a loss.</p>
+        <div className={css.dialogBtns}>
+          <button type="button" className={css.quiet} data-back onClick={close}>Keep my game</button>
+          <button type="button" className={css.danger} onClick={() => setOpen('over')}>Abandon game</button>
+        </div>
+      </Modal>
     );
   }
-
   return (
-    <>
-      {saved.current ? (
-        <div className={`${css.row} ${css.modeSpan}`} style={{ marginTop: 0 }}>
-          <button type="button" className={css.secondary} onClick={() => void fg().then((m) => m.continueGame())}>
-            {continueLabel(saved.current.summary, saved.current.homeTeam, saved.current.awayTeam)}
-          </button>
-          <button type="button" className={css.secondary} onClick={() => setAsk(true)}>New game</button>
-        </div>
-      ) : (
-        <button type="button" className={css.secondary} onClick={() => setPicking('new')}>Full game (NHL)</button>
-      )}
-      <button type="button" className={css.secondary} onClick={() => setPicking('ot')}>3-on-3 Overtime (NHL)</button>
-      <button type="button" className={css.secondary} onClick={() => void ch().then((m) => m.startChallenge())}>Challenge a friend</button>
-      {ask && (
-        <p className={`${css.meta} ${css.modeSpan}`}>
-          Abandon the game in progress? It counts as a loss.{' '}
-          <button type="button" className={css.link} onClick={() => { setAsk(false); setPicking('over'); }}>Yes</button>{' '}
-          <button type="button" className={css.link} onClick={() => setAsk(false)}>No</button>
-        </p>
-      )}
-      {droppedThisVisit() && <p className={`${css.notice} ${css.modeSpan}`} role="status">Your saved game was from an older version and was removed.</p>}
-      {saved.record.wins + saved.record.losses > 0 && <p className={`${css.meta} ${css.modeSpan}`} style={{ margin: 0 }}>Games: {saved.record.wins}–{saved.record.losses}</p>}
-    </>
+    <Modal label="Matchup" onClose={close} wide key="matchup">
+      <MatchupPicker
+        title={open === 'ot' ? '3-on-3 overtime' : 'Full game'}
+        onStart={(home, away, youAreHome) => {
+          close();
+          if (open === 'ot') void ot().then((m) => m.startOvertime('broadcast', home, away, youAreHome));
+          else void fg().then((m) => (open === 'over' ? m.newGameOver(home, away, youAreHome) : m.startGame(home, away, youAreHome)));
+        }}
+        onCancel={close}
+      />
+    </Modal>
   );
 }

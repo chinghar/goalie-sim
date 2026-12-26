@@ -3,12 +3,10 @@
 .canvasPlay { cursor: crosshair; }
 
 /* Menu: broadcast program column, leaves the shooter and net in clear view. */
-.menu { position: absolute; left: 24px; top: 24px; width: 356px; max-height: calc(100dvh - 48px); overflow-y: auto; padding: 20px 22px 18px; border-radius: 6px;
-  background: linear-gradient(180deg, rgba(9, 15, 24, 0.94) 0%, rgba(6, 10, 16, 0.94) 100%);
-  border: 1px solid rgba(148, 184, 224, 0.16); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 18px 40px rgba(0, 0, 0, 0.45);
-  backdrop-filter: blur(12px); }
-.title { margin: 0 0 4px; font-family: var(--font-display); font-size: 36px; font-weight: 800; letter-spacing: 0.02em; text-transform: uppercase; line-height: 0.98; color: var(--text); }
-.sub { margin: 0 0 16px; color: var(--text-muted); font-size: 13.5px; line-height: 1.4; }
+/* Hides the scene until it has loaded whole, then fades: same backdrop as the boot screen in index.html. */
+.cover, .coverGone { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse at 68% 60%, #17324a 0%, #0a1420 48%, #060a10 100%); }
+.coverGone { opacity: 0; transition: opacity 380ms ease-out; }
+.sub { margin: 0 0 16px; color: var(--text-muted); font-size: 14px; line-height: 1.4; }
 .primary { width: 100%; padding: 11px 16px; border: 1px solid rgba(125, 211, 252, 0.3); border-radius: 5px;
   background: linear-gradient(180deg, #2b8ee8 0%, #1c6ec4 100%); color: #fff;
   font-family: var(--font-display); font-size: 17px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; cursor: pointer;
@@ -20,11 +18,6 @@
   transition: background-color 150ms cubic-bezier(0.22, 1, 0.36, 1), border-color 150ms cubic-bezier(0.22, 1, 0.36, 1), transform 100ms ease-out; }
 .secondary:hover { background: rgba(56, 189, 248, 0.08); border-color: var(--border-strong); }
 .secondary:active { transform: scale(0.985); }
-.modeGrid { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; margin-top: 8px; }
-.modeGrid .secondary { margin-top: 0; padding: 8px 8px; font-size: 13px; }
-.modeSpan { grid-column: 1 / -1; }
-.menuSection { margin-top: 16px; padding-top: 14px; border-top: 1px solid rgba(148, 184, 224, 0.12); }
-.sectionLabel { font-family: var(--font-display); font-size: 15px; font-weight: 700; letter-spacing: 0.03em; color: #dbe7f5; margin-bottom: 6px; }
 .row { display: flex; gap: 6px; margin-top: 10px; align-items: center; flex-wrap: wrap; }
 .label { width: 100%; font-size: 12px; font-weight: 500; color: var(--text-muted); }
 .seg { flex: 1; padding: 6px 6px; border-radius: 4px; border: 1px solid var(--border); background: rgba(255, 255, 255, 0.02);
@@ -32,7 +25,6 @@
   transition: background-color 150ms cubic-bezier(0.22, 1, 0.36, 1), border-color 150ms cubic-bezier(0.22, 1, 0.36, 1), color 150ms ease; }
 .seg:hover { background: rgba(255, 255, 255, 0.06); border-color: var(--border-strong); }
 .segOn { composes: seg; background: var(--accent-soft); border-color: var(--accent-bright); color: #fff; font-weight: 600; }
-.links { display: flex; gap: 6px 14px; margin-top: 14px; padding-top: 12px; border-top: 1px solid rgba(148, 184, 224, 0.12); flex-wrap: wrap; }
 .link { padding: 2px 0; border: 0; background: transparent;
   color: var(--text-muted); font-size: 12.5px; font-weight: 500; cursor: pointer; text-decoration: none;
   transition: color 140ms ease; }
@@ -119,11 +111,32 @@
 .btns { display: flex; gap: 7px; margin-top: 10px; }
 .btns button { flex: 1; margin-top: 0; padding: 8px 8px; font-size: 13px; }
 
-.panel { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 420px; max-height: 86vh;
-  overflow: auto; padding: 20px 22px; border-radius: 6px; background: rgba(8, 13, 21, 0.96);
-  border: 1px solid rgba(148, 184, 224, 0.22); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 20px 48px rgba(0, 0, 0, 0.55);
-  backdrop-filter: blur(14px); }
-.panel h2 { margin: 0 0 8px; font-family: var(--font-display); font-size: 26px; font-weight: 800; letter-spacing: 0.03em; text-transform: uppercase; }
+.panel { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 440px; max-height: 86vh;
+  overflow: auto; padding: 28px 32px; border-radius: 6px; background: rgba(8, 15, 25, 0.96);
+  border: 1px solid rgba(176, 208, 240, 0.18); box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55); accent-color: #8fcfff; }
+.panel:focus { outline: none; }
+.panel h2 { margin: 0 0 16px; font-family: var(--font-display); font-size: 36px; font-weight: 800; line-height: 1; text-transform: uppercase; }
+/* Settings, shot setup, controls and gear: a sheet at the side, so the scene they change stays in view. */
+.sheet { composes: panel; left: 0; top: 0; transform: none; width: 480px; height: 100dvh; max-height: none; border-width: 0 1px 0 0; border-radius: 0; }
+.panel .primary { min-height: 52px; border: 0; border-radius: 4px; background: #dff2ff; color: #06121f; font-size: 22px; font-weight: 800; }
+.panel .primary:hover { background: #fff; filter: none; }
+.panel .secondary { min-height: 44px; border-radius: 4px; border-color: rgba(176, 208, 240, 0.26); background: rgba(223, 242, 255, 0.06); font-size: 15px; font-weight: 600; }
+.panel .secondary:hover { background: rgba(223, 242, 255, 0.14); }
+.panel .label { font-size: 14px; font-weight: 600; color: #b9c8da; }
+.panel .note { font-size: 14px; color: #a9b9cc; }
+.panel .check { min-height: 44px; font-size: 15px; }
+.panel .seg, .panel .segOn { min-height: 44px; border-color: transparent; background: rgba(223, 242, 255, 0.1); font-size: 14px; font-weight: 600; }
+.panel .seg:hover { background: rgba(223, 242, 255, 0.18); }
+.panel .seg[aria-pressed='true'], .panel .segOn { background: #dff2ff; color: #06121f; }
+.panel .row { margin-top: 20px; gap: 4px; }
+.panel .row .label { margin-bottom: 4px; }
+.panel .field { margin-top: 20px; }
+.panel .field select { min-height: 44px; margin-top: 8px; padding: 0 12px; border-color: rgba(176, 208, 240, 0.36); border-radius: 4px; font-size: 15px; }
+.panel .field input[type='range'] { height: 32px; margin: 4px 0 0; }
+.panel h3.label { margin: 32px 0 0 !important; padding-top: 24px; border-top: 1px solid rgba(176, 208, 240, 0.18); font-family: var(--font-display); font-size: 24px; font-weight: 700; color: #fff; }
+/* Back stays in reach on a long sheet. */
+.sheetBack { position: sticky; bottom: -28px; margin: 24px -32px -28px; padding: 12px 32px 16px; background: #0a121d; border-top: 1px solid rgba(176, 208, 240, 0.18); }
+.sheetBack .secondary { margin-top: 0; }
 .field { margin-top: 14px; }
 .field input[type='range'] { width: 100%; }
 .field select { width: 100%; padding: 6px; background: #0f1823; color: #e8eef5; border: 1px solid #33465a; border-radius: 6px; }
@@ -242,8 +255,9 @@ label.small:focus-within { outline: 2px solid #3a9bf0; }
 
 /* Phone screens (narrow or short). Desktop and laptop sizes are untouched. */
 @media (max-width: 599px), (max-height: 499px) {
-  .menu { left: 12px; right: 12px; top: 12px; width: auto; max-height: calc(100dvh - 24px); overflow: auto; padding: 16px; box-sizing: border-box; }
-  .panel { width: min(420px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); padding: 16px; box-sizing: border-box; }
+  .panel { width: min(420px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); padding: 20px; box-sizing: border-box; }
+  .sheet { width: min(480px, 100vw); max-height: none; padding: 20px; }
+  .sheetBack { bottom: -20px; margin: 20px -20px -20px; padding: 10px 20px 12px; }
   .resultTop { max-height: calc(100dvh - 24px); }
   .summary, .prompt { max-width: calc(100vw - 24px); max-height: calc(100dvh - 24px); overflow: auto; box-sizing: border-box; }
 }
@@ -268,6 +282,7 @@ label.small:focus-within { outline: 2px solid #3a9bf0; }
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .coverGone { transition: none; }
   .result, .resultTop, .primary, .secondary, .seg { animation: none !important; transition: none !important; }
 }
 

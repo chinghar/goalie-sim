@@ -72,7 +72,7 @@ export function GearPanel() {
   const set = useStore((s) => s.set);
   const put = (p: Partial<GearSetting>) => setSettings({ gear: { ...gear, ...p } });
   return (
-    <div className={css.panel} data-testid="gear-panel">
+    <div className={css.sheet} data-testid="gear-panel">
       <h2>Gear</h2>
       <p className={css.note}>Colour your pads, glove, blocker, mask and chest. Original designs only.</p>
       <Preview gear={gear} />
@@ -103,7 +103,7 @@ export function GearPanel() {
         <span className={css.label}>Mask</span>
         <Segmented value={gear.maskStyle} options={MASK_STYLES} onChange={(v) => put({ maskStyle: v })} />
       </div>
-      <button type="button" className={css.secondary} onClick={() => set({ panel: 'settings' })}>Back</button>
+      <div className={css.sheetBack}><button type="button" className={css.secondary} data-back onClick={() => set({ panel: 'settings' })}>Back</button></div>
     </div>
   );
 }

@@ -41,4 +41,7 @@ button, select, input { font: inherit; }
   outline-offset: 2px;
 }
 
+/* Gamepad moves count as pointer-less focus: always show the ring. */
+[data-pad] :focus { outline: 3px solid #fff; outline-offset: 2px; }
+
 a { text-underline-offset: 3px; }

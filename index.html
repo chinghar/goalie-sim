@@ -6,10 +6,24 @@
     <title>Goalie Sim</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" />
+    <link rel="stylesheet" media="print" onload="this.media='all'" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" />
+    <style>
+      /* First frame, before any script or font: the menu's own backdrop and a loading line. */
+      body { margin: 0; background: #060a10; }
+      #boot { position: fixed; inset: 0; background: radial-gradient(ellipse at 68% 60%, #17324a 0%, #0a1420 48%, #060a10 100%); }
+      #boot i { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: #dff2ff; transform-origin: left; animation: boot 2.4s cubic-bezier(0.1, 0.7, 0.2, 1) both; }
+      /* Asks for the menu's fonts early, so its text does not change face after it shows. */
+      #boot span { position: absolute; opacity: 0; font: 800 1px "Barlow Condensed"; }
+      #boot span + span { font: 700 1px "Barlow Condensed"; }
+      #boot span + span + span { font: 600 1px "Plus Jakarta Sans"; }
+      #boot span + span + span + span { font: 400 1px "Plus Jakarta Sans"; }
+      @keyframes boot { from { transform: scaleX(0); } to { transform: scaleX(0.92); } }
+      @media (prefers-reduced-motion: reduce) { #boot i { animation: none; } }
+    </style>
   </head>
   <body>
     <div id="root"></div>
+    <div id="boot" role="status" aria-label="Loading Goalie Sim"><span aria-hidden="true">G</span><span aria-hidden="true">G</span><span aria-hidden="true">G</span><span aria-hidden="true">G</span><i></i></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

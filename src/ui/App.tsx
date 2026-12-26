@@ -39,6 +39,7 @@ export function App() {
   const screen = useStore((s) => s.screen);
   const panel = useStore((s) => s.panel);
   const embed = useStore((s) => s.embed);
+  const sceneReady = useStore((s) => s.sceneReady);
   const wrap = useRef<HTMLDivElement>(null);
   useEffect(() => {
     let stop: (() => void) | undefined;
@@ -52,6 +53,8 @@ export function App() {
     void import('./gamepad').then((m) => { if (!dead) stop = m.attachGamepad(); });
     return () => { dead = true; stop?.(); };
   }, []);
+  // The boot screen (index.html) goes when the menu shows, or at once if this visit starts somewhere else.
+  useEffect(() => { if (IS_EMBED || screen !== 'menu' || panel) document.getElementById('boot')?.remove(); }, [screen, panel]);
   const colorMode = useStore((s) => s.settings.a11y.colorMode);
   useEffect(() => {
     const st = document.documentElement.style;
@@ -89,6 +92,7 @@ export function App() {
       <div className={screen === 'play' ? css.canvasPlay : css.canvas}>
         <Scene />
       </div>
+      {screen === 'menu' && !IS_EMBED && <div className={sceneReady ? css.coverGone : css.cover} />}
       {screen === 'menu' && !panel && !IS_EMBED && <Suspense fallback={null}><Menu /></Suspense>}
       {screen === 'play' && (
         <>

@@ -4,6 +4,7 @@
 import { KEY } from '../sim/input';
 import { nextShot, replay, togglePause } from './actions';
 import { type PadAction } from './bindings';
+import { goBack, moveFocus, pressFocused } from './menuNav';
 import { session } from './session';
 import { useStore } from './store';
 
@@ -12,12 +13,13 @@ const MOVE_ON = 0.45; // left stick deflection that counts as a move key
 const AIM_SCALE = 0.85; // right stick full deflection = this far toward the screen edge
 
 /** Standard-mapping button indices. */
-export const PAD = { A: 0, B: 1, X: 2, Y: 3, LB: 4, RB: 5, LT: 6, RT: 7, BACK: 8, START: 9, L3: 10, R3: 11, UP: 12, DOWN: 13 } as const;
+export const PAD = { A: 0, B: 1, X: 2, Y: 3, LB: 4, RB: 5, LT: 6, RT: 7, BACK: 8, START: 9, L3: 10, R3: 11, UP: 12, DOWN: 13, LEFT: 14, RIGHT: 15 } as const;
 
 /** Set by the Controls panel while it waits for a button; called with each newly pressed button. */
 export const padCapture: { fn: ((button: number) => void) | null } = { fn: null };
 
 let prev: boolean[] = [];
+let stickX = 0, stickY = 0; // the left stick's last menu direction: one push moves one step
 
 function poll(): void {
   const pads = navigator.getGamepads ? navigator.getGamepads() : [];
@@ -49,6 +51,17 @@ function poll(): void {
       else if (anyPressed('stand')) session.stand = !session.stand;
     }
   }
+  const sx = lx < -MOVE_ON ? -1 : lx > MOVE_ON ? 1 : 0, sy = ly < -MOVE_ON ? -1 : ly > MOVE_ON ? 1 : 0;
+  if (st.screen !== 'play' || st.panel) {
+    // Menus: the D-pad or left stick moves, A presses, B goes back.
+    const dx = pressed(PAD.LEFT) ? -1 : pressed(PAD.RIGHT) ? 1 : sx !== stickX ? sx : 0;
+    const dy = pressed(PAD.UP) ? -1 : pressed(PAD.DOWN) ? 1 : sy !== stickY ? sy : 0;
+    if (dy) moveFocus(0, dy); else if (dx) moveFocus(dx, 0);
+    if (pressed(PAD.A)) pressFocused();
+    else if (pressed(PAD.B)) goBack();
+  }
+  stickX = sx;
+  stickY = sy;
   let k = 0;
   if (lx < -MOVE_ON) k |= KEY.LEFT; else if (lx > MOVE_ON) k |= KEY.RIGHT;
   if (ly < -MOVE_ON) k |= KEY.OUT; else if (ly > MOVE_ON) k |= KEY.IN;

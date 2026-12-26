@@ -1,4 +1,4 @@
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, useEffect, useRef } from 'react';
 import { DEFAULT_CONFIG, SHOT_TYPES, type ShotType } from '../sim/config';
 import { PLAY_PRESET_IDS, PLAY_PRESETS } from '../sim/plays';
 import { closePanels, currentScenario, nextShot, toMenu } from './actions';
@@ -33,21 +33,35 @@ function back(): void {
 
 export function Panels() {
   const panel = useStore((s) => s.panel);
-  if (panel === 'pause') return <Pause />;
-  if (panel === 'settings') return <SettingsPanel />;
-  if (panel === 'setup') return <SetupPanel />;
-  if (panel === 'controls') return <Suspense fallback={null}><ControlsPanel /></Suspense>;
-  if (panel === 'gear') return <Suspense fallback={null}><GearPanel /></Suspense>;
-  return null;
+  const ref = useRef<HTMLDivElement>(null);
+  // Each panel takes the focus, so Tab starts inside it. On the menu Escape goes back; in play it resumes (input.ts).
+  useEffect(() => { ref.current?.focus({ preventScroll: true }); }, [panel]);
+  useEffect(() => {
+    const esc = (e: KeyboardEvent) => {
+      const st = useStore.getState();
+      if (e.key === 'Escape' && st.screen !== 'play' && !st.rebinding) ref.current?.querySelector<HTMLElement>('[data-back]')?.click();
+    };
+    window.addEventListener('keydown', esc);
+    return () => window.removeEventListener('keydown', esc);
+  }, []);
+  return (
+    <div ref={ref} tabIndex={-1} style={{ outline: 'none' }}>
+      {panel === 'pause' && <Pause />}
+      {panel === 'settings' && <SettingsPanel />}
+      {panel === 'setup' && <SetupPanel />}
+      {panel === 'controls' && <Suspense fallback={null}><ControlsPanel /></Suspense>}
+      {panel === 'gear' && <Suspense fallback={null}><GearPanel /></Suspense>}
+    </div>
+  );
 }
 
 function Pause() {
   const set = useStore((s) => s.set);
   const locked = useStore((s) => !!(s.game || s.challenge));
   return (
-    <div className={css.panel} data-testid="pause">
+    <div className={css.panel} data-testid="pause" role="dialog" aria-label="Paused">
       <h2>Paused</h2>
-      <button type="button" className={css.primary} onClick={closePanels}>Resume</button>
+      <button type="button" className={css.primary} data-primary data-back onClick={closePanels}>Resume</button>
       {!locked && <button type="button" className={css.secondary} onClick={() => set({ panel: 'setup' })}>Shot setup</button>}
       <button type="button" className={css.secondary} onClick={() => set({ panel: 'settings' })}>Settings</button>
       <button type="button" className={css.secondary} onClick={toMenu}>Main menu</button>
@@ -64,7 +78,7 @@ function SettingsPanel() {
   const setA11y = useStore((st) => st.setA11y);
   const { minHeightFt, maxHeightFt } = DEFAULT_CONFIG.goalie;
   return (
-    <div className={css.panel} data-testid="settings">
+    <div className={css.sheet} data-testid="settings">
       <h2>Settings</h2>
       <div className={css.field}>
         <span className={css.label}>Goalie height: {feetInches(s.heightFt)}</span>
@@ -193,7 +207,7 @@ function SettingsPanel() {
         <button type="button" className={css.seg} onClick={() => setSettings({ lagMs: 0 })}>Reset</button>
       </div>
       <p className={css.note}>Height, difficulty and mode apply from the next shot.</p>
-      <button type="button" className={css.secondary} onClick={back}>Back</button>
+      <div className={css.sheetBack}><button type="button" className={css.secondary} data-back onClick={back}>Back</button></div>
     </div>
   );
 }
@@ -210,7 +224,7 @@ function SetupPanel() {
   const set = useStore((s) => s.set);
   const playId = play ? PLAY_PRESET_IDS.find((id) => PLAY_PRESETS[id].name === play.name) ?? 'custom' : 'none';
   return (
-    <div className={css.panel} data-testid="setup">
+    <div className={css.sheet} data-testid="setup">
       <h2>Shot setup</h2>
       <div className={css.field}>
         <span className={css.label}>Play</span>
@@ -303,7 +317,7 @@ function SetupPanel() {
       </div>
       <p className={css.note}>Applies from the next shot.</p>
       {screen === 'play' && <button type="button" className={css.primary} onClick={() => nextShot()}>Shoot it</button>}
-      <button type="button" className={css.secondary} onClick={back}>Back</button>
+      <div className={css.sheetBack}><button type="button" className={css.secondary} data-back onClick={back}>Back</button></div>
     </div>
   );
 }
