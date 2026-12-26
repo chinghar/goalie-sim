@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { openMode } from './menu';
 import { PLAN_VERSION, planGame } from '../../src/fullgame/plan';
 
 // Full-game mode: a made-up game, saved after every shot. Saved games are seeded with the real planner.
@@ -20,7 +21,7 @@ const outcome = (page: Page) => expect(page.getByTestId('outcome')).toBeVisible(
 
 test('game: start and face a shot', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Full game' }).click();
+  await openMode(page, 'Full game');
   await playMatchup(page);
   await expect(page.getByTestId('scoreboard')).toHaveText(FRESH);
   await outcome(page);
@@ -29,7 +30,7 @@ test('game: start and face a shot', async ({ page }) => {
 
 test('game: leave mid-shot, continue faces the same shot', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Full game' }).click();
+  await openMode(page, 'Full game');
   await playMatchup(page);
   await expect(page.getByTestId('scoreboard')).toBeVisible();
   await page.keyboard.press('Escape');
@@ -84,16 +85,17 @@ test('game: old save is removed with a notice', async ({ page }) => {
   await seedStore(page, KEY, { current: saved(5, [], { planVersion: 0 }), record: { wins: 2, losses: 1 } });
   await page.goto('/');
   await expect(page.getByText('Your saved game was from an older version and was removed.')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Full game' })).toBeVisible();
   await expect(page.getByText('Games: 2–1')).toBeVisible();
+  await page.getByRole('button', { name: /^Play/ }).click();
+  await expect(page.getByRole('button', { name: 'Full game' })).toBeVisible();
 });
 
 test('game: new game over a saved one asks first', async ({ page }) => {
   await seedStore(page, KEY, { current: saved(5, ['save']), record: { wins: 0, losses: 0 } });
   await page.goto('/');
-  await page.getByRole('button', { name: 'New game' }).click();
+  await openMode(page, 'New game');
   await expect(page.getByText('Abandon the game in progress? It counts as a loss.')).toBeVisible();
-  await page.getByRole('button', { name: 'Yes' }).click();
+  await page.getByRole('button', { name: 'Abandon game' }).click();
   await playMatchup(page);
   await expect(page.getByTestId('scoreboard')).toHaveText(FRESH);
   await page.keyboard.press('Escape');

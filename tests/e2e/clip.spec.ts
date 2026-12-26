@@ -1,5 +1,6 @@
 import { statSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
+import { openMode } from './menu';
 
 // Clip export: Save clip records the replay as set, with a caption, and (on desktop) downloads a video file.
 const NAME = /^goalie-sim-(save|goal|post|crossbar|miss)-\d{4}-\d{2}-\d{2}-\d{4}\.(webm|mp4)$/;
@@ -76,7 +77,7 @@ const recorders = (page: Page) => page.evaluate(() => (window as unknown as { __
 test('clip: leaving for the shootout screen stops the recording', async ({ page }) => {
   await watchRecorders(page);
   await page.goto('/');
-  await page.getByRole('button', { name: 'Daily Shootout' }).click();
+  await openMode(page, 'Daily Shootout');
   await page.getByRole('button', { name: 'Face the shot' }).click();
   await expect(page.getByTestId('outcome')).toBeVisible({ timeout: 20_000 });
   await page.getByRole('button', { name: 'Save clip' }).click();

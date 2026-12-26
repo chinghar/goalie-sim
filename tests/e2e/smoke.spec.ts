@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { openQuickSetup } from './menu';
 
 function collectErrors(page: Page): string[] {
   const errors: string[] = [];
@@ -82,6 +83,7 @@ test('input-lag calibration measures an offset and applies it', async ({ page })
 
 test('repeat drill replays the identical shot on N', async ({ page }) => {
   await page.goto('/');
+  await openQuickSetup(page);
   await page.getByLabel('Mode', { exact: true }).selectOption('repeat');
   await page.getByRole('button', { name: 'Face a shot' }).click();
   const meta = page.getByTestId('result').locator('p').nth(1);

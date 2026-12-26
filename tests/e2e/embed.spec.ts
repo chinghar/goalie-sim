@@ -1,11 +1,12 @@
 import { expect, test, type Page } from '@playwright/test';
+import { openMode } from './menu';
 
 const outcome = (page: Page) => expect(page.getByTestId('outcome')).toBeVisible({ timeout: 25_000 });
 
 test('embed: Copy embed in Editor, play embedded scenario, Try again, Replay', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   await page.goto('/');
-  await page.getByRole('button', { name: 'Scenario creator' }).click();
+  await openMode(page, 'Scenario creator');
   await page.getByRole('button', { name: 'Copy embed' }).click();
   await expect(page.getByText('Embed code copied.')).toBeVisible();
   const html = await page.evaluate(() => navigator.clipboard.readText());
@@ -57,7 +58,7 @@ test('embed: persisted pick mode does not leak drill text into embed results', a
     localStorage.setItem('goalie-sim', JSON.stringify({ state: { settings: { mode: 'pick' } }, version: 1 }));
   });
   await page.goto('/');
-  await page.getByRole('button', { name: 'Scenario creator' }).click();
+  await openMode(page, 'Scenario creator');
   await page.getByRole('button', { name: 'Copy embed' }).click();
   const html = await page.getByLabel('Share link').inputValue();
   const src = html.match(/src="([^"]+)"/)![1]!;

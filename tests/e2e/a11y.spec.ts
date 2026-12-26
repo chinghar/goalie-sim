@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { openMode, openQuickSetup } from './menu';
 
 async function openControls(page: Page) {
   await page.keyboard.press('Escape');
@@ -30,7 +31,7 @@ test('remap: a rebound key works and the hints follow', async ({ page }) => {
   // Tutorial: the shuffle step names J, and holding J completes it.
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Main menu' }).click();
-  await page.getByRole('button', { name: /Controls tutorial/ }).click();
+  await openMode(page, 'Controls tutorial');
   await page.mouse.move(1000, 400);
   const tut = page.getByTestId('tutorial');
   await expect(tut).toContainText(/J \/ D to shuffle/);
@@ -172,6 +173,7 @@ for (const mode of ['standard', 'redGreen', 'blueYellow'] as const) {
     await expect(page.getByTestId('outcome')).toBeVisible({ timeout: 20_000 });
     await page.keyboard.press('Escape');
     await page.getByRole('button', { name: 'Main menu' }).click();
+    await openQuickSetup(page);
     await page.getByLabel('Mode', { exact: true }).selectOption('reading');
     await page.getByRole('button', { name: 'Face a shot' }).click();
     await page.mouse.move(720, 450);

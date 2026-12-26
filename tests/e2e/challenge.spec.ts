@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { openMode } from './menu';
 import { challengeJson, parseChallenge, type Challenge } from '../../src/challenge/challenge';
 
 // Friend challenges: 10 shots from one seed, results carried in the #c= link.
@@ -16,7 +17,7 @@ async function playAllTen(page: Page) {
 test('challenge: start, play 10, copy link', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   await page.goto('/');
-  await page.getByRole('button', { name: 'Challenge a friend' }).click();
+  await openMode(page, 'Challenge a friend');
   await expect(page.getByText('Challenge / Shot 1/10')).toBeVisible();
   await playAllTen(page);
   await expect(page.getByTestId('challenge-card')).toContainText('You stopped');
@@ -39,7 +40,7 @@ test('challenge: open a link, intro, compare', async ({ page }) => {
   const url = linkFor({ seed: 42, level: 'pro', difficulty: 'college', rows: [{ name: 'Ann', r: 'SSSSSSSSSS', ms: 300 }] });
   await page.goto(url);
   const card = page.getByTestId('challenge-card');
-  await expect(card).toContainText('Ann challenges you: 10 shots, Pro, Medium. Ann stopped 10.');
+  await expect(card).toContainText('Ann challenges you: 10 shots, Pro, College. Ann stopped 10.');
   await expect(card).toContainText('Played at full speed.');
   expect(new URL(page.url()).hash).toBe('');
   await page.getByRole('button', { name: 'Start' }).click();
@@ -78,7 +79,7 @@ test('challenge: runs at full speed', async ({ page }) => {
   await page.getByRole('button', { name: 'Settings' }).click();
   await page.getByRole('button', { name: '0.25x' }).click();
   await page.getByRole('button', { name: 'Back' }).click();
-  await page.getByRole('button', { name: 'Challenge a friend' }).click();
+  await openMode(page, 'Challenge a friend');
   await expect(page.getByText('Challenge / Shot 1/10')).toBeVisible();
   await expect(page.getByText('0.25x')).toHaveCount(0);
   await page.keyboard.press('Escape');
@@ -89,7 +90,7 @@ test('challenge: runs at full speed', async ({ page }) => {
 
 test('challenge: leaving ends it', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Challenge a friend' }).click();
+  await openMode(page, 'Challenge a friend');
   await expect(page.getByText('Challenge / Shot 1/10')).toBeVisible();
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Main menu' }).click();
@@ -101,7 +102,7 @@ test('challenge: leaving ends it', async ({ page }) => {
 
 test('challenge: Tab does not open the scenario creator', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Challenge a friend' }).click();
+  await openMode(page, 'Challenge a friend');
   for (let i = 1; i <= 3; i++) {
     await outcome(page);
     await page.getByRole('button', { name: /^Next shot/ }).click();
@@ -126,7 +127,7 @@ test('challenge: N and Esc on intro card are ignored', async ({ page }) => {
 
 test('challenge: Calibrate from pause clears the challenge', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Challenge a friend' }).click();
+  await openMode(page, 'Challenge a friend');
   await expect(page.getByText('Challenge / Shot 1/10')).toBeVisible();
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Settings' }).click();
@@ -140,7 +141,7 @@ test('challenge: Calibrate from pause clears the challenge', async ({ page }) =>
 test('challenge: end card ignores Esc/R and falls back when clipboard is unavailable', async ({ page }) => {
   await page.addInitScript(() => Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true }));
   await page.goto('/');
-  await page.getByRole('button', { name: 'Challenge a friend' }).click();
+  await openMode(page, 'Challenge a friend');
   await playAllTen(page);
   await expect(page.getByTestId('challenge-card')).toBeVisible();
   await page.keyboard.press('Escape');

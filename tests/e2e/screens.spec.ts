@@ -1,11 +1,12 @@
 import { expect, test } from '@playwright/test';
+import { openMode, openQuickSetup } from './menu';
 
 // Captures every stance and replay camera at 1440x900 for visual review (test-results/screens).
 const dir = 'test-results/screens/';
 
 test('stance and replay camera screenshots', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: /Controls tutorial/ }).click(); // shooter waits during the tutorial
+  await openMode(page, 'Controls tutorial'); // shooter waits during the tutorial
   await page.getByTestId('tutorial').evaluate((el) => { (el as HTMLElement).style.display = 'none'; });
   await page.mouse.move(720, 450);
   await page.waitForTimeout(800);
@@ -78,6 +79,7 @@ test('traffic and one-timer screenshots', async ({ page }) => {
 test('drill prompt screenshots', async ({ page }) => {
   for (const mode of ['reading', 'pick'] as const) {
     await page.goto('/');
+    await openQuickSetup(page);
     await page.getByLabel('Mode', { exact: true }).selectOption(mode);
     if (mode === 'reading') await page.screenshot({ path: dir + 'menu-modes.png' });
     await page.getByRole('button', { name: 'Face a shot' }).click();

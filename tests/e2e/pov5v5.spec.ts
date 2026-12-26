@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { openMode } from './menu';
 
 const dir = 'test-results/screens/';
 
@@ -50,7 +51,7 @@ test('wraparound play runs cleanly in Goalie POV', async ({ page }) => {
   page.on('pageerror', (e) => errors.push(e.message));
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/');
-  await page.getByRole('button', { name: 'Scenario creator' }).click();
+  await openMode(page, 'Scenario creator');
   await page.getByLabel('Template').selectOption('preset:wraparound');
   await page.getByRole('button', { name: /Play it/ }).click();
   await page.waitForTimeout(1800);
@@ -67,11 +68,11 @@ test('scenario creator draft does not hijack Free play; menu is organized', asyn
   await page.screenshot({ path: dir + 'menu-1440.png' });
 
   // Load Wraparound in Scenario creator, then go back to menu and click Face a shot.
-  await page.getByRole('button', { name: 'Scenario creator' }).click();
+  await openMode(page, 'Scenario creator');
   await page.getByLabel('Template').selectOption('preset:wraparound');
   await page.getByRole('button', { name: 'Menu', exact: true }).click();
   await page.getByRole('button', { name: 'Face a shot' }).click();
-  await expect(page.getByText(/Free play\/Slot\/Medium\/Shot 1/)).toBeVisible();
+  await expect(page.getByText(/Free play\/Slot\/College\/Shot 1/)).toBeVisible();
   expect(errors).toEqual([]);
 });
 

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { openQuickSetup } from './menu';
 
 function collectErrors(page: Page): string[] {
   const errors: string[] = [];
@@ -9,6 +10,7 @@ function collectErrors(page: Page): string[] {
 
 async function start(page: Page, mode: string) {
   await page.goto('/');
+  await openQuickSetup(page);
   await page.getByLabel('Mode', { exact: true }).selectOption(mode);
   await page.getByRole('button', { name: 'Face a shot' }).click();
   await page.mouse.move(720, 450);
@@ -28,6 +30,7 @@ test('shot reading: freezes at release, takes a guess, scores it', async ({ page
 
 test('shot reading, blackout style: the view goes black until the result', async ({ page }) => {
   await page.goto('/');
+  await openQuickSetup(page);
   await page.getByLabel('Mode', { exact: true }).selectOption('reading');
   await page.getByText('Black out the view at release').click();
   await page.getByRole('button', { name: 'Face a shot' }).click();

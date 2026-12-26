@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { openMode } from './menu';
 
 const dir = 'test-results/screens/';
 test.use({ viewport: { width: 1440, height: 900 } });
@@ -7,7 +8,7 @@ test('scenario creator: edit, play, switch back, share by link', async ({ page, 
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('/');
-  await page.getByRole('button', { name: 'Scenario creator' }).click();
+  await openMode(page, 'Scenario creator');
   await expect(page.getByTestId('editor')).toBeVisible();
 
   // Load the power play template and check the map shows its skaters.
@@ -31,7 +32,7 @@ test('scenario creator: edit, play, switch back, share by link', async ({ page, 
   await expect(page.getByLabel('Fake time')).toBeVisible();
   await page.getByLabel('Play name').fill('My power play');
   await page.getByRole('button', { name: /Play it/ }).click();
-  await expect(page.getByText(/My power play\/Medium\/Shot 1/)).toBeVisible();
+  await expect(page.getByText(/My power play\/College\/Shot 1/)).toBeVisible();
   await expect(page.getByTestId('outcome')).toBeVisible({ timeout: 20_000 });
 
   // Instant switch back with Tab: the edits are still there.
@@ -61,7 +62,7 @@ test('scenario creator: edit, play, switch back, share by link', async ({ page, 
 
 test('scenario creator: add a defender with a job, remix, save and reload', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Scenario creator' }).click();
+  await openMode(page, 'Scenario creator');
   await page.getByLabel('Template').selectOption('blank');
   await page.getByRole('button', { name: '+ Defender' }).click();
   await page.getByLabel('Defender job').selectOption('block');
@@ -79,7 +80,7 @@ test('scenario creator: add a defender with a job, remix, save and reload', asyn
   await expect(page.getByRole('status')).toContainText('Saved');
   await page.screenshot({ path: dir + 'editor-blank-remix.png' });
   await page.reload();
-  await page.getByRole('button', { name: 'Scenario creator' }).click();
+  await openMode(page, 'Scenario creator');
   await page.getByLabel('Template').selectOption('saved:New play (remix)');
   await expect(page.getByLabel('Play name')).toHaveValue('New play (remix)');
   await expect(page.getByRole('alert')).toHaveCount(0);
@@ -87,7 +88,7 @@ test('scenario creator: add a defender with a job, remix, save and reload', asyn
 
 test('scenario creator: describe a play in words, import shot locations and face them', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Scenario creator' }).click();
+  await openMode(page, 'Scenario creator');
   await page.getByLabel('Describe a play').fill('one-timer from the left circle, slap shot, screened');
   await page.getByRole('button', { name: 'Build' }).click();
   await expect(page.getByRole('status')).toContainText('one-timer');

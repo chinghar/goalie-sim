@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { openMode } from './menu';
 
 const dir = 'test-results/screens/';
 test.use({ viewport: { width: 1440, height: 900 } });
@@ -9,7 +10,7 @@ test('daily shootout: face every shot, share, guess, practice, archive', async (
   page.on('pageerror', (e) => errors.push(e.message));
   await page.clock.setFixedTime(new Date('2026-12-18T12:00:00Z'));
   await page.goto('/');
-  await page.getByRole('button', { name: 'Daily Shootout' }).click();
+  await openMode(page, 'Daily Shootout');
   await expect(page.getByText(/Daily Shootout #2/)).toBeVisible();
   await expect(page.getByText(/Next one in 12:00:00/)).toBeVisible();
   await expect(page.getByTestId('scouting')).toBeVisible();
@@ -52,10 +53,10 @@ test('daily shootout: face every shot, share, guess, practice, archive', async (
 test('daily shootout: reloading mid-shot counts as a goal', async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-12-19T12:00:00Z'));
   await page.goto('/');
-  await page.getByRole('button', { name: 'Daily Shootout' }).click();
+  await openMode(page, 'Daily Shootout');
   await page.getByRole('button', { name: 'Face the shot' }).click();
   await expect(page.getByText(/Daily Shootout \/ One attempt/)).toBeVisible();
   await page.reload();
-  await page.getByRole('button', { name: 'Daily Shootout' }).click();
+  await openMode(page, 'Daily Shootout');
   await expect(page.getByTestId('rounds')).toContainText('🚨 Goal');
 });

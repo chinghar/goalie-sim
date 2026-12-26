@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { openQuickSetup } from './menu';
 
 // Shooter levels: the Level choice was removed from the menu and Settings (part 24), so free play is always Pro.
 const levelRow = (page: Page) => page.getByText('Level', { exact: true });
@@ -30,6 +31,7 @@ test.describe('phone', () => {
   test('level: main menu still fits a phone', async ({ page }) => {
     await page.goto('/');
     const face = (await page.getByRole('button', { name: 'Face a shot' }).boundingBox())!;
+    await openQuickSetup(page);
     const row = (await page.getByText('Difficulty', { exact: true }).locator('..').boundingBox())!;
     expect(row.x + row.width).toBeLessThanOrEqual(390);
     expect(face.y + face.height).toBeLessThanOrEqual(844);

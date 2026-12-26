@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { openMode } from './menu';
 
 const dir = 'test-results/screens/';
 test.use({ viewport: { width: 1440, height: 900 } });
@@ -8,7 +9,7 @@ test('real games: browse, brief, play a segment, result, leave mid-shot', async 
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('/');
-  await page.getByRole('button', { name: 'Real games' }).click();
+  await openMode(page, 'Real games');
   await expect(page.getByTestId('realgames')).toBeVisible();
   await page.screenshot({ path: dir + 'realgames-list.png' });
 
@@ -50,7 +51,7 @@ test('real games: browse, brief, play a segment, result, leave mid-shot', async 
   await expect(page.getByTestId('scorebug')).toBeVisible();
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Main menu' }).click();
-  await page.getByRole('button', { name: 'Real games' }).click();
+  await openMode(page, 'Real games');
   await page.getByRole('button', { name: 'Collections' }).click();
   await page.getByRole('button', { name: 'Penalty kills' }).click();
   await page.getByTestId('realgame-row').first().click();

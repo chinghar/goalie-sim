@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { openMode } from './menu';
 
 // Broadcast look: screenshots per quality tier (test-results/screens/look-*), Low isolation, live quality switching.
 const dir = 'test-results/screens/';
@@ -37,7 +38,7 @@ for (const quality of QUALITIES) {
 
     await page.keyboard.press('Escape');
     await page.getByRole('button', { name: 'Main menu' }).click();
-    await page.getByRole('button', { name: 'Real games' }).click();
+    await openMode(page, 'Real games');
     await page.getByRole('button', { name: 'Collections' }).click();
     await page.getByRole('button', { name: 'Penalty kills' }).click();
     await page.getByTestId('realgame-row').first().click();
@@ -55,7 +56,7 @@ test('skating screenshots: medium', async ({ page }) => {
   test.setTimeout(180_000);
   const errors = collectErrors(page);
   await setQuality(page, 'medium');
-  await page.getByRole('button', { name: 'Real games' }).click();
+  await openMode(page, 'Real games');
   await page.getByRole('button', { name: 'Collections' }).click();
   await page.getByRole('button', { name: 'Penalty kills' }).click();
   await page.getByTestId('realgame-row').first().click();
@@ -79,7 +80,7 @@ test('skating screenshots: medium', async ({ page }) => {
   // Other skaters (Skater path): the power play template, attackers and defenders skating in.
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Main menu' }).click();
-  await page.getByRole('button', { name: 'Scenario creator' }).click();
+  await openMode(page, 'Scenario creator');
   await page.getByLabel('Template').selectOption('preset:powerPlay');
   await page.getByRole('button', { name: /Play it/ }).click();
   await page.mouse.move(720, 450);
@@ -101,7 +102,7 @@ test('skating screenshots: medium stage 2', async ({ page }) => {
   });
   await page.reload();
   const play = async (template: string) => {
-    await page.getByRole('button', { name: 'Scenario creator' }).click();
+    await openMode(page, 'Scenario creator');
     await page.getByLabel('Template').selectOption(template);
     await page.getByRole('button', { name: /Play it/ }).click();
     await page.mouse.move(720, 450);
@@ -134,7 +135,10 @@ test('skating screenshots: medium stage 2', async ({ page }) => {
 
 test('Low never requests the broadcast chunk', async ({ page }) => {
   const urls: string[] = [];
-  page.on('request', (r) => urls.push(r.url()));
+  page.on('request', (r) => {
+    if (r.isNavigationRequest()) urls.length = 0; // setQuality opens the default (Medium) page first: only the last page counts
+    urls.push(r.url());
+  });
   await setQuality(page, 'low');
   await page.getByRole('button', { name: 'Face a shot' }).click();
   await expect(page.getByTestId('outcome')).toBeVisible({ timeout: 20_000 });
