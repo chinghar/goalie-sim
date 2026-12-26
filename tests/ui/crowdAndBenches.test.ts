@@ -19,21 +19,24 @@ describe('team-matched crowd jerseys, home-only cheering, and player benches', (
     expect(homeRatio).toBeLessThan(0.94);
   });
 
-  it('always resolves non-white home jersey colors for the home crowd regardless of user home/away selection', () => {
+  it('always resolves non-white primary jersey colors for both home (90%) and away (10%) fans', () => {
     const asHome = resolveMatchupJerseys('SJS', 'EDM', true);
     const kitsHome = resolveCrowdKits(asHome);
     expect(kitsHome.homeBase).not.toBe(ROAD_WHITE);
+    expect(kitsHome.awayBase).not.toBe(ROAD_WHITE);
     expect(kitsHome.homeBase).toBe(asHome.your.base);
-    expect(kitsHome.awayBase).toBe(asHome.opp.base);
+    expect(kitsHome.awayBase).toBe(asHome.opp.trim);
 
     const asAway = resolveMatchupJerseys('SJS', 'EDM', false);
     const kitsAway = resolveCrowdKits(asAway);
     expect(kitsAway.homeBase).not.toBe(ROAD_WHITE);
+    expect(kitsAway.awayBase).not.toBe(ROAD_WHITE);
     expect(kitsAway.homeBase).toBe(asAway.opp.base);
-    expect(kitsAway.awayBase).toBe(asAway.your.base);
+    expect(kitsAway.awayBase).toBe(asAway.your.trim);
 
     const defKits = resolveCrowdKits(null);
     expect(defKits.homeBase).not.toBe(ROAD_WHITE);
+    expect(defKits.awayBase).not.toBe(ROAD_WHITE);
   });
 
   it('tracks scoringTeam on feedbackState so only the scoring team crowd cheers', () => {

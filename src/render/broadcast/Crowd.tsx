@@ -36,16 +36,16 @@ export function resolveCrowdKits(teamColors: TeamColorsInput): CrowdKits {
       homeBase: LOOK.figure.defend,
       homeTrim: '#38bdf8',
       awayBase: LOOK.figure.attack,
-      awayTrim: '#eef2f6',
+      awayTrim: '#e5a93b',
     };
   }
   const home = teamColors.your.isWhite ? teamColors.opp : teamColors.your;
   const away = teamColors.your.isWhite ? teamColors.your : teamColors.opp;
   return {
     homeBase: home.isWhite ? home.trim : home.base,
-    homeTrim: home.trim,
-    awayBase: away.base,
-    awayTrim: away.trim,
+    homeTrim: home.accent,
+    awayBase: away.isWhite ? away.trim : away.base,
+    awayTrim: away.accent,
   };
 }
 
@@ -130,7 +130,8 @@ export function Crowd({ count }: { count: number }) {
     geo.setAttribute('aCheer', new THREE.InstancedBufferAttribute(cheerAttr, 3));
     geo.setAttribute('aTeam', new THREE.InstancedBufferAttribute(teamAttr, 1));
 
-    const mat = new THREE.MeshLambertMaterial({ vertexColors: true, color: new THREE.Color(C.shade, C.shade, C.shade) });
+    // Keep material shade near full brightness (0.92) so deep NHL primary colors (royal blue, teal, navy) stay vivid instead of turning grey.
+    const mat = new THREE.MeshLambertMaterial({ vertexColors: true, color: new THREE.Color(0.92, 0.92, 0.92) });
     mat.onBeforeCompile = (sh) => {
       sh.uniforms.uTime = uTime;
       sh.uniforms.uFlash = uFlash;
@@ -179,27 +180,28 @@ export function Crowd({ count }: { count: number }) {
     return { mesh, geo, mat, fanIsHome };
   }, [count, uTime, uFlash, uGoalAge, uCheer, uEnergy, uOtWin, uCheerTeam]);
 
-  // Paint ~90% home non-white jerseys and ~10% away jerseys, updating live whenever teams change.
+  // Paint ~90% home primary jerseys and ~10% away primary jerseys (no greyed-out whites), updating live on team change.
   useEffect(() => {
     const kits = resolveCrowdKits(teamColors);
     const homeBase = new THREE.Color(kits.homeBase);
-    const homeDark = homeBase.clone().multiplyScalar(0.76);
     const homeTrim = new THREE.Color(kits.homeTrim);
-    // Keep home crowd non-white even if the team's secondary trim is white.
-    const homeAlt = (homeTrim.r + homeTrim.g + homeTrim.b) > 2.35 ? homeBase.clone().lerp(new THREE.Color('#18202c'), 0.35) : homeTrim;
+    const homeTrimIsWhite = (homeTrim.r + homeTrim.g + homeTrim.b) > 2.3;
     const awayBase = new THREE.Color(kits.awayBase);
     const awayTrim = new THREE.Color(kits.awayTrim);
+    const awayTrimIsWhite = (awayTrim.r + awayTrim.g + awayTrim.b) > 2.3;
     const col = new THREE.Color();
 
     for (let i = 0; i < count; i++) {
       const r = hash01(i * 4.17 + 53);
+      const jitter = (hash01(i * 9.13 + 17) - 0.5) * 0.08; // subtle +/-4% natural fabric lightness variance
       if (fanIsHome[i] === 1) {
-        if (r < 0.68) col.copy(homeBase);
-        else if (r < 0.86) col.copy(homeDark);
-        else col.copy(homeAlt);
+        if (r < 0.82 || homeTrimIsWhite) col.copy(homeBase);
+        else col.copy(homeTrim);
       } else {
-        col.copy(r < 0.72 ? awayBase : awayTrim);
+        if (r < 0.85 || awayTrimIsWhite) col.copy(awayBase);
+        else col.copy(awayTrim);
       }
+      col.offsetHSL(0, 0.04, jitter);
       mesh.setColorAt(i, col);
     }
     if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
