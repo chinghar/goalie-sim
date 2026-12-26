@@ -81,25 +81,30 @@ export function sculpt(s: Sdf, lo: P3, hi: P3, cell: number, around: Sdf = s): M
   const f = new Float32Array(nx * ny * nz).fill(1e9);
   const layer = nx * ny;
   const at = (i: number, j: number, k: number) => i + nx * (j + ny * k);
+  // Cells i0..i1, j0..j1, k0..k1 hold the whole surface: small pieces fill a tiny part of a fine grid.
+  let i0 = nx, j0 = ny, k0 = nz, i1 = 0, j1 = 0, k1 = 0;
   // Boxes far from the surface take their centre's value; the rest split until they are small enough to sample.
-  const fill = (i0: number, j0: number, k0: number, n: number) => {
-    if (i0 >= nx || j0 >= ny || k0 >= nz) return;
-    const d = s(lo[0] + (i0 + n / 2) * cell, lo[1] + (j0 + n / 2) * cell, lo[2] + (k0 + n / 2) * cell);
-    const far = abs(d) > cell * n * 1.25;
-    if (!far && n > 4) {
+  const fill = (x: number, y: number, z: number, n: number) => {
+    if (x >= nx || y >= ny || z >= nz) return;
+    const d = s(lo[0] + (x + n / 2) * cell, lo[1] + (y + n / 2) * cell, lo[2] + (z + n / 2) * cell);
+    const far = abs(d) > cell * n * (n > 2 ? 1.25 : 1.5);
+    if (far && d > 0) return; // outside is already 1e9
+    if (!far && n > 2) {
       const h = n / 2;
-      for (let q = 0; q < 8; q++) fill(i0 + (q & 1) * h, j0 + (q >> 1 & 1) * h, k0 + (q >> 2) * h, h);
+      for (let q = 0; q < 8; q++) fill(x + (q & 1) * h, y + (q >> 1 & 1) * h, z + (q >> 2) * h, h);
       return;
     }
-    for (let k = k0; k < min(k0 + n, nz); k++) for (let j = j0; j < min(j0 + n, ny); j++) for (let i = i0; i < min(i0 + n, nx); i++) {
+    if (!far) { i0 = min(i0, x); j0 = min(j0, y); k0 = min(k0, z); i1 = max(i1, x + n); j1 = max(j1, y + n); k1 = max(k1, z + n); }
+    for (let k = z; k < min(z + n, nz); k++) for (let j = y; j < min(y + n, ny); j++) for (let i = x; i < min(x + n, nx); i++) {
       f[at(i, j, k)] = far ? d : s(lo[0] + i * cell, lo[1] + j * cell, lo[2] + k * cell);
     }
   };
   for (let k = 0; k < nz; k += 32) for (let j = 0; j < ny; j += 32) for (let i = 0; i < nx; i += 32) fill(i, j, k, 32);
+  i0 = max(1, i0) - 1; j0 = max(1, j0) - 1; k0 = max(1, k0) - 1; i1 = min(i1, nx - 1); j1 = min(j1, ny - 1); k1 = min(k1, nz - 1);
   const out: Mesh = { pos: [], nor: [], ao: [], idx: [] };
   const id = new Int32Array(nx * ny * nz).fill(-1);
   const e = cell * 0.35, near = cell * 4;
-  for (let k = 0; k < nz - 1; k++) for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) {
+  for (let k = k0; k < k1; k++) for (let j = j0; j < j1; j++) for (let i = i0; i < i1; i++) {
     const o0 = i + nx * (j + ny * k);
     if (abs(f[o0]!) > near) continue;
     let cx = 0, cy = 0, cz = 0, n = 0;
@@ -133,7 +138,7 @@ export function sculpt(s: Sdf, lo: P3, hi: P3, cell: number, around: Sdf = s): M
     if (p < 0 || q < 0 || r < 0 || t < 0) return;
     if (flip) out.idx.push(p, r, q, p, t, r); else out.idx.push(p, q, r, p, r, t);
   };
-  for (let k = 1; k < nz - 1; k++) for (let j = 1; j < ny - 1; j++) for (let i = 1; i < nx - 1; i++) {
+  for (let k = max(1, k0); k < k1; k++) for (let j = max(1, j0); j < j1; j++) for (let i = max(1, i0); i < i1; i++) {
     const c0 = f[i + nx * (j + ny * k)]!, v = c0 < 0;
     if (abs(c0) > near) continue;
     if (v !== f[at(i + 1, j, k)]! < 0) quad(at(i, j - 1, k - 1), at(i, j, k - 1), at(i, j, k), at(i, j - 1, k), !v);
@@ -145,7 +150,7 @@ export function sculpt(s: Sdf, lo: P3, hi: P3, cell: number, around: Sdf = s): M
 
 /** Cut a mesh along region = 0 and return [inside, outside]: paint with exact, smooth edges and no extra thickness. */
 export function paint(m: Mesh, region: Sdf, finest = 0.022): [Mesh, Mesh] {
-  const v: Mesh = { pos: [...m.pos], nor: [...m.nor], ao: [...m.ao], idx: m.idx };
+  const v: Mesh = { pos: m.pos.slice(), nor: m.nor.slice(), ao: m.ao.slice(), idx: m.idx };
   const r: number[] = [];
   for (let i = 0; i < v.ao.length; i++) r.push(region(v.pos[i * 3]!, v.pos[i * 3 + 1]!, v.pos[i * 3 + 2]!));
   let made = new Map<number, number>();
@@ -165,7 +170,7 @@ export function paint(m: Mesh, region: Sdf, finest = 0.022): [Mesh, Mesh] {
   };
   // Refine near the edge first, so lines thinner than a triangle survive. The rule is per edge: neighbours always agree.
   const long = (a: number, b: number) => {
-    const d = sqrt((v.pos[a * 3]! - v.pos[b * 3]!) ** 2 + (v.pos[a * 3 + 1]! - v.pos[b * 3 + 1]!) ** 2 + (v.pos[a * 3 + 2]! - v.pos[b * 3 + 2]!) ** 2);
+    const x = v.pos[a * 3]! - v.pos[b * 3]!, y = v.pos[a * 3 + 1]! - v.pos[b * 3 + 1]!, z = v.pos[a * 3 + 2]! - v.pos[b * 3 + 2]!, d = sqrt(x * x + y * y + z * z);
     return d > finest && min(abs(r[a]!), abs(r[b]!)) < d;
   };
   for (let pass = 0; pass < 3; pass++) {
@@ -198,11 +203,11 @@ export function paint(m: Mesh, region: Sdf, finest = 0.022): [Mesh, Mesh] {
     (n === 1 ? out : inn).push(p, b, c, p, c, q);
   }
   const pick = (idx: number[]): Mesh => {
-    const to = new Map<number, number>(), g: Mesh = { pos: [], nor: [], ao: [], idx: [] };
+    const to = new Int32Array(r.length).fill(-1), g: Mesh = { pos: [], nor: [], ao: [], idx: [] };
     for (const i of idx) {
-      let j = to.get(i);
-      if (j === undefined) {
-        j = g.ao.length; to.set(i, j);
+      let j = to[i]!;
+      if (j < 0) {
+        j = to[i] = g.ao.length;
         for (let k = 0; k < 3; k++) { g.pos.push(v.pos[i * 3 + k]!); g.nor.push(v.nor[i * 3 + k]!); }
         g.ao.push(v.ao[i]!);
       }

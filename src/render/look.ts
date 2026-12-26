@@ -47,6 +47,7 @@ const BASE = {
   // Key light shadow (High; smaller map on Medium): half width of the lit square (ft), map size, softness.
   shadow: { halfFt: 34, high: 2048, medium: 1024, radius: 2.2 },
   detail: { cell: 0.05, farFt: 34 }, // skaters farther than this use shapes simplified to `cell` (ft): under a pixel at that range
+  sculptThreads: 3, // background threads that sculpt players and gear while the page loads
   msaa: 4, // samples on the scene target (Medium and High)
   // Finish passes: occlusion reach (ft), strength and samples (High), bloom threshold (linear light) and strength, replay focus.
   finish: { aoRadius: 1.5, aoStrength: 2.1, aoTaps: 12, bloomThreshold: 1.35, bloom: 0.16, focusPastNetFt: 14 },

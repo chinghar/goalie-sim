@@ -7,7 +7,7 @@ import { session } from '../ui/session';
 import { useStore } from '../ui/store';
 import { onMenuCam, toThree } from './coords';
 import { prefersReducedMotion, PUCK_VISUAL } from './feedbackConfig';
-import { forearmGeometry, helmetShellGeometry, numberGeometry, shinGeometry, thighGeometry, torsoGeometry, upperArmGeometry } from './figure';
+import { NUMBERS, forearmGeometry, helmetShellGeometry, numberGeometry, shinGeometry, thighGeometry, torsoGeometry, upperArmGeometry } from './figure';
 import { gearShapes } from './gear';
 import { makeGoalieLinks } from './goalieLinks';
 import { gearColors, LOOK, lowColors } from './look';
@@ -650,8 +650,6 @@ export function Shooter() {
 // Other skaters (screen, tip, passer, defender): static bodies, sticks reaching to a blade point.
 const DEFENDER = new THREE.MeshStandardMaterial({ color: '#e9edf2', roughness: 0.8 });
 const UP = new THREE.Vector3(0, 1, 0);
-
-const NUMBERS = [17, 22, 4, 61, 88, 14, 27, 6, 71, 12, 43]; // by skater slot; the shooter wears 9
 
 function Skater({ slot }: { slot: number }) {
   const root = useRef<THREE.Group>(null);

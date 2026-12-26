@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { band, coarsen, digit, folds, layers, merge, SKIN, tint, toGeometry, visorArc, type Piece, type Print } from './gear';
+import { band, coarsen, digit, folds, layers, merge, shape, SKIN, tint, visorArc, type Piece, type Print } from './gear';
 import { LOOK } from './look';
-import { blend, carve, clip, cone, ellipsoid, inflate, join, mirror, paint, sculpt, slab, trunk, type Sdf } from './sdf';
+import { blend, carve, clip, cone, ellipsoid, inflate, join, mirror, paint, sculpt, slab, trunk, type Mesh, type Sdf } from './sdf';
 
 // Sculpted hockey players, one piece per rig joint. Neighbouring pieces share radius and colour where they overlap,
 // so a bent knee or elbow reads as one sleeve. Local X forward, Y up, Z to the player's right.
@@ -49,14 +49,17 @@ const torso = (jersey: string, trim = trimFor(jersey), accent = accentFor(jersey
 };
 
 /** Back number: cut from the jersey's own surface, so it follows every fold. */
+let back: Mesh | undefined; // the same cloth under every number
 const numberPieces = (num: number, fill: string, edge: string): Piece[] => {
   const s = String(num), two = s.length > 1;
   const at = two ? [-0.165, 0.165] : [0];
   const digits = join(...at.map((z, i) => digit(s[i]!, z, 0.14, 0.125, 0.2, 0.038)));
-  const base = sculpt(inflate(jerseySdf, 0.004), [-0.5, -0.16, -0.42], [-0.06, 0.46, 0.42], 0.045);
-  const [inner, rest] = paint(base, digits, 0.018);
-  const [outer] = paint(rest, inflate(digits, 0.022), 0.018);
-  return [{ g: toGeometry(inner), color: fill, rough: 0.7 }, { g: toGeometry(outer), color: edge, rough: 0.7 }];
+  const [inner, outer] = shape(`number-${num}`, () => {
+    back ??= sculpt(inflate(jerseySdf, 0.004), [-0.5, -0.16, -0.42], [-0.06, 0.46, 0.42], 0.045);
+    const [number, rest] = paint(back, digits, 0.018);
+    return [number, paint(rest, inflate(digits, 0.022), 0.018)[0]];
+  });
+  return [{ g: inner!.clone(), color: fill, rough: 0.7 }, { g: outer!.clone(), color: edge, rough: 0.7 }];
 };
 
 const skull = blend(0.08, ellipsoid([-0.03, 0.05, 0], [0.285, 0.3, 0.232]), ellipsoid([0.08, -0.14, 0], [0.17, 0.2, 0.16]));
@@ -159,6 +162,14 @@ const forearm = (jersey: string, accent = accentFor(jersey)): Piece[] => {
     [s, jersey, 0.86, 0.046], [cuff, F.glove, 0.5], [back, tint(F.glove, 1.25), 0.5, 0.024], [join(fingers, thumb), F.glove, 0.55, 0.02],
   ], [[1, band(-0.41, -0.36), accent], [2, band(-0.615, -0.605), tint(F.glove, 0.4)]], 0.03);
 };
+
+/** Back numbers by skater slot; the shooter wears 9. */
+export const NUMBERS = [17, 22, 4, 61, 88, 14, 27, 6, 71, 12, 43];
+/** Builders of every sculpted skater shape, for sculpting ahead of time (colours do not matter). */
+export const FIGURE_SHAPES: (() => unknown)[] = [
+  () => torso(F.attack), helmet, () => helmetShell(F.attack), () => { foot(); steelRunner(); }, () => { upperArm(F.attack); thigh(F.attack); shin(F.attack); },
+  () => forearm(F.attack), () => { for (const n of [9, ...NUMBERS]) numberPieces(n, F.attack, F.attack); },
+];
 
 const cache = new Map<string, THREE.BufferGeometry>();
 const KEEP = 90; // two teams with every number use about 40; the oldest kits beyond this are freed

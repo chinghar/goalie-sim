@@ -92,7 +92,7 @@ export function App() {
       <div className={screen === 'play' ? css.canvasPlay : css.canvas}>
         <Scene />
       </div>
-      {screen === 'menu' && !IS_EMBED && <div className={sceneReady ? css.coverGone : css.cover} />}
+      {(screen === 'menu' || !sceneReady) && !IS_EMBED && <div className={sceneReady ? css.coverGone : css.cover} />}
       {screen === 'menu' && !panel && !IS_EMBED && <Suspense fallback={null}><Menu /></Suspense>}
       {screen === 'play' && (
         <>

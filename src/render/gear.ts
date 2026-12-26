@@ -88,17 +88,24 @@ export function merge(pieces: Piece[]): THREE.BufferGeometry {
  */
 export function coarsen(g: THREE.BufferGeometry, cell: number): THREE.BufferGeometry {
   const { position: P, normal: N, color: C, aSurf: S } = g.attributes as Record<string, THREE.BufferAttribute>;
-  const spot = new Map<string, number>(), spots: number[][] = []; // summed position, count
-  const vert = new Map<string, number>(), nor: number[] = [], col: number[] = [], surf: number[] = [], at: number[] = [];
+  const spot = new Map<number, number>(), spots: number[][] = []; // summed position, count
+  const vert = new Map<number, number>(), colors = new Map<string, number>(), nor: number[] = [], col: number[] = [], surf: number[] = [], at: number[] = [];
   const to: number[] = [];
+  let cr = -1, cg = -1, cb = -1, c = 0; // the last point's colour and its number: neighbours usually share it
   for (let i = 0; i < P!.count; i++) {
     const x = P!.getX(i), y = P!.getY(i), z = P!.getZ(i);
-    const k = `${Math.round(x / cell)},${Math.round(y / cell)},${Math.round(z / cell)}`;
+    const k = ((Math.round(x / cell) + 2048) * 4096 + Math.round(y / cell) + 2048) * 4096 + Math.round(z / cell) + 2048;
     let q = spot.get(k);
     if (q === undefined) { q = spots.length; spot.set(k, q); spots.push([0, 0, 0, 0]); }
     const sum = spots[q]!;
     sum[0]! += x; sum[1]! += y; sum[2]! += z; sum[3]!++;
-    const vk = `${q}|${C!.getX(i)},${C!.getY(i)},${C!.getZ(i)}`;
+    if (C!.getX(i) !== cr || C!.getY(i) !== cg || C!.getZ(i) !== cb) {
+      cr = C!.getX(i); cg = C!.getY(i); cb = C!.getZ(i);
+      const name = `${cr},${cg},${cb}`;
+      c = colors.get(name) ?? colors.size;
+      colors.set(name, c);
+    }
+    const vk = q * 1024 + c;
     let v = vert.get(vk);
     if (v === undefined) {
       v = at.length; vert.set(vk, v); at.push(q);
@@ -109,8 +116,8 @@ export function coarsen(g: THREE.BufferGeometry, cell: number): THREE.BufferGeom
   }
   const idx: number[] = [], index = g.index!;
   for (let t = 0; t < index.count; t += 3) {
-    const a = to[index.getX(t)]!, b = to[index.getX(t + 1)]!, c = to[index.getX(t + 2)]!;
-    if (at[a] !== at[b] && at[b] !== at[c] && at[a] !== at[c]) idx.push(a, b, c);
+    const a = to[index.getX(t)]!, b = to[index.getX(t + 1)]!, d = to[index.getX(t + 2)]!;
+    if (at[a] !== at[b] && at[b] !== at[d] && at[a] !== at[d]) idx.push(a, b, d);
   }
   const pos = at.flatMap((q) => { const s = spots[q]!; return [s[0]! / s[3]!, s[1]! / s[3]!, s[2]! / s[3]!]; });
   const out = new THREE.BufferGeometry();
@@ -157,16 +164,41 @@ export const toGeometry = (m: Mesh) => {
   g.setIndex(m.idx);
   return g;
 };
-/** Sculpted once per `key` (part and style); colours change without sculpting again. Layers darken each other where they meet. */
-export const layers = (key: string, h: readonly [number, number, number], cell: number, list: Layer[], prints: Print[] = [], finest = 0.022): Piece[] => {
+/** The raw meshes of one shape, sculpted once per `key`: colours change without sculpting again. */
+export const shape = (key: string, make: () => Mesh[]): THREE.BufferGeometry[] => {
   let geos = sculpted.get(key);
-  if (!geos) {
+  if (!geos) { geos = make().map(toGeometry); sculpted.set(key, geos); }
+  return geos;
+};
+/** One sculpted shape as plain arrays, to pass between threads (see sculptAhead.ts). */
+export type RawShape = { key: string; meshes: { position: Float32Array; normal: Float32Array; ao: Float32Array; index: Uint16Array | Uint32Array }[] };
+/** Every shape sculpted on this thread that is not in `sent` yet. */
+export const takeShapes = (sent: Set<string>): RawShape[] => [...sculpted].filter(([key]) => !sent.has(key)).map(([key, geos]) => {
+  sent.add(key);
+  return { key, meshes: geos.map((g) => ({
+    position: g.attributes.position!.array as Float32Array, normal: g.attributes.normal!.array as Float32Array, ao: g.attributes.ao!.array as Float32Array,
+    index: g.index!.array as Uint16Array | Uint32Array,
+  })) };
+});
+export const addShape = ({ key, meshes }: RawShape): void => {
+  if (sculpted.has(key)) return;
+  sculpted.set(key, meshes.map((m) => {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(m.position, 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(m.normal, 3));
+    g.setAttribute('ao', new THREE.BufferAttribute(m.ao, 1));
+    g.setIndex(new THREE.BufferAttribute(m.index, 1));
+    return g;
+  }));
+};
+/** Coloured pieces of a sculpted shape. Layers darken each other where they meet. */
+export const layers = (key: string, h: readonly [number, number, number], cell: number, list: Layer[], prints: Print[] = [], finest = 0.022): Piece[] => {
+  const geos = shape(key, () => {
     const solid = join(...list.map((l) => l[0]));
     const base = list.map(([sdf, , , c]) => sculpt(sdf, [-h[0], -h[1], -h[2]], h, c ?? cell, solid));
     const cut = prints.map(([on, region]) => { const [inside, rest] = paint(base[on]!, region, finest); base[on] = rest; return inside; });
-    geos = [...base, ...cut].map(toGeometry);
-    sculpted.set(key, geos);
-  }
+    return [...base, ...cut];
+  });
   const looks = [...list.map((l) => [l[1], l[2]] as const), ...prints.map((q) => [q[2], q[3] ?? list[q[0]]![2]] as const)];
   return looks.map(([color, rough], i) => ({ g: geos[i]!.clone(), color, rough })).filter((q) => q.g.index!.count > 0);
 };
@@ -368,9 +400,12 @@ const neck = (c: GearColors): Piece[] => layers('neck', [0.4, 0.5, 0.4], 0.032, 
 ]);
 const shaft = (c: GearColors): Piece[] => layers('shaft', [0.08, 0.6, 0.08], 0.022, [[slab([0, 0, 0], [0.042, 0.5, 0.05], 0.022), LOOK.gear.white, 0.45]], [[0, band(0.36, 0.52), c.dark, 0.85]]);
 
-const BUILDERS: Record<PartName, (c: GearColors) => Piece[]> = {
+export const BUILDERS: Record<PartName, (c: GearColors) => Piece[]> = {
   padL: pad, padR: pad, torso, head, glove, blocker, blade, paddle,
 };
+
+/** The joins between parts, for sculpting ahead of time. */
+export const buildLinks = (c: GearColors): Piece[][] => [sleeve(c.jersey, c.accent, 0.33, 0.28, false), sleeve(c.jersey, c.accent, 0.28, 0.22, true), pantsLeg(), shaft(c), neck(c)];
 
 /** Joins between the sim's parts (see goalieLinks.ts), modelled in feet and drawn only. */
 export type LinkShapes = { upperArm: THREE.BufferGeometry; forearm: THREE.BufferGeometry; thigh: THREE.BufferGeometry; shaft: THREE.BufferGeometry; neck: THREE.BufferGeometry };
@@ -391,10 +426,8 @@ export function gearShapes(c: GearColors, who: 'near' | 'far' = 'near'): GearSha
   lying.computeBoundingBox();
   const parts = {} as Record<PartName, THREE.BufferGeometry>;
   for (const n of Object.keys(BUILDERS) as PartName[]) parts[n] = n === 'padL' || n === 'padR' ? upright : build(BUILDERS[n](c));
-  const links = {
-    upperArm: merge(sleeve(c.jersey, c.accent, 0.33, 0.28, false)), forearm: merge(sleeve(c.jersey, c.accent, 0.28, 0.22, true)),
-    thigh: merge(pantsLeg()), shaft: merge(shaft(c)), neck: merge(neck(c)),
-  };
+  const [upperArm, forearm, thigh, shaft, neck] = buildLinks(c).map(merge) as [THREE.BufferGeometry, THREE.BufferGeometry, THREE.BufferGeometry, THREE.BufferGeometry, THREE.BufferGeometry];
+  const links = { upperArm, forearm, thigh, shaft, neck };
   const shapes = { parts, lyingPad: lying, links };
   cached[who] = { key, shapes };
   return shapes;

@@ -5,18 +5,20 @@ import { currentArena } from '../ui/arena';
 import { playSpeed, useStore, type Quality } from '../ui/store';
 import { FP_FOV } from './coords';
 import { LOOK } from './look';
+import { sculpting } from './sculptAhead';
 
-const Actors = lazy(() => import('./Actors').then((m) => ({
+// Everything built from sculpted shapes waits for them; its code loads meanwhile.
+const Actors = lazy(() => Promise.all([import('./Actors'), sculpting]).then(([m]) => ({
   default: () => (<><m.Goalie /><m.Shooter /><m.Skaters /><m.Puck /></>),
 })));
 const CameraRig = lazy(() => import('./CameraRig').then((m) => ({ default: m.CameraRig })));
 const KeyLight = lazy(() => import('./KeyLight').then((m) => ({ default: m.KeyLight })));
 
 const Rink = lazy(() => import('./Rink').then((m) => ({ default: m.Rink })));
-const BroadcastStage = lazy(() => import('./broadcast/BroadcastStage'));
+const BroadcastStage = lazy(() => Promise.all([import('./broadcast/BroadcastStage'), sculpting]).then(([m]) => m));
 const AnalysisOverlay = lazy(() => import('./AnalysisOverlay').then((m) => ({ default: m.AnalysisOverlay })));
 const ClipTap = lazy(() => import('./ClipTap').then((m) => ({ default: m.ClipTap })));
-const FarGoalie = lazy(() => import('./FarGoalie').then((m) => ({ default: m.FarGoalie })));
+const FarGoalie = lazy(() => Promise.all([import('./FarGoalie'), sculpting]).then(([m]) => ({ default: m.FarGoalie })));
 const VrRig = lazy(() => import('./VrRig').then((m) => ({ default: m.VrRig })));
 const SkaterDebugOverlay = lazy(() => import('./SkaterDebug').then((m) => ({ default: m.SkaterDebugOverlay })));
 const DEBUG_SKATER = typeof location !== 'undefined' && new URLSearchParams(location.search).get('debugSkater') === '1';
@@ -30,7 +32,8 @@ class ChunkGuard extends Component<{ fallback: ReactNode; children: ReactNode },
 
 function Driver() {
   // Runs before the other frame callbacks: advance the sim, then everything reads session.view.
-  useFrame((_, dt) => session.advance(dt, playSpeed(useStore.getState())), -1);
+  // A shot started while the players are still loading waits for them.
+  useFrame((_, dt) => { const st = useStore.getState(); if (st.sceneReady) session.advance(dt, playSpeed(st)); }, -1);
   return null;
 }
 
@@ -38,7 +41,7 @@ function Driver() {
 function Ready({ quality }: { quality: Quality }) {
   const frames = useRef(-1);
   useEffect(() => {
-    const parts = [import('./Actors'), import('./CameraRig'), quality === 'low' ? import('./Rink') : import('./broadcast/BroadcastStage')];
+    const parts = [import('./Actors'), import('./CameraRig'), sculpting, quality === 'low' ? import('./Rink') : import('./broadcast/BroadcastStage')];
     void Promise.allSettled(parts).then(() => { frames.current = 0; });
   }, [quality]);
   useFrame(() => {
