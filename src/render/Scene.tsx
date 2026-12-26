@@ -1,34 +1,23 @@
 import { Canvas, useFrame } from '@react-three/fiber';
-import { Component, lazy, Suspense, useEffect, useRef, type ReactNode } from 'react';
+import { lazy, startTransition, Suspense, useEffect, useRef, useState } from 'react';
 import { session } from '../ui/session';
 import { currentArena } from '../ui/arena';
 import { playSpeed, useStore, type Quality } from '../ui/store';
 import { FP_FOV } from './coords';
-import { LOOK } from './look';
+import { LOOK, type ArenaId } from './look';
 import { sculpting } from './sculptAhead';
 
-// Everything built from sculpted shapes waits for them; its code loads meanwhile.
-const Actors = lazy(() => Promise.all([import('./Actors'), sculpting]).then(([m]) => ({
-  default: () => (<><m.Goalie /><m.Shooter /><m.Skaters /><m.Puck /></>),
-})));
-const CameraRig = lazy(() => import('./CameraRig').then((m) => ({ default: m.CameraRig })));
-const KeyLight = lazy(() => import('./KeyLight').then((m) => ({ default: m.KeyLight })));
+// The scene's code. Players and arena are built from sculpted shapes, so they wait for those too.
+const loadPlayers = () => Promise.all([import('./Actors'), import('./FarGoalie'), import('./CameraRig'), sculpting]);
+const loadLow = () => Promise.all([import('./Rink'), import('./KeyLight')]).then(([{ Rink }, { KeyLight }]) => ({ low: { Rink, KeyLight }, Broadcast: null }));
+const loadBroadcast = () => import('./broadcast/BroadcastStage').then((m) => ({ low: null, Broadcast: m.default }));
+type Parts = { players: Awaited<ReturnType<typeof loadPlayers>>; stage: Awaited<ReturnType<typeof loadLow>> | Awaited<ReturnType<typeof loadBroadcast>> };
 
-const Rink = lazy(() => import('./Rink').then((m) => ({ default: m.Rink })));
-const BroadcastStage = lazy(() => Promise.all([import('./broadcast/BroadcastStage'), sculpting]).then(([m]) => m));
 const AnalysisOverlay = lazy(() => import('./AnalysisOverlay').then((m) => ({ default: m.AnalysisOverlay })));
 const ClipTap = lazy(() => import('./ClipTap').then((m) => ({ default: m.ClipTap })));
-const FarGoalie = lazy(() => Promise.all([import('./FarGoalie'), sculpting]).then(([m]) => ({ default: m.FarGoalie })));
 const VrRig = lazy(() => import('./VrRig').then((m) => ({ default: m.VrRig })));
 const SkaterDebugOverlay = lazy(() => import('./SkaterDebug').then((m) => ({ default: m.SkaterDebugOverlay })));
 const DEBUG_SKATER = typeof location !== 'undefined' && new URLSearchParams(location.search).get('debugSkater') === '1';
-
-/** Only guards the lazy broadcast chunk: a failed load falls back to the Low scene instead of unmounting the app. */
-class ChunkGuard extends Component<{ fallback: ReactNode; children: ReactNode }, { failed: boolean }> {
-  state = { failed: false };
-  static getDerivedStateFromError() { return { failed: true }; }
-  render() { return this.state.failed ? this.props.fallback : this.props.children; }
-}
 
 function Driver() {
   // Runs before the other frame callbacks: advance the sim, then everything reads session.view.
@@ -37,31 +26,50 @@ function Driver() {
   return null;
 }
 
-/** Marks the scene ready once its parts have loaded and drawn a few frames, so the menu can fade it in whole. */
-function Ready({ quality }: { quality: Quality }) {
-  const frames = useRef(-1);
-  useEffect(() => {
-    const parts = [import('./Actors'), import('./CameraRig'), sculpting, quality === 'low' ? import('./Rink') : import('./broadcast/BroadcastStage')];
-    void Promise.allSettled(parts).then(() => { frames.current = 0; });
-  }, [quality]);
-  useFrame(() => {
-    if (frames.current < 0 || frames.current > 4) return;
+/** Marks the scene ready once it has drawn a few frames, so the menu can fade it in whole. */
+function Ready() {
+  const frames = useRef(0);
+  useFrame(({ scene }) => {
+    if (frames.current > 4 || scene.userData.compiling) return;
     if (++frames.current === 4) useStore.getState().set({ sceneReady: true });
   });
   return null;
 }
 
-/** Today's scene, kept as is: Low always, and the placeholder while the broadcast chunk loads. */
-function LowStage({ quality }: { quality: Quality }) {
+function LowStage({ Rink, KeyLight }: NonNullable<Parts['stage']['low']>) {
   return (
     <>
       <fog attach="fog" args={['#0a0f15', 140, 360]} />
       <hemisphereLight args={['#e3f1ff', '#4d5d6e', 1.1]} />
-      <Suspense fallback={null}><KeyLight /></Suspense>
+      <KeyLight />
       <directionalLight position={[-40, 60, 30]} intensity={0.7} color="#cfe3ff" />
       {/* Fill from behind the goalie so the equipment seen in first person isn't in shadow. */}
       <directionalLight position={[130, 25, 0]} intensity={0.8} color="#dbe9f7" />
-      <Suspense fallback={null}><Rink quality={quality} /></Suspense>
+      <Rink quality="low" />
+    </>
+  );
+}
+
+/**
+ * Arena, players and camera, mounted together in one frame. Plain state, not Suspense: React holds back a replaced
+ * placeholder for 300 ms, once per part. If the broadcast code fails to load, the Low stage stands in.
+ */
+function Stage({ quality, arena }: { quality: Quality; arena: ArenaId }) {
+  const [parts, setParts] = useState<Parts | null>(null);
+  useEffect(() => {
+    let live = true;
+    void Promise.all([loadPlayers(), quality === 'low' ? loadLow() : loadBroadcast().catch(loadLow)]).then(([players, stage]) => { if (live) startTransition(() => setParts({ players, stage })); }); // built in slices, so clicks get through
+    return () => { live = false; };
+  }, [quality]);
+  if (!parts) return null;
+  const { players: [{ Goalie, Shooter, Skaters, Puck }, { FarGoalie }, { CameraRig }], stage: { low, Broadcast } } = parts;
+  return (
+    <>
+      {low ? <LowStage {...low} /> : Broadcast && <Broadcast key={arena} quality={quality === 'high' ? 'high' : 'medium'} arena={arena} />}
+      <Goalie /><Shooter /><Skaters /><Puck />
+      <FarGoalie />
+      <CameraRig />
+      <Ready />
     </>
   );
 }
@@ -84,22 +92,12 @@ export function Scene() {
       camera={{ fov: FP_FOV, near: 0.05, far: 600, position: [80, 5, 0] }}
     >
       <color attach="background" args={['#0a0f15']} />
-      {quality === 'low' ? <LowStage quality={quality} /> : (
-        <ChunkGuard fallback={<LowStage quality={quality} />}>
-          <Suspense fallback={<LowStage quality={quality} />}>
-            <BroadcastStage key={arena} quality={quality} arena={arena} />
-          </Suspense>
-        </ChunkGuard>
-      )}
-      <Suspense fallback={null}><Actors /></Suspense>
-      <Suspense fallback={null}><FarGoalie /></Suspense>
+      <Stage quality={quality} arena={arena} />
       <Suspense fallback={null}><AnalysisOverlay /></Suspense>
       <Suspense fallback={null}><ClipTap /></Suspense>
-      <Suspense fallback={null}><CameraRig /></Suspense>
       {DEBUG_SKATER && <Suspense fallback={null}><SkaterDebugOverlay /></Suspense>}
       {vrActive && <Suspense fallback={null}><VrRig /></Suspense>}
       <Driver />
-      <Ready quality={quality} />
     </Canvas>
   );
 }

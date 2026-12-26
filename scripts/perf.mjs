@@ -40,7 +40,7 @@ function probe(cfg) {
   raf(tick);
   // When the menu can be used and when the scene appears, by the page's own clock.
   new MutationObserver(() => {
-    if (!P.usable && [...document.querySelectorAll('button')].some((b) => /^Face a shot/.test(b.textContent))) P.usable = performance.now();
+    if (!P.usable && [...document.querySelectorAll('button')].some((b) => b.textContent.startsWith('Face a shot'))) P.usable = performance.now();
     if (!P.scene && document.querySelector('[class*="coverGone"]')) P.scene = performance.now();
   }).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['class'] });
   P.start = () => { P.frames = []; P.cpu = []; P.d = []; P.t = []; P.gaps = []; P.on = true; };

@@ -11,6 +11,6 @@ export const JOBS: ((near: GearColors, far: GearColors) => unknown)[] = [
 const sent = new Set<string>();
 onmessage = ({ data }: MessageEvent<{ job: number; near: GearColors; far: GearColors }>) => {
   JOBS[data.job]?.(data.near, data.far);
-  const shapes = takeShapes(sent);
-  postMessage({ shapes, more: data.job < JOBS.length }, { transfer: shapes.flatMap((s) => s.meshes.flatMap((m) => [m.position.buffer, m.normal.buffer, m.ao.buffer, m.index.buffer])) });
+  // Copied, not transferred: a later job may use the same shape again.
+  postMessage({ shapes: takeShapes(sent), more: data.job < JOBS.length });
 };

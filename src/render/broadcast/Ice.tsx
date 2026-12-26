@@ -196,7 +196,7 @@ export function Ice({ quality, wearScale = 1 }: { quality: 'medium' | 'high'; we
     const { mirror, mesh, uniforms } = parts;
     const on = mirror !== null && !gl.xr.isPresenting;
     uniforms.uMirrorOn.value = on ? 1 : 0;
-    if (!on) return;
+    if (!on || scene.userData.compiling) return;
     camera.updateMatrixWorld();
     mesh.visible = false;
     for (const o of notReflected) o.visible = false;

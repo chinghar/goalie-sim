@@ -1,5 +1,5 @@
 import { useFrame, useThree } from '@react-three/fiber';
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 import { NET, RINK } from '../../sim/config';
@@ -174,7 +174,19 @@ export function Finish({ quality, grade = LOOK.grade }: { quality: 'medium' | 'h
     fx.aoMat.uniforms.uTexel.value.set(2 / w, 2 / h);
   }, [fx, size, dpr]);
 
+  // Compile every shader before the first frame, off the main thread where the browser can: drawing would wait for each in turn.
+  const compile = useRef<unknown>(null);
   useFrame(() => {
+    if (compile.current !== fx && scene.environment) { // the arena's light is in place, and so is everything it falls on
+      compile.current = fx;
+      scene.userData.compiling = true;
+      const done = () => { scene.userData.compiling = false; };
+      gl.setRenderTarget(fx.main); // shaders depend on where they draw
+      void gl.compileAsync(scene, camera).then(done, done);
+      setTimeout(done, LOOK.maxWait.compile * 1000);
+      gl.setRenderTarget(null);
+    }
+    if (scene.userData.compiling) return;
     if (gl.xr.isPresenting) {
       gl.render(scene, camera);
       return;

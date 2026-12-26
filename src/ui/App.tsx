@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Scene } from '../render/Scene';
 import { applyShare, currentScenario } from './actions';
 import css from './app.module.css';
@@ -40,6 +40,9 @@ export function App() {
   const panel = useStore((s) => s.panel);
   const embed = useStore((s) => s.embed);
   const sceneReady = useStore((s) => s.sceneReady);
+  // Draw the menu as soon as its code arrives: left to itself, React holds back a replaced placeholder for 300 ms.
+  const [, menuLoaded] = useState(false);
+  useEffect(() => { void import('./Menu').then(() => menuLoaded(true), () => {}); }, []);
   const wrap = useRef<HTMLDivElement>(null);
   useEffect(() => {
     let stop: (() => void) | undefined;

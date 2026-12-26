@@ -17,9 +17,10 @@ function sculptAhead(): Promise<unknown> {
     const next = () => w.postMessage({ job: job++, near, far });
     const stop = () => { w.terminate(); done(); };
     w.onerror = stop;
+    setTimeout(stop, LOOK.maxWait.sculpt * 1000);
     w.onmessage = ({ data }: MessageEvent<{ shapes: RawShape[]; more: boolean }>) => {
       if (data.more) next();
-      void store.then((m) => { data.shapes.forEach(m.addShape); if (!data.more) stop(); }, stop);
+      void store.then((m) => { data.shapes.forEach(m.addShape); if (!data.more) stop(); }).catch(stop);
     };
     next();
   });
