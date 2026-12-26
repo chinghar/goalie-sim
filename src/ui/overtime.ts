@@ -80,9 +80,10 @@ function advanceOvertime(realDt: number): void {
       if (e.kind === 'goal') {
         if (!goalHandled) {
           goalHandled = true;
-          triggerFeedback('goal', sim.puck.x, sim.puck.y, sim.puck.z);
-          if (crowdLoud > 0) crowdReact('goal', crowdLoud);
-          startGoalHorn();
+          const scorer = sim.winner === 'home' ? 'home' : 'away';
+          triggerFeedback('goal', sim.puck.x, sim.puck.y, sim.puck.z, scorer);
+          if (crowdLoud > 0) crowdReact(scorer === 'home' ? 'homeGoal' : 'goal', crowdLoud);
+          if (scorer === 'home') startGoalHorn();
           syncUi(true);
         }
       } else {

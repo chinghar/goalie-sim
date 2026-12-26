@@ -17,6 +17,7 @@ import { Ice } from './Ice';
 import { ImpactParticles } from './ImpactParticles';
 import { SkaterShadows } from './SkaterShadows';
 import { SkateSpray } from './SkateSpray';
+import { TeamBenches } from './TeamBenches';
 
 const TONE = { aces: THREE.ACESFilmicToneMapping, agx: THREE.AgXToneMapping } as const;
 
@@ -258,6 +259,7 @@ export default function BroadcastStage({ quality, arena }: { quality: 'medium' |
         </group>
       )}
       {crowd > 0 && <Crowd count={crowd} />}
+      <TeamBenches />
       <ImpactParticles />
       <Rink quality={quality} arena />
       {(['boards', 'stands', 'roof', 'glass', 'net'] as const).map((k) => (

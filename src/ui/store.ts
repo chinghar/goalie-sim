@@ -135,8 +135,8 @@ interface UIState {
   game: { card: GameCard | null; note: string | null } | null;
   /** Active NHL matchup on-ice jersey kits (`your` = goalie + teammates, `opp` = opponents + far goalie). */
   teamColors: {
-    your: { base: string; trim: string; accent: string };
-    opp: { base: string; trim: string; accent: string };
+    your: { base: string; trim: string; accent: string; isWhite?: boolean };
+    opp: { base: string; trim: string; accent: string; isWhite?: boolean };
   } | null;
   challenge: { card: 'intro' | 'end' | null; mine: string } | null;
   embed: { title: string; openUrl: string; error?: string } | null;

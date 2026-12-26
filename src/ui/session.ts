@@ -242,7 +242,9 @@ class Session {
       if (call) pushCaption(call, performance.now());
       if (sim.outcome && !this.notified) {
         this.notified = true;
-        triggerFeedback(sim.outcome, sim.puck.x, sim.puck.y, sim.puck.z);
+        const tc = useStore.getState().teamColors;
+        const scoringTeam = sim.outcome === 'goal' ? (tc?.your.isWhite ? 'home' : 'away') : null;
+        triggerFeedback(sim.outcome, sim.puck.x, sim.puck.y, sim.puck.z, scoringTeam);
         const arenaNoise = LOOK.arenas[currentArena()].crowdNoise;
         const bigSave = sim.outcome === 'save' && (sim.poked || sim.saveKind === 'glove' || sim.saveKind === 'desperation' || sim.saveKind === 'lateralPad');
         if (this.mode === 'live') {

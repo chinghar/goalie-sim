@@ -1,0 +1,62 @@
+import { describe, expect, it } from 'vitest';
+import { resolveMatchupJerseys, ROAD_WHITE } from '../../src/fullgame/nhlTeams';
+import { isHomeFan, resolveCrowdKits } from '../../src/render/broadcast/Crowd';
+import { BENCH_LAYOUT } from '../../src/render/broadcast/TeamBenches';
+import { clearFeedback, feedbackState, triggerFeedback } from '../../src/render/feedbackState';
+import { RINK } from '../../src/sim/config';
+
+describe('team-matched crowd jerseys, home-only cheering, and player benches', () => {
+  it('assigns ~90% home fans and ~10% away fans across the arena bowl', () => {
+    const N = 2000;
+    let homeCount = 0;
+    for (let i = 0; i < N; i++) {
+      const sec = i % 18;
+      const tier = i % 2;
+      if (isHomeFan(i, sec, tier)) homeCount++;
+    }
+    const homeRatio = homeCount / N;
+    expect(homeRatio).toBeGreaterThan(0.86);
+    expect(homeRatio).toBeLessThan(0.94);
+  });
+
+  it('always resolves non-white home jersey colors for the home crowd regardless of user home/away selection', () => {
+    const asHome = resolveMatchupJerseys('SJS', 'EDM', true);
+    const kitsHome = resolveCrowdKits(asHome);
+    expect(kitsHome.homeBase).not.toBe(ROAD_WHITE);
+    expect(kitsHome.homeBase).toBe(asHome.your.base);
+    expect(kitsHome.awayBase).toBe(asHome.opp.base);
+
+    const asAway = resolveMatchupJerseys('SJS', 'EDM', false);
+    const kitsAway = resolveCrowdKits(asAway);
+    expect(kitsAway.homeBase).not.toBe(ROAD_WHITE);
+    expect(kitsAway.homeBase).toBe(asAway.opp.base);
+    expect(kitsAway.awayBase).toBe(asAway.your.base);
+
+    const defKits = resolveCrowdKits(null);
+    expect(defKits.homeBase).not.toBe(ROAD_WHITE);
+  });
+
+  it('tracks scoringTeam on feedbackState so only the scoring team crowd cheers', () => {
+    triggerFeedback('goal', 89, 0, 1, 'away');
+    expect(feedbackState.kind).toBe('goal');
+    expect(feedbackState.scoringTeam).toBe('away');
+
+    triggerFeedback('goal', -89, 0, 1, 'home');
+    expect(feedbackState.kind).toBe('goal');
+    expect(feedbackState.scoringTeam).toBe('home');
+
+    clearFeedback();
+    expect(feedbackState.kind).toBe('none');
+    expect(feedbackState.scoringTeam).toBeNull();
+  });
+
+  it('places both Home (+X) and Away (-X) team benches strictly outside the playing surface', () => {
+    expect(Math.abs(BENCH_LAYOUT.zFront)).toBeGreaterThan(RINK.halfWidth);
+    expect(Math.abs(BENCH_LAYOUT.zSeat)).toBeGreaterThan(RINK.halfWidth);
+    expect(Math.abs(BENCH_LAYOUT.zBack)).toBeGreaterThan(RINK.halfWidth);
+    expect(BENCH_LAYOUT.homeX.every((x) => x > 3)).toBe(true);
+    expect(BENCH_LAYOUT.awayX.every((x) => x < -3)).toBe(true);
+    expect(BENCH_LAYOUT.homeX.length).toBeGreaterThanOrEqual(6);
+    expect(BENCH_LAYOUT.awayX.length).toBeGreaterThanOrEqual(6);
+  });
+});

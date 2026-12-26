@@ -1,10 +1,12 @@
 import { FEEDBACK, prefersReducedMotion } from './feedbackConfig';
 
 export type FeedbackKind = 'none' | 'save' | 'goal' | 'post';
+export type ScoringTeam = 'home' | 'away' | null;
 
 /** Zero-allocation mutable visual feedback state, driven by session outcomes and read by 3D/HUD effects. */
 export const feedbackState = {
   kind: 'none' as FeedbackKind,
+  scoringTeam: null as ScoringTeam,
   t0: 0,
   hitX: 0,
   hitY: 0,
@@ -13,7 +15,7 @@ export const feedbackState = {
   seq: 0,
 };
 
-export function triggerFeedback(outcome: string, x: number, y: number, z: number): void {
+export function triggerFeedback(outcome: string, x: number, y: number, z: number, scoringTeam: ScoringTeam = null): void {
   const kind: FeedbackKind = outcome === 'save' ? 'save'
     : outcome === 'goal' ? 'goal'
     : outcome === 'post' || outcome === 'crossbar' ? 'post'
@@ -21,6 +23,7 @@ export function triggerFeedback(outcome: string, x: number, y: number, z: number
   if (kind === 'none') return;
   const now = performance.now();
   feedbackState.kind = kind;
+  feedbackState.scoringTeam = kind === 'goal' ? (scoringTeam ?? 'away') : null;
   feedbackState.t0 = now;
   feedbackState.hitX = x;
   feedbackState.hitY = y;
@@ -32,6 +35,7 @@ export function triggerFeedback(outcome: string, x: number, y: number, z: number
 
 export function clearFeedback(): void {
   feedbackState.kind = 'none';
+  feedbackState.scoringTeam = null;
   feedbackState.t0 = 0;
   feedbackState.hitStopUntil = 0;
 }

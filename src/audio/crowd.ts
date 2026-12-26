@@ -76,7 +76,7 @@ function swell(freq: number, sweepTo: number, peak: number, attack: number, deca
 }
 
 /** The crowd's reaction to how the shot ended. `big` adds an audible gasp/roar for glove robberies & poke checks. */
-export function crowdReact(outcome: 'save' | 'goal' | 'post' | 'crossbar' | 'miss', loud = 1, big = false): void {
+export function crowdReact(outcome: 'save' | 'goal' | 'homeGoal' | 'post' | 'crossbar' | 'miss', loud = 1, big = false): void {
   if (outcome === 'save') {
     if (big) {
       swell(380, 960, 0.34 * loud, 0.05, 0.55); // "OH!" gasp on big robbery
@@ -86,8 +86,14 @@ export function crowdReact(outcome: 'save' | 'goal' | 'post' | 'crossbar' | 'mis
       swell(1400, 1800, 0.35 * loud, 0.08, 1.6); // cheer
       swell(500, 650, 0.2 * loud, 0.1, 1.2);
     }
-  } else if (outcome === 'goal') swell(550, 220, 0.3 * loud, 0.15, 1.3); // groan
-  else if (outcome === 'post' || outcome === 'crossbar') swell(350, 800, 0.3 * loud, 0.1, 0.9); // ooh
+  } else if (outcome === 'homeGoal') {
+    // Full home-arena eruption when the home team scores!
+    swell(1450, 2250, 0.48 * loud, 0.08, 2.4);
+    swell(520, 820, 0.32 * loud, 0.12, 2.1);
+  } else if (outcome === 'goal') {
+    // Away goal against the home goalie: home crowd groans with only muted scattered away cheers.
+    swell(550, 220, 0.3 * loud, 0.15, 1.3);
+  } else if (outcome === 'post' || outcome === 'crossbar') swell(350, 800, 0.3 * loud, 0.1, 0.9); // ooh
 }
 
 /** Classic 6-note hockey arena organ charge sting + subtle goalie chant pulse on 3+ save streaks. */
