@@ -170,6 +170,15 @@ export const LOOK = {
       tall: { front: -13, side: -5, up: 13, lookFront: 12, lookSide: 0, lookUp: -9, fov: 66 },
     },
   },
+  /** Goal netting (netCloth.ts): how it catches the puck, swings and settles. */
+  net: {
+    pocketFt: 0.9, giveFt: 1.1, softFtS: 45, // deepest pocket, reached this far from the frame; a shot this fast fills 63% of it
+    catchRate: 32, catchDamp: 10, grip: 0.12, rebound: 0.12, // how quickly the pocket fills and empties (1/s), and the sideways and returned speed left after it
+    gravity: 32, holdS: 0.15, returnS: 0.5, returnRate: 14, // the puck drops, then eases back to its simulated place
+    damping: 3.5, restore: 90, pull: 0.5, push: 0.08, passes: 2, // swing
+    skirtKick: 0.12, // shake from a puck hitting the padding, share of its speed
+    limitFt: 1.25, maxStepFt: 0.25, restFt: 0.0006, // furthest from rest, fastest move per tick, and when it counts as still
+  },
   creaseCam: { backFt: 5.8, upFt: 1.95, lookAheadFt: 22, fovDeg: 76 },
 };
 

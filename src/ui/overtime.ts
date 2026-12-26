@@ -97,9 +97,10 @@ function advanceOvertime(realDt: number): void {
         playEvent(e.kind, e.strength);
       }
     }
+    if (sim.phase === 'goal') session.goalTick?.();
   }
 
-  const a = acc / DT;
+  const a = session.alpha = acc / DT;
   const p = session.prev, c = session.cur, v = session.view;
   for (let i = 0; i < S_SIZE; i++) v[i] = p[i]! + (c[i]! - p[i]!) * a;
   for (let k = 0; k < S_DISCRETE.length; k++) v[S_DISCRETE[k]!] = c[S_DISCRETE[k]!]!;

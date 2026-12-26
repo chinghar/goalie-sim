@@ -7,6 +7,7 @@ import { session } from '../ui/session';
 import { useStore } from '../ui/store';
 import { onMenuCam, toThree } from './coords';
 import { prefersReducedMotion, PUCK_VISUAL } from './feedbackConfig';
+import { goalPuck, inGoal } from './netGoal';
 import { NUMBERS, forearmGeometry, helmetShellGeometry, numberGeometry, shinGeometry, thighGeometry, torsoGeometry, upperArmGeometry } from './figure';
 import { gearShapes } from './gear';
 import { makeGoalieLinks } from './goalieLinks';
@@ -202,8 +203,9 @@ export function Puck() {
     const v = session.view;
     const g = groupRef.current;
     if (!g) return;
-    const sx = v[S_PUCK], sy = v[S_PUCK + 1], sz = v[S_PUCK + 2];
-    toThree(sx, sy, sz, g.position);
+    const sx = v[S_PUCK], sy = v[S_PUCK + 1];
+    if (inGoal()) goalPuck(g.position); // held by the netting
+    else toThree(sx, sy, v[S_PUCK + 2], g.position);
     g.rotation.set(v[S_PUCK_TILT], 0, v[S_PUCK_TILT + 1]);
 
     // Subtle visual-only distance scale: 1.0x near the crease, gently larger at blue-line range.
@@ -215,7 +217,7 @@ export function Puck() {
     // Ice contact shadow directly beneath the puck: widens and softens as height sz grows.
     const sh = shadowRef.current;
     if (sh) {
-      const h = Math.max(0, sz);
+      const h = Math.max(0, g.position.y);
       sh.position.set(g.position.x, 0.016, g.position.z);
       const r = PUCK_VISUAL.shadowBaseRadius * visScale * (1 + h * PUCK_VISUAL.shadowHeightExpand);
       sh.scale.set(r, 1, r);

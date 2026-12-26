@@ -2,10 +2,14 @@ import { useFrame } from '@react-three/fiber';
 import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { NET, RINK } from '../sim/config';
+import { session } from '../ui/session';
 import type { Quality } from '../ui/store';
 import { FEEDBACK, prefersReducedMotion } from './feedbackConfig';
 import { feedbackState } from './feedbackState';
+import { LOOK } from './look';
 import { NOISE_GLSL } from './materials';
+import { net, NET_POINTS, netShape, writeNet, writeRest } from './netCloth';
+import { inGoal } from './netGoal';
 
 const ICE = '#e6eff7';
 const RED = '#c41e2e';
@@ -182,42 +186,18 @@ function PlainRink({ quality }: { quality: Quality }) {
 /** Goal frame and mesh. The playable net is at x = +89. */
 function Net({ side, lamp = false }: { side: 1 | -1; lamp?: boolean }) {
   const twine = useMemo(() => {
-    const { halfWidth: hw, height: h, depth: d, shelfDepth: sd } = NET;
-    // (dx behind the goal line, y, z) -> three. Each panel: four corners, its size in feet, and how far it sags.
-    const v = (dx: number, y: number, z: number) => new THREE.Vector3(dx, z, -y);
-    const panels: [THREE.Vector3[], number, number, number][] = [
-      [[v(0, -hw, h), v(0, hw, h), v(sd, hw, h), v(sd, -hw, h)], 2 * hw, sd, 0.16], // top shelf
-      [[v(sd, -hw, h), v(sd, hw, h), v(d, hw * 0.95, 0), v(d, -hw * 0.95, 0)], 2 * hw, 4.3, 0.2], // back
-      [[v(0, -hw, h), v(sd, -hw, h), v(d, -hw * 0.95, 0), v(0, -hw, 0)], sd, h, 0.1], // sides
-      [[v(sd, hw, h), v(0, hw, h), v(0, hw, 0), v(d, hw * 0.95, 0)], sd, h, 0.1],
-    ];
-    const N = 14, pos: number[] = [], uv: number[] = [], slack: number[] = [], idx: number[] = [];
-    const a = new THREE.Vector3(), b = new THREE.Vector3(), n = new THREE.Vector3();
-    for (const [c, w, t, sag] of panels) {
-      n.subVectors(c[1]!, c[0]!).cross(b.subVectors(c[3]!, c[0]!)).normalize();
-      const base = pos.length / 3;
-      for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) {
-        const s = i / N, q = j / N, k = 16 * s * (1 - s) * q * (1 - q); // 0 on the frame, 1 in the middle
-        a.lerpVectors(c[0]!, c[1]!, s).lerp(b.lerpVectors(c[3]!, c[2]!, s), q);
-        a.addScaledVector(n, sag * k * (0.8 + 0.4 * Math.sin(s * 9 + q * 7)));
-        a.y = Math.max(0.02, a.y - 0.07 * k);
-        pos.push(a.x, a.y, a.z); uv.push(s * w, q * t); slack.push(k);
-        if (i < N && j < N) { const o = base + j * (N + 1) + i; idx.push(o, o + 1, o + N + 1, o + 1, o + N + 2, o + N + 1); }
-      }
-    }
     const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-    g.setAttribute('slack', new THREE.Float32BufferAttribute(slack, 1));
-    g.setIndex(idx);
-    g.computeVertexNormals();
-    const wave = { value: new THREE.Vector2() }; // ripple size (ft) and phase
+    const pos = new THREE.BufferAttribute(new Float32Array(NET_POINTS * 3), 3), normal = new THREE.BufferAttribute(new Float32Array(NET_POINTS * 3), 3);
+    pos.setUsage(THREE.DynamicDrawUsage); normal.setUsage(THREE.DynamicDrawUsage);
+    writeRest(pos.array as Float32Array, normal.array as Float32Array);
+    g.setAttribute('position', pos); g.setAttribute('normal', normal);
+    g.setAttribute('uv', new THREE.BufferAttribute(netShape.uv, 2));
+    g.setIndex(netShape.index);
+    g.computeBoundingSphere();
+    g.boundingSphere!.radius += LOOK.net.limitFt;
     const m = new THREE.MeshStandardMaterial({ color: '#eef2f6', roughness: 0.9, transparent: true, depthWrite: false, side: THREE.DoubleSide });
     m.defines = { USE_UV: '' };
     m.onBeforeCompile = (sh) => {
-      sh.uniforms.uWave = wave;
-      sh.vertexShader = `attribute float slack; uniform vec2 uWave;\n${sh.vertexShader}`.replace('#include <begin_vertex>', `#include <begin_vertex>
-        transformed += normal * slack * uWave.x * sin(uWave.y - 2.2 * distance(uv, vec2(3.0, 2.0)));`);
       // Diamond mesh of twisted cord with knots. Box-filtered, so far away it fades to an even haze instead of flickering.
       sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', `
         vec2 w = vec2(vUv.x + vUv.y, vUv.x - vUv.y) * 4.6;
@@ -228,7 +208,7 @@ function Net({ side, lamp = false }: { side: 1 | -1; lamp?: boolean }) {
         float twist = 0.82 + 0.18 * sin((w.x + w.y) * 40.0) * step(max(fw.x, fw.y), 0.08);
         diffuseColor.rgb *= twist; diffuseColor.a *= min(cover, 0.92);`);
     };
-    return { g, m, wave };
+    return { g, m, pos, normal, moved: false };
   }, []);
   const paint = useMemo(() => {
     const m = new THREE.MeshStandardMaterial({ color: '#c81a28', roughness: 0.28, metalness: 0.05 });
@@ -252,13 +232,13 @@ function Net({ side, lamp = false }: { side: 1 | -1; lamp?: boolean }) {
   useFrame(() => {
     const isGoal = feedbackState.kind === 'goal' && (feedbackState.hitX === 0 ? side === 1 : feedbackState.hitX * side > 0);
     const elapsed = isGoal ? performance.now() - feedbackState.t0 : -1;
-    // Net mesh ripple on goal impact (works for both nets in 3-on-3 OT and main net in standard modes).
-    const w = twine.wave.value;
-    w.x = 0;
-    if (isGoal && !prefersReducedMotion() && elapsed >= 0 && elapsed < FEEDBACK.netRipple.durationMs) {
-      const u = elapsed / FEEDBACK.netRipple.durationMs;
-      w.x = FEEDBACK.netRipple.amplitudeFt * (1 - u) * (1 - u);
-      w.y = u * FEEDBACK.netRipple.frequency;
+    // The netting: written while it moves, and once more to put it back at rest.
+    const moving = net.moving && net.side === side && inGoal();
+    if (moving || twine.moved) {
+      if (moving) writeNet(session.alpha, twine.pos.array as Float32Array, twine.normal.array as Float32Array);
+      else writeRest(twine.pos.array as Float32Array, twine.normal.array as Float32Array);
+      twine.pos.needsUpdate = true; twine.normal.needsUpdate = true;
+      twine.moved = moving;
     }
     // Red goal light pulse (< 380ms) behind the net.
     const lm = lampRef.current;

@@ -45,12 +45,6 @@ export const FEEDBACK = {
     postSpeedFtS: 15,
     postColor: '#ffd166',
   },
-  /** Goal net mesh ripple wave (ms) & amplitude (ft). */
-  netRipple: {
-    durationMs: 360,
-    amplitudeFt: 0.48,
-    frequency: 24,
-  },
   /** Goal light lamp & arena crowd flash (ms). */
   goalLight: {
     durationMs: 380,

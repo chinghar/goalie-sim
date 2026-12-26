@@ -68,6 +68,10 @@ class Session {
   otTick: ((dt: number) => void) | null = null;
   otFarGoalie = { active: false, x: -86, y: 0, yaw: 0, down: 0 };
   private aimDir = new Float64Array(3);
+  /** Set by the goal net's drawing: runs after every tick of a goal and says whether the net still moves. */
+  goalTick: (() => boolean) | null = null;
+  /** How far `view` is from `prev` to `cur`, 0..1. */
+  alpha = 0;
   prev = new Float64Array(S_SIZE);
   cur = new Float64Array(S_SIZE);
   view = new Float64Array(S_SIZE);
@@ -213,6 +217,11 @@ class Session {
     this.acc += dt * scale;
     while (this.acc >= DT) {
       this.acc -= DT;
+      if (sim.phase === 'done' && sim.outcome === 'goal') {
+        // The shot is over, but the net may still be swinging.
+        this.prev.set(this.cur);
+        if (this.goalTick?.()) continue;
+      }
       if (sim.phase === 'done' || this.held) { this.acc = 0; break; }
       let inp: InputState;
       if (this.mode === 'live') {
@@ -267,10 +276,11 @@ class Session {
         if (this.mode === 'live') this.liveResult(sim);
         else st.set({ replayResult: getResult(sim) });
       }
+      if (sim.outcome === 'goal') this.goalTick?.();
     }
     // Brief visual-only hit-stop on save impact: freezes interpolated view for ~36ms after outcome is locked in.
     if (feedbackState.hitStopUntil > performance.now()) return;
-    const a = this.acc / DT;
+    const a = this.alpha = this.acc / DT;
     const p = this.prev, c = this.cur, v = this.view;
     for (let i = 0; i < S_SIZE; i++) v[i] = p[i] + (c[i] - p[i]) * a;
     for (let k = 0; k < S_DISCRETE.length; k++) v[S_DISCRETE[k]] = c[S_DISCRETE[k]];
