@@ -832,7 +832,7 @@ export function compilePossession(
           : scenario === 'breakaway' ? 2.6
             : scenario === 'twoOnOne' || scenario === 'threeOnTwo' ? 2.9
               : 3.1;
-  const diffScale = difficulty === 'hard' ? 0.92 : difficulty === 'easy' ? 1.08 : 1.0;
+  const diffScale = difficulty === 'pro' ? 0.90 : difficulty === 'college' ? 0.98 : difficulty === 'junior' ? 1.06 : 1.16;
   const maxPossessionS = baseDuration * diffScale;
   const maxTicks = Math.round((maxPossessionS + 0.55) * TICK_HZ);
 

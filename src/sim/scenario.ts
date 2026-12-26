@@ -29,7 +29,7 @@ export interface Scenario {
   possession?: string | null;
 }
 
-export function makeScenario(preset: PresetId = 'slot', difficulty: Difficulty = 'medium'): Scenario {
+export function makeScenario(preset: PresetId = 'slot', difficulty: Difficulty = 'college'): Scenario {
   return {
     preset,
     difficulty,

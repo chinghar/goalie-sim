@@ -6,7 +6,7 @@ import { S_SIZE } from '../../src/sim/snapshot';
 
 describe('NHL 3-on-3 Sudden-Death Overtime continuous simulation', () => {
   it('runs continuously from opening center-ice faceoff with 6 active skaters, 2 goalies, transitions, and valid bounds', () => {
-    const sim = createOvertimeSim(4042, 'medium');
+    const sim = createOvertimeSim(4042, 'college');
     expect(sim.skaters.length).toBe(6);
     expect(sim.skaters.filter((s) => s.team === 'home').length).toBe(3);
     expect(sim.skaters.filter((s) => s.team === 'away').length).toBe(3);
@@ -38,7 +38,7 @@ describe('NHL 3-on-3 Sudden-Death Overtime continuous simulation', () => {
     let totalShots = 0;
     let totalPasses = 0;
     for (const seed of [101, 202, 303, 404, 505, 606]) {
-      const sim = createOvertimeSim(seed, 'medium');
+      const sim = createOvertimeSim(seed, 'college');
       for (let t = 0; t < Math.round(120 * TICK_HZ) && !sim.winner; t++) {
         stepOvertime(sim, null);
       }
@@ -63,8 +63,8 @@ describe('NHL 3-on-3 Sudden-Death Overtime continuous simulation', () => {
   });
 
   it('is 100% deterministic for identical seed', () => {
-    const a = createOvertimeSim(9001, 'medium');
-    const b = createOvertimeSim(9001, 'medium');
+    const a = createOvertimeSim(9001, 'college');
+    const b = createOvertimeSim(9001, 'college');
     for (let t = 0; t < 1200; t++) {
       stepOvertime(a, null);
       stepOvertime(b, null);
@@ -81,7 +81,7 @@ describe('NHL 3-on-3 Sudden-Death Overtime continuous simulation', () => {
     let totalPursuitSamples = 0;
 
     for (const seed of [777, 888]) {
-      const sim = createOvertimeSim(seed, 'medium');
+      const sim = createOvertimeSim(seed, 'college');
       let curLooseStreak = 0;
       for (let t = 0; t < Math.round(25 * TICK_HZ) && !sim.winner; t++) {
         stepOvertime(sim, null);

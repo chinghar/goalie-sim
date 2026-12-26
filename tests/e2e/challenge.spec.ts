@@ -36,7 +36,7 @@ test('challenge: start, play 10, copy link', async ({ page, context }) => {
 });
 
 test('challenge: open a link, intro, compare', async ({ page }) => {
-  const url = linkFor({ seed: 42, level: 'pro', difficulty: 'medium', rows: [{ name: 'Ann', r: 'SSSSSSSSSS', ms: 300 }] });
+  const url = linkFor({ seed: 42, level: 'pro', difficulty: 'college', rows: [{ name: 'Ann', r: 'SSSSSSSSSS', ms: 300 }] });
   await page.goto(url);
   const card = page.getByTestId('challenge-card');
   await expect(card).toContainText('Ann challenges you: 10 shots, Pro, Medium. Ann stopped 10.');
@@ -59,7 +59,7 @@ test('challenge: open a link, intro, compare', async ({ page }) => {
 
 test('challenge: full link', async ({ page }) => {
   const rows = Array.from({ length: 8 }, (_, i) => ({ name: `P${i + 1}`, r: 'SSSSSGGGGG', ms: 300 + i }));
-  await page.goto(linkFor({ seed: 7, level: 'pro', difficulty: 'medium', rows }));
+  await page.goto(linkFor({ seed: 7, level: 'pro', difficulty: 'college', rows }));
   await page.getByRole('button', { name: 'Start' }).click();
   await playAllTen(page);
   const card = page.getByTestId('challenge-card');
@@ -114,7 +114,7 @@ test('challenge: Tab does not open the scenario creator', async ({ page }) => {
 
 // Review fixes.
 test('challenge: N and Esc on intro card are ignored', async ({ page }) => {
-  const url = linkFor({ seed: 42, level: 'pro', difficulty: 'medium', rows: [{ name: 'Ann', r: 'SSSSSSSSSS', ms: 300 }] });
+  const url = linkFor({ seed: 42, level: 'pro', difficulty: 'college', rows: [{ name: 'Ann', r: 'SSSSSSSSSS', ms: 300 }] });
   await page.goto(url);
   await expect(page.getByTestId('challenge-card')).toBeVisible();
   await page.keyboard.press('n');

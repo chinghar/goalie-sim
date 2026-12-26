@@ -33,7 +33,7 @@ describe('determinism', () => {
       const replay: Replay = {
         version: 1,
         seed: 123456789,
-        scenario: scenario({ preset, difficulty: 'hard' }),
+        scenario: scenario({ preset, difficulty: 'pro' }),
         inputs: randomLog(99),
       };
       // Round-trip through JSON, as a shared replay would.

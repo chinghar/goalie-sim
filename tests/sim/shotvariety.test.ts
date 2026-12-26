@@ -141,7 +141,7 @@ describe('determinism with Milestone 2 shots', () => {
         for (const puckMotion of [null, 'wobble', 'knuckle'] as const) {
           const replay: Replay = {
             version: 1, seed: 424242,
-            scenario: scenario({ preset, difficulty: 'hard', traffic, puckMotion }),
+            scenario: scenario({ preset, difficulty: 'pro', traffic, puckMotion }),
             inputs: [{ tick: 100, keys: KEY.BUTTERFLY, aimLat: 200, aimH: 300 }, { tick: 400, keys: KEY.LEFT, aimLat: -300, aimH: 700 }],
           };
           const a = runReplay(replay);

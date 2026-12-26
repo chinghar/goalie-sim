@@ -8,7 +8,7 @@ import { scenario } from './helpers';
 
 describe('live skate audio, ref whistle, and cooperative dual-hand controls', () => {
   it('emits periodic skate sounds during 5v5 possession and a ref whistle on save/cover', () => {
-    const sim = createSim(makeScenario('slot', 'medium'), 12);
+    const sim = createSim(makeScenario('slot', 'college'), 12);
     while (sim.tick < sim.shot.releaseTick) step(sim, { keys: 0, aimLat: 0, aimH: 0 });
     const skateCount = sim.events.filter((e) => e.kind === 'skate').length;
     expect(skateCount).toBeGreaterThanOrEqual(2);

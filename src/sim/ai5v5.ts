@@ -454,7 +454,7 @@ export function compileAi5v5(
   const { agents, carrier: initCarrier } = makeAgents(pattern, side, rng);
   const n = agents.length; // 10
 
-  const maxPossessionS = difficulty === 'hard' ? 2.8 : difficulty === 'medium' ? 3.1 : 3.4;
+  const maxPossessionS = difficulty === 'pro' ? 2.8 : difficulty === 'college' ? 3.05 : difficulty === 'junior' ? 3.25 : 3.5;
   const maxTicks = Math.round((maxPossessionS + 0.5) * TICK_HZ);
   const trackBuf = new Float64Array((maxTicks + 1) * n * 4);
   const puckBuf = new Float64Array((maxTicks + 1) * 2);

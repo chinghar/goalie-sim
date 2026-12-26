@@ -1,4 +1,4 @@
-import { LEVELS, type Difficulty, type Level } from '../sim/config';
+import { DIFFICULTIES, LEVELS, normalizeDifficulty, type Difficulty, type Level } from '../sim/config';
 import type { ShotOutcome } from '../fullgame/plan';
 import { PLAN_VERSION } from '../fullgame/version';
 
@@ -17,7 +17,7 @@ export interface GameFile { current: SavedGame | null; record: { wins: number; l
 
 const KEY = 'goalie-sim-game';
 const OUTCOMES: unknown[] = ['goal', 'save', 'miss'];
-const DIFFICULTIES: unknown[] = ['easy', 'medium', 'hard'];
+const ALL_DIFFS: unknown[] = [...DIFFICULTIES, 'easy', 'medium', 'hard'];
 /** Set only when a write failed (storage blocked or full): the file for the rest of this visit. */
 let mem: { current: SavedGame | null; record: GameFile['record'] } | null = null;
 
@@ -26,7 +26,7 @@ const bools = (a: unknown) => Array.isArray(a) && a.every((b) => typeof b === 'b
 function valid(g: unknown): g is SavedGame {
   const s = g as SavedGame;
   return !!s && typeof s === 'object' && s.planVersion === PLAN_VERSION && Number.isInteger(s.seed)
-    && LEVELS.includes(s.level) && DIFFICULTIES.includes(s.difficulty)
+    && LEVELS.includes(s.level) && ALL_DIFFS.includes(s.difficulty)
     && Array.isArray(s.outcomes) && s.outcomes.every((o) => OUTCOMES.includes(o))
     && (s.shootout === null || (!!s.shootout && bools(s.shootout.theirs) && bools(s.shootout.mine)))
     && !!s.summary && Number.isInteger(s.summary.home) && Number.isInteger(s.summary.away) && [1, 2, 3, 'SO'].includes(s.summary.period);
@@ -49,7 +49,8 @@ export function loadGame(): GameFile {
   }
   const record = { wins: count(raw?.record?.wins), losses: count(raw?.record?.losses) };
   const cur = raw?.current ?? null;
-  if (cur === null || valid(cur)) return { current: cur, record, dropped: false };
+  if (cur === null) return { current: null, record, dropped: false };
+  if (valid(cur)) return { current: { ...cur, difficulty: normalizeDifficulty(cur.difficulty) }, record, dropped: false };
   write(null, record);
   droppedNow = true;
   return { current: null, record, dropped: true };

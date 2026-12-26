@@ -318,7 +318,7 @@ function scramble(sim: Sim, t: number): boolean {
   const gDown = sim.goalie.stance === 'butterfly' || sim.goalie.stance === 'postL' || sim.goalie.stance === 'postR';
   const out = stepLoosePuck(
     sim.cfg, sim.shot.play, sim.playPos, sim.puck,
-    sim.goalie.y, gDown, sim.loosePuck, t, sim.pendingTick, sim.blockedByDefender,
+    sim.goalie.y, gDown, sim.loosePuck, t, sim.pendingTick, sim.blockedByDefender, sim.scenario.difficulty,
   );
   if (out.action === 'reboundShot') {
     sim.reboundShots++;

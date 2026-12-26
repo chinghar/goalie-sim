@@ -13,7 +13,7 @@ import { planShot, type ModeId } from '../../src/ui/drills';
 
 describe('cross-mode offensive & defensive AI consistency', () => {
   it('Full Game regulation shots use the unified dynamic possession engine with active skater movement', () => {
-    const plan = planGame(7, 'pro', 'medium');
+    const plan = planGame(7, 'pro', 'college');
     expect(plan.shots.length).toBeGreaterThanOrEqual(28);
     const seen = new Set<string>();
     for (const s of plan.shots.slice(0, 12)) {
@@ -42,7 +42,7 @@ describe('cross-mode offensive & defensive AI consistency', () => {
   });
 
   it('Challenge a Friend uses the unified dynamic possession engine on all non-breakaway shots', () => {
-    const shots = planChallenge(11, 'pro', 'medium');
+    const shots = planChallenge(11, 'pro', 'college');
     expect(shots).toHaveLength(10);
     const nonBreak = shots.filter((s) => s.scenario.preset !== 'breakaway');
     expect(nonBreak.length).toBe(9);
@@ -55,7 +55,7 @@ describe('cross-mode offensive & defensive AI consistency', () => {
   });
 
   it('All drill modes (warmup, daily, adaptive, angle, tracking, repeat, reading, pick) run dynamic possession AI', () => {
-    const base = makeScenario('slot', 'medium');
+    const base = makeScenario('slot', 'college');
     const modes: ModeId[] = ['free', 'repeat', 'warmup', 'daily', 'adaptive', 'reading', 'angle', 'tracking', 'pick'];
     for (const mode of modes) {
       const planned = planShot(mode, base, 0, Date.UTC(2026, 5, 1), []);

@@ -9,7 +9,7 @@ test('replay starts immediately on outcome (before phase === done), restarts mid
   const { session } = await import('../../src/ui/session');
   const { useStore } = await import('../../src/ui/store');
 
-  session.startShot(makeScenario('slot', 'medium'), 42);
+  session.startShot(makeScenario('slot', 'college'), 42);
   // Advance until the shot produces an outcome (phase is typically 'resolved', not yet 'done').
   for (let i = 0; i < 400 && !session.sim?.outcome; i++) {
     session.advance(1 / 60, 1);

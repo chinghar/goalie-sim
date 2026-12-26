@@ -63,7 +63,7 @@ describe('post-shot trajectory prediction, state machine, and breakouts', () => 
   });
 
   it('triggers a controlled defensive breakout outlet pass when a defender recovers with space', () => {
-    const { play: cp } = compilePossession(DEFAULT_CONFIG, 'standardZone', 'medium', createRng(91));
+    const { play: cp } = compilePossession(DEFAULT_CONFIG, 'standardZone', 'college', createRng(91));
     const n = cp.n;
     const pos = new Float64Array(n * 4);
     let defCount = 0;

@@ -27,7 +27,7 @@ describe('cross-mode skating, shooting, and goalie parity', () => {
   });
 
   it('3-on-3 Overtime exports visible shot/pass follow-through animations (anim > 0) and uses shared config', () => {
-    const ot = createOvertimeSim(4042, 'medium', DEFAULT_CONFIG);
+    const ot = createOvertimeSim(4042, 'college', DEFAULT_CONFIG);
     const snap = new Float64Array(S_SIZE);
     let sawAnim = false;
     for (let t = 0; t < 3600 && ot.phase !== 'goal'; t++) {
@@ -43,7 +43,7 @@ describe('cross-mode skating, shooting, and goalie parity', () => {
   });
 
   it('3-on-3 Overtime supports goalie poke check (KEY.POKE) to clear a loose crease puck', () => {
-    const ot = createOvertimeSim(4042, 'medium', DEFAULT_CONFIG);
+    const ot = createOvertimeSim(4042, 'college', DEFAULT_CONFIG);
     // Place puck directly in front of the Home goalie (+89) as a live loose puck.
     ot.phase = 'live';
     ot.puckState = 'loose';

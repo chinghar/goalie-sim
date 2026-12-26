@@ -79,7 +79,7 @@ describe('shot-location import', () => {
   });
 
   it('each imported shot releases from its spot', () => {
-    const base = makeScenario('point', 'hard');
+    const base = makeScenario('point', 'pro');
     const sc = importedScenario(base, { x: 66, y: 14, type: 'snap', mph: 77 });
     const sim = createSim(sc, 9);
     expect(sim.shot.release).toEqual({ x: 66, y: 14 });

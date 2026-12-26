@@ -12,7 +12,7 @@ const idle: InputState = { keys: 0, aimLat: 0, aimH: 0 };
 
 describe('coordinated 5v5 offensive-zone AI', () => {
   it('spawns 5 offensive roles (C, LW, RW, LD, RD) and 5 defenders with continuous off-puck movement', () => {
-    const res = compileAi5v5(DEFAULT_CONFIG, 'slot', 'medium', createRng(11));
+    const res = compileAi5v5(DEFAULT_CONFIG, 'slot', 'college', createRng(11));
     const cp = res.play;
     expect(cp.n).toBe(10);
     expect(cp.ids.slice(0, 5)).toEqual(['C', 'LW', 'RW', 'LD', 'RD']);
@@ -37,7 +37,7 @@ describe('coordinated 5v5 offensive-zone AI', () => {
     let totalRotations = 0;
     for (const preset of ['point', 'slot', 'oneTimer'] as const) {
       for (let seed = 1; seed <= 25; seed++) {
-        const res = compileAi5v5(DEFAULT_CONFIG, preset, 'medium', createRng(seed));
+        const res = compileAi5v5(DEFAULT_CONFIG, preset, 'college', createRng(seed));
         seen.add(res.pattern);
         totalPasses += res.passCount;
         totalRotations += res.rotations;
@@ -50,7 +50,7 @@ describe('coordinated 5v5 offensive-zone AI', () => {
 
   it('maintains teammate spacing without clustering or overlapping', () => {
     for (let seed = 1; seed <= 10; seed++) {
-      const { play: cp } = compileAi5v5(DEFAULT_CONFIG, 'slot', 'medium', createRng(seed));
+      const { play: cp } = compileAi5v5(DEFAULT_CONFIG, 'slot', 'college', createRng(seed));
       let minAttDist = 999;
       for (let t = 24; t <= cp.releaseTick; t += 24) {
         const o = t * cp.n * 4;
@@ -69,9 +69,9 @@ describe('coordinated 5v5 offensive-zone AI', () => {
   });
 
   it('is 100% deterministic for the same seed and varies across different seeds', () => {
-    const a = createSim(makeScenario('slot', 'medium'), 77);
-    const b = createSim(makeScenario('slot', 'medium'), 77);
-    const c = createSim(makeScenario('slot', 'medium'), 78);
+    const a = createSim(makeScenario('slot', 'college'), 77);
+    const b = createSim(makeScenario('slot', 'college'), 77);
+    const c = createSim(makeScenario('slot', 'college'), 78);
     expect(a.shot.play).not.toBeNull();
     const sa = new Float64Array(S_SIZE);
     const sb = new Float64Array(S_SIZE);
@@ -86,7 +86,7 @@ describe('coordinated 5v5 offensive-zone AI', () => {
   });
 
   it('Full Game non-breakaway preset shots run the coordinated 10-skater 5v5 AI', () => {
-    const plan = planGame(7, 'pro', 'medium');
+    const plan = planGame(7, 'pro', 'college');
     const presetShots = plan.shots.filter((s) => !s.scenario.play && s.scenario.preset !== 'breakaway');
     expect(presetShots.length).toBeGreaterThan(5);
     for (const s of presetShots.slice(0, 6)) {

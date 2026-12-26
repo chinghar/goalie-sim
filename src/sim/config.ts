@@ -33,7 +33,16 @@ export const PUCK = {
 
 export type ShotType = 'wrist' | 'snap' | 'slap' | 'backhand';
 export const SHOT_TYPES: readonly ShotType[] = ['wrist', 'snap', 'slap', 'backhand'];
-export type Difficulty = 'easy' | 'medium' | 'hard';
+export type Difficulty = 'youth' | 'junior' | 'college' | 'pro';
+export const DIFFICULTIES: readonly Difficulty[] = ['youth', 'junior', 'college', 'pro'];
+/** Map current or legacy ('easy' | 'medium' | 'hard') difficulty values to the 4-tier hockey scale. */
+export function normalizeDifficulty(v: unknown, fallback: Difficulty = 'college'): Difficulty {
+  if (v === 'youth' || v === 'junior' || v === 'college' || v === 'pro') return v;
+  if (v === 'easy') return 'youth';
+  if (v === 'medium') return 'college';
+  if (v === 'hard') return 'pro';
+  return fallback;
+}
 /** Shooter level (Milestone 6 part 9). Missing means Pro. */
 export type Level = 'youth' | 'junior' | 'pro';
 export const LEVELS: readonly Level[] = ['youth', 'junior', 'pro'];
@@ -212,7 +221,7 @@ export const DEFAULT_CONFIG = {
   },
   /** Other skaters: screens, tips, deflections, the one-timer passer. */
   traffic: {
-    chance: { easy: 0.15, medium: 0.45, hard: 0.65 } as Record<Difficulty, number>,
+    chance: { youth: 0.08, junior: 0.25, college: 0.45, pro: 0.65 } as Record<Difficulty, number>,
     /** Split when traffic triggers: screen, tip, remainder = deflection (40%). */
     weights: { screen: 0.25, tip: 0.35 },
     bodyRadius: 0.75,
@@ -229,7 +238,12 @@ export const DEFAULT_CONFIG = {
     deflectSpeedKeep: 0.65,
     deflectNoise: [3, 1.5] as const, // ft of spread across and up
     /** Puck motion chances (wobble, knuckle) by difficulty; the rest are clean. */
-    motionChance: { easy: [0, 0], medium: [0.15, 0.05], hard: [0.2, 0.1] } as Record<Difficulty, readonly [number, number]>,
+    motionChance: {
+      youth: [0, 0],
+      junior: [0.06, 0],
+      college: [0.15, 0.05],
+      pro: [0.2, 0.1],
+    } as Record<Difficulty, readonly [number, number]>,
   },
   goalie: {
     heightFt: REFERENCE_HEIGHT_FT,
@@ -344,10 +358,11 @@ export const DEFAULT_CONFIG = {
     backhand: { windup: 0.38, minMph: 39, maxMph: 62, stickStrength: 0.4 },
   } as Record<ShotType, { windup: number; minMph: number; maxMph: number; stickStrength: number }>,
   difficulty: {
-    easy: { speedScale: 0.8, windupScale: 1.3, target: 'center', aimNoise: 0.18, readChance: 0.4 },
-    medium: { speedScale: 1.0, windupScale: 1.0, target: 'corners', aimNoise: 0.14, readChance: 0.82 },
-    hard: { speedScale: 1.1, windupScale: 0.8, target: 'corners', aimNoise: 0.09, readChance: 0.94 },
-  } as Record<Difficulty, { speedScale: number; windupScale: number; target: 'center' | 'uniform' | 'corners'; aimNoise: number; readChance: number }>,
+    youth: { speedScale: 0.52, windupScale: 1.55, target: 'center', aimNoise: 0.46, readChance: 0.05, tempoScale: 0.76 },
+    junior: { speedScale: 0.76, windupScale: 1.22, target: 'uniform', aimNoise: 0.28, readChance: 0.35, tempoScale: 0.88 },
+    college: { speedScale: 1.0, windupScale: 1.0, target: 'corners', aimNoise: 0.16, readChance: 0.74, tempoScale: 0.97 },
+    pro: { speedScale: 1.1, windupScale: 0.82, target: 'corners', aimNoise: 0.09, readChance: 0.94, tempoScale: 1.05 },
+  } as Record<Difficulty, { speedScale: number; windupScale: number; target: 'center' | 'uniform' | 'corners'; aimNoise: number; readChance: number; tempoScale: number }>,
   /** Shooter level, on top of difficulty or play skill: speed and windup multiply, aim spread (ft) adds to the aim noise. */
   level: {
     youth: { speedScale: 0.55, windupScale: 1.4, aimSpreadFt: 0.35 }, // about 10-13 years old

@@ -740,8 +740,10 @@ export function stepLoosePuck(
   t: number,
   pendingTick: number,
   blockedByDefender: boolean,
+  difficulty: keyof SimConfig['difficulty'] = 'college',
 ): LoosePuckStepOutcome {
   const P = cfg.play;
+  const diffCfg = cfg.difficulty[difficulty];
   // Expire post-rebound state if settled duration elapses or puck leaves offensive zone.
   if (st.postReboundActive && (pk.x < BLUE_X || (st.postReboundEndTick > 0 && t >= st.postReboundEndTick))) {
     st.postReboundActive = false;
@@ -1102,7 +1104,7 @@ export function stepLoosePuck(
       const cornerInset = hurried ? 1.15 : 0.42;
       const ty = goalieY > 0 ? -(NET.halfWidth - cornerInset) : NET.halfWidth - cornerInset;
       const tz = hurried ? (goalieDown ? 1.25 : 0.45) : (goalieDown ? 1.85 : 0.35);
-      const shotSpeed = P.reboundShotMph * (hurried ? 0.84 : 1.0) * MPH_TO_FPS;
+      const shotSpeed = clamp(P.reboundShotMph * diffCfg.speedScale * (hurried ? 0.84 : 1.0), 30, 88) * MPH_TO_FPS;
       redirectVelocity(cfg, pk.x, pk.y, PUCK_REST_Z, shotSpeed, ty, tz, velTmp);
       launchPuck(pk, velTmp[0]!, velTmp[1]!, velTmp[2]!);
       st.animUntil[cIdx] = t + Math.round(cfg.skating.shotAnimSeconds * TICK_HZ);
@@ -1251,7 +1253,7 @@ export function stepLoosePuck(
           const cornerInset = hurried ? 1.15 : 0.42;
           const ty = goalieY > 0 ? -(NET.halfWidth - cornerInset) : NET.halfWidth - cornerInset;
           const tz = hurried ? (goalieDown ? 1.25 : 0.45) : (goalieDown ? 1.85 : 0.35);
-          const shotSpeed = P.reboundShotMph * (hurried ? 0.84 : 1.0) * MPH_TO_FPS;
+          const shotSpeed = clamp(P.reboundShotMph * diffCfg.speedScale * (hurried ? 0.84 : 1.0), 30, 88) * MPH_TO_FPS;
           redirectVelocity(cfg, pk.x, pk.y, PUCK_REST_Z, shotSpeed, ty, tz, velTmp);
           pk.z = PUCK_REST_Z;
           launchPuck(pk, velTmp[0]!, velTmp[1]!, velTmp[2]!);

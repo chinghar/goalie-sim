@@ -27,7 +27,7 @@ test('wraparound: goalie tracks puck behind the goal line and post play angles t
 test('wraparound play is saveable when holding POST_R', () => {
   let saves = 0;
   for (let seed = 1; seed <= 20; seed++) {
-    const sim = createSim({ ...makeScenario('slot', 'medium'), play: PLAY_PRESETS.wraparound }, seed);
+    const sim = createSim({ ...makeScenario('slot', 'college'), play: PLAY_PRESETS.wraparound }, seed);
     while (sim.phase !== 'done') {
       step(sim, { keys: KEY.POST_R, aimLat: 0, aimH: 0 });
     }
@@ -39,12 +39,12 @@ test('wraparound play is saveable when holding POST_R', () => {
 
 test('5v5 presence on non-breakaway presets and plays; breakaway & shootout stay 1-on-0', () => {
   for (const preset of ['point', 'slot', 'oneTimer'] as const) {
-    const shot = resolveShot(DEFAULT_CONFIG, makeScenario(preset, 'medium'), createRng(7));
+    const shot = resolveShot(DEFAULT_CONFIG, makeScenario(preset, 'college'), createRng(7));
     expect(shot.play).not.toBeNull();
     expect(shot.play!.n).toBe(10);
     expect(shot.play!.teams.filter((t) => t === 'def')).toHaveLength(5);
   }
-  const brk = resolveShot(DEFAULT_CONFIG, makeScenario('breakaway', 'medium'), createRng(7));
+  const brk = resolveShot(DEFAULT_CONFIG, makeScenario('breakaway', 'college'), createRng(7));
   expect(brk.skaters).toHaveLength(0);
   expect(PLAY_PRESETS.shootout.skaters).toHaveLength(1);
   expect(PLAY_PRESETS.wraparound.skaters).toHaveLength(9);
@@ -55,7 +55,7 @@ test('5v5 presence on non-breakaway presets and plays; breakaway & shootout stay
 test('deflections and tips occur frequently on medium difficulty', () => {
   let tipsOrDefl = 0;
   for (let seed = 1; seed <= 100; seed++) {
-    const shot = resolveShot(DEFAULT_CONFIG, makeScenario('point', 'medium'), createRng(seed));
+    const shot = resolveShot(DEFAULT_CONFIG, makeScenario('point', 'college'), createRng(seed));
     if (shot.traffic === 'tip' || shot.traffic === 'deflection') tipsOrDefl++;
   }
   expect(tipsOrDefl).toBeGreaterThanOrEqual(20);

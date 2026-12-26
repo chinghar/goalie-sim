@@ -33,7 +33,7 @@ describe('Hard goal-cage boundary, NHL loose-puck reactions & solid goalie body'
   it('keeps every skater strictly outside the goal cage across wraparounds and crease scrambles', () => {
     for (const scen of ['wraparound', 'reboundScramble', 'standardZone'] as const) {
       for (const seed of [11, 27, 43]) {
-        const { play: cp } = compilePossession(DEFAULT_CONFIG, scen, 'medium', createRng(seed));
+        const { play: cp } = compilePossession(DEFAULT_CONFIG, scen, 'college', createRng(seed));
         const frames = Math.floor(cp.track.length / (cp.n * 4));
         for (let t = 0; t < frames; t += 4) {
           for (let i = 0; i < cp.n; i++) {
@@ -46,7 +46,7 @@ describe('Hard goal-cage boundary, NHL loose-puck reactions & solid goalie body'
   });
 
   it('applies realistic NHL human reaction latency on sudden puck rebounds (faster when facing the puck)', () => {
-    const { play: cp } = compilePossession(DEFAULT_CONFIG, 'reboundScramble', 'medium', createRng(303));
+    const { play: cp } = compilePossession(DEFAULT_CONFIG, 'reboundScramble', 'college', createRng(303));
     const pos = new Float64Array(cp.n * 4);
     for (let i = 0; i < cp.n; i++) {
       pos[i * 4] = 74;

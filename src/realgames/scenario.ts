@@ -96,7 +96,7 @@ export function shotScenario(shot: ShotIn, hand: Hand, seedKey: string, goalieHe
   };
   const r = point ? unit(seedKey + '#traffic') : 1;
   return {
-    ...makeScenario('slot', 'medium'),
+    ...makeScenario('slot', 'college'),
     goalieHeightFt,
     shotType: shot.type,
     target: shot.result === 'miss' ? missTarget(shot.missReason, s) : null,

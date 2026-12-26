@@ -87,7 +87,7 @@ describe('NHL offensive possession patterns & dynamic transitions', () => {
             : pat === 'crossIceLateral' ? 'crossCrease'
               : pat === 'reboundBroken' ? 'reboundScramble'
                 : 'standardZone';
-      const res = compilePossession(DEFAULT_CONFIG, scen, 'medium', createRng(seed * 313), { initialPattern: pat });
+      const res = compilePossession(DEFAULT_CONFIG, scen, 'college', createRng(seed * 313), { initialPattern: pat });
       seenInitial.add(res.initialPattern);
       totalTransitions += res.patternTransitions;
       expect(res.lastDecision.length).toBeGreaterThan(0);

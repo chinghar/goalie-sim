@@ -55,7 +55,7 @@ describe('Physics-based post-rebound offensive passing & reception', () => {
 
   it('detects a pass slipping past a receiver outside stick reach while keeping the puck live', () => {
     resetReboundPassStats();
-    const { play: cp } = compilePossession(DEFAULT_CONFIG, 'standardZone', 'medium', createRng(501));
+    const { play: cp } = compilePossession(DEFAULT_CONFIG, 'standardZone', 'college', createRng(501));
     const pos = new Float64Array(cp.n * 4);
     // Put receiver 1 stationary at (74, 0), defenders far away, and fire a pass 4.8 ft behind receiver's skates.
     for (let i = 0; i < cp.n; i++) {
@@ -100,7 +100,7 @@ describe('Physics-based post-rebound offensive passing & reception', () => {
   });
 
   it('activates post-rebound state outside the crease and ends it on defensive possession or new shot', () => {
-    const { play: cp } = compilePossession(DEFAULT_CONFIG, 'reboundScramble', 'medium', createRng(602));
+    const { play: cp } = compilePossession(DEFAULT_CONFIG, 'reboundScramble', 'college', createRng(602));
     const pos = new Float64Array(cp.n * 4);
     for (let i = 0; i < cp.n; i++) {
       pos[i * 4] = cp.teams[i] === 'def' ? 50 : 62;

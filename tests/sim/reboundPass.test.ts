@@ -7,7 +7,7 @@ import { createRng } from '../../src/sim/rng';
 
 describe('loose-puck rebound shoot-vs-pass IQ', () => {
   it('passes to an open slot teammate when recovering a rebound out by the boards / sharp corner angle', () => {
-    const { play: cp } = compilePossession(DEFAULT_CONFIG, 'reboundScramble', 'medium', createRng(55));
+    const { play: cp } = compilePossession(DEFAULT_CONFIG, 'reboundScramble', 'college', createRng(55));
     const n = cp.n;
     const pos = new Float64Array(n * 4);
     let attCount = 0;
@@ -52,7 +52,7 @@ describe('loose-puck rebound shoot-vs-pass IQ', () => {
   });
 
   it('still shoots immediately when recovering a clean crease/slot rebound with an open lane', () => {
-    const { play: cp } = compilePossession(DEFAULT_CONFIG, 'reboundScramble', 'medium', createRng(55));
+    const { play: cp } = compilePossession(DEFAULT_CONFIG, 'reboundScramble', 'college', createRng(55));
     const n = cp.n;
     const pos = new Float64Array(n * 4);
     let attCount = 0;

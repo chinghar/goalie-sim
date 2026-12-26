@@ -42,7 +42,7 @@ describe('shot analysis', () => {
   });
 
   it('is deterministic', () => {
-    const sc = scenario({ preset: 'point', difficulty: 'hard', traffic: null, puckMotion: null });
+    const sc = scenario({ preset: 'point', difficulty: 'pro', traffic: null, puckMotion: null });
     const a = analyzeShot(runReplay({ version: 1, seed: 9, scenario: sc, inputs: [] }).sim);
     const b = analyzeShot(runReplay({ version: 1, seed: 9, scenario: sc, inputs: [] }).sim);
     expect(JSON.stringify(a)).toBe(JSON.stringify(b));

@@ -5,7 +5,7 @@ import { PLAN_VERSION, planGame } from '../../src/fullgame/plan';
 const KEY = 'goalie-sim-game';
 type Save = { current: object | null; record: { wins: number; losses: number } };
 const saved = (seed: number, outcomes: string[], over: object = {}) => ({
-  planVersion: PLAN_VERSION, seed, level: 'pro', difficulty: 'medium', outcomes, shootout: null, summary: { home: 0, away: 0, period: 1 }, ...over,
+  planVersion: PLAN_VERSION, seed, level: 'pro', difficulty: 'college', outcomes, shootout: null, summary: { home: 0, away: 0, period: 1 }, ...over,
 });
 /** Seed localStorage once per test (not again on reload). */
 const seedStore = (page: Page, key: string, value: object) => page.addInitScript(([k, v]) => {
@@ -45,7 +45,7 @@ test('game: leave mid-shot, continue faces the same shot', async ({ page }) => {
 });
 
 test('game: intermission card', async ({ page }) => {
-  const plan = planGame(5, 'pro', 'medium');
+  const plan = planGame(5, 'pro', 'college');
   const n1 = plan.shots.filter((s) => s.period === 1).length;
   await seedStore(page, KEY, { current: saved(5, Array(n1 - 1).fill('save')), record: { wins: 0, losses: 0 } });
   await page.goto('/');
@@ -59,8 +59,8 @@ test('game: intermission card', async ({ page }) => {
 
 test('game: final screen and record', async ({ page }) => {
   let seed = 1;
-  while (planGame(seed, 'pro', 'medium').goals.length < 2) seed++; // HOME wins even if the last shot goes in
-  const plan = planGame(seed, 'pro', 'medium');
+  while (planGame(seed, 'pro', 'college').goals.length < 2) seed++; // HOME wins even if the last shot goes in
+  const plan = planGame(seed, 'pro', 'college');
   await seedStore(page, KEY, { current: saved(seed, Array(plan.shots.length - 1).fill('save')), record: { wins: 0, losses: 0 } });
   await page.goto('/');
   await page.getByRole('button', { name: /^Continue game/ }).click();
@@ -104,8 +104,8 @@ test('game: new game over a saved one asks first', async ({ page }) => {
 // Review fixes.
 test('game: watch best save plays and the final card comes back', async ({ page }) => {
   let seed = 1;
-  while (planGame(seed, 'pro', 'medium').goals.length < 2) seed++;
-  const plan = planGame(seed, 'pro', 'medium');
+  while (planGame(seed, 'pro', 'college').goals.length < 2) seed++;
+  const plan = planGame(seed, 'pro', 'college');
   await seedStore(page, KEY, { current: saved(seed, Array(plan.shots.length - 1).fill('save')), record: { wins: 0, losses: 0 } });
   await page.goto('/');
   await page.getByRole('button', { name: /^Continue game/ }).click();
@@ -121,9 +121,9 @@ test('game: watch best save plays and the final card comes back', async ({ page 
 });
 
 test('game: intermission score leaves out goals from the next period', async ({ page }) => {
-  let seed = 1, plan = planGame(seed, 'pro', 'medium');
+  let seed = 1, plan = planGame(seed, 'pro', 'college');
   const p2 = (p: typeof plan) => p.shots.find((s) => s.period === 2)!.t;
-  while (!plan.goals.some((g) => g.t >= 1200 && g.t < p2(plan))) plan = planGame(++seed, 'pro', 'medium');
+  while (!plan.goals.some((g) => g.t >= 1200 && g.t < p2(plan))) plan = planGame(++seed, 'pro', 'college');
   const n1 = plan.shots.filter((s) => s.period === 1).length;
   const home = plan.goals.filter((g) => g.t < 1200).length;
   await seedStore(page, KEY, { current: saved(seed, Array(n1 - 1).fill('save')), record: { wins: 0, losses: 0 } });
@@ -136,7 +136,7 @@ test('game: intermission score leaves out goals from the next period', async ({ 
 
 test('game: Tab does not open the scenario creator', async ({ page }) => {
   let seed = 1;
-  while (!planGame(seed, 'pro', 'medium').shots[0]!.scenario.play) seed++;
+  while (!planGame(seed, 'pro', 'college').shots[0]!.scenario.play) seed++;
   await seedStore(page, KEY, { current: saved(seed, []), record: { wins: 0, losses: 0 } });
   await page.goto('/');
   await page.getByRole('button', { name: /^Continue game/ }).click();

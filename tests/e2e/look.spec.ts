@@ -14,7 +14,7 @@ function collectErrors(page: Page): string[] {
 async function setQuality(page: Page, quality: string) {
   await page.goto('/');
   await page.evaluate((q) => {
-    localStorage.setItem('goalie-sim', JSON.stringify({ state: { settings: { quality: q, difficulty: 'medium', preset: 'slot' } }, version: 1 }));
+    localStorage.setItem('goalie-sim', JSON.stringify({ state: { settings: { quality: q, difficulty: 'college', preset: 'slot' } }, version: 1 }));
   }, quality);
   await page.reload();
 }
@@ -97,7 +97,7 @@ test('skating screenshots: medium stage 2', async ({ page }) => {
   const errors = collectErrors(page);
   await page.goto('/');
   await page.evaluate(() => {
-    localStorage.setItem('goalie-sim', JSON.stringify({ state: { settings: { quality: 'medium', difficulty: 'medium', preset: 'slot', timeScale: 0.25 } }, version: 1 }));
+    localStorage.setItem('goalie-sim', JSON.stringify({ state: { settings: { quality: 'medium', difficulty: 'college', preset: 'slot', timeScale: 0.25 } }, version: 1 }));
   });
   await page.reload();
   const play = async (template: string) => {

@@ -6,7 +6,7 @@ import { makeScenario } from '../../src/sim/scenario';
 import { createSim, getResult, step } from '../../src/sim/sim';
 
 function simActive(seed: number, preset: 'slot' | 'point' | 'oneTimer') {
-  const sim = createSim(makeScenario(preset, 'medium'), seed);
+  const sim = createSim(makeScenario(preset, 'college'), seed);
   const reactTicks = Math.round(0.14 * TICK_HZ);
   const inp: InputState = { keys: 0, aimLat: 0, aimH: 0 };
   let safety = 0;
@@ -33,7 +33,7 @@ function simActive(seed: number, preset: 'slot' | 'point' | 'oneTimer') {
 }
 
 function simStagnant(seed: number, preset: 'slot' | 'point' | 'oneTimer') {
-  const sim = createSim(makeScenario(preset, 'medium'), seed);
+  const sim = createSim(makeScenario(preset, 'college'), seed);
   const idle: InputState = { keys: 0, aimLat: 0, aimH: 0 };
   let safety = 0;
   while (sim.phase !== 'done' && safety++ < 2400) step(sim, idle);
@@ -71,7 +71,7 @@ describe('pro open-net reading & high-xG shot selection', () => {
     let aimedOpen = 0;
     let highOverButterfly = 0;
     for (let seed = 1; seed <= 25; seed++) {
-      const sc = { ...makeScenario('slot', 'medium'), release: { x: 68, y: 0 }, traffic: 'none' as const, puckMotion: 'clean' as const };
+      const sc = { ...makeScenario('slot', 'college'), release: { x: 68, y: 0 }, traffic: 'none' as const, puckMotion: 'clean' as const };
       // Goalie pinned to right post (+y) => open side is left (-y)
       const sPost = createSim(sc, seed);
       while (sPost.tick <= sPost.shot.releaseTick) step(sPost, { keys: KEY.POST_R, aimLat: 0, aimH: 0 });

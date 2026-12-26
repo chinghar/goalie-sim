@@ -8,13 +8,13 @@ import { resolveShot } from '../../src/sim/shot';
 
 // Shooter levels (Milestone 6 part 9): Youth and Junior scale speed, windup and aim; Pro (or no level) is unchanged.
 const SEEDS = Array.from({ length: 40 }, (_, i) => i + 1);
-const shot = (sc: Partial<Scenario>, seed: number) => resolveShot(DEFAULT_CONFIG, { ...makeScenario('slot', 'medium'), ...sc } as Scenario, createRng(seed));
+const shot = (sc: Partial<Scenario>, seed: number) => resolveShot(DEFAULT_CONFIG, { ...makeScenario('slot', 'college'), ...sc } as Scenario, createRng(seed));
 const dist = (a: { y: number; z: number }, b: { y: number; z: number }) => Math.abs(a.y - b.y) + Math.abs(a.z - b.z);
 
 describe('shooter levels', () => {
   it('pro and missing level are identical', () => {
     for (const s of SEEDS) expect(shot({ level: 'pro' }, s)).toEqual(shot({}, s));
-    const base = { version: 1 as const, seed: 7, scenario: makeScenario('slot', 'medium'), inputs: [] };
+    const base = { version: 1 as const, seed: 7, scenario: makeScenario('slot', 'college'), inputs: [] };
     expect(runReplay({ ...base, scenario: { ...base.scenario, level: 'pro' } }).result).toEqual(runReplay(base).result);
   });
 

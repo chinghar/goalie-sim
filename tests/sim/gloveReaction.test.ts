@@ -44,7 +44,7 @@ function runShotWithG(
 describe('context-sensitive G glove reaction & catch/deflection physics', () => {
   it('pressing G in flight snaps glove on left shots and blocker on right shots (never drops to cover)', () => {
     const leftShot = {
-      ...makeScenario('slot', 'medium'),
+      ...makeScenario('slot', 'college'),
       release: { x: 65, y: 0 },
       target: { y: -2.1, z: 3.1 },
       speedMph: 65,
@@ -69,7 +69,7 @@ describe('context-sensitive G glove reaction & catch/deflection physics', () => 
   it('produces clean glove catches, glove-rim deflections, and goals depending on positioning and G timing', () => {
     // 1. High glove-side corner shot + timely G => clean catch
     const catchShot = {
-      ...makeScenario('slot', 'medium'),
+      ...makeScenario('slot', 'college'),
       release: { x: 60, y: 0 },
       target: { y: -2.45, z: 3.45 },
       speedMph: 62,
@@ -90,7 +90,7 @@ describe('context-sensitive G glove reaction & catch/deflection physics', () => 
     let gloveDeflections = 0;
     for (let i = 0; i < 30; i++) {
       const sc = {
-        ...makeScenario('slot', 'medium'),
+        ...makeScenario('slot', 'college'),
         release: { x: 64, y: 0 },
         target: { y: -1.5 - (i % 10) * 0.14, z: 2.3 + Math.floor(i / 10) * 0.5 },
         speedMph: 74,
@@ -112,7 +112,7 @@ describe('context-sensitive G glove reaction & catch/deflection physics', () => 
     let badOnNet = 0, badSaves = 0;
 
     for (let seed = 1; seed <= 60; seed++) {
-      const sc = makeScenario(seed % 3 === 0 ? 'point' : 'slot', 'medium');
+      const sc = makeScenario(seed % 3 === 0 ? 'point' : 'slot', 'college');
       const good = runShotWithG(sc, seed * 13, { reactMs: 150, position: true, butterflyLow: true }).result;
       const bad = runShotWithG(sc, seed * 13, { reactMs: null, position: false, butterflyLow: false }).result;
       if (good.outcome === 'save' || good.outcome === 'goal') {
@@ -135,7 +135,7 @@ describe('context-sensitive G glove reaction & catch/deflection physics', () => 
 
   it('prevents holding or spamming G before release from granting a free glove snap', () => {
     const highGlove = {
-      ...makeScenario('slot', 'medium'),
+      ...makeScenario('slot', 'college'),
       release: { x: 64, y: 0 },
       target: { y: -2.15, z: 3.15 },
       speedMph: 65,
@@ -175,11 +175,11 @@ describe('context-sensitive G glove reaction & catch/deflection physics', () => 
   });
 
   it('works consistently across Full Game and Challenge modes', () => {
-    const fg = planGame(5, 'pro', 'medium').shots[0]!;
+    const fg = planGame(5, 'pro', 'college').shots[0]!;
     const fgRes = runShotWithG({ ...fg.scenario, goalieHeightFt: DEFAULT_CONFIG.goalie.heightFt }, fg.seed, { reactMs: 140, position: true, butterflyLow: true });
     expect(['save', 'goal', 'post', 'crossbar', 'miss']).toContain(fgRes.result.outcome);
 
-    const ch = planChallenge(5, 'pro', 'medium')[0]!;
+    const ch = planChallenge(5, 'pro', 'college')[0]!;
     const chRes = runShotWithG({ ...ch.scenario, goalieHeightFt: DEFAULT_CONFIG.goalie.heightFt }, ch.seed, { reactMs: 140, position: true, butterflyLow: true });
     expect(['save', 'goal', 'post', 'crossbar', 'miss']).toContain(chRes.result.outcome);
   });

@@ -7,7 +7,7 @@ import { createRng } from '../../src/sim/rng';
 
 describe('Faster NHL skating speeds & realistic rebound recovery / passing', () => {
   it('skaters reach crisp NHL game speeds (> 26 ft/s) on breakaways and 5v5 rushes', () => {
-    const res = compilePossession(DEFAULT_CONFIG, 'breakaway', 'medium', createRng(701));
+    const res = compilePossession(DEFAULT_CONFIG, 'breakaway', 'college', createRng(701));
     const cp = res.play;
     let peakSpeed = 0;
     for (let t = 1; t <= cp.releaseTick; t++) {
@@ -23,7 +23,7 @@ describe('Faster NHL skating speeds & realistic rebound recovery / passing', () 
   });
 
   it('corrals a fast rebound outside the crease before making a prepared velocity-led pass', () => {
-    const res = compilePossession(DEFAULT_CONFIG, 'standardZone', 'medium', createRng(808));
+    const res = compilePossession(DEFAULT_CONFIG, 'standardZone', 'college', createRng(808));
     const cp = res.play;
     const pos = new Float64Array(cp.n * 4);
     const oEnd = cp.releaseTick * cp.n * 4;
@@ -67,7 +67,7 @@ describe('Faster NHL skating speeds & realistic rebound recovery / passing', () 
   });
 
   it('allows defenders in the passing lane to intercept or deflect a rebound pass in flight', () => {
-    const res = compilePossession(DEFAULT_CONFIG, 'standardZone', 'medium', createRng(909));
+    const res = compilePossession(DEFAULT_CONFIG, 'standardZone', 'college', createRng(909));
     const cp = res.play;
     const pos = new Float64Array(cp.n * 4);
     const oEnd = cp.releaseTick * cp.n * 4;

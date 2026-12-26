@@ -7,16 +7,16 @@ import {
 // Friend challenges: a seed plans 10 shots; results travel in the link.
 
 test('same seed, same shots; shot setup fields null', () => {
-  const a = planChallenge(7, 'pro', 'medium'), b = planChallenge(7, 'pro', 'medium');
+  const a = planChallenge(7, 'pro', 'college'), b = planChallenge(7, 'pro', 'college');
   expect(a).toEqual(b); expect(a).toHaveLength(10);
   for (const s of a) { expect(s.scenario.level).toBe('pro'); expect(s.scenario.speedMph).toBeNull(); expect(s.scenario.target).toBeNull(); }
   expect(a.filter((s) => s.scenario.play).map((s) => s.scenario.play!.name).sort()).toEqual(['2-on-1', 'Cross-ice pass']);
-  expect(planChallenge(8, 'pro', 'medium')).not.toEqual(a);
+  expect(planChallenge(8, 'pro', 'college')).not.toEqual(a);
 });
 
 test('seed 1 plan is pinned', () => {
   // Changing this means existing links show different shots: bump CHALLENGE_VERSION.
-  expect(planChallenge(1, 'pro', 'medium').map((s) => [s.scenario.play?.name ?? s.scenario.preset, s.seed])).toMatchInlineSnapshot(`
+  expect(planChallenge(1, 'pro', 'college').map((s) => [s.scenario.play?.name ?? s.scenario.preset, s.seed])).toMatchInlineSnapshot(`
     [
       [
         "point",
@@ -80,13 +80,13 @@ test('cleanName', () => {
 });
 
 test('link round trip', () => {
-  const c = { seed: 12345, level: 'junior' as const, difficulty: 'hard' as const, rows: [{ name: 'Sam', r: 'SGSSMSSGSS', ms: 412 }] };
+  const c = { seed: 12345, level: 'junior' as const, difficulty: 'pro' as const, rows: [{ name: 'Sam', r: 'SGSSMSSGSS', ms: 412 }] };
   expect(parseChallenge(challengeJson(c))).toEqual(c);
   expect((JSON.parse(challengeJson(c)) as { v: number }).v).toBe(CHALLENGE_VERSION);
 });
 
 test('parseChallenge rejects bad links', () => {
-  const ok = { v: CHALLENGE_VERSION, seed: 1, level: 'pro', difficulty: 'medium', rows: [{ name: 'A', r: 'SSSSSSSSSS', ms: 300 }] };
+  const ok = { v: CHALLENGE_VERSION, seed: 1, level: 'pro', difficulty: 'college', rows: [{ name: 'A', r: 'SSSSSSSSSS', ms: 300 }] };
   const bad = (o: object) => parseChallenge(JSON.stringify({ ...ok, ...o }));
   expect(typeof parseChallenge('{')).toBe('string');
   expect(typeof parseChallenge('null')).toBe('string');

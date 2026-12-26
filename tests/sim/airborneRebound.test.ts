@@ -7,7 +7,7 @@ import { createRng } from '../../src/sim/rng';
 
 describe('airborne deflection & puck-settle rebound rules', () => {
   it('never lets an attacker immediately shoot an airborne or sharply bouncing puck', () => {
-    const { play: cp } = compilePossession(DEFAULT_CONFIG, 'reboundScramble', 'medium', createRng(77));
+    const { play: cp } = compilePossession(DEFAULT_CONFIG, 'reboundScramble', 'college', createRng(77));
     const n = cp.n;
     const pos = new Float64Array(n * 4);
     // Place an attacker right next to the puck in the slot, defenders far away

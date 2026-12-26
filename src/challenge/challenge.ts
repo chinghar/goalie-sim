@@ -1,4 +1,4 @@
-import { CHALLENGE as C, LEVELS, type Difficulty, type Level, type PresetId } from '../sim/config';
+import { CHALLENGE as C, DIFFICULTIES, LEVELS, normalizeDifficulty, type Difficulty, type Level, type PresetId } from '../sim/config';
 import { PLAY_PRESETS, type PlayPresetId } from '../sim/plays';
 import { pickPossessionScenario, type PossessionScenario } from '../sim/possession';
 import { createRng, nextFloat } from '../sim/rng';
@@ -15,7 +15,7 @@ export interface Row { name: string; r: string; ms: number }
 export interface Challenge { seed: number; level: Level; difficulty: Difficulty; rows: Row[] }
 export type ChallengeScenario = Omit<Scenario, 'goalieHeightFt'>;
 
-const DIFFICULTIES: readonly Difficulty[] = ['easy', 'medium', 'hard'];
+const LEGACY_DIFFS = new Set(['easy', 'medium', 'hard']);
 const PRESETS = new Set<string>(['point', 'slot', 'oneTimer', 'breakaway']);
 const MARKS = new RegExp(`^[SGM]{${C.shots}}$`);
 const DAMAGED = 'the link is damaged';
@@ -91,7 +91,9 @@ export function parseChallenge(json: string): Challenge | string {
   let o: unknown;
   try { o = JSON.parse(json); } catch { return DAMAGED; }
   if (!isObj(o) || o.v !== CHALLENGE_VERSION || !isInt(o.seed, 0, 4294967295)) return DAMAGED;
-  const level = LEVELS.find((l) => l === o.level), difficulty = DIFFICULTIES.find((d) => d === o.difficulty);
+  const level = LEVELS.find((l) => l === o.level);
+  const validDiff = DIFFICULTIES.includes(o.difficulty as Difficulty) || LEGACY_DIFFS.has(String(o.difficulty));
+  const difficulty = validDiff ? normalizeDifficulty(o.difficulty) : undefined;
   if (!level || !difficulty || !Array.isArray(o.rows) || o.rows.length < 1 || o.rows.length > C.maxRows) return DAMAGED;
   const rows = (o.rows as unknown[]).map(parseRow);
   if (rows.some((w) => w === null)) return DAMAGED;

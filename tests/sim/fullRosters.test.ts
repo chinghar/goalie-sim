@@ -7,7 +7,7 @@ import { createRng } from '../../src/sim/rng';
 describe('Full 5v5 on-ice rosters during breakaways & odd-man rushes', () => {
   it('spawns all 10 skaters (5 att + 5 def) on breakaway, twoOnOne, and threeOnTwo with trailers skating up-ice', () => {
     for (const scen of ['breakaway', 'twoOnOne', 'threeOnTwo'] as const) {
-      const res = compilePossession(DEFAULT_CONFIG, scen, 'medium', createRng(1001));
+      const res = compilePossession(DEFAULT_CONFIG, scen, 'college', createRng(1001));
       const cp = res.play;
       expect(cp.n).toBe(10);
       expect(cp.teams.filter((t) => t === 'att').length).toBe(5);
@@ -28,9 +28,9 @@ describe('Full 5v5 on-ice rosters during breakaways & odd-man rushes', () => {
   });
 
   it('preserves special-teams skater counts (5v4 PK = 9, 6v5 empty net = 11)', () => {
-    const pp = compilePossession(DEFAULT_CONFIG, 'powerPlay5v4', 'medium', createRng(2002));
+    const pp = compilePossession(DEFAULT_CONFIG, 'powerPlay5v4', 'college', createRng(2002));
     expect(pp.play.n).toBe(9);
-    const en = compilePossession(DEFAULT_CONFIG, 'emptyNet6v5', 'medium', createRng(2003));
+    const en = compilePossession(DEFAULT_CONFIG, 'emptyNet6v5', 'college', createRng(2003));
     expect(en.play.n).toBe(11);
   });
 });

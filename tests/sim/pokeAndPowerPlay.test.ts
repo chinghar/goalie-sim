@@ -14,7 +14,7 @@ const idle = (): InputState => ({ keys: 0, aimLat: 0, aimH: 0 });
 
 describe('Poke check (high-risk / high-reward stick lunge)', () => {
   it('extends the stick forward on rising edge, opens the five-hole slightly, and enforces cooldown', () => {
-    const sim = createSim({ ...makeScenario('slot', 'medium'), possession: null, ai5v5: false }, 101);
+    const sim = createSim({ ...makeScenario('slot', 'college'), possession: null, ai5v5: false }, 101);
     const bladeIdx = PART_NAMES.indexOf('blade') * 6;
     const padLIdx = PART_NAMES.indexOf('padL') * 6 + 1;
     const padRIdx = PART_NAMES.indexOf('padR') * 6 + 1;
@@ -39,7 +39,7 @@ describe('Poke check (high-risk / high-reward stick lunge)', () => {
   });
 
   it('cleanly strips a puck within stick-lunge reach', () => {
-    const sim = createSim({ ...makeScenario('slot', 'medium'), possession: null, ai5v5: false }, 202);
+    const sim = createSim({ ...makeScenario('slot', 'college'), possession: null, ai5v5: false }, 202);
     // Advance into flight and place puck right in front of the goalie's crease within poke reach
     while (sim.phase !== 'flight' && sim.tick < 1500) step(sim, idle());
     expect(sim.phase).toBe('flight');
@@ -60,7 +60,7 @@ describe('Poke check (high-risk / high-reward stick lunge)', () => {
 
 describe('5v4 Penalty Kill & 6v5 Empty-Net formations', () => {
   it('compiles 5v4 powerPlay5v4 with 5 umbrella attackers and 4 PK defenders', () => {
-    const res = compilePossession(DEFAULT_CONFIG, 'powerPlay5v4', 'medium', createRng(5401));
+    const res = compilePossession(DEFAULT_CONFIG, 'powerPlay5v4', 'college', createRng(5401));
     expect(res.scenario).toBe('powerPlay5v4');
     const att = res.play.teams.filter((t) => t === 'att').length;
     const def = res.play.teams.filter((t) => t === 'def').length;
@@ -72,7 +72,7 @@ describe('5v4 Penalty Kill & 6v5 Empty-Net formations', () => {
   });
 
   it('compiles 6v5 emptyNet6v5 with 6 attackers, 5 defenders, and fits in render snapshot', () => {
-    const res = compilePossession(DEFAULT_CONFIG, 'emptyNet6v5', 'hard', createRng(6501));
+    const res = compilePossession(DEFAULT_CONFIG, 'emptyNet6v5', 'pro', createRng(6501));
     expect(res.scenario).toBe('emptyNet6v5');
     const att = res.play.teams.filter((t) => t === 'att').length;
     const def = res.play.teams.filter((t) => t === 'def').length;
@@ -80,7 +80,7 @@ describe('5v4 Penalty Kill & 6v5 Empty-Net formations', () => {
     expect(def).toBe(5);
     expect(MAX_SKATERS).toBeGreaterThanOrEqual(10);
 
-    const sim = createSim({ ...makeScenario('slot', 'hard'), possession: 'emptyNet6v5', ai5v5: true }, 6501);
+    const sim = createSim({ ...makeScenario('slot', 'pro'), possession: 'emptyNet6v5', ai5v5: true }, 6501);
     const snap = new Float64Array(S_SIZE);
     writeSnapshot(sim, snap);
     let visibleOthers = 0;

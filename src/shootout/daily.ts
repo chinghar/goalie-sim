@@ -183,7 +183,7 @@ export function attemptScenario(t: Turn, day: string, goalieHeightFt: number): S
     random: { pos: 0, time: 0 },
   };
   return {
-    ...makeScenario('breakaway', 'medium'),
+    ...makeScenario('breakaway', 'college'),
     goalieHeightFt,
     shotType: a.shotType ?? 'wrist',
     target: a.result === 'miss' ? missTarget(a.missReason, s) : null,

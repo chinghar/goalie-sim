@@ -49,7 +49,7 @@ test('traffic and one-timer screenshots', async ({ page }) => {
   for (const [preset, traffic] of [['oneTimer', 'screen'], ['slot', 'tip'], ['point', 'deflection']] as const) {
     await page.goto('/');
     await page.evaluate(([p, t]) => {
-      const saved = { state: { settings: { preset: p, difficulty: 'medium', timeScale: 0.5 }, setup: { traffic: t, puckMotion: 'auto' } }, version: 1 };
+      const saved = { state: { settings: { preset: p, difficulty: 'college', timeScale: 0.5 }, setup: { traffic: t, puckMotion: 'auto' } }, version: 1 };
       localStorage.setItem('goalie-sim', JSON.stringify(saved));
     }, [preset, traffic]);
     await page.reload();

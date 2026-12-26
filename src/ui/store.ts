@@ -1,7 +1,7 @@
 import { ARENA_IDS, GEAR_CLASSIC, sanitizeGear, type ArenaId, type GearSetting } from '../render/look';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import { DEFAULT_CONFIG, SHOT_TYPES, type Difficulty, type Level, type PresetId, type PuckMotion, type ShotType, type Traffic } from '../sim/config';
+import { DEFAULT_CONFIG, normalizeDifficulty, SHOT_TYPES, type Difficulty, type Level, type PresetId, type PuckMotion, type ShotType, type Traffic } from '../sim/config';
 import type { Analysis } from '../sim/analysis';
 import { validatePlay, type Play } from '../sim/play';
 import type { ImportedShot } from './importShots';
@@ -166,7 +166,7 @@ export const useStore = create<UIState>()(
         heightFt: DEFAULT_CONFIG.goalie.heightFt,
         quality: 'medium',
         timeScale: 1,
-        difficulty: 'medium',
+        difficulty: 'college',
         level: 'pro',
         preset: 'slot',
         mode: 'free',
@@ -267,6 +267,7 @@ export const useStore = create<UIState>()(
         const ps = p.settings;
         const settings = {
           ...cur.settings, ...ps,
+          difficulty: normalizeDifficulty(ps?.difficulty, cur.settings.difficulty),
           volume: ok(ps?.volume, 0, 1) ? ps!.volume : cur.settings.volume,
           crowd: true,
           callouts: typeof ps?.callouts === 'boolean' ? ps.callouts : cur.settings.callouts,

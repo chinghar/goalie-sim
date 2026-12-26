@@ -13,7 +13,7 @@ beforeEach(() => {
 });
 
 const game = (over: Partial<SavedGame> = {}): SavedGame => ({
-  planVersion: PLAN_VERSION, seed: 42, level: 'pro', difficulty: 'medium', outcomes: ['save', 'goal', 'miss'],
+  planVersion: PLAN_VERSION, seed: 42, level: 'pro', difficulty: 'college', outcomes: ['save', 'goal', 'miss'],
   shootout: null, summary: { home: 1, away: 1, period: 1 }, ...over,
 });
 

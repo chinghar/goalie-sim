@@ -33,16 +33,16 @@ export const isRoutine = (m: ModeId): boolean => m === 'warmup' || m === 'daily'
 
 interface Template { preset: PresetId; difficulty: Difficulty; shotType: ShotType | null; target: 'center' | 'low' | 'high' | null }
 const WARMUP: readonly Template[] = [
-  { preset: 'slot', difficulty: 'easy', shotType: 'wrist', target: 'center' },
-  { preset: 'slot', difficulty: 'easy', shotType: 'wrist', target: 'center' },
-  { preset: 'point', difficulty: 'easy', shotType: 'wrist', target: 'low' },
-  { preset: 'point', difficulty: 'easy', shotType: 'slap', target: 'low' },
-  { preset: 'slot', difficulty: 'medium', shotType: 'snap', target: null },
-  { preset: 'slot', difficulty: 'medium', shotType: 'backhand', target: null },
-  { preset: 'point', difficulty: 'medium', shotType: 'slap', target: null },
-  { preset: 'oneTimer', difficulty: 'medium', shotType: null, target: null },
-  { preset: 'breakaway', difficulty: 'medium', shotType: null, target: null },
-  { preset: 'slot', difficulty: 'hard', shotType: 'snap', target: 'high' },
+  { preset: 'slot', difficulty: 'youth', shotType: 'wrist', target: 'center' },
+  { preset: 'slot', difficulty: 'youth', shotType: 'wrist', target: 'center' },
+  { preset: 'point', difficulty: 'youth', shotType: 'wrist', target: 'low' },
+  { preset: 'point', difficulty: 'junior', shotType: 'slap', target: 'low' },
+  { preset: 'slot', difficulty: 'junior', shotType: 'snap', target: null },
+  { preset: 'slot', difficulty: 'junior', shotType: 'backhand', target: null },
+  { preset: 'point', difficulty: 'college', shotType: 'slap', target: null },
+  { preset: 'oneTimer', difficulty: 'college', shotType: null, target: null },
+  { preset: 'breakaway', difficulty: 'college', shotType: null, target: null },
+  { preset: 'slot', difficulty: 'pro', shotType: 'snap', target: 'high' },
 ];
 const DAILY_PRESETS: readonly PresetId[] = ['slot', 'point', 'oneTimer', 'breakaway', 'slot', 'point', 'oneTimer', 'slot', 'point', 'breakaway'];
 
@@ -89,7 +89,7 @@ export function adaptive(base: Scenario): Scenario {
   const ys = [[-NET.halfWidth + 0.25, -1], [-1, 1], [1, NET.halfWidth - 0.25]][col];
   const zs = [[0.15, 1.2], [1.2, 2.6], [2.6, NET.height - 0.25]][row];
   const recent = summarize(rs.slice(-15));
-  const difficulty: Difficulty = recent.svPct === null || recent.onNet < 5 ? 'medium' : recent.svPct > 0.92 ? 'hard' : recent.svPct < 0.8 ? 'easy' : 'medium';
+  const difficulty: Difficulty = recent.svPct === null || recent.onNet < 5 ? 'junior' : recent.svPct > 0.92 ? 'pro' : recent.svPct > 0.84 ? 'college' : recent.svPct < 0.72 ? 'youth' : 'junior';
   const presets: PresetId[] = type === 'slap' ? ['point', 'oneTimer'] : ['slot', 'breakaway', 'oneTimer', 'point'];
   return {
     ...base, preset: presets[Math.floor(Math.random() * presets.length)], difficulty, shotType: type,
@@ -110,7 +110,7 @@ export function planShot(mode: ModeId, base: Scenario, i: number, now: number, i
     case 'daily': {
       if (i >= ROUTINE_LENGTH) return null;
       // The same for everyone today: fixed presets, seeds from the date, Pro shooters. Goalie height stays the player's own.
-      const scenario: Scenario = { ...base, preset: DAILY_PRESETS[i], difficulty: 'medium', level: null, shotType: null, speedMph: null, release: null, target: null, handedness: null, traffic: null, puckMotion: null, play: null };
+      const scenario: Scenario = { ...base, preset: DAILY_PRESETS[i], difficulty: 'college', level: null, shotType: null, speedMph: null, release: null, target: null, handedness: null, traffic: null, puckMotion: null, play: null };
       return { scenario, seed: hashSeed(`${utcDay(now)}#${i}`) };
     }
     case 'adaptive':

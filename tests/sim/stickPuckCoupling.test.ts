@@ -83,7 +83,7 @@ describe('stick-to-puck coupling & blade-driven carry', () => {
   });
 
   it('locks the 3-on-3 Overtime carrier stick blade directly to the puck within natural reach', () => {
-    const ot = createOvertimeSim(4042, 'medium');
+    const ot = createOvertimeSim(4042, 'college');
     const snap = new Float64Array(S_SIZE);
 
     let carrierTicks = 0;

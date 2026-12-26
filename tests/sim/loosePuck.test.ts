@@ -12,7 +12,7 @@ import { createSim, step } from '../../src/sim/sim';
 
 describe('coordinated team-level loose-puck AI', () => {
   it('eliminates beehive swarming on boards and behind-net loose pucks while preserving team shape', () => {
-    const { play: cp } = compilePossession(DEFAULT_CONFIG, 'standardZone', 'medium', createRng(17));
+    const { play: cp } = compilePossession(DEFAULT_CONFIG, 'standardZone', 'college', createRng(17));
     const pos = cp.track.slice(cp.releaseTick * cp.n * 4, (cp.releaseTick + 1) * cp.n * 4);
     const st = createLoosePuckState(cp, null);
 
@@ -63,7 +63,7 @@ describe('coordinated team-level loose-puck AI', () => {
     expect(classifyLooseContext(makePuck(68, 4), false)).toBe('openIce');
 
     // Run 1.5 seconds (360 ticks) of a moving loose puck and verify stability + skater separation.
-    const { play: cp } = compilePossession(DEFAULT_CONFIG, 'sustainedPressure', 'medium', createRng(23));
+    const { play: cp } = compilePossession(DEFAULT_CONFIG, 'sustainedPressure', 'college', createRng(23));
     const pos = cp.track.slice(cp.releaseTick * cp.n * 4, (cp.releaseTick + 1) * cp.n * 4);
     const st = createLoosePuckState(cp, null);
     const pk = makePuck(66, -14);
@@ -88,10 +88,10 @@ describe('coordinated team-level loose-puck AI', () => {
   });
 
   it('applies coordinated loose-puck AI consistently across Free Play, Full Game, and Challenge modes', () => {
-    const fg = planGame(9, 'pro', 'medium').shots[0]!;
-    const ch = planChallenge(9, 'pro', 'medium')[0]!;
+    const fg = planGame(9, 'pro', 'college').shots[0]!;
+    const ch = planChallenge(9, 'pro', 'college')[0]!;
     const scenarios = [
-      { sc: { ...makeScenario('slot', 'medium'), possession: 'reboundScramble' }, seed: 5 },
+      { sc: { ...makeScenario('slot', 'college'), possession: 'reboundScramble' }, seed: 5 },
       { sc: { ...fg.scenario, goalieHeightFt: DEFAULT_CONFIG.goalie.heightFt }, seed: fg.seed },
       { sc: { ...ch.scenario, goalieHeightFt: DEFAULT_CONFIG.goalie.heightFt }, seed: ch.seed },
     ];

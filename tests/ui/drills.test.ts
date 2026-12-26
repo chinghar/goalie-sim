@@ -28,7 +28,7 @@ describe('drills', () => {
   });
 
   it('warm-up runs 10 shots, starting easy', () => {
-    expect(planShot('warmup', scenario(), 0, 0)!.scenario.difficulty).toBe('easy');
+    expect(planShot('warmup', scenario(), 0, 0)!.scenario.difficulty).toBe('youth');
     expect(planShot('warmup', scenario(), 9, 0)).not.toBeNull();
     expect(planShot('warmup', scenario(), 10, 0)).toBeNull();
   });

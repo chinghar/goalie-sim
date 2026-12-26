@@ -6,13 +6,13 @@ import { gameState, planGame, savePct, shootoutDone, shootoutShot, type GameShot
 const kind = (s: GameShot) => s.scenario.play ? s.scenario.play.name : s.scenario.preset;
 
 test('same seed same game', () => {
-  expect(planGame(7, 'pro', 'medium')).toEqual(planGame(7, 'pro', 'medium'));
-  expect(planGame(8, 'pro', 'medium')).not.toEqual(planGame(7, 'pro', 'medium'));
+  expect(planGame(7, 'pro', 'college')).toEqual(planGame(7, 'pro', 'college'));
+  expect(planGame(8, 'pro', 'college')).not.toEqual(planGame(7, 'pro', 'college'));
 });
 
 test('counts and spacing', () => {
   for (let seed = 1; seed <= 200; seed++) {
-    const p = planGame(seed, 'pro', 'medium');
+    const p = planGame(seed, 'pro', 'college');
     const n = p.shots.length;
     expect(n).toBeGreaterThanOrEqual(28);
     expect(n).toBeLessThanOrEqual(34);
@@ -40,14 +40,14 @@ test('counts and spacing', () => {
 test('kinds', () => {
   const seen = new Set<string>();
   for (let seed = 1; seed <= 50; seed++) {
-    const p = planGame(seed, 'youth', 'hard');
+    const p = planGame(seed, 'youth', 'pro');
     let run = 1;
     p.shots.forEach((s, i) => {
       seen.add(kind(s));
       if (i && kind(s) === kind(p.shots[i - 1]!)) run++; else run = 1;
       expect(run).toBeLessThanOrEqual(3);
       expect(s.scenario.level).toBe('youth');
-      expect(s.scenario.difficulty).toBe('hard');
+      expect(s.scenario.difficulty).toBe('pro');
       expect(s.scenario.preset).not.toBe('breakaway');
       if (s.scenario.play) expect(s.scenario.preset).toBe('slot');
       if (s.pp) expect(s.scenario.play?.name === 'Power play' || ['screen', 'tip'].includes(s.scenario.traffic ?? '')).toBe(true);
@@ -57,7 +57,7 @@ test('kinds', () => {
 });
 
 test('gameState follows the plan', () => {
-  const p = planGame(11, 'pro', 'medium');
+  const p = planGame(11, 'pro', 'college');
   const st0 = gameState(p, []);
   expect(st0).toMatchObject({ home: 0, away: 0, period: 1, shots: 0, saves: 0, endOfPeriod: false, regulationOver: false });
   expect(st0.next).toBe(p.shots[0]);
@@ -80,7 +80,7 @@ test('gameState follows the plan', () => {
 });
 
 test('goals after the last shot count', () => {
-  const p = planGame(11, 'pro', 'medium');
+  const p = planGame(11, 'pro', 'college');
   const st = gameState(p, p.shots.map(() => 'save'));
   expect(st.next).toBeNull();
   expect(st.regulationOver).toBe(true);
@@ -101,7 +101,7 @@ test('shootout ends when decided', () => {
   expect(shootoutDone([true, false, true], [true, true, true])).toBe('home');
   expect(shootoutDone([true, false, false, true], [false, true, false, false])).toBe('away');
   expect(shootoutDone([true, false, false, true], [false, true, false])).toBeNull();
-  const p = planGame(3, 'pro', 'medium');
+  const p = planGame(3, 'pro', 'college');
   expect(shootoutShot(p, 0)).toEqual(shootoutShot(p, 0));
   expect(shootoutShot(p, 0).scenario.play?.name).toBe('Shootout');
   expect(shootoutShot(p, 1).seed).not.toBe(shootoutShot(p, 0).seed);

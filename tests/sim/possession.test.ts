@@ -11,7 +11,7 @@ describe('NHL 10-scenario offensive possession & goalie interaction system', () 
   it('compiles and runs all 10 offensive possession scenarios cleanly with valid outcomes', () => {
     for (let i = 0; i < POSSESSION_SCENARIOS.length; i++) {
       const scenario = POSSESSION_SCENARIOS[i]!;
-      const sim = createSim({ ...makeScenario('slot', 'medium'), possession: scenario }, 100 + i);
+      const sim = createSim({ ...makeScenario('slot', 'college'), possession: scenario }, 100 + i);
       expect(sim.shot.play).not.toBeNull();
       expect(sim.shot.play!.scenario).toBe(scenario);
 
@@ -32,7 +32,7 @@ describe('NHL 10-scenario offensive possession & goalie interaction system', () 
 
   it('prevents puck teleportation, skater overlap, and ensures shots originate from the shooter stick', () => {
     for (const scenario of ['standardZone', 'twoOnOne', 'threeOnTwo', 'crossCrease', 'wraparound', 'sustainedPressure'] as PossessionScenario[]) {
-      const { play: cp } = compilePossession(DEFAULT_CONFIG, scenario, 'medium', createRng(42));
+      const { play: cp } = compilePossession(DEFAULT_CONFIG, scenario, 'college', createRng(42));
       // 1. Continuous puck motion (no teleport jumps > 1.5 ft per 1/240s tick).
       let maxPuckStep = 0;
       for (let t = 1; t <= cp.releaseTick; t++) {
@@ -73,7 +73,7 @@ describe('NHL 10-scenario offensive possession & goalie interaction system', () 
     let directShots = 0;
     let passedShots = 0;
     for (let seed = 1; seed <= 25; seed++) {
-      const res = compilePossession(DEFAULT_CONFIG, 'twoOnOne', 'medium', createRng(seed));
+      const res = compilePossession(DEFAULT_CONFIG, 'twoOnOne', 'college', createRng(seed));
       if (res.passCount > 0) passedShots++;
       else directShots++;
     }
@@ -101,7 +101,7 @@ describe('NHL 10-scenario offensive possession & goalie interaction system', () 
 
     for (let seed = 1; seed <= 30; seed++) {
       const scenario = POSSESSION_SCENARIOS[seed % POSSESSION_SCENARIOS.length]!;
-      const sim = createSim({ ...makeScenario('slot', 'medium'), possession: scenario }, seed * 17);
+      const sim = createSim({ ...makeScenario('slot', 'college'), possession: scenario }, seed * 17);
       const ai = createGoalieAI(0.68);
       const inp: InputState = { keys: 0, aimLat: 0, aimH: 0 };
       const startY = sim.goalie.y;

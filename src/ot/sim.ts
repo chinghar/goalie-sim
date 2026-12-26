@@ -219,9 +219,9 @@ function positionForFaceoff(sim: OvertimeSim, fx: number, fy: number): void {
   sim.tacticalPhase = 'Faceoff';
 }
 
-export function createOvertimeSim(seed: number, difficulty: Difficulty = 'medium', cfg: SimConfig = DEFAULT_CONFIG): OvertimeSim {
+export function createOvertimeSim(seed: number, difficulty: Difficulty = 'college', cfg: SimConfig = DEFAULT_CONFIG): OvertimeSim {
   const rngBox = new Uint32Array([(seed ^ 0x9e3779b9) >>> 0 || 1]);
-  const sc = cfg.skating.otSpeedScale;
+  const sc = cfg.skating.otSpeedScale * cfg.difficulty[difficulty].tempoScale;
   const skaters: OtSkater[] = [
     makeSkater(0, 'H_C', 'home', 'playmaker', 3.2, 0, 32.0, sc),
     makeSkater(1, 'H_W', 'home', 'scorer', 9.5, 14, 33.2, sc),
@@ -739,10 +739,10 @@ function firePass(sim: OvertimeSim, fromIdx: number, toIdx: number, nearestDef: 
 
 function fireShot(sim: OvertimeSim, fromIdx: number, goalX: number, nearestDef: number): void {
   const c = sim.skaters[fromIdx]!, pk = sim.puck;
-  const diffScale = sim.difficulty === 'hard' ? 1.08 : sim.difficulty === 'easy' ? 0.85 : 1.0;
+  const diff = sim.cfg.difficulty[sim.difficulty];
   const baseMph = sim.cfg.play.reboundShotMph;
-  const mph = clamp((baseMph - 8 + nextDet01(sim.rngBox) * 22) * diffScale, 50, 89);
-  const pressErr = nearestDef < 6 ? 1.15 : 0.42;
+  const mph = clamp((baseMph - 8 + nextDet01(sim.rngBox) * 22) * diff.speedScale, 30, 92);
+  const pressErr = (nearestDef < 6 ? 1.15 : 0.42) + diff.aimNoise * 1.1;
   const aimSide = nextDet01(sim.rngBox) < 0.5 ? 1 : -1;
   const ty = aimSide * (NET.halfWidth - 0.38) + (nextDet01(sim.rngBox) - 0.5) * pressErr * 1.4;
   const tz = clamp(0.45 + nextDet01(sim.rngBox) * (NET.height - 0.8), 0.2, NET.height + 0.4);

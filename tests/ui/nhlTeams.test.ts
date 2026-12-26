@@ -57,8 +57,8 @@ describe('NHL 32-team Full Game matchup system', () => {
   });
 
   it('plans deterministic Full Games with NHL matchup metadata and rating scaling', () => {
-    const a = planGame(12345, 'pro', 'medium', { home: 'EDM', away: 'COL' });
-    const b = planGame(12345, 'pro', 'medium', { home: 'EDM', away: 'COL' });
+    const a = planGame(12345, 'pro', 'college', { home: 'EDM', away: 'COL' });
+    const b = planGame(12345, 'pro', 'college', { home: 'EDM', away: 'COL' });
     expect(a).toEqual(b);
     expect(a.homeTeam).toBe('EDM');
     expect(a.awayTeam).toBe('COL');
@@ -66,8 +66,8 @@ describe('NHL 32-team Full Game matchup system', () => {
     // Stronger offense opponent (COL 1.12) generates more shots across seeds than weaker offense (SJS 0.89)
     let colShots = 0, sjsShots = 0;
     for (let s = 1; s <= 20; s++) {
-      colShots += planGame(s * 97, 'pro', 'medium', { home: 'EDM', away: 'COL' }).shots.length;
-      sjsShots += planGame(s * 97, 'pro', 'medium', { home: 'EDM', away: 'SJS' }).shots.length;
+      colShots += planGame(s * 97, 'pro', 'college', { home: 'EDM', away: 'COL' }).shots.length;
+      sjsShots += planGame(s * 97, 'pro', 'college', { home: 'EDM', away: 'SJS' }).shots.length;
     }
     expect(colShots).toBeGreaterThan(sjsShots);
   });

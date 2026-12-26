@@ -12,7 +12,7 @@ describe('continuous live play rules', () => {
     let sawReboundFollowUp = 0;
 
     for (let seed = 1; seed <= 45; seed++) {
-      const sim = createSim({ ...makeScenario('slot', 'medium'), possession: 'reboundScramble' }, seed);
+      const sim = createSim({ ...makeScenario('slot', 'college'), possession: 'reboundScramble' }, seed);
       const down: InputState = { keys: KEY.BUTTERFLY, aimLat: 0, aimH: 0 };
       let safety = 0;
       let firstSaveTick = -1;
@@ -36,7 +36,7 @@ describe('continuous live play rules', () => {
   it('stops play immediately with a whistle when goalie presses G to cover a loose rebound', () => {
     let covered = 0;
     for (let seed = 1; seed <= 25; seed++) {
-      const sim = createSim({ ...makeScenario('slot', 'medium'), possession: 'reboundScramble' }, seed);
+      const sim = createSim({ ...makeScenario('slot', 'college'), possession: 'reboundScramble' }, seed);
       const inp: InputState = { keys: 0, aimLat: 0, aimH: 0 };
       let safety = 0;
       while (sim.phase !== 'done' && safety++ < 2600) {
@@ -56,7 +56,7 @@ describe('continuous live play rules', () => {
   });
 
   it('keeps 1-on-0 shootouts ending immediately on a single save or miss', () => {
-    const sim = createSim({ ...makeScenario('breakaway', 'medium'), play: PLAY_PRESETS.shootout }, 7);
+    const sim = createSim({ ...makeScenario('breakaway', 'college'), play: PLAY_PRESETS.shootout }, 7);
     const down: InputState = { keys: KEY.BUTTERFLY, aimLat: 0, aimH: 0 };
     let safety = 0;
     while (sim.phase !== 'done' && safety++ < 2000) step(sim, down);

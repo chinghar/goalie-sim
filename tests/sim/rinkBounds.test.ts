@@ -35,7 +35,7 @@ describe('hard NHL rounded-corner rink wall boundaries', () => {
     const snap = new Float64Array(S_SIZE);
     for (let s = 0; s < POSSESSION_SCENARIOS.length; s++) {
       const sc = POSSESSION_SCENARIOS[s]!;
-      const res = compilePossession(DEFAULT_CONFIG, sc, 'medium', createRng(100 + s));
+      const res = compilePossession(DEFAULT_CONFIG, sc, 'college', createRng(100 + s));
       const cp = res.play;
       // Check every compiled track tick
       for (let t = 0; t <= cp.releaseTick; t += 12) {
@@ -48,7 +48,7 @@ describe('hard NHL rounded-corner rink wall boundaries', () => {
         }
       }
       // Also run live simulation through loose-puck scramble and verify every rendered snapshot slot
-      const sim = createSim({ ...makeScenario('slot', 'medium'), possession: sc }, 200 + s);
+      const sim = createSim({ ...makeScenario('slot', 'college'), possession: sc }, 200 + s);
       for (let t = 0; t < 360 && sim.phase !== 'done'; t++) {
         step(sim, ZERO_INPUT);
         if (t % 20 === 0) {

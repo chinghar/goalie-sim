@@ -40,7 +40,7 @@ describe('puck cover mechanic', () => {
 
 describe('shootout and breakaway in-stride release', () => {
   it('breakaway shooter stays in motion right up to releaseTick (no dead stop during windup)', () => {
-    const sim = createSim(makeScenario('breakaway', 'medium'), 7, { config: DEFAULT_CONFIG });
+    const sim = createSim(makeScenario('breakaway', 'college'), 7, { config: DEFAULT_CONFIG });
     const sBefore = new Float64Array(S_SIZE);
     const sAt = new Float64Array(S_SIZE);
     while (sim.tick < sim.shot.releaseTick - 24) step(sim, idle);
@@ -52,7 +52,7 @@ describe('shootout and breakaway in-stride release', () => {
   });
 
   it('PLAY_PRESETS.shootout and Daily Shootout release while skating in stride', () => {
-    const sim = createSim({ ...makeScenario('breakaway', 'medium'), play: PLAY_PRESETS.shootout }, 5);
+    const sim = createSim({ ...makeScenario('breakaway', 'college'), play: PLAY_PRESETS.shootout }, 5);
     const cp = sim.shot.play!;
     const t0 = cp.releaseTick - 24, t1 = cp.releaseTick;
     const dx = cp.track[t1 * cp.n * 4]! - cp.track[t0 * cp.n * 4]!;
