@@ -3,11 +3,12 @@ import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 import { RINK } from '../../sim/config';
-import { MAX_SKATERS, S_SHOOTER, S_SKATERS, SKATER_FIELDS } from '../../sim/snapshot';
+import { MAX_SKATERS, S_GOALIE, S_SHOOTER, S_SKATERS, SKATER_FIELDS } from '../../sim/snapshot';
 import { session } from '../../ui/session';
 import { LOOK } from '../look';
 import { fbmTile } from '../materials';
 import { roundedRect } from '../Rink';
+import { skateSprayBuffer, SPRAY_FIELDS, SPRAY_SLOTS } from '../skateController';
 import { wearStrokes } from './iceWear';
 
 /** Build a tileable tangent-space micro-crystalline ice normal map for grazing-angle overhead light shimmer. */
@@ -151,10 +152,10 @@ export function Ice({ quality, wearScale = 1 }: { quality: 'medium' | 'high'; we
       ? new Reflector(geometry, { textureWidth: L.reflectorSize, textureHeight: L.reflectorSize, color: 0x9aa7b4 })
       : null;
 
-    // Track last skater positions for dynamic skate-blade carve accumulation (zero allocations).
-    const prevPos = new Float32Array((MAX_SKATERS + 1) * 2);
+    // Track last skater + goalie positions for dynamic twin-blade carve & snow-scrape accumulation (zero allocations).
+    const prevPos = new Float32Array((MAX_SKATERS + 2) * 2);
     prevPos.fill(1e9);
-    return { geometry, map, roughMap, iceNormal, material, reflector, ctx: c, k, hl, hw, prevPos, frame: 0 };
+    return { geometry, map, roughMap, iceNormal, material, reflector, ctx: c, rCtx: rc, k, hl, hw, prevPos, frame: 0 };
   }, [quality, L, wearScale]);
 
   useEffect(() => () => {
@@ -166,39 +167,81 @@ export function Ice({ quality, wearScale = 1 }: { quality: 'medium' | 'high'; we
     parts.reflector?.dispose();
   }, [parts]);
 
-  // Accumulate subtle live skate marks onto the ice canvas as players skate (throttled to ~12 Hz).
+  // Accumulate twin-blade skate grooves, goalie crease wear, and hard-stop snow scrapes onto BOTH diffuse & roughness maps (~12 Hz).
   useFrame(() => {
     if (session.mode === 'idle' || session.paused) return;
     if ((++parts.frame & 3) !== 0) return;
     const v = session.view;
-    const { ctx, k, hl, hw, prevPos } = parts;
+    const { ctx, rCtx, k, hl, hw, prevPos } = parts;
     let dirty = false;
-    ctx.strokeStyle = '#9aa8b8';
-    ctx.lineWidth = 1.1;
-    ctx.globalAlpha = 0.14;
+    let roughDirty = false;
 
-    for (let i = 0; i <= MAX_SKATERS; i++) {
+    const totalSlots = MAX_SKATERS + 2; // 0 = shooter, 1..MAX_SKATERS = other skaters, MAX_SKATERS+1 = goalie
+    for (let i = 0; i < totalSlots; i++) {
       let sx: number, sy: number;
+      let stopIntensity = 0;
       if (i === 0) {
+        if (session.otActive) { prevPos[0] = 1e9; continue; }
         sx = v[S_SHOOTER]; sy = v[S_SHOOTER + 1];
-      } else {
+        stopIntensity = skateSprayBuffer[2] ?? 0;
+      } else if (i <= MAX_SKATERS) {
         const o = S_SKATERS + (i - 1) * SKATER_FIELDS;
         if (v[o + 4] === 0) { prevPos[i * 2] = 1e9; continue; }
         sx = v[o]; sy = v[o + 1];
+        if (i < SPRAY_SLOTS) stopIntensity = skateSprayBuffer[i * SPRAY_FIELDS + 2] ?? 0;
+      } else {
+        sx = v[S_GOALIE]; sy = v[S_GOALIE + 1];
       }
       const ox = prevPos[i * 2], oy = prevPos[i * 2 + 1];
       prevPos[i * 2] = sx; prevPos[i * 2 + 1] = sy;
       if (ox > 1e8) continue;
-      const dist = Math.hypot(sx - ox, sy - oy);
-      if (dist > 0.35 && dist < 4.5) {
+      const dx = sx - ox, dy = sy - oy;
+      const dist = Math.hypot(dx, dy);
+      if (dist > 0.25 && dist < 4.5) {
+        // Perpendicular unit vector for twin parallel skate blades (~0.24 ft stance separation).
+        const px = (-dy / dist) * 0.24, py = (dx / dist) * 0.24;
+        const x0 = (ox + hl) * k, y0 = (hw - oy) * k;
+        const x1 = (sx + hl) * k, y1 = (hw - sy) * k;
+        const offX = px * k, offY = -py * k;
+
+        // Diffuse twin blade scratches
+        ctx.strokeStyle = '#9aa8b8';
+        ctx.lineWidth = i === totalSlots - 1 ? 1.35 : 0.95;
+        ctx.globalAlpha = i === totalSlots - 1 ? 0.16 : 0.13;
         ctx.beginPath();
-        ctx.moveTo((ox + hl) * k, (hw - oy) * k);
-        ctx.lineTo((sx + hl) * k, (hw - sy) * k);
+        ctx.moveTo(x0 - offX, y0 - offY); ctx.lineTo(x1 - offX, y1 - offY);
+        ctx.moveTo(x0 + offX, y0 + offY); ctx.lineTo(x1 + offX, y1 + offY);
         ctx.stroke();
+
+        // Roughen carved ice on roughMap so overhead spotlights catch fresh scratches
+        rCtx.strokeStyle = '#7c7c7c';
+        rCtx.lineWidth = 1.35;
+        rCtx.globalAlpha = 0.14;
+        rCtx.beginPath();
+        rCtx.moveTo(x0 * 0.5, y0 * 0.5);
+        rCtx.lineTo(x1 * 0.5, y1 * 0.5);
+        rCtx.stroke();
+
+        // Localized powdery snow-scrape patch during hard hockey stops or aggressive cuts
+        if (stopIntensity > 0.48) {
+          ctx.fillStyle = '#f8fcff';
+          ctx.globalAlpha = Math.min(0.24, (stopIntensity - 0.4) * 0.35);
+          ctx.beginPath();
+          ctx.arc(x1, y1, (0.55 + stopIntensity * 0.55) * k, 0, Math.PI * 2);
+          ctx.fill();
+
+          rCtx.fillStyle = '#a8a8a8';
+          rCtx.globalAlpha = 0.22;
+          rCtx.beginPath();
+          rCtx.arc(x1 * 0.5, y1 * 0.5, (0.55 + stopIntensity * 0.55) * k * 0.5, 0, Math.PI * 2);
+          rCtx.fill();
+        }
         dirty = true;
+        roughDirty = true;
       }
     }
     if (dirty) parts.map.needsUpdate = true;
+    if (roughDirty) parts.roughMap.needsUpdate = true;
   });
 
   return (

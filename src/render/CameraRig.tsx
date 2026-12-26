@@ -30,25 +30,50 @@ export function CameraRig() {
   const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera;
   const look = useMemo(() => new THREE.Vector3(), []);
   const smoothRoll = useMemo(() => ({ v: 0 }), []);
+  const otCam = useMemo(() => ({ leadX: 0, leadY: 0, orbit: 0 }), []);
   useFrame((_, dt) => {
     const v = session.view;
     const st = useStore.getState();
     if (st.vrActive) return; // WebXR headset + VrRig control the camera in VR
-    // Dynamic broadcast TV tracking camera for continuous 3-on-3 sudden-death overtime.
+    // Predictive broadcast TV tracking camera for continuous 3-on-3 sudden-death overtime.
     if (st.ot?.active && st.ot.cam === 'broadcast') {
       const px = v[S_PUCK] ?? 0, py = v[S_PUCK + 1] ?? 0;
-      const nearCrease = Math.abs(px) > 60;
-      const fovTarget = nearCrease ? 44 : 50;
-      if (Math.abs(camera.fov - fovTarget) > 0.1) { camera.fov += (fovTarget - camera.fov) * Math.min(1, dt * 4); camera.updateProjectionMatrix(); }
-      const tx = Math.max(-62, Math.min(62, px * 0.72));
-      const ty = nearCrease ? 34 : 44;
-      const tz = nearCrease ? 52 : 66;
-      const k = 1 - Math.exp(-Math.min(dt, 0.05) * 4.5);
+      const pvx = (session.cur[S_PUCK] - session.prev[S_PUCK]) * 240;
+      const pvy = (session.cur[S_PUCK + 1] - session.prev[S_PUCK + 1]) * 240;
+      const otGoal = !!st.ot.winner;
+      const stepDt = Math.min(dt, 0.05);
+      const steady = st.settings.a11y.steadyCamera || prefersReducedMotion();
+
+      // Predictive velocity lead keeps passing lanes & attacking net framed ahead of odd-man rushes.
+      const tgtLeadX = steady || otGoal ? 0 : Math.max(-14, Math.min(14, pvx * 0.28));
+      const tgtLeadY = steady || otGoal ? 0 : Math.max(-8, Math.min(8, pvy * 0.22));
+      const lk = 1 - Math.exp(-stepDt * 3.8);
+      otCam.leadX += (tgtLeadX - otCam.leadX) * lk;
+      otCam.leadY += (tgtLeadY - otCam.leadY) * lk;
+
+      const focusX = Math.max(-84, Math.min(84, px + otCam.leadX));
+      const focusY = Math.max(-36, Math.min(36, py + otCam.leadY));
+      const nearCrease = Math.abs(px) > 58;
+      const fovTarget = otGoal ? 39 : nearCrease ? 43 : 51;
+      if (Math.abs(camera.fov - fovTarget) > 0.1) { camera.fov += (fovTarget - camera.fov) * Math.min(1, stepDt * 3.5); camera.updateProjectionMatrix(); }
+
+      let tx = Math.max(-62, Math.min(62, focusX * 0.72));
+      let ty = otGoal ? 26 : nearCrease ? 33 : 43;
+      let tz = otGoal ? 42 : nearCrease ? 50 : 65;
+      if (otGoal && !steady) {
+        otCam.orbit += stepDt * 0.35;
+        tx += Math.sin(otCam.orbit) * 14;
+        tz += (Math.cos(otCam.orbit) - 1) * 8;
+      } else {
+        otCam.orbit = 0;
+      }
+      const k = 1 - Math.exp(-stepDt * 4.2);
       camera.position.x += (tx - camera.position.x) * k;
       camera.position.y += (ty - camera.position.y) * k;
       camera.position.z += (tz - camera.position.z) * k;
-      toThree(px * 0.88, py * 0.65, 2.2, look);
+      toThree(focusX * 0.88, focusY * 0.65, 2.2, look);
       camera.lookAt(look);
+      applyShake(camera, st.settings.a11y.steadyCamera);
       return;
     }
     // Optional ?debugSkater=1 side-view camera tracking the shooter laterally for stride & shot inspection.

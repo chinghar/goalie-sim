@@ -1,13 +1,13 @@
 import { useFrame } from '@react-three/fiber';
 import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
-import { MAX_SKATERS } from '../../sim/snapshot';
+import { MAX_SKATERS, S_GOALIE } from '../../sim/snapshot';
 import { session } from '../../ui/session';
 import { toThree } from '../coords';
 import { prefersReducedMotion } from '../feedbackConfig';
 import { skateSprayBuffer, SPRAY_FIELDS, SPRAY_SLOTS } from '../skateController';
 
-const POOL = 72;
+const POOL = 120;
 
 function makeSnowPuffTexture(): THREE.CanvasTexture | null {
   if (typeof document === 'undefined') return null;
@@ -56,6 +56,7 @@ export function SkateSpray() {
     return {
       geo, tex, mat, mesh, px, py, pz, vx, vy, vz, life, maxLife, size, cooldown,
       head: 0, dummy: new THREE.Object3D(), tmp: new THREE.Vector3(),
+      prevGx: 1e9, prevGy: 1e9, goalieCd: 0,
     };
   }, []);
 
@@ -72,7 +73,7 @@ export function SkateSpray() {
         if (cooldown[i] > 0) cooldown[i] -= stepDt;
         const o = i * SPRAY_FIELDS;
         const intensity = skateSprayBuffer[o + 2];
-        if (intensity < 0.14 || cooldown[i] > 0) continue;
+        if (intensity < 0.11 || cooldown[i] > 0) continue;
 
         const sx = skateSprayBuffer[o], sy = skateSprayBuffer[o + 1];
         const dirX = skateSprayBuffer[o + 3], dirY = skateSprayBuffer[o + 4];
@@ -106,6 +107,38 @@ export function SkateSpray() {
           size[idx] = 0.75 + intensity * 0.65;
         }
       }
+
+      // Goalie crease-push & butterfly-slide ice spray (proportional to lateral crease speed).
+      if (st.goalieCd > 0) st.goalieCd -= stepDt;
+      const gx = session.view[S_GOALIE], gy = session.view[S_GOALIE + 1];
+      if (st.prevGx < 1e8 && stepDt > 1e-4) {
+        const gvx = (gx - st.prevGx) / stepDt, gvy = (gy - st.prevGy) / stepDt;
+        const gSpd = Math.hypot(gvx, gvy);
+        if (gSpd > 8.5 && gSpd < 45 && st.goalieCd <= 0) {
+          const gInt = Math.min(1, (gSpd - 8.5) / 14);
+          st.goalieCd = 0.045;
+          toThree(gx, gy, 0.06, tmp);
+          const wDirX = gvx / gSpd, wDirZ = -gvy / gSpd;
+          const perpX = -wDirZ, perpZ = wDirX;
+          const cnt = gInt > 0.55 ? 3 : 2;
+          for (let k = 0; k < cnt; k++) {
+            const idx = st.head;
+            st.head = (st.head + 1) % POOL;
+            const fan = ((idx * 7 + k * 3) % 9 - 4) * 0.24;
+            px[idx] = tmp.x + perpX * (k - 0.5) * 0.35;
+            py[idx] = 0.06;
+            pz[idx] = tmp.z + perpZ * (k - 0.5) * 0.35;
+            const sp = 2.0 + gInt * 3.6;
+            vx[idx] = (wDirX + perpX * fan) * sp;
+            vy[idx] = 1.4 + gInt * 1.9;
+            vz[idx] = (wDirZ + perpZ * fan) * sp;
+            maxLife[idx] = 0.18 + gInt * 0.14;
+            life[idx] = maxLife[idx];
+            size[idx] = 0.7 + gInt * 0.55;
+          }
+        }
+      }
+      st.prevGx = gx; st.prevGy = gy;
     }
 
     let any = false;

@@ -104,14 +104,17 @@ export function playEvent(kind: Kind, strength: number, at?: Placement): void {
     } else p.connect(master);
     dest = g;
   }
+  // Subtle organic pitch jitter (+/- 6%) so rapid passes, rebounds, and scrapes never sound mechanically identical.
+  const pitch = 0.94 + Math.random() * 0.12;
   switch (kind) {
     case 'stick': // crack of the stick on the puck and ice
-      noiseBurst(c, 'highpass', 1800, 0.7, 0.5 + 0.5 * s, 0.002, 0.05 + 0.06 * s);
-      tone(c, 160, 0.35 * s + 0.1, 0.002, 0.08, 'triangle', 70);
+      noiseBurst(c, 'highpass', 1800 * pitch, 0.7, 0.5 + 0.5 * s, 0.002, 0.05 + 0.06 * s);
+      tone(c, 160 * pitch, 0.35 * s + 0.1, 0.002, 0.08, 'triangle', 70 * pitch);
       break;
-    case 'puck': // rubber on padding
-      noiseBurst(c, 'lowpass', 700, 1, 0.3 + 0.6 * s, 0.002, 0.09);
-      tone(c, 190, 0.2 + 0.4 * s, 0.002, 0.1, 'sine', 90);
+    case 'puck': // rubber on padding + crisp leather/pad slap transient on hard saves
+      noiseBurst(c, 'lowpass', 720 * pitch, 1, 0.3 + 0.6 * s, 0.002, 0.09);
+      tone(c, 190 * pitch, 0.2 + 0.4 * s, 0.002, 0.1, 'sine', 90 * pitch);
+      if (s > 0.58) noiseBurst(c, 'bandpass', 2350 * pitch, 1.4, 0.24 * s, 0.001, 0.032);
       break;
     case 'post': // metallic ring
       for (const [f, a, d] of [[1180, 0.4, 1.1], [2710, 0.25, 0.8], [3960, 0.18, 0.6], [5230, 0.12, 0.45]] as const) {

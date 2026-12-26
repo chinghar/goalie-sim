@@ -1,6 +1,11 @@
-import { useThree } from '@react-three/fiber';
-import { useEffect, useMemo } from 'react';
+import { useFrame, useThree } from '@react-three/fiber';
+import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
+import { RINK } from '../../sim/config';
+import { session } from '../../ui/session';
+import { useStore } from '../../ui/store';
+import { prefersReducedMotion } from '../feedbackConfig';
+import { feedbackState } from '../feedbackState';
 import { KeyLight } from '../KeyLight';
 import { LOOK, type ArenaId } from '../look';
 import { Rink } from '../Rink';
@@ -14,6 +19,56 @@ import { SkaterShadows } from './SkaterShadows';
 import { SkateSpray } from './SkateSpray';
 
 const TONE = { aces: THREE.ACESFilmicToneMapping, agx: THREE.AgXToneMapping } as const;
+
+/** Synchronized arena goal-lamp pulse + overtime climax rim wash driven by live goal events. */
+function DynamicGoalLights() {
+  const goalLightRef = useRef<THREE.PointLight>(null);
+  const otLightRef = useRef<THREE.PointLight>(null);
+  const lampRef = useRef<THREE.MeshStandardMaterial>(null);
+
+  useFrame((state) => {
+    const gl = goalLightRef.current;
+    const ol = otLightRef.current;
+    const lm = lampRef.current;
+    if (!gl || !ol || !lm) return;
+
+    const otWin = !!(session.otActive && useStore.getState().ot?.winner);
+    const isGoal = feedbackState.kind === 'goal' || otWin;
+    if (!isGoal || session.paused) {
+      gl.intensity = 0;
+      ol.intensity = 0;
+      lm.emissiveIntensity = 0.15;
+      return;
+    }
+
+    const t = state.clock.elapsedTime;
+    const reduced = prefersReducedMotion();
+    const pulse = reduced ? 0.75 : 0.45 + 0.55 * (0.5 + 0.5 * Math.sin(t * 16.0));
+    gl.intensity = (otWin ? 28 : 19) * pulse;
+    gl.position.z = reduced ? 0 : Math.sin(t * 11.0) * 3.2;
+    lm.emissiveIntensity = 0.6 + 3.4 * pulse;
+
+    if (otWin) {
+      const sweep = reduced ? 0.7 : 0.5 + 0.5 * Math.cos(t * 7.5);
+      ol.intensity = 18 * sweep;
+      ol.position.x = Math.sin(t * 2.2) * 32;
+    } else {
+      ol.intensity = 0;
+    }
+  });
+
+  return (
+    <group>
+      <pointLight ref={goalLightRef} position={[RINK.goalLineX + 4.8, 5.2, 0]} color="#ff1f2d" intensity={0} distance={48} decay={1.6} />
+      <pointLight ref={otLightRef} position={[20, 26, 0]} color="#ffaa2b" intensity={0} distance={95} decay={1.4} />
+      {/* Physical red goal-judge beacon behind the net glass */}
+      <mesh position={[RINK.goalLineX + 5.2, 5.6, 0]}>
+        <cylinderGeometry args={[0.38, 0.44, 0.72, 12]} />
+        <meshStandardMaterial ref={lampRef} color="#6b0f14" emissive="#ff1e2b" emissiveIntensity={0.15} roughness={0.25} metalness={0.2} />
+      </mesh>
+    </group>
+  );
+}
 
 /** The broadcast arena path (Medium and High): arena, environment lighting, filmic tone mapping. */
 export default function BroadcastStage({ quality, arena }: { quality: 'medium' | 'high'; arena: ArenaId }) {
@@ -177,6 +232,7 @@ export default function BroadcastStage({ quality, arena }: { quality: 'medium' |
       <directionalLight position={[-55, 42, 0]} intensity={0.45} color="#a8d4ff" />
       <directionalLight position={[10, -20, 0]} intensity={0.28} color="#8ab0d8" />
       <Ice quality={quality} wearScale={p.wearScale} />
+      <DynamicGoalLights />
       <SkaterShadows />
       <SkateSpray />
       {/* Subtle soft-faded volumetric arena light shafts descending from overhead LED pods. */}

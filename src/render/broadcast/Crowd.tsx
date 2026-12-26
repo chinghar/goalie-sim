@@ -3,6 +3,7 @@ import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
 import { RINK } from '../../sim/config';
 import { session } from '../../ui/session';
+import { useStore } from '../../ui/store';
 import { toThree } from '../coords';
 import { FEEDBACK, prefersReducedMotion } from '../feedbackConfig';
 import { feedbackState } from '../feedbackState';
@@ -44,6 +45,7 @@ export function Crowd({ count }: { count: number }) {
   const uGoalAge = useMemo(() => ({ value: -1 }), []);
   const uCheer = useMemo(() => ({ value: 0 }), []);
   const uEnergy = useMemo(() => ({ value: 0 }), []);
+  const uOtWin = useMemo(() => ({ value: 0 }), []);
 
   const { mesh, geo, mat } = useMemo(() => {
     const geo = figureGeometry();
@@ -80,16 +82,21 @@ export function Crowd({ count }: { count: number }) {
       sh.uniforms.uGoalAge = uGoalAge;
       sh.uniforms.uCheer = uCheer;
       sh.uniforms.uEnergy = uEnergy;
-      sh.vertexShader = 'attribute vec3 aCheer;\nuniform float uTime;\nuniform float uFlash;\nuniform float uGoalAge;\nuniform float uCheer;\nuniform float uEnergy;\n' + sh.vertexShader
+      sh.uniforms.uOtWin = uOtWin;
+      sh.vertexShader = 'attribute vec3 aCheer;\nuniform float uTime;\nuniform float uFlash;\nuniform float uGoalAge;\nuniform float uCheer;\nuniform float uEnergy;\nuniform float uOtWin;\n' + sh.vertexShader
         .replace('#include <color_vertex>', `#include <color_vertex>
           vColor.rgb = mix(vColor.rgb, color.rgb, step(${HEAD_Y.toFixed(2)}, position.y));
-          float wLit = uCheer * aCheer.x * smoothstep(0.0, 0.25, max(0.0, uGoalAge - aCheer.y));
-          vColor.rgb += vec3(0.42, 0.14, 0.14) * uFlash + vec3(0.30, 0.20, 0.14) * wLit;`)
+          float activeMag = mix(aCheer.x, 1.0, uOtWin);
+          float wLit = uCheer * activeMag * smoothstep(0.0, 0.25, max(0.0, uGoalAge - aCheer.y));
+          vColor.rgb += vec3(0.42, 0.14, 0.14) * uFlash + vec3(0.32, 0.22, 0.14) * wLit;`)
         .replace('#include <begin_vertex>', `#include <begin_vertex>
           float ph = instanceMatrix[3].x * 0.7 + instanceMatrix[3].z * 1.3 + aCheer.z;
-          float wave = uCheer * aCheer.x * smoothstep(0.0, 0.28, max(0.0, uGoalAge - aCheer.y));
-          float standLift = wave * 0.52;
-          float jump = wave * abs(sin(uGoalAge * 10.5 + ph * 1.7)) * 0.58;
+          float activeMag = mix(aCheer.x, 1.0, uOtWin);
+          float wave = uCheer * activeMag * smoothstep(0.0, 0.28, max(0.0, uGoalAge - aCheer.y));
+          // Anticipatory stand-up in active pockets when scoring pressure peaks (uEnergy > 0.62).
+          float suspenseLift = smoothstep(0.62, 0.98, uEnergy) * aCheer.x * 0.28;
+          float standLift = wave * (0.52 + uOtWin * 0.16) + suspenseLift;
+          float jump = wave * abs(sin(uGoalAge * 10.5 + ph * 1.7)) * (0.58 + uOtWin * 0.22);
           float pump = wave * sin(uGoalAge * 13.0 + ph) * 0.15 * position.y;
           float swaySpeed = 1.5 + uEnergy * 1.4;
           float leanAmp = 0.06 + uEnergy * 0.05;
@@ -114,7 +121,7 @@ export function Crowd({ count }: { count: number }) {
     }
     mesh.frustumCulled = false;
     return { mesh, geo, mat };
-  }, [count, uTime, uFlash, uGoalAge, uCheer, uEnergy]);
+  }, [count, uTime, uFlash, uGoalAge, uCheer, uEnergy, uOtWin]);
 
   useEffect(() => () => { mesh.dispose(); geo.dispose(); mat.dispose(); }, [mesh, geo, mat]);
 
@@ -122,7 +129,9 @@ export function Crowd({ count }: { count: number }) {
     uTime.value = s.clock.elapsedTime;
     const reduced = prefersReducedMotion();
     uEnergy.value = reduced || session.paused ? 0 : session.crowdEnergy;
-    if (feedbackState.kind === 'goal' && !reduced && !session.paused) {
+    const otWin = !!(session.otActive && useStore.getState().ot?.winner);
+    uOtWin.value = otWin && !reduced ? 1 : 0;
+    if ((feedbackState.kind === 'goal' || otWin) && !reduced && !session.paused) {
       const elapsed = performance.now() - feedbackState.t0;
       uFlash.value = elapsed >= 0 && elapsed < FEEDBACK.crowdFlash.durationMs
         ? Math.sin((elapsed / FEEDBACK.crowdFlash.durationMs) * Math.PI) * FEEDBACK.crowdFlash.boost
@@ -133,6 +142,9 @@ export function Crowd({ count }: { count: number }) {
         const attack = Math.min(1, elapsed / 120);
         const swell = 0.88 + 0.12 * Math.sin(elapsed * 0.003);
         uCheer.value = attack * swell;
+      } else if (otWin) {
+        uGoalAge.value = Math.max(0.3, uGoalAge.value + 0.016);
+        uCheer.value = 1;
       }
     } else if (uFlash.value !== 0 || uCheer.value !== 0) {
       uFlash.value = 0;
