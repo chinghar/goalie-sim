@@ -6,8 +6,17 @@ test('sound: captions work and volume persists', async ({ page }) => {
   page.on('pageerror', (e) => errors.push(e.message));
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.addInitScript(() => {
+    // A fixed shot seed whose play really has a screen: players in motion do not always line up for one.
+    crypto.getRandomValues = ((a: Uint32Array) => a.fill(11)) as typeof crypto.getRandomValues;
     const said: string[] = [];
     (window as unknown as { said: string[] }).said = said;
+    // Keep every caption line shown: newer sounds can push one off the screen between two looks.
+    const shown: string[] = [];
+    (window as unknown as { shown: string[] }).shown = shown;
+    new MutationObserver(() => {
+      const text = document.querySelector('[data-testid="captions"]')?.textContent;
+      if (text) shown.push(text);
+    }).observe(document, { childList: true, characterData: true, subtree: true });
     if ('speechSynthesis' in window) speechSynthesis.speak = (u: SpeechSynthesisUtterance) => { said.push(u.text); };
     if (!localStorage.getItem('goalie-sim')) {
       localStorage.setItem('goalie-sim', JSON.stringify({ state: { settings: { a11y: { captions: true } }, setup: { traffic: 'screen' } }, version: 3 }));
@@ -16,7 +25,7 @@ test('sound: captions work and volume persists', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Face a shot' }).click();
   await page.mouse.move(720, 450);
-  await expect(page.getByTestId('captions')).toContainText('Screen!', { timeout: 20_000 });
+  await expect.poll(() => page.evaluate(() => (window as unknown as { shown: string[] }).shown.join('\n')), { timeout: 20_000 }).toContain('Screen!');
   if (await page.evaluate(() => 'speechSynthesis' in window)) {
     expect(await page.evaluate(() => (window as unknown as { said: string[] }).said)).toEqual([]);
   }

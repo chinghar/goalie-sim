@@ -39,7 +39,7 @@ export function downloadClip(): void {
 
 /** Record the replay (restarted from its start) with the current camera, speed and angle lines. */
 export async function saveClip(): Promise<void> {
-  active?.(false);
+  if (active) return; // the second click of a double click: the first is already recording
   const gen = ++seq;
   const st = useStore.getState();
   const gl = session.glCanvas, result = st.result;

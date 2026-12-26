@@ -17,7 +17,7 @@ test('challenge: start, play 10, copy link', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   await page.goto('/');
   await page.getByRole('button', { name: 'Challenge a friend' }).click();
-  await expect(page.getByText('Challenge · shot 1/10')).toBeVisible();
+  await expect(page.getByText('Challenge / Shot 1/10')).toBeVisible();
   await playAllTen(page);
   await expect(page.getByTestId('challenge-card')).toContainText('You stopped');
   await page.getByLabel('Your name').fill('Sam');
@@ -79,7 +79,7 @@ test('challenge: runs at full speed', async ({ page }) => {
   await page.getByRole('button', { name: '0.25x' }).click();
   await page.getByRole('button', { name: 'Back' }).click();
   await page.getByRole('button', { name: 'Challenge a friend' }).click();
-  await expect(page.getByText('Challenge · shot 1/10')).toBeVisible();
+  await expect(page.getByText('Challenge / Shot 1/10')).toBeVisible();
   await expect(page.getByText('0.25x')).toHaveCount(0);
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Main menu' }).click();
@@ -90,11 +90,11 @@ test('challenge: runs at full speed', async ({ page }) => {
 test('challenge: leaving ends it', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Challenge a friend' }).click();
-  await expect(page.getByText('Challenge · shot 1/10')).toBeVisible();
+  await expect(page.getByText('Challenge / Shot 1/10')).toBeVisible();
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Main menu' }).click();
   await page.getByRole('button', { name: 'Face a shot' }).click();
-  await expect(page.getByText(/Challenge ·/)).toHaveCount(0);
+  await expect(page.getByText(/Challenge \//)).toHaveCount(0);
   await outcome(page);
   await expect(page.getByTestId('challenge-strip')).toHaveCount(0);
 });
@@ -106,10 +106,10 @@ test('challenge: Tab does not open the scenario creator', async ({ page }) => {
     await outcome(page);
     await page.getByRole('button', { name: /^Next shot/ }).click();
   }
-  await expect(page.getByText('Challenge · shot 4/10')).toBeVisible();
+  await expect(page.getByText('Challenge / Shot 4/10')).toBeVisible();
   await page.keyboard.press('Tab');
   await page.waitForTimeout(300);
-  await expect(page.getByText('Challenge · shot 4/10')).toBeVisible();
+  await expect(page.getByText('Challenge / Shot 4/10')).toBeVisible();
 });
 
 // Review fixes.
@@ -127,14 +127,14 @@ test('challenge: N and Esc on intro card are ignored', async ({ page }) => {
 test('challenge: Calibrate from pause clears the challenge', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Challenge a friend' }).click();
-  await expect(page.getByText('Challenge · shot 1/10')).toBeVisible();
+  await expect(page.getByText('Challenge / Shot 1/10')).toBeVisible();
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Settings' }).click();
   await page.getByRole('button', { name: 'Calibrate' }).click();
   await page.getByRole('button', { name: 'Back' }).click();
   await page.getByRole('button', { name: 'Face a shot' }).click();
-  await expect(page.getByText(/Free play ·/)).toBeVisible();
-  await expect(page.getByText(/Challenge ·/)).toHaveCount(0);
+  await expect(page.getByText(/Free play\//)).toBeVisible();
+  await expect(page.getByText(/Challenge \//)).toHaveCount(0);
 });
 
 test('challenge: end card ignores Esc/R and falls back when clipboard is unavailable', async ({ page }) => {

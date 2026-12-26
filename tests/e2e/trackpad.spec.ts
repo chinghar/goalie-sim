@@ -7,6 +7,7 @@ test('trackpad aim: setting shows the reach slider and persists', async ({ page 
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto('/');
   await page.getByRole('button', { name: 'Settings' }).click();
+  await page.getByRole('button', { name: 'Mouse / Touch' }).click(); // trackpad aim applies to manual hands only
   await expect(page.getByText('For laptop trackpads: a short swipe reaches the whole net.')).toBeVisible();
   const reach = page.getByRole('slider', { name: 'Trackpad reach' });
   await expect(reach).toHaveCount(0);

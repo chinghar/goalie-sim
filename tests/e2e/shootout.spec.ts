@@ -17,7 +17,7 @@ test('daily shootout: face every shot, share, guess, practice, archive', async (
 
   for (let i = 0; i < 14 && (await page.getByRole('button', { name: 'Face the shot' }).isVisible()); i++) {
     await page.getByRole('button', { name: 'Face the shot' }).click();
-    await expect(page.getByText(/Daily Shootout · one attempt/)).toBeVisible();
+    await expect(page.getByText(/Daily Shootout \/ One attempt/)).toBeVisible();
     if (i === 0) await page.screenshot({ path: dir + 'shootout-shot.png' });
     await expect(page.getByTestId('outcome')).toBeVisible({ timeout: 20_000 });
     await page.getByRole('button', { name: /Back to shootout/ }).click();
@@ -36,7 +36,7 @@ test('daily shootout: face every shot, share, guess, practice, archive', async (
   // Practice is open now and is not recorded.
   const before = (await page.getByTestId('rounds').textContent()) ?? '';
   await page.getByRole('button', { name: /^Round 1:/ }).click();
-  await expect(page.getByText(/practice \(not recorded\)/)).toBeVisible();
+  await expect(page.getByText(/Daily Shootout \/ Practice/)).toBeVisible();
   await expect(page.getByTestId('outcome')).toBeVisible({ timeout: 20_000 });
   await page.keyboard.press('KeyN');
   await expect(page.getByTestId('rounds')).toHaveText(before);
@@ -54,7 +54,7 @@ test('daily shootout: reloading mid-shot counts as a goal', async ({ page }) => 
   await page.goto('/');
   await page.getByRole('button', { name: 'Daily Shootout' }).click();
   await page.getByRole('button', { name: 'Face the shot' }).click();
-  await expect(page.getByText(/Daily Shootout · one attempt/)).toBeVisible();
+  await expect(page.getByText(/Daily Shootout \/ One attempt/)).toBeVisible();
   await page.reload();
   await page.getByRole('button', { name: 'Daily Shootout' }).click();
   await expect(page.getByTestId('rounds')).toContainText('🚨 Goal');

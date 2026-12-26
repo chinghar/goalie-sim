@@ -71,7 +71,7 @@ test('scenario creator draft does not hijack Free play; menu is organized', asyn
   await page.getByLabel('Template').selectOption('preset:wraparound');
   await page.getByRole('button', { name: 'Menu', exact: true }).click();
   await page.getByRole('button', { name: 'Face a shot' }).click();
-  await expect(page.getByText(/Free play · Slot · Medium · Shot 1/)).toBeVisible();
+  await expect(page.getByText(/Free play\/Slot\/Medium\/Shot 1/)).toBeVisible();
   expect(errors).toEqual([]);
 });
 

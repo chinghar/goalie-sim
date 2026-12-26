@@ -39,6 +39,8 @@ test('loads with no console errors, one click to a shot, replay shows the same o
 
 test('pause, settings and shot setup open and close without errors', async ({ page }) => {
   const errors = collectErrors(page);
+  // A fixed shot seed: some slap shots are one-timers, which the result names instead of the type.
+  await page.addInitScript(() => { crypto.getRandomValues = ((a: Uint32Array) => a.fill(11)) as typeof crypto.getRandomValues; });
   await page.goto('/');
   await page.getByRole('button', { name: 'Face a shot' }).click();
   await page.keyboard.press('Escape');
@@ -85,13 +87,14 @@ test('repeat drill replays the identical shot on N', async ({ page }) => {
   const meta = page.getByTestId('result').locator('p').nth(1);
   await expect(page.getByTestId('outcome')).toBeVisible({ timeout: 20_000 });
   const first = await meta.textContent();
-  const firstSpot = await page.getByText(/^Location:/).textContent();
+  const spot = page.getByTestId('result').getByText('Spot', { exact: true }).locator('+ span');
+  const firstSpot = await spot.textContent();
   await page.waitForTimeout(1300);
   await page.keyboard.press('n');
   await expect(page.getByText(/Shot 2/)).toBeVisible();
   await expect(page.getByTestId('outcome')).toBeVisible({ timeout: 20_000 });
   expect(await meta.textContent()).toBe(first);
-  expect(await page.getByText(/^Location:/).textContent()).toBe(firstSpot);
+  expect(await spot.textContent()).toBe(firstSpot);
 });
 
 test('shots are saved to history; stats show them and export CSV', async ({ page }) => {
@@ -101,7 +104,7 @@ test('shots are saved to history; stats show them and export CSV', async ({ page
   await page.reload();
   await page.getByRole('button', { name: 'Face a shot' }).click();
   await expect(page.getByTestId('outcome')).toBeVisible({ timeout: 20_000 });
-  await expect(page.getByTestId('feedback')).toContainText('Net covered at release');
+  await expect(page.getByTestId('result')).toContainText(/Range\d+ ft, \d+°/);
   await page.waitForTimeout(1300);
   await page.keyboard.press('n');
   await expect(page.getByTestId('outcome')).toBeVisible({ timeout: 20_000 });

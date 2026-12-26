@@ -12,12 +12,17 @@ const seedStore = (page: Page, key: string, value: object) => page.addInitScript
   if (!sessionStorage.getItem(`seeded-${k}`)) { localStorage.setItem(k, v); sessionStorage.setItem(`seeded-${k}`, '1'); }
 }, [key, JSON.stringify(value)] as const);
 const readSave = (page: Page) => page.evaluate((k) => JSON.parse(localStorage.getItem(k) ?? 'null') as Save | null, KEY);
+/** Pick the default matchup and start. */
+const playMatchup = (page: Page) => page.getByRole('button', { name: 'Play EDM vs FLA' }).click();
+// A team badge that cannot load falls back to a crest with the team's letters, so FLA may appear twice.
+const FRESH = /EDM 0–0(FLA)?FLA·1st · \d+:\d\d/;
 const outcome = (page: Page) => expect(page.getByTestId('outcome')).toBeVisible({ timeout: 25_000 });
 
 test('game: start and face a shot', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Full game' }).click();
-  await expect(page.getByTestId('scoreboard')).toHaveText(/HOME 0 – 0 AWAY · 1st · \d+:\d\d/);
+  await playMatchup(page);
+  await expect(page.getByTestId('scoreboard')).toHaveText(FRESH);
   await outcome(page);
   await expect(page.getByRole('button', { name: /^Next shot/ })).toBeVisible();
 });
@@ -25,13 +30,14 @@ test('game: start and face a shot', async ({ page }) => {
 test('game: leave mid-shot, continue faces the same shot', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Full game' }).click();
+  await playMatchup(page);
   await expect(page.getByTestId('scoreboard')).toBeVisible();
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Main menu' }).click();
   type Cur = { seed: number; outcomes: string[] };
   const before = (await readSave(page))!.current as Cur;
   expect(before.outcomes).toEqual([]);
-  await page.getByRole('button', { name: 'Continue game (0–0, 1st)' }).click();
+  await page.getByRole('button', { name: 'Continue EDM–FLA (0–0, 1st)' }).click();
   await outcome(page);
   const after = (await readSave(page))!.current as Cur;
   expect(after.seed).toBe(before.seed);
@@ -88,7 +94,8 @@ test('game: new game over a saved one asks first', async ({ page }) => {
   await page.getByRole('button', { name: 'New game' }).click();
   await expect(page.getByText('Abandon the game in progress? It counts as a loss.')).toBeVisible();
   await page.getByRole('button', { name: 'Yes' }).click();
-  await expect(page.getByTestId('scoreboard')).toHaveText(/HOME 0 – 0 AWAY · 1st/);
+  await playMatchup(page);
+  await expect(page.getByTestId('scoreboard')).toHaveText(FRESH);
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Main menu' }).click();
   await expect(page.getByText('Games: 0–1')).toBeVisible();

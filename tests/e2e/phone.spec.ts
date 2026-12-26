@@ -73,6 +73,6 @@ test('desktop and laptop unchanged', async ({ page }) => {
     await faceShot(page);
     const r = await waitResult(page);
     expect(w - (r.x + r.width)).toBeLessThanOrEqual(20);
-    expect(Math.abs(r.width - 270)).toBeLessThanOrEqual(2);
+    expect(Math.abs(r.width - 280)).toBeLessThanOrEqual(2);
   }
 });

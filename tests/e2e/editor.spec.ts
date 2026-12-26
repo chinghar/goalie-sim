@@ -31,7 +31,7 @@ test('scenario creator: edit, play, switch back, share by link', async ({ page, 
   await expect(page.getByLabel('Fake time')).toBeVisible();
   await page.getByLabel('Play name').fill('My power play');
   await page.getByRole('button', { name: /Play it/ }).click();
-  await expect(page.getByText(/My power play · Medium · Shot 1/)).toBeVisible();
+  await expect(page.getByText(/My power play\/Medium\/Shot 1/)).toBeVisible();
   await expect(page.getByTestId('outcome')).toBeVisible({ timeout: 20_000 });
 
   // Instant switch back with Tab: the edits are still there.

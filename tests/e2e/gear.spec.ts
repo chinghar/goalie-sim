@@ -24,16 +24,19 @@ test('gear: presets and swatches save', async ({ page }) => {
   expect(await saved(page)).toMatchObject({ main: 'white', trim: 'silver', accent: 'teal', padStyle: 'stripes' });
 });
 
-// One paused frame, measured in Classic and then in Midnight: the glove in the top-left corner turns dark.
+// One paused frame from the goalie's eyes, measured in Classic and then in Midnight: the glove turns dark.
 test('gear: colours show on the goalie', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
+  await page.addInitScript(() => {
+    if (!localStorage.getItem('goalie-sim')) localStorage.setItem('goalie-sim', JSON.stringify({ state: { settings: { liveCamera: 'firstPerson' } }, version: 4 }));
+  });
   await page.goto('/');
   await page.getByRole('button', { name: 'Face a shot' }).click();
   await page.waitForTimeout(600);
   await page.keyboard.press('Escape');
   const brightness = async () => {
     await page.waitForTimeout(300);
-    const png = await page.screenshot({ clip: { x: 0, y: 0, width: 300, height: 340 } });
+    const png = await page.screenshot({ clip: { x: 280, y: 540, width: 200, height: 170 } });
     return page.evaluate(async (b64) => {
       const img = new Image();
       img.src = 'data:image/png;base64,' + b64;
