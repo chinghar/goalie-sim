@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { getNhlTeam, NHL_TEAMS, resolveMatchupJerseys } from '../../src/fullgame/nhlTeams';
+import { getNhlTeam, NHL_TEAMS, resolveMatchupJerseys, teamRating } from '../../src/fullgame/nhlTeams';
 import { planGame } from '../../src/fullgame/plan';
 import { continueLabel } from '../../src/ui/gameSave';
 
@@ -22,6 +22,19 @@ describe('NHL 32-team Full Game matchup system', () => {
       expect(getNhlTeam(t.abbr)).toBe(t);
     }
     expect(divs).toEqual({ Atlantic: 8, Metropolitan: 8, Central: 8, Pacific: 8 });
+  });
+
+  it('shows ratings from 0 to 99 that keep the order of the teams', () => {
+    for (const key of ['offense', 'scoring'] as const) {
+      const sorted = [...NHL_TEAMS].sort((a, b) => a[key] - b[key]).map((t) => teamRating(t[key]));
+      for (const r of sorted) {
+        expect(Number.isInteger(r)).toBe(true);
+        expect(r).toBeGreaterThanOrEqual(0);
+        expect(r).toBeLessThanOrEqual(99);
+      }
+      expect(sorted).toEqual([...sorted].sort((a, b) => a - b));
+      expect(new Set(sorted).size).toBe(new Set(NHL_TEAMS.map((t) => t[key])).size); // no two strengths share a rating
+    }
   });
 
   it('assigns exact NHL Home (Dark) vs Away (Road White) jerseys without ever swapping team colors', () => {

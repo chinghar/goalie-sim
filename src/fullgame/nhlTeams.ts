@@ -18,6 +18,9 @@ export interface NhlTeam {
   scoring: number;
 }
 
+/** A team's strength multiplier (0.88..1.12) as the rating players see (75..99). Display only. */
+export const teamRating = (multiplier: number): number => Math.round(multiplier * 100) - 13;
+
 export const NHL_TEAMS: readonly NhlTeam[] = [
   // Atlantic
   { abbr: 'BOS', city: 'Boston', name: 'Bruins', division: 'Atlantic', primary: '#181818', secondary: '#fcb514', offense: 1.02, scoring: 1.01 },

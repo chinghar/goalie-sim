@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { getNhlTeam, NHL_TEAMS, resolveMatchupJerseys, type NhlDivision } from '../fullgame/nhlTeams';
+import { getNhlTeam, NHL_TEAMS, resolveMatchupJerseys, teamRating, type NhlDivision } from '../fullgame/nhlTeams';
 import css from './menu.module.css';
 import { loadLastMatchup, saveLastMatchup } from './gameSave';
 import { JerseyIcon, TeamBadge } from './TeamBadge';
@@ -38,7 +38,7 @@ function TeamSelect({
       </select>
       {team && (
         <span className={css.desc}>
-          {jersey.isWhite ? 'Road White' : 'Home Dark'} · Attack {Math.round(team.offense * 100)} · Team Goals {Math.round(team.scoring * 100)}
+          {jersey.isWhite ? 'Road White' : 'Home Dark'} · Attack {teamRating(team.offense)} · Team Goals {teamRating(team.scoring)}
         </span>
       )}
     </div>
