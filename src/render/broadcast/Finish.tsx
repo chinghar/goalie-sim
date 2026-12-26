@@ -133,8 +133,9 @@ export function Finish({ quality, grade = LOOK.grade }: { quality: 'medium' | 'h
   const fx = useMemo(() => {
     const high = quality === 'high';
     const rt = (o: THREE.RenderTargetOptions = {}) => new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false, ...o });
-    const main = rt({ samples: LOOK.msaa, depthBuffer: true });
-    main.depthTexture = new THREE.DepthTexture(1, 1);
+    // Only High reads depth afterwards (occlusion, replay focus): elsewhere, keeping it costs a copy of the whole screen.
+    const main = rt({ samples: LOOK.msaa, depthBuffer: true, resolveDepthBuffer: high });
+    if (high) main.depthTexture = new THREE.DepthTexture(1, 1);
     const ao = high ? [rt(), rt()] : [];
     const bloom = Array.from({ length: LEVELS }, () => rt());
     const invProj = { value: camera.projectionMatrixInverse };
