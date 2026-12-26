@@ -45,7 +45,7 @@ describe('gearGeometry', () => {
 
   // Front view along X: the share of the part's face rectangle (Y,Z) covered by its triangles.
   const coverage = (g: THREE.BufferGeometry) => {
-    const p = g.attributes.position, N = 40;
+    const p = (g.index ? g.toNonIndexed() : g).attributes.position, N = 40;
     let hit = 0;
     for (let iy = 0; iy < N; iy++) for (let iz = 0; iz < N; iz++) {
       const y = -0.5 + (iy + 0.5) / N, z = -0.5 + (iz + 0.5) / N;

@@ -9,6 +9,7 @@ import { toThree } from './coords';
 import { prefersReducedMotion, PUCK_VISUAL } from './feedbackConfig';
 import { forearmGeometry, shinGeometry, torsoGeometry, upperArmGeometry } from './figure';
 import { gearShapes } from './gear';
+import { makeGoalieLinks } from './goalieLinks';
 import { gearColors, LOOK, lowColors } from './look';
 import { FABRIC_MAT, GOALIE_GEAR_MAT } from './materials';
 import { applyPose, makeRig, solveArmIK } from './rig';
@@ -49,18 +50,19 @@ export function Goalie() {
     return teamColors ? { ...base, jersey: teamColors.your.base, trim: teamColors.your.trim } : base;
   }, [gear, teamColors]);
   // Medium and High: shapes rebuilt in the design's colours (the old design's are disposed). Low: recoloured boxes.
-  const shapes = useMemo(() => gearShapes(colors), [colors]); // useFrame below always runs the latest closure
+  const shapes = useMemo(() => (shaped ? gearShapes(colors) : null), [shaped, colors]); // useFrame below always runs the latest closure
   useEffect(() => {
     const c = lowColors(gear);
     PAD.color.set(c.main); TRIM.color.set(teamColors ? teamColors.your.trim : c.trim); NAVY.color.set(c.accent);
     MASK.color.set(c.mask); JERSEY.color.set(teamColors ? teamColors.your.base : c.jersey);
   }, [gear, teamColors]);
+  const links = useMemo(() => (shapes ? makeGoalieLinks(shapes.links, GEAR_MAT) : null), [shapes]);
   const refs = useRef<(THREE.Mesh | null)[]>(Array.from({ length: PART_COUNT }, () => null));
   useFrame(() => {
     const v = session.view;
     const yaw = Math.PI + v[S_GOALIE + 2];
     const st = useStore.getState();
-    const shapedNow = st.settings.quality !== 'low';
+    const shapedNow = shapes !== null;
     const creaseLive = !st.replayActive && st.settings.liveCamera === 'crease';
     const firstPerson = (!st.replayActive && !creaseLive) || (st.replayActive && st.camera === 'goalie');
     for (let i = 0; i < PART_COUNT; i++) {
@@ -71,7 +73,11 @@ export function Goalie() {
       m.rotation.y = yaw;
       m.scale.set(2 * v[o + 3], 2 * v[o + 5], 2 * v[o + 4]);
       // Pads swap to the lying variant when the lateral half extent exceeds the vertical (butterfly).
-      if (shapedNow && i < 2) m.geometry = v[o + 4] > v[o + 5] ? shapes.lyingPad : shapes.parts.padL;
+      // One pad mesh serves both legs: the right one is mirrored.
+      if (shapes && i < 2) {
+        m.geometry = v[o + 4] > v[o + 5] ? shapes.lyingPad : shapes.parts.padL;
+        if (i === 1) m.scale.z = -m.scale.z;
+      }
       // First person hides head & torso; Crease POV and replays render the full solid goalie body.
       if (i === HEAD || i === TORSO) {
         m.visible = !firstPerson;
@@ -79,17 +85,31 @@ export function Goalie() {
         m.castShadow = !firstPerson;
       }
     }
+    if (!links) return;
+    // Sleeves, pants and stick shaft join the parts, in the goalie's own frame.
+    toThree(v[S_GOALIE], v[S_GOALIE + 1], 0, links.group.position);
+    links.group.rotation.y = yaw;
+    const cy = Math.cos(yaw), sy = Math.sin(yaw);
+    for (let i = 0; i < PART_COUNT; i++) {
+      const o = S_PARTS + i * 6, k = i * 6, dx = v[o] - v[S_GOALIE], dz = v[S_GOALIE + 1] - v[o + 1];
+      links.parts[k] = dx * cy - dz * sy; links.parts[k + 1] = v[o + 2]; links.parts[k + 2] = dx * sy + dz * cy;
+      links.parts[k + 3] = v[o + 3]; links.parts[k + 4] = v[o + 5]; links.parts[k + 5] = v[o + 4];
+    }
+    links.place();
+    // First person: only the forearms, so nothing hangs in front of the eyes.
+    links.arms[0]!.visible = links.arms[2]!.visible = !firstPerson;
   });
   return (
     <group>
       {PART_NAMES.map((n, i) => (
-        <mesh key={n} ref={(el) => { refs.current[i] = el; }} geometry={shaped ? shapes.parts[n] : unitBox}
-          material={shaped ? GEAR_MAT : PART_MAT[n]} castShadow>
+        <mesh key={n} ref={(el) => { refs.current[i] = el; }} geometry={shapes ? shapes.parts[n] : unitBox}
+          material={shaped ? GEAR_MAT : PART_MAT[n]} castShadow receiveShadow={shaped}>
           {!shaped && TRIM_BOXES[n]?.map(([x, y, z, sx, sy, sz], k) => (
             <mesh key={k} geometry={unitBox} material={NAVY} position={[x, y, z]} scale={[sx, sy, sz]} />
           ))}
         </mesh>
       ))}
+      {links && <primitive object={links.group} />}
     </group>
   );
 }

@@ -2,11 +2,13 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { PartName } from '../sim/config';
 import { LOOK, type MaskStyle, type PadStyle } from './look';
+import { blend, carve, clip, cone, ellipsoid, inflate, join, mirror, paint, sculpt, slab, trunk, type Mesh, type Sdf } from './sdf';
 
 // Shaped goalie gear, one geometry per part, each fitted to the unit box (-0.5..0.5).
 // Local X forward, Y up, Z to the goalie's right. No DOM or WebGL APIs: runs in Node tests.
 
-export type Piece = { g: THREE.BufferGeometry; color: string };
+/** `rough` is the surface roughness (0..1) the gear material reads per vertex. */
+export type Piece = { g: THREE.BufferGeometry; color: string; rough?: number };
 const M = new THREE.Matrix4();
 const place = (g: THREE.BufferGeometry, x = 0, y = 0, z = 0, sx = 1, sy = 1, sz = 1) => {
   g.applyMatrix4(M.makeScale(sx, sy, sz).setPosition(x, y, z));
@@ -53,8 +55,9 @@ function roundedBox(w: number, h: number, d: number, r: number) {
 
 /** Merge colored pieces into one vertex-colored geometry, preserving UVs for PBR micro-textures. */
 export function merge(pieces: Piece[]): THREE.BufferGeometry {
-  const geos = pieces.map(({ g, color }) => {
-    const n = g.index ? g.toNonIndexed() : g;
+  const indexed = pieces.every((p) => p.g.index);
+  const geos = pieces.map(({ g, color, rough = 0.6 }) => {
+    const n = g.index && !indexed ? g.toNonIndexed() : g;
     const count = n.attributes.position.count;
     if (!n.attributes.uv) {
       const pos = n.attributes.position;
@@ -69,6 +72,11 @@ export function merge(pieces: Piece[]): THREE.BufferGeometry {
     const arr = new Float32Array(count * 3);
     for (let i = 0; i < arr.length; i += 3) { arr[i] = c.r; arr[i + 1] = c.g; arr[i + 2] = c.b; }
     n.setAttribute('color', new THREE.BufferAttribute(arr, 3));
+    // Per-vertex surface: baked occlusion (sculpted pieces) and roughness.
+    const surf = new Float32Array(count * 2), ao = n.attributes.ao;
+    for (let i = 0; i < count; i++) { surf[i * 2] = ao ? ao.getX(i) : 1; surf[i * 2 + 1] = rough; }
+    n.deleteAttribute('ao');
+    n.setAttribute('aSurf', new THREE.BufferAttribute(surf, 2));
     return n;
   });
   return mergeGeometries(geos, false);
@@ -93,146 +101,257 @@ export type GearColors = {
   stripes: boolean; padStyle?: PadStyle; maskStyle?: MaskStyle;
 };
 
+// Sculpted parts are modelled in feet at the standing part size, then fitted to the unit box by `build`.
+const tint = (hex: string, k: number) => `#${new THREE.Color(hex).multiplyScalar(k).getHexString()}`;
+type Layer = [sdf: Sdf, color: string, rough: number, cell?: number];
+/** Paint on layer `on`: earlier paints win where they overlap. */
+type Print = [on: number, region: Sdf, color: string, rough?: number];
+const sculpted = new Map<string, THREE.BufferGeometry[]>();
+const toGeometry = (m: Mesh) => {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(m.pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(m.nor, 3));
+  g.setAttribute('ao', new THREE.Float32BufferAttribute(m.ao, 1));
+  g.setIndex(m.idx);
+  return g;
+};
+/** Sculpted once per `key` (part and style); colours change without sculpting again. Layers darken each other where they meet. */
+const layers = (key: string, h: readonly [number, number, number], cell: number, list: Layer[], prints: Print[] = []): Piece[] => {
+  let geos = sculpted.get(key);
+  if (!geos) {
+    const solid = join(...list.map((l) => l[0]));
+    const base = list.map(([sdf, , , c]) => sculpt(sdf, [-h[0], -h[1], -h[2]], h, c ?? cell, solid));
+    const cut = prints.map(([on, region]) => { const [inside, rest] = paint(base[on]!, region); base[on] = rest; return inside; });
+    geos = [...base, ...cut].map(toGeometry);
+    sculpted.set(key, geos);
+  }
+  const looks = [...list.map((l) => [l[1], l[2]] as const), ...prints.map((q) => [q[2], q[3] ?? list[q[0]]![2]] as const)];
+  return looks.map(([color, rough], i) => ({ g: geos[i]!.clone(), color, rough })).filter((q) => q.g.index!.count > 0);
+};
+const band = (y0: number, y1: number): Sdf => (_x, y) => Math.max(y0 - y, y - y1);
+
+const SKIN = '#c99c7c', SOCK = '#20242c', STEEL = '#c8d2dc';
+
+/** Left pad: face toward +X, outer edge toward -Z. The right pad is the same mesh mirrored. */
 function pad(c: GearColors): Piece[] {
   const { main: W, trim: G, accent: A, dark: D } = c;
   const style: PadStyle = c.padStyle ?? (c.stripes ? 'stripes' : 'plain');
-  const ps: Piece[] = [
-    // Main sculpted leg pad face + tapered thigh-rise bevel
-    box(0.58, 1.095, 0.98, 0, 0.0475, -0.04, W, 0.16),
-    box(0.52, 0.24, 0.92, -0.04, 0.48, -0.04, W, 0.08),
+  // Face board, bent forward at the boot and back at the thigh rise.
+  const flat = slab([0, 0, 0], [0.09, 1.29, 0.455], 0.075);
+  const face: Sdf = (x, y, z) => flat(x - 0.17 + 0.1 * Math.max(0, y - 0.45) ** 2 - 0.05 * Math.max(0, -y - 0.7) - 0.05 * z * z, y, z) * 0.9;
+  const roll = (y: number, r: number): Sdf => cone([0.262, y, -0.27], [0.262, y, 0.4], r);
+  const rolls = join(roll(0.6, 0.062), roll(0.48, 0.066), roll(0.36, 0.062), roll(-0.72, 0.05), roll(-0.82, 0.052));
+  const outer = blend(0.05, cone([0.2, -1.16, -0.385], [0.23, 0.4, -0.385], 0.075, 0.082), cone([0.23, 0.4, -0.385], [0.14, 1.2, -0.385], 0.082, 0.07));
+  const wings = join(
+    slab([-0.07, -0.42, -0.4], [0.2, 0.62, 0.045], 0.04), slab([-0.05, -0.5, 0.4], [0.17, 0.5, 0.045], 0.04), // calf wraps
+    slab([-0.1, 0.42, 0.36], [0.2, 0.24, 0.09], 0.05), slab([-0.05, 0.42, -0.4], [0.17, 0.2, 0.045], 0.04), // knee stack and wing
+  );
+  const leg = blend(0.12, cone([-0.06, -0.85, 0], [-0.12, -0.2, 0], 0.15, 0.2), cone([-0.12, -0.2, 0], [-0.04, 0.95, 0], 0.2, 0.22));
+  const boot = blend(0.08, cone([-0.17, -1.08, 0], [0.12, -1.1, 0], 0.13, 0.12), cone([-0.15, -1.05, 0], [-0.13, -0.78, 0], 0.14, 0.155));
+  const strap = (y: number, r: number): Sdf => {
+    const tube = cone([-0.05, y - 0.03, -0.4], [-0.05, y + 0.02, 0.4], r + 0.012), cut = cone([-0.05, y - 0.03, -0.4], [-0.05, y + 0.02, 0.4], r - 0.012);
+    return clip(carve(tube, cut, 0.004), (x, yy, z) => Math.max(x + 0.03, Math.abs(yy - y) - 0.045, Math.abs(z) - 0.44), 0.006);
+  };
+  const straps = join(strap(-0.6, 0.235), strap(-0.28, 0.25), strap(0.05, 0.25), strap(0.42, 0.25));
+  const buckles = join(...[-0.6, -0.28, 0.05, 0.42].map((y) => slab([-0.27, y - 0.02, -0.16], [0.022, 0.055, 0.05], 0.012)));
+  const out: Layer[] = [
+    [face, W, 0.4, 0.034], [rolls, tint(W, 0.93), 0.42, 0.03], [outer, tint(G, 0.97), 0.42, 0.03], [wings, tint(W, 0.84), 0.55, 0.03],
+    [leg, SOCK, 0.92, 0.05], [boot, D, 0.38, 0.04],
+    [slab([-0.02, -1.235, 0], [0.3, 0.06, 0.055], 0.03), tint(W, 0.95), 0.4, 0.025], // skate cowling
+    [straps, D, 0.55, 0.02], [buckles, STEEL, 0.25, 0.016],
   ];
-  // Quilted knee-roll segments & outer calf gusset ridges
-  ps.push(capsule(0.2, 0.55, 0.36, 0.12, 0, G, 1, 1.4), capsule(0.2, 0.55, -0.36, 0.12, 0, G, 1, 1.4));
-  for (const x of [0.35, -0.35]) for (const z of [-0.32, -0.11, 0.11, 0.32]) ps.push(box(0.14, 0.72, 0.1, x, -0.1, z, G, 0.04));
-  // Pro leather buckle straps on outer gusset + inner knee landing block
-  for (const y of [-0.3, 0, 0.3]) {
-    ps.push(box(0.52, 0.08, 0.14, 0, y, -0.47, style === 'stripes' || style === 'vintage' ? A : G));
-    ps.push(box(0.14, 0.09, 0.06, -0.22, y, -0.53, D));
-  }
-  // Boot channel + toe bridge + accent cuff
-  ps.push(box(0.54, 0.07, 0.34, 0, -0.47, 0, A));
-  ps.push(box(0.32, 0.12, 0.44, -0.18, -0.44, 0.04, D, 0.04));
+  const prints: Print[] = [];
+  const seam = tint(W, 0.55);
+  const print = (region: Sdf, color: string) => prints.push([0, (x, y, z) => Math.max(region(x, y, z), 0.16 - x), color]);
   if (style === 'stripes') {
-    for (const y of [0.38, -0.32]) for (const x of [0.305, -0.305]) ps.push(box(0.025, 0.075, 0.9, x, y, -0.04, A));
+    print(band(0.8, 0.93), A); print(band(-0.42, -0.3), A); print(band(-0.24, -0.18), G);
   } else if (style === 'vintage') {
-    // Classic vertical leather channels + stitched horizontal bands
-    for (const x of [0.305, -0.305]) {
-      for (const z of [-0.26, 0, 0.26]) ps.push(box(0.025, 0.92, 0.05, x, 0.03, z - 0.04, G));
-      for (const y of [0.32, 0.04, -0.24]) ps.push(box(0.028, 0.045, 0.88, x, y, -0.04, A));
-    }
+    for (const y of [0.85, 0.05, -0.5]) print(band(y - 0.05, y + 0.05), A);
+    for (const z of [-0.18, 0.02, 0.22]) print((_x, y, zz) => Math.max(Math.abs(zz - z) - 0.016, Math.abs(y) - 1.05), G);
   } else if (style === 'chevron') {
-    // Stepped V-chevron NHL graphic across the pad face
-    for (const x of [0.305, -0.305]) {
-      ps.push(box(0.028, 0.08, 0.26, x, 0.26, -0.04, A));
-      ps.push(box(0.028, 0.08, 0.28, x, 0.32, -0.26, A));
-      ps.push(box(0.028, 0.08, 0.28, x, 0.32, 0.18, A));
-      ps.push(box(0.028, 0.07, 0.24, x, -0.18, -0.04, G));
-      ps.push(box(0.028, 0.07, 0.26, x, -0.12, -0.26, G));
-      ps.push(box(0.028, 0.07, 0.26, x, -0.12, 0.18, G));
-    }
+    print((_x, y, z) => Math.abs(y - 0.74 - Math.abs(z - 0.04) * 0.55) - 0.065, A);
+    print((_x, y, z) => Math.abs(y + 0.42 - Math.abs(z - 0.04) * 0.55) - 0.05, G);
   } else if (style === 'split') {
-    // Bold two-tone vertical split face with crisp trim seam
-    for (const x of [0.305, -0.305]) {
-      ps.push(box(0.028, 0.98, 0.42, x, 0.04, 0.2, A));
-      ps.push(box(0.03, 0.98, 0.06, x, 0.04, -0.02, G));
-    }
+    print((_x, _y, z) => Math.abs(z - 0.03) - 0.022, G); print((_x, _y, z) => 0.03 - z, A);
+  } else {
+    print((_x, y, z) => Math.abs(y - 0.93 - z * 0.25) - 0.026, A); // thin piping on the thigh rise
+    print((_x, y, z) => Math.max(Math.abs(z + 0.2 - (y + 0.2) * 0.12) - 0.016, Math.abs(y + 0.2) - 0.42), G);
   }
-  return ps;
+  prints.push([0, band(1.17, 1.3), A], [0, band(-1.3, -1.12), A]);
+  for (const y of [0.75, -0.02, -0.62, -0.96]) print(band(y - 0.009, y + 0.009), seam); // stitched seams
+  return layers(`pad-${style}`, [0.44, 1.34, 0.54], 0.034, out, prints);
 }
-/** The same pad lying on its side (butterfly): length along the lateral axis, face still toward +X. */
-function lyingPad(c: GearColors): Piece[] {
-  const r = new THREE.Matrix4().makeRotationX(Math.PI / 2);
-  return pad(c).map(({ g, color }) => ({ g: g.applyMatrix4(r), color }));
+/** Catching glove, pocket opening toward +X, thumb toward +Z. */
+function glove({ main: W, trim: G, accent: A, dark: D }: GearColors): Piece[] {
+  const hull = slab([-0.02, 0.1, 0], [0.2, 0.49, 0.415], 0.17);
+  const hollow = ellipsoid([0.2, 0.14, -0.02], [0.27, 0.37, 0.31]);
+  const shell = carve(hull, hollow, 0.05);
+  const rim = clip(inflate(shell, 0.02), (x) => 0.095 - x, 0.02);
+  const fingers = mirrorless([-0.26, -0.09, 0.08, 0.25].map((z, i) => cone([-0.19, -0.12, z], [-0.17, 0.44 - Math.abs(i - 1.5) * 0.06, z * 1.05], 0.07, 0.062)));
+  const cuff = slab([-0.01, -0.43, 0], [0.19, 0.165, 0.4], 0.075);
+  // Laced web between thumb and fingers, across the top of the pocket.
+  const web = join(
+    ...[-0.2, -0.1, 0, 0.1, 0.2].map((z) => cone([0.165, 0.53, z], [0.13, 0.26, z * 0.8], 0.018)),
+    ...[0.31, 0.38, 0.45].map((y) => cone([0.15, y, -0.27], [0.15, y, 0.27], 0.016)),
+  );
+  return layers('glove', [0.3, 0.66, 0.48], 0.028, [
+    [shell, W, 0.4], [rim, tint(G, 0.95), 0.42], [fingers, tint(W, 0.9), 0.45],
+    [cuff, A, 0.42],
+    [slab([-0.19, -0.44, 0], [0.02, 0.045, 0.3], 0.012), D, 0.5, 0.018], [web, tint(A, 0.85), 0.5, 0.014],
+  ], [[0, (x, y, z) => Math.max(hollow(x, y, z) - 0.02, x - 0.13), tint(D, 1.2), 0.62], [3, band(-0.37, -0.32), W], [1, (_x, y, z) => Math.abs(Math.abs(z + y * 0.2) - 0.2) - 0.008, tint(G, 0.55)]]);
 }
-const glove = ({ main: W, trim: G, accent: A, dark: D }: GearColors): Piece[] => [
-  box(0.3, 0.82, 0.92, 0, 0.1, 0, G, 0.1), // catching perimeter frame
-  ball(0.35, 0, 0.1, 0, W, 1.28, 1.2, 1.2), // sculpted backhand & pocket
-  // Laced T-pocket web bars
-  box(0.14, 0.42, 0.07, 0.18, 0.24, 0.26, D),
-  box(0.14, 0.07, 0.38, 0.18, 0.38, 0.14, D),
-  box(0.52, 0.32, 0.82, 0.05, -0.4, 0, A, 0.08), // segmented wrist cuff
-  box(0.54, 0.06, 0.84, 0.05, -0.26, 0, W, 0.02), // cuff trim welt
-  capsule(0.1, 0.52, 0.2, 0.15, 0.42, W, 1, 1), // thumb roll
-];
-const blocker = ({ main: W, trim: G, accent: A, dark: D }: GearColors): Piece[] => [
-  box(0.5, 0.92, 0.92, 0, 0, 0, W, 0.1), // main deflection board
-  box(0.34, 0.74, 0.74, -0.3, 0.05, 0, G, 0.08), // raised beveled face
-  box(0.12, 0.56, 0.36, 0.22, -0.04, 0.34, D, 0.04), // side finger-protection guard
-  box(0.6, 0.18, 0.96, 0, -0.45, 0, A, 0.05), // cuff & wrist guard
-  box(0.52, 0.05, 0.94, 0, 0.34, 0, A, 0.02), // top graphic stripe
-];
-const blade = ({ dark: D }: GearColors): Piece[] => [
-  box(1, 0.9, 0.6, 0, 0, 0, D, 0.1),
-  box(0.4, 0.3, 1, 0, -0.35, 0, LOOK.gear.white), // tape
-];
-const paddle = ({ dark: D }: GearColors): Piece[] => [
-  box(0.7, 1, 1, 0, 0, 0, D, 0.1),
-  box(0.72, 0.15, 0.4, 0, 0, 0, LOOK.gear.white), // tape band
-];
-const torso = ({ jersey: J, trim: G, accent: A, dark: D }: GearColors): Piece[] => [
-  // Solid sculpted goalie chest protector & jersey body
-  box(0.86, 0.78, 0.94, 0, 0.04, 0, J, 0.18),
-  box(0.90, 0.10, 0.96, 0, -0.26, 0, A, 0.04), // jersey waist stripe
-  box(0.91, 0.05, 0.97, 0, -0.18, 0, G, 0.02), // waist trim welt
-  // Broad goalie shoulder floaters & collar/throat guard bridging up to the mask
-  box(0.76, 0.18, 1.08, 0, 0.38, 0, J, 0.08),
-  capsule(0.18, 0.28, 0, 0.36, -0.46, G, 1.1, 1.05),
-  capsule(0.18, 0.28, 0, 0.36, 0.46, G, 1.1, 1.05),
-  capsule(0.15, 0.16, 0.02, 0.46, 0, D, 1.0, 1.1), // neck / throat guard
-  // Compact tucked upper-arm jersey sleeves (no stick-like rods extending the gloves)
-  capsule(0.16, 0.34, 0.10, 0.12, -0.52, J, 1.0, 0.95),
-  capsule(0.16, 0.34, 0.10, 0.12, 0.52, J, 1.0, 0.95),
-  box(0.30, 0.08, 0.26, 0.12, 0.02, -0.52, A, 0.03),
-  box(0.30, 0.08, 0.26, 0.12, 0.02, 0.52, A, 0.03),
-  // Padded goalie pants / breezers bridging seamlessly down toward the leg pads
-  box(0.82, 0.26, 0.88, -0.02, -0.44, 0, D, 0.10),
-  capsule(0.20, 0.24, 0.02, -0.54, -0.26, D, 1.05, 1.05),
-  capsule(0.20, 0.24, 0.02, -0.54, 0.26, D, 1.05, 1.05),
-];
+const mirrorless = (s: Sdf[]): Sdf => blend(0.03, ...s);
+
+/** Blocker: board toward +X, gloved hand behind it. */
+function blocker({ main: W, trim: G, accent: A, dark: D }: GearColors): Piece[] {
+  const board = slab([0.055, 0, 0], [0.055, 0.645, 0.345], 0.035);
+  const side = slab([-0.015, 0.05, 0.315], [0.085, 0.5, 0.032], 0.022);
+  const hand = blend(0.02, ...[0.22, 0.11, 0, -0.11].map((y) => cone([-0.055, y, -0.2], [-0.055, y, 0.17], 0.056)));
+  const cuff = slab([-0.045, -0.42, 0], [0.07, 0.19, 0.25], 0.045);
+  return layers('blocker', [0.16, 0.69, 0.39], 0.024, [
+    [board, W, 0.38], [side, tint(W, 0.88), 0.45], [hand, tint(D, 1.15), 0.62], [cuff, tint(G, 0.95), 0.5],
+  ], [
+    [0, (x, y, z) => Math.max(0.05 - x, Math.abs(y - 0.24 + z * 0.3) - 0.02), G], [0, (x, y, z) => Math.max(0.05 - x, Math.abs(y - 0.36 + z * 0.3) - 0.06), A],
+    [0, band(-0.6, -0.5), A], [0, (x, y, z) => Math.max(0.07 - x, Math.abs(Math.max(Math.abs(y) - 0.58, Math.abs(z) - 0.28)) - 0.006), tint(W, 0.55)], [3, band(-0.45, -0.39), A],
+  ]);
+}
+
+const blade = ({ dark: D }: GearColors): Piece[] => {
+  const curve = slab([0, 0, 0], [0.05, 0.125, 0.64], 0.045);
+  const b: Sdf = (x, y, z) => curve(x - 0.16 * z * z + 0.03, y, z) * 0.9;
+  return layers('blade', [0.2, 0.17, 0.7], 0.02, [
+    [b, tint(D, 1.2), 0.5],
+  ], [[0, (_x, _y, z) => Math.abs(z + 0.08) - 0.44, LOOK.gear.white, 0.85]]);
+};
+const paddle = ({ dark: D, accent: A }: GearColors): Piece[] => {
+  const p = slab([0, 0, 0], [0.055, 0.845, 0.145], 0.045);
+  return layers('paddle', [0.09, 0.9, 0.18], 0.022, [
+    [p, LOOK.gear.white, 0.42],
+  ], [[0, band(-0.5, 0.35), A], [0, band(0.62, 0.86), D, 0.8]]);
+};
+
+// Block digits for the goalie's back number: strokes in a 2 x 3 cell, drawn as slabs in the (Y, Z) plane.
+const STROKES: Record<string, string> = { 0: 'abcdef', 1: 'bc', 3: 'abgcd', 5: 'afgcd', 7: 'abc' };
+function digit(ch: string, z0: number, y0: number, w: number, h: number, t: number): Sdf {
+  const at: Record<string, [number, number, number, number]> = {
+    a: [h, 0, t, w], g: [0, 0, t, w], d: [-h, 0, t, w], b: [h / 2, w - t, h / 2 + t, t], c: [-h / 2, w - t, h / 2 + t, t], f: [h / 2, t - w, h / 2 + t, t], e: [-h / 2, t - w, h / 2 + t, t],
+  };
+  return join(...[...STROKES[ch]!].map((k): Sdf => { const [y, z, hy, hz] = at[k]!; return (_x, py, pz) => Math.max(Math.abs(py - y0 - y) - hy, Math.abs(pz - z0 - z) - hz); }));
+}
+
+/** Shallow cloth folds: draped at the hem, pulled across the waist. */
+export const folds = (y: number, z: number, x: number, hem: number, amp: number) => {
+  const low = Math.max(0, Math.min(1, (hem + 1.1 - y) / 1.1));
+  return amp * (low * Math.sin(z * 13 + x * 9 + Math.sin(y * 3.1) * 1.4) + 0.7 * Math.sin(y * 11 + z * 4.5 + Math.sin(z * 5 + x * 6) * 1.6) * (0.35 + 0.65 * low));
+};
+
+/** Jersey over a chest protector: wide padded shoulders, bulk at the belly, loose hem. The arms are separate (goalieLinks.ts). */
+function torso({ jersey: J, trim: G, accent: A, dark: D }: GearColors): Piece[] {
+  const trunkS = trunk([
+    [-1.13, -0.02, 0.36, 0.67], [-0.75, 0, 0.37, 0.66], [-0.1, 0.02, 0.42, 0.72], [0.45, 0.02, 0.42, 0.76], [0.78, 0, 0.35, 0.68], [0.98, -0.01, 0.21, 0.36], [1.12, 0, 0.17, 0.2],
+  ], 2.5, 0.06);
+  const caps = mirror(ellipsoid([0, 0.55, 0.62], [0.33, 0.27, 0.23]));
+  const body = blend(0.16, trunkS, caps);
+  const cloth = inflate(body, (x, y, z) => folds(y, z, x, -1.13, 0.014) - 0.006);
+  const num = join(digit('3', -0.2, 0.08, 0.155, 0.25, 0.047), digit('5', 0.2, 0.08, 0.155, 0.25, 0.047));
+  const behind = (r: Sdf): Sdf => (x, y, z) => Math.max(r(x, y, z), x);
+  return layers('torso', [0.52, 1.2, 0.92], 0.045, [
+    [cloth, J, 0.86, 0.042],
+    [carve(cone([-0.01, 0.95, 0], [0, 1.14, 0], 0.22, 0.2), cone([0, 1.0, 0], [0, 1.3, 0], 0.15), 0.02), tint(D, 1.05), 0.8, 0.03], // collar
+  ], [
+    [0, behind(num), A], [0, behind(inflate(num, 0.028)), tint(G, 0.98)],
+    [0, band(-0.86, -0.7), A], [0, band(-0.93, -0.89), G],
+    [0, (_x, y, z) => 0.62 - y + Math.abs(z) * 0.18, A], [0, (_x, y, z) => 0.585 - y + Math.abs(z) * 0.18, G],
+  ]);
+}
+
+/** Mask: painted shell with a cat-eye cage, chin, and a strapped backplate. */
 function head({ mask, trim: G, accent: A, dark: D, maskStyle = 'solid' }: GearColors): Piece[] {
-  const ps: Piece[] = [ball(0.5, -0.02, 0.05, 0, mask, 0.9, 1, 0.9), box(0.1, 0.5, 0.2, 0, 0.4, 0, A)];
+  const skull = blend(0.1, ellipsoid([-0.02, 0.07, 0], [0.315, 0.345, 0.285]), ellipsoid([0.13, -0.2, 0], [0.19, 0.2, 0.19]));
+  const opening = blend(0.06, ellipsoid([0.36, 0.03, 0], [0.2, 0.13, 0.215]), ellipsoid([0.38, -0.12, 0], [0.17, 0.12, 0.14]));
+  const hollow = inflate(skull, -0.045);
+  const gap: Sdf = (x, y) => Math.abs(x + 0.115 + y * 0.12) - 0.016; // seam between mask and backplate
+  const shell = carve(carve(carve(skull, opening, 0.03), hollow, 0.01), gap, 0.012);
+  const ridge = clip(cone([0.27, 0.27, 0], [-0.08, 0.425, 0], 0.045, 0.03), (x) => -0.1 - x, 0.01);
+  const vents = join(...[0.1, 0.17].map((z) => mirror(slab([0.2, 0.3, z], [0.06, 0.012, 0.018], 0.01, -0.7))));
+  const bars: Sdf[] = [];
+  const arc = (y: number, half: number, bow: number) => {
+    let last: [number, number, number] | undefined;
+    for (let i = 0; i <= 6; i++) { const t = i / 3 - 1, p: [number, number, number] = [0.335 - bow * t * t, y, half * t]; if (last) bars.push(cone(last, p, 0.0125)); last = p; }
+  };
+  arc(0.13, 0.17, 0.09); arc(-0.05, 0.2, 0.1); arc(-0.12, 0.17, 0.08); arc(-0.2, 0.12, 0.05);
+  for (const z of [-0.055, 0.055]) { bars.push(cone([0.33, 0.13, z], [0.3, 0.19, z], 0.0125), cone([0.335, -0.05, z], [0.32, -0.24, z], 0.0125)); }
+  for (const z of [-0.15, 0.15]) bars.push(cone([0.29, 0.15, z], [0.27, -0.13, z * 1.12], 0.0125));
+  const strapX = join(...[1, -1].map((s) => cone([-0.31, 0.2, 0.12 * s], [-0.31, -0.1, -0.12 * s], 0.02)), cone([-0.29, 0.05, -0.28], [-0.33, 0.05, 0.28], 0.02));
+  const out: Layer[] = [
+    [shell, mask, 0.16, 0.022], [inflate(skull, -0.05), '#17191e', 0.9, 0.04],
+    [carve(ellipsoid([0.13, 0.0, 0], [0.15, 0.2, 0.17]), slab([0.3, 0.05, 0], [0.05, 0.03, 0.2], 0.02), 0.03), SKIN, 0.6, 0.03],
+    [mirror(ellipsoid([0.262, 0.045, 0.068], [0.022, 0.012, 0.027])), '#c9ccd0', 0.2, 0.008], [mirror(ellipsoid([0.279, 0.045, 0.066], [0.009, 0.0125, 0.0125])), '#1b1410', 0.15, 0.006],
+    [ridge, A, 0.2, 0.018], [vents, '#0c0e12', 0.6, 0.01], [join(...bars), '#aeb8c2', 0.28, 0.011],
+    [clip(inflate(strapX, 0.004), inflate(skull, 0.016), 0.006), D, 0.7, 0.014],
+  ];
+  const prints: Print[] = [];
+  const art = (r: Sdf, color: string) => prints.push([0, r, color]);
   if (maskStyle === 'stripes') {
-    for (const z of [-0.16, 0.16]) ps.push(box(0.54, 0.14, 0.07, -0.02, 0.46, z, A));
-    for (const z of [-0.42, 0.42]) ps.push(box(0.42, 0.08, 0.05, 0.02, 0.12, z, G));
+    art((_x, y, z) => Math.max(Math.abs(Math.abs(z) - 0.12) - 0.035, 0.12 - y), A);
+    art((x, y, z) => Math.max(Math.abs(y - 0.02 + x * 0.3) - 0.03, 0.2 - Math.abs(z)), G);
   } else if (maskStyle === 'flames') {
-    for (const z of [-0.41, 0.41]) {
-      ps.push(box(0.46, 0.11, 0.06, 0.04, 0.18, z, A));
-      ps.push(box(0.36, 0.08, 0.06, -0.04, 0.04, z, G));
-      ps.push(box(0.3, 0.09, 0.06, 0.08, -0.12, z, A));
-    }
+    const lick = (o: number, w: number): Sdf => (x, y, z) => Math.max(Math.abs(y - o - 0.05 * Math.sin(x * 16)) - w * (0.55 + 0.9 * (x + 0.3)), 0.12 - Math.abs(z), -0.08 - x);
+    art(lick(0.2, 0.05), A); art(lick(0.06, 0.035), G); art(lick(-0.1, 0.05), A);
   } else if (maskStyle === 'bolts') {
-    for (const z of [-0.41, 0.41]) {
-      ps.push(box(0.28, 0.09, 0.06, 0.14, 0.22, z, A));
-      ps.push(box(0.28, 0.09, 0.06, -0.04, 0.08, z, G));
-      ps.push(box(0.28, 0.09, 0.06, 0.08, -0.08, z, A));
-    }
+    const bolt = (o: number, w: number): Sdf => (x, y, z) => Math.max(Math.abs(y - o - x * 0.9 - (((x * 7 + 9) % 1) - 0.5) * 0.12) - w, 0.15 - Math.abs(z));
+    art(bolt(0.14, 0.04), A); art(bolt(0.0, 0.025), G);
   } else if (maskStyle === 'vintage') {
-    ps.push(box(0.52, 0.07, 0.56, 0.05, -0.26, 0, A));
-    for (const z of [-0.26, 0, 0.26]) ps.push(box(0.08, 0.08, 0.08, 0.26, 0.36, z, D));
+    art(band(-0.3, -0.22), A);
+    art((x, y, z) => Math.min(...[-0.16, 0, 0.16].map((q) => Math.hypot(z - q, y - 0.29))) - 0.024 + (x < 0 ? 1 : 0), D);
+  } else {
+    art((x, y, z) => Math.max(Math.abs(y + 0.02 - x * 0.75) - 0.022, 0.12 - Math.abs(z)), A);
   }
-  // Cage bars across the face (front = +X).
-  for (const y of [-0.15, 0.05, 0.25]) ps.push(box(0.1, 0.09, 0.9, 0.52, y, 0, D));
-  for (const z of [-0.3, 0, 0.3]) ps.push(box(0.1, 0.75, 0.09, 0.54, 0.05, z, D));
-  return ps;
+  return layers(`head-${maskStyle}`, [0.4, 0.48, 0.34], 0.022, out, prints);
 }
+
+/** Loose jersey sleeve segment hanging down -Y from the joint, length 1.15 ft, with padded joint ends. */
+const sleeve = (color: string, stripe: string, r0: number, r1: number, cuff: boolean): Piece[] => {
+  const s = inflate(cone([0, 0, 0], [0, -1.15, 0], r0, r1), (x, y, z) => 0.017 * Math.sin(y * 17 + Math.atan2(z, x) * 1.0 + Math.sin(y * 7) * 1.5));
+  return layers(cuff ? 'forearm' : 'upperArm', [0.42, 1.6, 0.42], 0.04, [[s, color, 0.86]], [[0, cuff ? band(-1.0, -0.86) : band(-0.86, -0.62), stripe]]);
+};
+/** Padded goalie pants leg from the hip down -Y, length 1 ft. */
+const pantsLeg = (): Piece[] => layers('pants', [0.5, 1.5, 0.5], 0.05, [[blend(0.1, cone([0, 0.05, 0], [0, -1, 0], 0.37, 0.28), slab([0.1, -0.55, 0], [0.24, 0.42, 0.25], 0.1)), '#1a1e26', 0.85]]);
+/** Neck and throat guard, from the collar (y = 0) up into the mask. */
+const neck = (c: GearColors): Piece[] => layers('neck', [0.4, 0.5, 0.4], 0.032, [
+  [cone([-0.04, -0.3, 0], [0, 0.32, 0], 0.2, 0.16), tint(c.dark, 1.1), 0.85],
+  [slab([0.15, 0.03, 0], [0.05, 0.17, 0.17], 0.045), tint(c.main, 0.8), 0.4],
+]);
+const shaft = (c: GearColors): Piece[] => layers('shaft', [0.08, 0.6, 0.08], 0.022, [[slab([0, 0, 0], [0.042, 0.5, 0.05], 0.022), LOOK.gear.white, 0.45]], [[0, band(0.36, 0.52), c.dark, 0.85]]);
 
 const BUILDERS: Record<PartName, (c: GearColors) => Piece[]> = {
   padL: pad, padR: pad, torso, head, glove, blocker, blade, paddle,
 };
 
-export type GearShapes = { parts: Record<PartName, THREE.BufferGeometry>; lyingPad: THREE.BufferGeometry };
-let current: { key: string; shapes: GearShapes } | undefined;
-/** Goalie part geometries in one design's colours, fitted to the unit box. One design is kept: a new one disposes the old. */
-export function gearShapes(c: GearColors): GearShapes {
-  const key = JSON.stringify(c);
-  if (current?.key === key) return current.shapes;
-  if (current) {
-    for (const g of new Set(Object.values(current.shapes.parts))) g.dispose();
-    current.shapes.lyingPad.dispose();
+/** Joins between the sim's parts (see goalieLinks.ts), modelled in feet and drawn only. */
+export type LinkShapes = { upperArm: THREE.BufferGeometry; forearm: THREE.BufferGeometry; thigh: THREE.BufferGeometry; shaft: THREE.BufferGeometry; neck: THREE.BufferGeometry };
+export type GearShapes = { parts: Record<PartName, THREE.BufferGeometry>; lyingPad: THREE.BufferGeometry; links: LinkShapes };
+type Cached = { key: string; shapes: GearShapes };
+const cached: { near?: Cached; far?: Cached } = {};
+/** Goalie part geometries in one design's colours, fitted to the unit box. One design is kept per goalie: a new one disposes the old. */
+export function gearShapes(c: GearColors, who: 'near' | 'far' = 'near'): GearShapes {
+  const key = JSON.stringify(c), old = cached[who];
+  if (old?.key === key) return old.shapes;
+  if (old) {
+    for (const g of new Set(Object.values(old.shapes.parts))) g.dispose();
+    for (const g of Object.values(old.shapes.links)) g.dispose();
+    old.shapes.lyingPad.dispose();
   }
   const upright = build(pad(c));
+  const lying = upright.clone().applyMatrix4(new THREE.Matrix4().makeRotationX(Math.PI / 2));
+  lying.computeBoundingBox();
   const parts = {} as Record<PartName, THREE.BufferGeometry>;
   for (const n of Object.keys(BUILDERS) as PartName[]) parts[n] = n === 'padL' || n === 'padR' ? upright : build(BUILDERS[n](c));
-  current = { key, shapes: { parts, lyingPad: build(lyingPad(c)) } };
-  return current.shapes;
+  const links = {
+    upperArm: merge(sleeve(c.jersey, c.accent, 0.27, 0.215, false)), forearm: merge(sleeve(c.jersey, c.accent, 0.215, 0.155, true)),
+    thigh: merge(pantsLeg()), shaft: merge(shaft(c)), neck: merge(neck(c)),
+  };
+  const shapes = { parts, lyingPad: lying, links };
+  cached[who] = { key, shapes };
+  return shapes;
 }

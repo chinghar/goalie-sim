@@ -6,6 +6,7 @@ import { S_PUCK } from '../sim/snapshot';
 import { session } from '../ui/session';
 import { useStore } from '../ui/store';
 import { gearShapes } from './gear';
+import { makeGoalieLinks } from './goalieLinks';
 import { GOALIE_GEAR_MAT } from './materials';
 
 const unitBox = new THREE.BoxGeometry(1, 1, 1);
@@ -28,7 +29,14 @@ export function FarGoalie() {
   const colors = useMemo(() => (teamColors
     ? { ...FAR_GOALIE_COLORS, jersey: teamColors.opp.base, trim: teamColors.opp.trim, mask: teamColors.opp.trim }
     : FAR_GOALIE_COLORS), [teamColors]);
-  const shapes = useMemo(() => (shaped ? gearShapes(colors) : null), [shaped, colors]);
+  const shapes = useMemo(() => (shaped ? gearShapes(colors, 'far') : null), [shaped, colors]);
+  const links = useMemo(() => {
+    if (!shapes) return null;
+    const l = makeGoalieLinks(shapes.links, GOALIE_GEAR_MAT);
+    PART_NAMES.forEach((n, i) => { const { c, e } = STANCES.standing[n]; l.parts.set([c[0], c[2], c[1], e[0], e[2], e[1]], i * 6); });
+    l.place();
+    return l;
+  }, [shapes]);
   useEffect(() => {
     FAR_JERSEY.color.set(colors.jersey);
     FAR_TRIM.color.set(colors.trim);
@@ -68,11 +76,12 @@ export function FarGoalie() {
             geometry={shapes ? shapes.parts[n] : unitBox}
             material={shaped ? GOALIE_GEAR_MAT : FAR_MAT[n]}
             position={[pp.c[0], pp.c[2], pp.c[1]]}
-            scale={[2 * pp.e[0], 2 * pp.e[2], 2 * pp.e[1]]}
+            scale={[2 * pp.e[0], 2 * pp.e[2], (n === 'padR' && shaped ? -2 : 2) * pp.e[1]]}
             castShadow
           />
         );
       })}
+      {links && <primitive object={links.group} />}
     </group>
   );
 }

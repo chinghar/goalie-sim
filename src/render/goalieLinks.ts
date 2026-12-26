@@ -1,0 +1,79 @@
+import * as THREE from 'three';
+import { BLOCKER, GLOVE, HEAD, PART_COUNT, PART_NAMES, TORSO } from '../sim/config';
+import type { LinkShapes } from './gear';
+
+// The sim's goalie is separate boxes. These drawn-only joins (sleeves, pants, stick shaft) turn them into one person.
+// They add no collision: they only fill the space between parts. Goalie-local frame: X forward, Y up, Z to the right.
+
+const PADDLE = PART_NAMES.indexOf('paddle');
+const DOWN = new THREE.Vector3(0, -1, 0);
+const SLEEVE = 1.15; // modelled sleeve length (ft)
+const a = new THREE.Vector3(), b = new THREE.Vector3(), mid = new THREE.Vector3(), dir = new THREE.Vector3(), pole = new THREE.Vector3();
+
+export type GoalieLinks = {
+  group: THREE.Group;
+  /** Part centres (x, y, z) and half sizes (forward, up, lateral) in the goalie's frame, six numbers per part. */
+  parts: Float64Array;
+  arms: THREE.Mesh[]; // upper, fore (left), upper, fore (right)
+  body: THREE.Mesh[]; // pants, neck
+  place: () => void;
+};
+
+/** Stretch a mesh modelled down -Y with length `len` so it runs from p to q. */
+function span(m: THREE.Mesh, p: THREE.Vector3, q: THREE.Vector3, len: number): void {
+  dir.subVectors(q, p);
+  const d = dir.length() || 1e-4;
+  m.position.copy(p);
+  m.quaternion.setFromUnitVectors(DOWN, dir.divideScalar(d));
+  m.scale.set(1, d / len, 1);
+}
+
+export function makeGoalieLinks(shapes: LinkShapes, material: THREE.Material): GoalieLinks {
+  const group = new THREE.Group();
+  const add = (g: THREE.BufferGeometry) => { const m = new THREE.Mesh(g, material); m.castShadow = true; m.receiveShadow = true; group.add(m); return m; };
+  const arms = [add(shapes.upperArm), add(shapes.forearm), add(shapes.upperArm), add(shapes.forearm)];
+  const body = [add(shapes.thigh), add(shapes.thigh), add(shapes.neck)];
+  const stick = add(shapes.shaft);
+  const parts = new Float64Array(PART_COUNT * 6);
+  const place = () => {
+    const t = TORSO * 6;
+    for (let k = 0; k < 2; k++) {
+      const s = k ? 1 : -1, h = (k ? BLOCKER : GLOVE) * 6;
+      // Shoulder inside the jersey to the wrist at the bottom of the glove or blocker, elbow out and down.
+      a.set(parts[t]! - 0.02, parts[t + 1]! + parts[t + 4]! * 0.46, parts[t + 2]! + s * parts[t + 5]! * 0.76);
+      b.set(parts[h]! - 0.12, parts[h + 1]! - parts[h + 4]! * 0.72, parts[h + 2]!);
+      dir.subVectors(b, a);
+      const d = dir.length() || 1e-4;
+      dir.divideScalar(d);
+      const L = Math.max(SLEEVE, d * 0.53);
+      pole.set(-0.35, -0.75, s * 0.7).addScaledVector(dir, -(-0.35 * dir.x - 0.75 * dir.y + s * 0.7 * dir.z)).normalize();
+      mid.addVectors(a, b).multiplyScalar(0.5).addScaledVector(pole, Math.sqrt(Math.max(0, L * L - d * d * 0.25)));
+      span(arms[k * 2]!, a, mid, SLEEVE);
+      span(arms[k * 2 + 1]!, mid, b, SLEEVE);
+      // Hip to knee. Standing: the knee is behind the top of the pad. Butterfly: at the pad's inner end.
+      const p = k * 6, up = parts[p + 4]!, lat = parts[p + 5]!;
+      const lie = Math.max(0, Math.min(1, (lat - up) / 0.5 + 0.5));
+      a.set(parts[t]! - 0.05, parts[t + 1]! - parts[t + 4]! * 0.88, parts[t + 2]! + s * 0.34);
+      b.set(parts[p]! - 0.14, parts[p + 1]! + up * (0.62 - 0.3 * lie), parts[p + 2]! - s * lat * 0.62 * lie);
+      span(body[k]!, a, b, 1);
+    }
+    // Neck: halfway between the collar and the mask, leaning with them.
+    const n = HEAD * 6;
+    a.set(parts[t]!, parts[t + 1]! + parts[t + 4]! * 0.92, parts[t + 2]!);
+    b.set(parts[n]! - 0.04, parts[n + 1]! - parts[n + 4]! * 0.55, parts[n + 2]!);
+    body[2]!.position.addVectors(a, b).multiplyScalar(0.5);
+    dir.subVectors(a, b).normalize();
+    body[2]!.quaternion.setFromUnitVectors(DOWN, dir);
+    // Shaft: from the top of the paddle through the blocker hand and a little past it.
+    const q = PADDLE * 6, h = BLOCKER * 6;
+    a.set(parts[q]!, parts[q + 1]! + parts[q + 4]! * 0.95, parts[q + 2]!);
+    b.set(parts[h]! - 0.19, parts[h + 1]!, parts[h + 2]!); // behind the board
+    dir.subVectors(b, a);
+    const d = dir.length() || 1e-4, len = d + 0.3;
+    dir.divideScalar(d);
+    stick.position.copy(a).addScaledVector(dir, len / 2);
+    stick.quaternion.setFromUnitVectors(DOWN, dir.negate());
+    stick.scale.set(1, len, 1);
+  };
+  return { group, parts, arms, body, place };
+}
