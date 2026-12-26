@@ -136,7 +136,7 @@ export function Ice({ quality, wearScale = 1 }: { quality: 'medium' | 'high'; we
       normalScale: new THREE.Vector2(0.18, 0.18),
       clearcoatNormalMap: iceNormal ?? undefined,
       clearcoatNormalScale: new THREE.Vector2(0.12, 0.12),
-      color: '#eaf2f9',
+      color: '#bfcbd6',
       roughness: 0.90,
       metalness: 0.03,
       ior: 1.31, // physical index of refraction of frozen water ice

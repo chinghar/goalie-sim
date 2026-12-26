@@ -19,7 +19,7 @@ import { SkaterShadows } from './SkaterShadows';
 import { SkateSpray } from './SkateSpray';
 import { TeamBenches } from './TeamBenches';
 
-const TONE = { aces: THREE.ACESFilmicToneMapping, agx: THREE.AgXToneMapping } as const;
+const TONE = { aces: THREE.ACESFilmicToneMapping, agx: THREE.AgXToneMapping, neutral: THREE.NeutralToneMapping } as const;
 
 /** Synchronized arena goal-lamp pulse + overtime climax rim wash driven by live goal events. */
 function DynamicGoalLights() {
@@ -228,10 +228,9 @@ export default function BroadcastStage({ quality, arena }: { quality: 'medium' |
     <>
       <fog attach="fog" args={['#060a10', 115, 310]} />
       <hemisphereLight args={['#e6f2ff', '#455c75', p.light.hemisphere]} />
-      <KeyLight shadows={quality === 'high'} intensity={p.light.key} />
-      {/* Cool broadcast rim light from the far zone + subtle upward architectural fill for roof trusses. */}
-      <directionalLight position={[-55, 42, 0]} intensity={0.45} color="#a8d4ff" />
-      <directionalLight position={[10, -20, 0]} intensity={0.28} color="#8ab0d8" />
+      <KeyLight mapSize={LOOK.shadow[quality]} intensity={p.light.key} />
+      {/* Cool rim light from the far zone: separates players from the ice and the crowd. */}
+      <directionalLight position={[-70, 38, 30]} intensity={0.85} color="#b4d6ff" />
       <Ice quality={quality} wearScale={p.wearScale} />
       <DynamicGoalLights />
       <SkaterShadows />
@@ -286,7 +285,7 @@ export default function BroadcastStage({ quality, arena }: { quality: 'medium' |
           ))}
         </group>
       )}
-      <Finish grade={p.grade} />
+      <Finish quality={quality} grade={p.grade} />
     </>
   );
 }

@@ -1,105 +1,222 @@
 import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
-import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
-import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
-import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
-import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
+import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
+import { NET, RINK } from '../../sim/config';
 import { maskShown } from '../../ui/mask';
 import { useStore } from '../../ui/store';
 import { LOOK, type ArenaPreset } from '../look';
 
-const GradeShader = {
-  uniforms: {
-    tDiffuse: { value: null },
-    uWhites: { value: new THREE.Vector3(...LOOK.grade.whites) },
-    uContrast: { value: LOOK.grade.contrast },
-    uSaturation: { value: LOOK.grade.saturation },
-    uVignette: { value: LOOK.grade.vignette },
-    // Mask view: soft blur and darkening outside the clear oval (0 inside it).
-    uMask: { value: 0 },
-    uClear: { value: new THREE.Vector2(LOOK.mask.clear.rx, LOOK.mask.clear.ry) },
-    uEdge: { value: new THREE.Vector2(LOOK.mask.edgeBlur, LOOK.mask.edgeDarken) },
-    uTexel: { value: new THREE.Vector2(1, 1) },
-  },
-  vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-  // Linear light, before OutputPass applies tone mapping and sRGB.
-  fragmentShader: `
-    uniform sampler2D tDiffuse; uniform vec3 uWhites; uniform float uContrast, uSaturation, uVignette, uMask;
-    uniform vec2 uClear, uEdge, uTexel; varying vec2 vUv;
-    void main() {
-      vec3 c = texture2D(tDiffuse, vUv).rgb;
-      if (uMask > 0.5) {
-        float k = smoothstep(1.0, 1.6, length((vUv - 0.5) / uClear));
-        if (k > 0.0) {
-          vec2 r = k * uEdge.x * uTexel;
-          vec3 s = c;
-          // Two rings of 8 taps (half and full radius), the inner one turned half a step.
-          for (int i = 0; i < 8; i++) {
-            float a = float(i) * 0.7853982;
-            s += texture2D(tDiffuse, vUv + r * vec2(cos(a), sin(a))).rgb;
-            s += texture2D(tDiffuse, vUv + 0.5 * r * vec2(cos(a + 0.3926991), sin(a + 0.3926991))).rgb;
-          }
-          c = (s / 17.0) * (1.0 - k * uEdge.y);
-        }
-      }
-      // Selective HDR emissive bloom (only pixels > 1.05 linear luminance — LED pods, jumbotron, goal lamp — never white ice).
-      vec3 bloom = vec3(0.0);
-      vec2 br = uTexel * 4.5;
-      for (int i = 0; i < 8; i++) {
-        float a = float(i) * 0.7853982;
-        vec3 s1 = texture2D(tDiffuse, vUv + br * vec2(cos(a), sin(a))).rgb;
-        bloom += max(s1 - vec3(1.05), vec3(0.0));
-      }
-      c += (bloom / 8.0) * 0.28;
-      c *= uWhites;
-      c = max((c - 0.18) * uContrast + 0.18, 0.0);
-      c = mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), c, uSaturation);
-      vec2 d = vUv - 0.5;
-      c *= 1.0 - uVignette * smoothstep(0.25, 0.75, dot(d, d) * 2.0);
-      gl_FragColor = vec4(c, 1.0);
-    }`,
-};
+const VERT = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
+const F = LOOK.finish;
+const pass = (fragmentShader: string, uniforms: Record<string, THREE.IUniform>, extra: THREE.ShaderMaterialParameters = {}) =>
+  new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader, uniforms, depthTest: false, depthWrite: false, toneMapped: false, ...extra });
 
-/** Takes over rendering: MSAA half-float target, colour grade, then OutputPass (the one tone-mapping step). */
-export function Finish({ grade = LOOK.grade }: { grade?: ArenaPreset['grade'] }) {
+const VIEW_POS = `
+  uniform sampler2D tDepth; uniform mat4 uInvProj;
+  vec3 viewPos(vec2 uv) {
+    vec4 p = uInvProj * vec4(vec3(uv, texture2D(tDepth, uv).r) * 2.0 - 1.0, 1.0);
+    return p.xyz / p.w;
+  }`;
+
+/** Half-resolution ambient occlusion from the depth buffer: normals come from the nearer depth neighbours. */
+const AO_FRAG = `
+  varying vec2 vUv; uniform vec2 uTexel; uniform float uScale, uRadius, uStrength;
+  ${VIEW_POS}
+  void main() {
+    vec3 p = viewPos(vUv);
+    if (-p.z > 220.0) { gl_FragColor = vec4(1.0, 1.0, 0.0, 1.0); return; }
+    vec3 r = viewPos(vUv + vec2(uTexel.x, 0.0)) - p, l = p - viewPos(vUv - vec2(uTexel.x, 0.0));
+    vec3 u = viewPos(vUv + vec2(0.0, uTexel.y)) - p, d = p - viewPos(vUv - vec2(0.0, uTexel.y));
+    vec3 n = normalize(cross(abs(r.z) < abs(l.z) ? r : l, abs(u.z) < abs(d.z) ? u : d));
+    float radPx = clamp(uRadius * uScale / -p.z, 2.0, 70.0);
+    float phi = 6.2831853 * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+    float occ = 0.0;
+    for (int i = 0; i < AO_TAPS; i++) {
+      float t = (float(i) + 0.5) / float(AO_TAPS);
+      float a = phi + float(i) * 2.3999632;
+      vec3 v = viewPos(vUv + vec2(cos(a), sin(a)) * radPx * t * uTexel) - p;
+      float vv = dot(v, v);
+      float fall = max(0.0, 1.0 - vv / (uRadius * uRadius));
+      occ += fall * max(0.0, dot(v, n) - 0.012 + p.z * 0.0009) / (sqrt(vv) + 0.02);
+    }
+    float ao = clamp(1.0 - uStrength * occ / float(AO_TAPS), 0.0, 1.0);
+    gl_FragColor = vec4(ao, 0.0, -p.z, 1.0);
+  }`;
+
+const AO_BLUR = `
+  varying vec2 vUv; uniform sampler2D tAo; uniform vec2 uDir;
+  void main() {
+    vec4 c = texture2D(tAo, vUv); float sum = c.r, w = 1.0;
+    for (int i = -3; i <= 3; i++) {
+      if (i == 0) continue;
+      vec4 s = texture2D(tAo, vUv + uDir * float(i));
+      float k = exp(-abs(s.b - c.b) * 3.0) * (1.0 - abs(float(i)) * 0.2);
+      sum += s.r * k; w += k;
+    }
+    gl_FragColor = vec4(sum / w, 0.0, c.b, 1.0);
+  }`;
+
+/** Bloom: only light brighter than the threshold (lamps, screens, sharp glints), never white ice. */
+const BLOOM_DOWN = `
+  varying vec2 vUv; uniform sampler2D tSrc; uniform vec2 uTexel; uniform float uThreshold;
+  vec3 tap(vec2 o) {
+    vec3 c = min(texture2D(tSrc, vUv + o * uTexel).rgb, vec3(24.0));
+    if (uThreshold > 0.0) { float b = max(c.r, max(c.g, c.b)); c *= max(b - uThreshold, 0.0) / max(b, 1e-4); c /= 1.0 + 0.12 * b; }
+    return c;
+  }
+  void main() {
+    vec3 c = tap(vec2(0.0)) * 0.25;
+    c += (tap(vec2(1.0, 1.0)) + tap(vec2(-1.0, 1.0)) + tap(vec2(1.0, -1.0)) + tap(vec2(-1.0, -1.0))) * 0.125;
+    c += (tap(vec2(2.0, 0.0)) + tap(vec2(-2.0, 0.0)) + tap(vec2(0.0, 2.0)) + tap(vec2(0.0, -2.0))) * 0.0625;
+    gl_FragColor = vec4(c, 1.0);
+  }`;
+const BLOOM_UP = `
+  varying vec2 vUv; uniform sampler2D tSrc; uniform vec2 uTexel;
+  void main() {
+    vec3 c = texture2D(tSrc, vUv).rgb * 0.25;
+    c += (texture2D(tSrc, vUv + uTexel * vec2(1.0, 0.0)).rgb + texture2D(tSrc, vUv - uTexel * vec2(1.0, 0.0)).rgb
+      + texture2D(tSrc, vUv + uTexel * vec2(0.0, 1.0)).rgb + texture2D(tSrc, vUv - uTexel * vec2(0.0, 1.0)).rgb) * 0.125;
+    c += (texture2D(tSrc, vUv + uTexel).rgb + texture2D(tSrc, vUv - uTexel).rgb
+      + texture2D(tSrc, vUv + uTexel * vec2(1.0, -1.0)).rgb + texture2D(tSrc, vUv + uTexel * vec2(-1.0, 1.0)).rgb) * 0.0625;
+    gl_FragColor = vec4(c, 1.0);
+  }`;
+
+/** Everything after the scene in one pass: occlusion, bloom, grade, the one tone-mapping step, sRGB and dither. */
+const FINAL_FRAG = `
+  varying vec2 vUv;
+  uniform sampler2D tDiffuse, tAo, tBloom; uniform vec3 uWhites; uniform float uContrast, uSaturation, uVignette, uMask, uBloom, uFocus;
+  uniform vec2 uClear, uEdge, uTexel;
+  ${VIEW_POS}
+  #include <tonemapping_pars_fragment>
+  void main() {
+    vec3 c = texture2D(tDiffuse, vUv).rgb;
+    float soft = 0.0, dark = 0.0;
+    if (uMask > 0.5) { float k = smoothstep(1.0, 1.6, length((vUv - 0.5) / uClear)); soft = k * uEdge.x; dark = k * uEdge.y; }
+    // Replays only: the background past the play falls gently out of focus.
+    if (uFocus > 0.0) soft = max(soft, 5.0 * smoothstep(uFocus, uFocus * 2.2, -viewPos(vUv).z));
+    if (soft > 0.3) {
+      vec3 s = c;
+      for (int i = 0; i < 16; i++) {
+        float a = float(i) * 2.3999632, r = sqrt((float(i) + 0.5) / 16.0);
+        s += min(texture2D(tDiffuse, vUv + soft * r * uTexel * vec2(cos(a), sin(a))).rgb, vec3(6.0));
+      }
+      c = s / 17.0;
+    }
+    c *= 1.0 - dark;
+    #ifdef USE_AO
+      float ao = texture2D(tAo, vUv).r;
+      c *= mix(vec3(0.05, 0.09, 0.16), vec3(1.0), ao); // cool shadow tint, never pure black
+    #endif
+    c += texture2D(tBloom, vUv).rgb * uBloom;
+    c *= uWhites;
+    c = max((c - 0.18) * uContrast + 0.18, c * 0.25);
+    c = max(mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), c, uSaturation), 0.0);
+    vec2 d = vUv - 0.5;
+    c *= 1.0 - uVignette * smoothstep(0.25, 0.75, dot(d, d) * 2.0);
+    c = TONE(c);
+    gl_FragColor = sRGBTransferOETF(vec4(c, 1.0));
+    gl_FragColor.rgb += (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0;
+  }`;
+
+const TONE_FN = { aces: 'ACESFilmicToneMapping', agx: 'AgXToneMapping', neutral: 'NeutralToneMapping' } as const;
+const LEVELS = 5;
+
+/** Takes over rendering: MSAA half-float scene, then occlusion (High), bloom and the final pass. */
+export function Finish({ quality, grade = LOOK.grade }: { quality: 'medium' | 'high'; grade?: ArenaPreset['grade'] }) {
   const gl = useThree((s) => s.gl);
   const scene = useThree((s) => s.scene);
-  const camera = useThree((s) => s.camera);
+  const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera;
   const size = useThree((s) => s.size);
   const dpr = useThree((s) => s.viewport.dpr);
 
-  const composer = useMemo(() => {
-    const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 0 });
-    const c = new EffectComposer(gl, target);
-    c.renderTarget2.samples = LOOK.msaa; // RenderPass draws the scene into readBuffer = renderTarget2, so that target gets MSAA; the grade output target needs none
-    c.addPass(new RenderPass(scene, camera));
-    const gp = new ShaderPass(GradeShader);
-    gp.uniforms.uWhites.value.set(...grade.whites);
-    gp.uniforms.uContrast.value = grade.contrast;
-    gp.uniforms.uSaturation.value = grade.saturation;
-    gp.uniforms.uVignette.value = grade.vignette;
-    c.addPass(gp);
-    c.addPass(new OutputPass());
-    return { c, gp };
-  }, [gl, scene, camera, grade]);
+  const fx = useMemo(() => {
+    const high = quality === 'high';
+    const rt = (o: THREE.RenderTargetOptions = {}) => new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false, ...o });
+    const main = rt({ samples: LOOK.msaa, depthBuffer: true });
+    main.depthTexture = new THREE.DepthTexture(1, 1);
+    const ao = high ? [rt(), rt()] : [];
+    const bloom = Array.from({ length: LEVELS }, () => rt());
+    const invProj = { value: camera.projectionMatrixInverse };
+    const aoMat = pass(AO_FRAG, {
+      tDepth: { value: main.depthTexture }, uInvProj: invProj, uTexel: { value: new THREE.Vector2() },
+      uScale: { value: 1 }, uRadius: { value: F.aoRadius }, uStrength: { value: F.aoStrength },
+    }, { defines: { AO_TAPS: F.aoTaps } });
+    const blurMat = pass(AO_BLUR, { tAo: { value: null }, uDir: { value: new THREE.Vector2() } });
+    const downMat = pass(BLOOM_DOWN, { tSrc: { value: null }, uTexel: { value: new THREE.Vector2() }, uThreshold: { value: 0 } });
+    const upMat = pass(BLOOM_UP, { tSrc: { value: null }, uTexel: { value: new THREE.Vector2() } }, { blending: THREE.AdditiveBlending, transparent: true });
+    const final = pass(FINAL_FRAG.replace('TONE(', `${TONE_FN[LOOK.toneMapping]}(`), {
+      tDiffuse: { value: main.texture }, tAo: { value: ao[0]?.texture ?? null }, tBloom: { value: bloom[0]!.texture }, tDepth: { value: main.depthTexture },
+      uInvProj: invProj, toneMappingExposure: { value: 1 },
+      uWhites: { value: new THREE.Vector3(...grade.whites) }, uContrast: { value: grade.contrast }, uSaturation: { value: grade.saturation }, uVignette: { value: grade.vignette },
+      uBloom: { value: F.bloom }, uFocus: { value: 0 },
+      // Mask view: soft blur and darkening outside the clear oval (0 inside it).
+      uMask: { value: 0 }, uClear: { value: new THREE.Vector2(LOOK.mask.clear.rx, LOOK.mask.clear.ry) },
+      uEdge: { value: new THREE.Vector2(LOOK.mask.edgeBlur, LOOK.mask.edgeDarken) }, uTexel: { value: new THREE.Vector2(1, 1) },
+    }, { defines: high ? { USE_AO: 1 } : {} });
+    return { high, main, ao, bloom, aoMat, blurMat, downMat, upMat, final, quad: new FullScreenQuad() };
+  }, [camera, grade, quality]);
 
-  useEffect(() => () => { composer.c.passes.forEach((p) => p.dispose()); composer.c.dispose(); }, [composer]);
+  useEffect(() => () => {
+    fx.main.depthTexture?.dispose();
+    for (const t of [fx.main, ...fx.ao, ...fx.bloom]) t.dispose();
+    for (const m of [fx.aoMat, fx.blurMat, fx.downMat, fx.upMat, fx.final]) m.dispose();
+    fx.quad.dispose();
+  }, [fx]);
 
-  // The composer's buffers track the drawing buffer: CSS size times pixel ratio.
+  // Buffers track the drawing buffer: CSS size times pixel ratio.
   useEffect(() => {
-    composer.c.setPixelRatio(dpr);
-    composer.c.setSize(size.width, size.height);
-    composer.gp.uniforms.uTexel.value.set(1 / (size.width * dpr), 1 / (size.height * dpr));
-  }, [composer, size, dpr]);
+    const w = Math.max(1, Math.floor(size.width * dpr)), h = Math.max(1, Math.floor(size.height * dpr));
+    fx.main.setSize(w, h);
+    for (const t of fx.ao) t.setSize(w >> 1 || 1, h >> 1 || 1);
+    fx.bloom.forEach((t, i) => t.setSize(Math.max(1, w >> (i + 1)), Math.max(1, h >> (i + 1))));
+    fx.final.uniforms.uTexel.value.set(1 / w, 1 / h);
+    fx.aoMat.uniforms.uTexel.value.set(2 / w, 2 / h);
+  }, [fx, size, dpr]);
 
   useFrame(() => {
     if (gl.xr.isPresenting) {
       gl.render(scene, camera);
       return;
     }
-    composer.gp.uniforms.uMask.value = maskShown(useStore.getState()) ? 1 : 0;
-    composer.c.render();
+    const { main, ao, bloom, aoMat, blurMat, downMat, upMat, final, quad } = fx;
+    gl.setRenderTarget(main);
+    gl.render(scene, camera);
+    if (fx.high) {
+      aoMat.uniforms.uScale.value = ao[0]!.height * 0.5 * camera.projectionMatrix.elements[5]!;
+      quad.material = aoMat; gl.setRenderTarget(ao[0]!); quad.render(gl);
+      quad.material = blurMat;
+      blurMat.uniforms.tAo.value = ao[0]!.texture; blurMat.uniforms.uDir.value.set(1 / ao[0]!.width, 0);
+      gl.setRenderTarget(ao[1]!); quad.render(gl);
+      blurMat.uniforms.tAo.value = ao[1]!.texture; blurMat.uniforms.uDir.value.set(0, 1 / ao[0]!.height);
+      gl.setRenderTarget(ao[0]!); quad.render(gl);
+    }
+    quad.material = downMat;
+    for (let i = 0; i < LEVELS; i++) {
+      const src = i ? bloom[i - 1]! : main;
+      downMat.uniforms.tSrc.value = src.texture;
+      downMat.uniforms.uTexel.value.set(1 / src.width, 1 / src.height);
+      downMat.uniforms.uThreshold.value = i ? 0 : F.bloomThreshold;
+      gl.setRenderTarget(bloom[i]!); quad.render(gl);
+    }
+    quad.material = upMat;
+    const auto = gl.autoClear;
+    gl.autoClear = false;
+    for (let i = LEVELS - 1; i > 0; i--) {
+      upMat.uniforms.tSrc.value = bloom[i]!.texture;
+      upMat.uniforms.uTexel.value.set(1 / bloom[i]!.width, 1 / bloom[i]!.height);
+      gl.setRenderTarget(bloom[i - 1]!); quad.render(gl);
+    }
+    gl.autoClear = auto;
+    const st = useStore.getState();
+    const u = final.uniforms;
+    u.uMask.value = maskShown(st) ? 1 : 0;
+    u.toneMappingExposure.value = gl.toneMappingExposure;
+    // Replay cameras behind the shooter or the puck: sharp up to just past the net, soft beyond.
+    const p = camera.position;
+    u.uFocus.value = fx.high && st.replayActive && (st.camera === 'shooter' || st.camera === 'puck')
+      ? Math.hypot(RINK.goalLineX - p.x, p.y, p.z) + NET.depth + F.focusPastNetFt : 0;
+    quad.material = final; gl.setRenderTarget(null); quad.render(gl);
   }, 1);
   return null;
 }

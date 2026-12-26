@@ -4,7 +4,7 @@ First-person hockey goalie simulator in the browser. See `docs/FEATURES.md` (all
 
 ## Current milestone
 
-Milestone 6 part 22: Live skating audio, ref whistle, sustained goal horn, and cooperative dual-hand controls (approved 2026-12-22), built client-only: no backend, database or login (owner's decision). Milestones 1-5 and Milestone 6 parts 1-21 are built. Do not start any later part of Milestone 6 without the owner's approval.
+Milestone 6 part 23: Visual overhaul (approved 2026-12-25), rendering only: lighting and finish, goalie, skaters, ice, net, boards, crowd and arena on Medium and High. No sim, gameplay, control or HUD changes, no new packages. Milestones 1-5 and Milestone 6 parts 1-22 are built. Do not start any later part of Milestone 6 without the owner's approval.
 
 ## Critical rules
 

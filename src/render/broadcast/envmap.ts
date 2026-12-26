@@ -15,29 +15,21 @@ export function arenaEnvironment(renderer: THREE.WebGLRenderer): THREE.Texture {
     scene.add(mesh);
     mats.push(m); geos.push(g);
   };
-  // Deep night-game arena shell
-  add(new THREE.BoxGeometry(220, 130, 220), new THREE.MeshBasicMaterial({ color: '#060a10', side: THREE.BackSide }), 0, 42, 0);
-  // Upward cool-white ice sheet bounce so skates, under-arms, and pads pick up realistic ice fill
-  const iceBounce = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
-  iceBounce.color.setRGB(0.85, 0.94, 1.05);
-  add(new THREE.PlaneGeometry(180, 90), iceBounce, 0, -2, 0, Math.PI / 2);
-  // Subdued cool-navy horizon band (stands + dasher boards)
-  add(new THREE.CylinderGeometry(78, 78, 12, 24, 1, true), new THREE.MeshBasicMaterial({ color: '#1b2738', side: THREE.BackSide }), 0, 4, 0);
-  // Crisp overhead stadium LED light banks (high dynamic range for glossy ice & visor speculars)
-  for (const x of [-65, -25, 25, 65]) {
-    for (const z of [-26, 26]) {
-      const m = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
-      m.color.setRGB(8.2, 8.6, 9.2);
-      add(new THREE.PlaneGeometry(12, 28), m, x, 68, z, Math.PI / 2);
-    }
-  }
-  // Subtle cyan-blue center scoreboard accent glow
-  const jGlow = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
-  jGlow.color.setRGB(1.4, 2.2, 3.2);
-  add(new THREE.BoxGeometry(16, 6, 16), jGlow, 0, 46, 0);
+  const lit = (r: number, g: number, b: number, side: THREE.Side = THREE.DoubleSide) => {
+    const m = new THREE.MeshBasicMaterial({ side });
+    m.color.setRGB(r, g, b);
+    return m;
+  };
+  add(new THREE.BoxGeometry(260, 130, 220), lit(0.012, 0.016, 0.024, THREE.BackSide), 0, 42, 0); // dark shell
+  add(new THREE.PlaneGeometry(190, 84), lit(0.5, 0.54, 0.6), 0, -3, 0, Math.PI / 2); // light bounced up off the ice
+  add(new THREE.CylinderGeometry(76, 76, 4, 32, 1, true), lit(0.42, 0.44, 0.48, THREE.BackSide), 0, 0, 0); // white boards
+  add(new THREE.CylinderGeometry(84, 100, 26, 32, 1, true), lit(0.05, 0.055, 0.07, THREE.BackSide), 0, 16, 0); // crowd bowl
+  // Rows of small bright fixtures: many sharp glints, not one broad glow.
+  for (let ix = -3; ix <= 3; ix++) for (let iz = -2.5; iz <= 2.5; iz++) add(new THREE.PlaneGeometry(6, 9), lit(26, 27, 29), ix * 25, 48, iz * 13, Math.PI / 2);
+  add(new THREE.BoxGeometry(17, 7, 17), lit(0.7, 1.0, 1.5), 0, 36, 0); // scoreboard
 
   const gen = new THREE.PMREMGenerator(renderer);
-  const rt = gen.fromScene(scene, 0.035);
+  const rt = gen.fromScene(scene, 0.012);
   gen.dispose();
   mats.forEach((m) => m.dispose());
   geos.forEach((g) => g.dispose());

@@ -40,7 +40,7 @@ function LowStage({ quality }: { quality: Quality }) {
     <>
       <fog attach="fog" args={['#0a0f15', 140, 360]} />
       <hemisphereLight args={['#e3f1ff', '#4d5d6e', 1.1]} />
-      <Suspense fallback={null}><KeyLight shadows={quality === 'high'} /></Suspense>
+      <Suspense fallback={null}><KeyLight /></Suspense>
       <directionalLight position={[-40, 60, 30]} intensity={0.7} color="#cfe3ff" />
       {/* Fill from behind the goalie so the equipment seen in first person isn't in shadow. */}
       <directionalLight position={[130, 25, 0]} intensity={0.8} color="#dbe9f7" />
@@ -56,7 +56,7 @@ export function Scene() {
   const arena = currentArena();
   const dprMax = typeof window === 'undefined' ? 1 : window.devicePixelRatio;
   const dpr = quality === 'low' ? LOOK.dpr.low : Math.min(quality === 'medium' ? LOOK.dpr.mediumMax : LOOK.dpr.highMax, dprMax);
-  const shadows = quality === 'high';
+  const shadows = quality === 'low' ? false : 'percentage';
   return (
     <Canvas
       key={quality}

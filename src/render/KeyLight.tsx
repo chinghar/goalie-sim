@@ -1,22 +1,39 @@
-import { useMemo } from 'react';
+import { useFrame } from '@react-three/fiber';
+import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
 import { RINK } from '../sim/config';
+import { S_PUCK } from '../sim/snapshot';
+import { session } from '../ui/session';
+import { LOOK } from './look';
 
-/** Cold overhead key light aimed at the crease; casts shadows on high quality. */
-export function KeyLight({ shadows, intensity = 1.8 }: { shadows: boolean; intensity?: number }) {
+const S = LOOK.shadow;
+
+/** Cold overhead key light; with a `mapSize` it casts shadows over a square that follows the play. */
+export function KeyLight({ mapSize = 0, intensity = 1.8 }: { mapSize?: number; intensity?: number }) {
   const light = useMemo(() => {
-    const l = new THREE.DirectionalLight('#f3f9ff', intensity);
+    const l = new THREE.DirectionalLight('#f6faff', intensity);
     l.position.set(RINK.goalLineX - 30, 80, -25);
     l.target.position.set(RINK.goalLineX - 15, 0, 0);
     l.target.updateMatrixWorld();
-    l.castShadow = shadows;
-    l.shadow.mapSize.set(2048, 2048);
+    l.castShadow = mapSize > 0;
+    if (mapSize) l.shadow.mapSize.set(mapSize, mapSize);
     const c = l.shadow.camera;
-    c.left = -40; c.right = 40; c.top = 40; c.bottom = -40; c.near = 10; c.far = 200;
-    l.shadow.bias = -0.0004;
-    l.shadow.normalBias = 0.04;
-    l.shadow.radius = 2.6;
+    c.left = c.bottom = -S.halfFt; c.right = c.top = S.halfFt; c.near = 40; c.far = 130;
+    l.shadow.bias = -0.0006;
+    l.shadow.normalBias = 0.03;
+    l.shadow.radius = S.radius;
     return l;
-  }, [shadows, intensity]);
+  }, [mapSize, intensity]);
+  useEffect(() => () => light.dispose(), [light]);
+  useFrame(() => {
+    if (!mapSize) return;
+    // Between the puck and its nearer net, in whole-foot steps so shadow edges do not crawl.
+    const x = session.view[S_PUCK]!, end = x < 0 && session.otActive ? -1 : 1;
+    const cx = Math.round(Math.max(-RINK.goalLineX + 15, Math.min(RINK.goalLineX - 15, x * 0.5 + end * RINK.goalLineX * 0.45)) / 4) * 4;
+    if (light.target.position.x === cx) return;
+    light.position.x = cx - 15;
+    light.target.position.x = cx;
+    light.target.updateMatrixWorld();
+  });
   return <primitive object={light} />;
 }
