@@ -36,5 +36,5 @@ export default defineConfig({
   oxc: { jsx: { runtime: 'automatic' } },
   plugins: [stampServiceWorker],
   build: { chunkSizeWarningLimit: 1500 }, // three.js is most of the bundle
-  test: { include: ['tests/sim/**/*.test.ts', 'tests/ui/**/*.test.ts'], environment: 'node' },
+  test: { include: ['tests/sim/**/*.test.ts', 'tests/ui/**/*.test.ts'], environment: 'node', testTimeout: 30_000 }, // sculpting gear takes up to 9 s on GitHub's build machine
 });
