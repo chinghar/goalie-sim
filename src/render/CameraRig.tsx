@@ -5,7 +5,7 @@ import { DEFAULT_CONFIG, NET, PUCK, RINK } from '../sim/config';
 import { S_GOALIE, S_LOOK, S_PUCK, S_SHOOTER } from '../sim/snapshot';
 import { session } from '../ui/session';
 import { useStore } from '../ui/store';
-import { FP_PITCH, REPLAY_FOV, toThree } from './coords';
+import { FP_PITCH, onMenuCam, REPLAY_FOV, toThree } from './coords';
 import { FEEDBACK, prefersReducedMotion } from './feedbackConfig';
 import { feedbackState } from './feedbackState';
 import { LOOK } from './look';
@@ -25,13 +25,38 @@ function applyShake(cam: THREE.PerspectiveCamera, steady: boolean): void {
   cam.position.z += Math.sin(t * 1.9 + 1.1) * amp;
 }
 
+type UI = ReturnType<typeof useStore.getState>;
+const isSteady = (st: UI): boolean => st.settings.a11y.steadyCamera || prefersReducedMotion();
+/** Quick setup or Shot setup is open on the menu. */
+const showsShooter = (st: UI): boolean => st.menuSetup || st.panel === 'setup';
+const mix = (a: number, b: number, t: number): number => a + (b - a) * t;
+
+/** Menu: a low hero shot from in front of the goalie with a slow drift, or the wide shot that shows the shooter. */
+function placeMenu(camera: THREE.PerspectiveCamera, look: THREE.Vector3, st: UI, time: number): void {
+  const v = session.view, M = LOOK.menuCam, c = showsShooter(st) ? M.setup : M.hero;
+  const k = Math.max(0, Math.min(1, (camera.aspect - M.aspect[0]) / (M.aspect[1] - M.aspect[0]))); // 0 upright phone, 1 desktop
+  const a = v[S_GOALIE + 2], ca = Math.cos(a), sa = Math.sin(a);
+  const w = isSteady(st) ? 0 : Math.sin((time / M.driftS) * Math.PI * 2);
+  const f = mix(c.tall.front, c.wide.front, k), s = mix(c.tall.side, c.wide.side, k) + w * M.driftFt;
+  const lf = mix(c.tall.lookFront, c.wide.lookFront, k), ls = mix(c.tall.lookSide, c.wide.lookSide, k);
+  const fov = mix(c.tall.fov, c.wide.fov, k);
+  if (camera.fov !== fov) { camera.fov = fov; camera.updateProjectionMatrix(); }
+  // v's goalie angle points at the net, so "in front" is minus that direction.
+  toThree(v[S_GOALIE] - ca * f - sa * s, v[S_GOALIE + 1] - sa * f + ca * s, mix(c.tall.up, c.wide.up, k), camera.position);
+  toThree(v[S_GOALIE] - ca * lf - sa * ls, v[S_GOALIE + 1] - sa * lf + ca * ls, mix(c.tall.lookUp, c.wide.lookUp, k), look);
+  camera.lookAt(look);
+}
+
 /** Live: first person from the goalie's eyes. Replay: goalie, shooter or overhead camera. */
 export function CameraRig() {
   const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera;
   const look = useMemo(() => new THREE.Vector3(), []);
   const smoothRoll = useMemo(() => ({ v: 0 }), []);
   const otCam = useMemo(() => ({ leadX: 0, leadY: 0, orbit: 0 }), []);
-  useFrame((_, dt) => {
+  // The move between the menu shots and into play: where it started (position, look point, lens) and how far along it is.
+  const move = useMemo(() => ({ shot: '', sim: null as typeof session.sim, t: 1, pos: new THREE.Vector3(), at: new THREE.Vector3(), fov: 0 }), []);
+  const dir = useMemo(() => new THREE.Vector3(), []);
+  const place = ({ clock }: { clock: THREE.Clock }, dt: number) => {
     const v = session.view;
     const st = useStore.getState();
     if (st.vrActive) return; // WebXR headset + VrRig control the camera in VR
@@ -85,6 +110,10 @@ export function CameraRig() {
       camera.position.set(look.x + fs * 10.5 - fc * 1.2, 3.0, look.z + fc * 10.5 + fs * 1.2);
       look.y = 2.6;
       camera.lookAt(look);
+      return;
+    }
+    if (onMenuCam(st)) {
+      placeMenu(camera, look, st, clock.elapsedTime);
       return;
     }
     const mode = st.replayActive ? st.camera : 'goalie';
@@ -152,6 +181,38 @@ export function CameraRig() {
       return;
     }
     camera.lookAt(look);
+  };
+  useFrame((state, dt) => {
+    const st = useStore.getState();
+    const menu = onMenuCam(st);
+    const shot = !menu ? 'live' : showsShooter(st) ? 'setup' : 'hero';
+    const g = session.view, gx = g[S_GOALIE], gz = -g[S_GOALIE + 1];
+    if (shot !== move.shot || (menu && session.sim !== move.sim)) {
+      // The camera still holds the last frame: start from there. The first frame, VR and the overtime camera cut or glide on their own.
+      move.t = move.shot === '' || (move.shot === 'live' && shot === 'live') || isSteady(st) || st.vrActive || st.ot?.active ? 1 : 0;
+      move.shot = shot;
+      move.sim = session.sim;
+      move.pos.copy(camera.position);
+      move.fov = camera.fov;
+      camera.getWorldDirection(dir);
+      move.at.copy(camera.position).addScaledVector(dir, Math.hypot(camera.position.x - gx, camera.position.z - gz));
+    }
+    place(state, dt);
+    if (move.t >= 1) return;
+    move.t = Math.min(1, move.t + Math.min(dt, 0.05) / LOOK.menuCam.moveS);
+    if (move.t >= 1) return;
+    // Swing around the goalie instead of through them, and rise over the skaters on the way.
+    const e = move.t * move.t * (3 - 2 * move.t);
+    camera.getWorldDirection(dir);
+    look.copy(camera.position).addScaledVector(dir, LOOK.creaseCam.lookAheadFt);
+    const a0 = Math.atan2(move.pos.z - gz, move.pos.x - gx), a1 = Math.atan2(camera.position.z - gz, camera.position.x - gx);
+    const turn = Math.atan2(Math.sin(a1 - a0), Math.cos(a1 - a0));
+    const r = mix(Math.hypot(move.pos.x - gx, move.pos.z - gz), Math.hypot(camera.position.x - gx, camera.position.z - gz), e);
+    const a = a0 + turn * e;
+    camera.position.set(gx + Math.cos(a) * r, mix(move.pos.y, camera.position.y, e) + Math.sin(Math.PI * e) * LOOK.menuCam.arcFt, gz + Math.sin(a) * r);
+    camera.fov = mix(move.fov, camera.fov, e);
+    camera.updateProjectionMatrix();
+    camera.lookAt(look.lerpVectors(move.at, look, e));
   });
   return null;
 }

@@ -1,5 +1,5 @@
 import { Canvas, useFrame } from '@react-three/fiber';
-import { Component, lazy, Suspense, type ReactNode } from 'react';
+import { Component, lazy, Suspense, useEffect, useRef, type ReactNode } from 'react';
 import { session } from '../ui/session';
 import { currentArena } from '../ui/arena';
 import { playSpeed, useStore, type Quality } from '../ui/store';
@@ -31,6 +31,20 @@ class ChunkGuard extends Component<{ fallback: ReactNode; children: ReactNode },
 function Driver() {
   // Runs before the other frame callbacks: advance the sim, then everything reads session.view.
   useFrame((_, dt) => session.advance(dt, playSpeed(useStore.getState())), -1);
+  return null;
+}
+
+/** Marks the scene ready once its parts have loaded and drawn a few frames, so the menu can fade it in whole. */
+function Ready({ quality }: { quality: Quality }) {
+  const frames = useRef(-1);
+  useEffect(() => {
+    const parts = [import('./Actors'), import('./CameraRig'), quality === 'low' ? import('./Rink') : import('./broadcast/BroadcastStage')];
+    void Promise.allSettled(parts).then(() => { frames.current = 0; });
+  }, [quality]);
+  useFrame(() => {
+    if (frames.current < 0 || frames.current > 4) return;
+    if (++frames.current === 4) useStore.getState().set({ sceneReady: true });
+  });
   return null;
 }
 
@@ -82,6 +96,7 @@ export function Scene() {
       {DEBUG_SKATER && <Suspense fallback={null}><SkaterDebugOverlay /></Suspense>}
       {vrActive && <Suspense fallback={null}><VrRig /></Suspense>}
       <Driver />
+      <Ready quality={quality} />
     </Canvas>
   );
 }

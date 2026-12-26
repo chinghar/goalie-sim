@@ -5,7 +5,7 @@ import { DEFAULT_CONFIG, DT, HEAD, PART_COUNT, TORSO, PART_NAMES, PUCK, RINK, ty
 import { MAX_SKATERS, S_GOALIE, S_PARTS, S_PUCK, S_PUCK_TILT, S_SHOOTER, S_SKATERS, SKATER_FIELDS } from '../sim/snapshot';
 import { session } from '../ui/session';
 import { useStore } from '../ui/store';
-import { toThree } from './coords';
+import { onMenuCam, toThree } from './coords';
 import { prefersReducedMotion, PUCK_VISUAL } from './feedbackConfig';
 import { forearmGeometry, helmetShellGeometry, numberGeometry, shinGeometry, thighGeometry, torsoGeometry, upperArmGeometry } from './figure';
 import { gearShapes } from './gear';
@@ -64,7 +64,7 @@ export function Goalie() {
     const st = useStore.getState();
     const shapedNow = shapes !== null;
     const creaseLive = !st.replayActive && st.settings.liveCamera === 'crease';
-    const firstPerson = (!st.replayActive && !creaseLive) || (st.replayActive && st.camera === 'goalie');
+    const firstPerson = !onMenuCam(st) && ((!st.replayActive && !creaseLive) || (st.replayActive && st.camera === 'goalie'));
     for (let i = 0; i < PART_COUNT; i++) {
       const m = refs.current[i];
       if (!m) continue;

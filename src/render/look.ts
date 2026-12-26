@@ -155,6 +155,19 @@ export const LOOK = {
   /** Experimental webcam head tracking: camera-only eye lean (ft) and look angle (rad). */
   headTrack: { maxLeanFt: 0.45, maxDropFt: 0.25, maxYawRad: 0.22, maxPitchRad: 0.14, deadzone: 0.04, smooth: 0.22, lostDecay: 0.12 },
   /** Tight behind-the-mask live Goalie POV showing the goal posts, pads, five-hole, and hands. */
+  // Menu camera, in feet from the goalie: front (toward center ice), side, height, and the point it looks at. `tall` is an
+  // upright phone, `wide` a desktop; aspect ratios between the two bounds blend. hero = title shot, setup = shows the shooter.
+  menuCam: {
+    aspect: [0.5, 1.6], driftFt: 0.9, driftS: 26, moveS: 0.9, arcFt: 7,
+    hero: {
+      wide: { front: 11, side: 4.6, up: 2, lookFront: 0, lookSide: 2.1, lookUp: 2.1, fov: 43 },
+      tall: { front: 11, side: 4, up: 2, lookFront: 0, lookSide: -0.5, lookUp: 0.6, fov: 66 },
+    },
+    setup: {
+      wide: { front: -13, side: -9, up: 11, lookFront: 16, lookSide: 0, lookUp: -3, fov: 50 },
+      tall: { front: -13, side: -5, up: 13, lookFront: 12, lookSide: 0, lookUp: -9, fov: 66 },
+    },
+  },
   creaseCam: { backFt: 5.8, upFt: 1.95, lookAheadFt: 22, fovDeg: 76 },
 };
 

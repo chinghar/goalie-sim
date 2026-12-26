@@ -88,6 +88,10 @@ interface UIState {
   setup: ShotSetup;
   screen: 'menu' | 'play' | 'calibrate' | 'stats' | 'editor' | 'shootout' | 'realgames';
   panel: Panel;
+  /** Quick setup is open on the menu: the camera shows the shooter. Not persisted. */
+  menuSetup: boolean;
+  /** The 3D scene has drawn its first full frames. Not persisted. */
+  sceneReady: boolean;
   /** The Controls panel is waiting for a key or button: play input is ignored. Not persisted. */
   rebinding: boolean;
   result: ShotResult | null;
@@ -192,6 +196,8 @@ export const useStore = create<UIState>()(
       setup: { shotType: 'auto', speedMph: null, release: null, target: null, handedness: 'auto', traffic: 'auto', puckMotion: 'auto' },
       screen: 'menu',
       panel: null,
+      menuSetup: false,
+      sceneReady: false,
       rebinding: false,
       result: null,
       analysis: null,
