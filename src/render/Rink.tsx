@@ -1,10 +1,11 @@
 import { useFrame } from '@react-three/fiber';
-import { useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { NET, RINK } from '../sim/config';
 import type { Quality } from '../ui/store';
 import { FEEDBACK, prefersReducedMotion } from './feedbackConfig';
 import { feedbackState } from './feedbackState';
+import { NOISE_GLSL } from './materials';
 
 const ICE = '#e6eff7';
 const RED = '#c41e2e';
@@ -76,8 +77,23 @@ function crease(side: 1 | -1, grow: number): THREE.Shape {
   return s;
 }
 
-/** `arena` leaves the boards, glass and ice surface to the broadcast stage. */
+/** Nets and floor, plus the simple rink (ice, lines, boards) that Low draws; `arena` leaves those to the broadcast stage. */
 export function Rink({ quality, arena = false }: { quality: Quality; arena?: boolean }) {
+  return (
+    <group>
+      {!arena && <PlainRink quality={quality} />}
+      {/* Dark arena floor. */}
+      <mesh rotation-x={-Math.PI / 2} position-y={-0.05}>
+        <planeGeometry args={[600, 400]} />
+        <meshStandardMaterial color="#10151c" />
+      </mesh>
+      <Net side={1} lamp={!arena} />
+      <Net side={-1} />
+    </group>
+  );
+}
+
+function PlainRink({ quality }: { quality: Quality }) {
   const geo = useMemo(() => {
     const segs = quality === 'low' ? 8 : quality === 'medium' ? 16 : 28;
     const { halfLength: hl, halfWidth: hw, cornerRadius: cr } = RINK;
@@ -140,11 +156,9 @@ export function Rink({ quality, arena = false }: { quality: Quality; arena?: boo
   );
   return (
     <group>
-      {!arena && (
-        <mesh geometry={geo.ice} receiveShadow>
-          <meshStandardMaterial color={ICE} roughness={0.14} metalness={0} />
-        </mesh>
-      )}
+      <mesh geometry={geo.ice} receiveShadow>
+        <meshStandardMaterial color={ICE} roughness={0.14} metalness={0} />
+      </mesh>
       {geo.red.map((g, i) => <mesh key={`r${i}`} geometry={g}>{lineMat(RED, 0.88)}</mesh>)}
       {geo.blue.map((g, i) => <mesh key={`b${i}`} geometry={g}>{lineMat(BLUE, 0.86)}</mesh>)}
       {geo.creaseRed.map((g, i) => <mesh key={`cr${i}`} geometry={g}>{lineMat(RED, 0.92)}</mesh>)}
@@ -153,60 +167,85 @@ export function Rink({ quality, arena = false }: { quality: Quality; arena?: boo
           <meshStandardMaterial color={CREASE} roughness={0.14} metalness={0.02} polygonOffset polygonOffsetFactor={-1} />
         </mesh>
       ))}
-      {!arena && (
-        <mesh geometry={geo.boards}>
-          <meshStandardMaterial color="#f4f6f8" roughness={0.6} />
-        </mesh>
-      )}
-      {quality !== 'low' && !arena && (
+      <mesh geometry={geo.boards}>
+        <meshStandardMaterial color="#f4f6f8" roughness={0.6} />
+      </mesh>
+      {quality !== 'low' && (
         <mesh geometry={geo.glass}>
           <meshStandardMaterial color="#cfe6f5" transparent opacity={0.1} roughness={0.05} depthWrite={false} side={THREE.DoubleSide} />
         </mesh>
       )}
-      {/* Dark arena floor. */}
-      <mesh rotation-x={-Math.PI / 2} position-y={-0.05}>
-        <planeGeometry args={[600, 400]} />
-        <meshStandardMaterial color="#10151c" />
-      </mesh>
-      <Net side={1} />
-      <Net side={-1} />
     </group>
   );
 }
 
 /** Goal frame and mesh. The playable net is at x = +89. */
-function Net({ side }: { side: 1 | -1 }) {
-  const mesh = useMemo(() => {
+function Net({ side, lamp = false }: { side: 1 | -1; lamp?: boolean }) {
+  const twine = useMemo(() => {
     const { halfWidth: hw, height: h, depth: d, shelfDepth: sd } = NET;
-    // Sim-local (dx behind the goal line, y, z) -> three, mirrored for the far net in the parent group.
-    const v = (dx: number, y: number, z: number) => [dx, z, -y];
-    const quads: number[][] = [
-      [...v(0, -hw, h), ...v(sd, -hw, h), ...v(sd, hw, h), ...v(0, hw, h)], // top shelf
-      [...v(sd, -hw, h), ...v(d, -hw * 0.95, 0), ...v(d, hw * 0.95, 0), ...v(sd, hw, h)], // back
-      [...v(0, -hw, 0), ...v(d, -hw * 0.95, 0), ...v(sd, -hw, h), ...v(0, -hw, h)], // left side
-      [...v(0, hw, 0), ...v(d, hw * 0.95, 0), ...v(sd, hw, h), ...v(0, hw, h)], // right side
+    // (dx behind the goal line, y, z) -> three. Each panel: four corners, its size in feet, and how far it sags.
+    const v = (dx: number, y: number, z: number) => new THREE.Vector3(dx, z, -y);
+    const panels: [THREE.Vector3[], number, number, number][] = [
+      [[v(0, -hw, h), v(0, hw, h), v(sd, hw, h), v(sd, -hw, h)], 2 * hw, sd, 0.16], // top shelf
+      [[v(sd, -hw, h), v(sd, hw, h), v(d, hw * 0.95, 0), v(d, -hw * 0.95, 0)], 2 * hw, 4.3, 0.2], // back
+      [[v(0, -hw, h), v(sd, -hw, h), v(d, -hw * 0.95, 0), v(0, -hw, 0)], sd, h, 0.1], // sides
+      [[v(sd, hw, h), v(0, hw, h), v(0, hw, 0), v(d, hw * 0.95, 0)], sd, h, 0.1],
     ];
-    const pos: number[] = [];
-    const lines: number[] = [];
-    const lerp = (a: number[], b: number[], t: number) => [0, 1, 2].map((k) => a[k] + (b[k] - a[k]) * t);
-    for (const q of quads) {
-      const p = (i: number) => q.slice(i * 3, i * 3 + 3);
-      pos.push(...p(0), ...p(1), ...p(2), ...p(0), ...p(2), ...p(3));
-      const n = 10;
-      for (let i = 0; i <= n; i++) {
-        const t = i / n;
-        lines.push(...lerp(p(0), p(3), t), ...lerp(p(1), p(2), t), ...lerp(p(0), p(1), t), ...lerp(p(3), p(2), t));
+    const N = 14, pos: number[] = [], uv: number[] = [], slack: number[] = [], idx: number[] = [];
+    const a = new THREE.Vector3(), b = new THREE.Vector3(), n = new THREE.Vector3();
+    for (const [c, w, t, sag] of panels) {
+      n.subVectors(c[1]!, c[0]!).cross(b.subVectors(c[3]!, c[0]!)).normalize();
+      const base = pos.length / 3;
+      for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) {
+        const s = i / N, q = j / N, k = 16 * s * (1 - s) * q * (1 - q); // 0 on the frame, 1 in the middle
+        a.lerpVectors(c[0]!, c[1]!, s).lerp(b.lerpVectors(c[3]!, c[2]!, s), q);
+        a.addScaledVector(n, sag * k * (0.8 + 0.4 * Math.sin(s * 9 + q * 7)));
+        a.y = Math.max(0.02, a.y - 0.07 * k);
+        pos.push(a.x, a.y, a.z); uv.push(s * w, q * t); slack.push(k);
+        if (i < N && j < N) { const o = base + j * (N + 1) + i; idx.push(o, o + 1, o + N + 1, o + 1, o + N + 2, o + N + 1); }
       }
     }
-    const fill = new THREE.BufferGeometry();
-    fill.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    fill.computeVertexNormals();
-    const grid = new THREE.BufferGeometry();
-    grid.setAttribute('position', new THREE.Float32BufferAttribute(lines, 3));
-    return { fill, grid };
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    g.setAttribute('slack', new THREE.Float32BufferAttribute(slack, 1));
+    g.setIndex(idx);
+    g.computeVertexNormals();
+    const wave = { value: new THREE.Vector2() }; // ripple size (ft) and phase
+    const m = new THREE.MeshStandardMaterial({ color: '#eef2f6', roughness: 0.9, transparent: true, depthWrite: false, side: THREE.DoubleSide });
+    m.defines = { USE_UV: '' };
+    m.onBeforeCompile = (sh) => {
+      sh.uniforms.uWave = wave;
+      sh.vertexShader = `attribute float slack; uniform vec2 uWave;\n${sh.vertexShader}`.replace('#include <begin_vertex>', `#include <begin_vertex>
+        transformed += normal * slack * uWave.x * sin(uWave.y - 2.2 * distance(uv, vec2(3.0, 2.0)));`);
+      // Diamond mesh of twisted cord with knots. Box-filtered, so far away it fades to an even haze instead of flickering.
+      sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', `
+        vec2 w = vec2(vUv.x + vUv.y, vUv.x - vUv.y) * 4.6;
+        vec2 fw = max(fwidth(w), 1e-4), f = abs(fract(w) - 0.5);
+        vec2 cord = clamp((0.055 - (0.5 - f)) / fw + 0.5, 0.0, 1.0) * min(vec2(1.0), 0.11 / fw * 1.4);
+        float knot = clamp((0.11 - length(0.5 - f)) / max(fw.x, fw.y) + 0.5, 0.0, 1.0) * step(max(fw.x, fw.y), 0.4);
+        float cover = max(max(cord.x, cord.y), knot);
+        float twist = 0.82 + 0.18 * sin((w.x + w.y) * 40.0) * step(max(fw.x, fw.y), 0.08);
+        diffuseColor.rgb *= twist; diffuseColor.a *= min(cover, 0.92);`);
+    };
+    return { g, m, wave };
   }, []);
+  const paint = useMemo(() => {
+    const m = new THREE.MeshStandardMaterial({ color: '#c81a28', roughness: 0.28, metalness: 0.05 });
+    // Chipped, puck-marked enamel.
+    m.onBeforeCompile = (sh) => {
+      sh.vertexShader = `varying vec3 vFrame;\n${sh.vertexShader}`.replace('#include <begin_vertex>', '#include <begin_vertex>\n vFrame = (modelMatrix * vec4(position, 1.0)).xyz;');
+      sh.fragmentShader = `varying vec3 vFrame;\n${NOISE_GLSL}\n${sh.fragmentShader}`
+        .replace('#include <color_fragment>', `
+          float chip = smoothstep(0.86, 0.88, noise3(vFrame * vec3(21.0, 12.0, 21.0))) * 0.7 * step(0.5, noise3(vFrame * 2.1));
+          float mark = smoothstep(0.62, 0.85, noise3(vFrame * vec3(6.0, 14.0, 6.0) + 4.0)) * 0.55;
+          diffuseColor.rgb = mix(mix(diffuseColor.rgb, vec3(0.05, 0.04, 0.045), mark), vec3(0.78, 0.76, 0.74), chip);`)
+        .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = roughness + 0.3 * max(chip, mark);');
+    };
+    return m;
+  }, []);
+  useEffect(() => () => { twine.g.dispose(); twine.m.dispose(); paint.dispose(); }, [twine, paint]);
   const { halfWidth: hw, height: h, depth: d, shelfDepth: sd, postRadius: pr } = NET;
-  const meshGroupRef = useRef<THREE.Group>(null);
   const lampRef = useRef<THREE.MeshStandardMaterial>(null);
   const lampLightRef = useRef<THREE.PointLight>(null);
 
@@ -214,18 +253,12 @@ function Net({ side }: { side: 1 | -1 }) {
     const isGoal = feedbackState.kind === 'goal' && (feedbackState.hitX === 0 ? side === 1 : feedbackState.hitX * side > 0);
     const elapsed = isGoal ? performance.now() - feedbackState.t0 : -1;
     // Net mesh ripple on goal impact (works for both nets in 3-on-3 OT and main net in standard modes).
-    const mg = meshGroupRef.current;
-    if (mg) {
-      if (isGoal && !prefersReducedMotion() && elapsed >= 0 && elapsed < FEEDBACK.netRipple.durationMs) {
-        const u = elapsed / FEEDBACK.netRipple.durationMs;
-        const env = (1 - u) * (1 - u);
-        const wave = Math.sin(u * FEEDBACK.netRipple.frequency) * FEEDBACK.netRipple.amplitudeFt * env;
-        mg.position.x = Math.max(0, wave * 0.45);
-        mg.scale.set(1 + wave * 0.08, 1, 1 + Math.abs(wave) * 0.04);
-      } else if (mg.position.x !== 0 || mg.scale.x !== 1) {
-        mg.position.x = 0;
-        mg.scale.set(1, 1, 1);
-      }
+    const w = twine.wave.value;
+    w.x = 0;
+    if (isGoal && !prefersReducedMotion() && elapsed >= 0 && elapsed < FEEDBACK.netRipple.durationMs) {
+      const u = elapsed / FEEDBACK.netRipple.durationMs;
+      w.x = FEEDBACK.netRipple.amplitudeFt * (1 - u) * (1 - u);
+      w.y = u * FEEDBACK.netRipple.frequency;
     }
     // Red goal light pulse (< 380ms) behind the net.
     const lm = lampRef.current;
@@ -246,34 +279,28 @@ function Net({ side }: { side: 1 | -1 }) {
   return (
     <group position={[side * RINK.goalLineX, 0, 0]} rotation-y={side === 1 ? 0 : Math.PI}>
       {[-1, 1].map((s) => (
-        <mesh key={s} position={[0, (h + pr) / 2, -s * (hw + pr)]} castShadow>
-          <cylinderGeometry args={[pr, pr, h + pr, 12]} />
-          <meshStandardMaterial color="#cc1f2c" roughness={0.24} metalness={0.35} />
+        <mesh material={paint} key={s} position={[0, (h + pr) / 2, -s * (hw + pr)]} castShadow>
+          <cylinderGeometry args={[pr, pr, h + pr, 20]} />
         </mesh>
       ))}
-      <mesh position={[0, h + pr, 0]} rotation-x={Math.PI / 2} castShadow>
-        <cylinderGeometry args={[pr, pr, 2 * (hw + 2 * pr), 12]} />
-        <meshStandardMaterial color="#cc1f2c" roughness={0.24} metalness={0.35} />
+      <mesh material={paint} position={[0, h + pr, 0]} rotation-x={Math.PI / 2} castShadow>
+        <cylinderGeometry args={[pr, pr, 2 * (hw + 2 * pr), 20]} />
       </mesh>
       {/* Top shelf connected frame & bottom base frame for real 3D net depth. */}
-      <mesh position={[sd, h + pr * 0.65, 0]} rotation-x={Math.PI / 2}>
-        <cylinderGeometry args={[pr * 0.6, pr * 0.6, 2 * hw, 10]} />
-        <meshStandardMaterial color="#b31b27" roughness={0.32} metalness={0.3} />
+      <mesh material={paint} position={[sd, h + pr * 0.65, 0]} rotation-x={Math.PI / 2}>
+        <cylinderGeometry args={[pr * 0.6, pr * 0.6, 2 * hw, 20]} />
       </mesh>
       {[-1, 1].map((s) => (
-        <mesh key={`top${s}`} position={[sd * 0.5, h + pr * 0.65, -s * hw]} rotation-z={Math.PI / 2}>
-          <cylinderGeometry args={[pr * 0.6, pr * 0.6, sd, 10]} />
-          <meshStandardMaterial color="#b31b27" roughness={0.32} metalness={0.3} />
+        <mesh material={paint} key={`top${s}`} position={[sd * 0.5, h + pr * 0.65, -s * hw]} rotation-z={Math.PI / 2}>
+          <cylinderGeometry args={[pr * 0.6, pr * 0.6, sd, 20]} />
         </mesh>
       ))}
-      <mesh position={[d, pr * 0.7, 0]} rotation-x={Math.PI / 2}>
-        <cylinderGeometry args={[pr * 0.7, pr * 0.7, 2 * hw * 0.95, 10]} />
-        <meshStandardMaterial color="#b31b27" roughness={0.32} metalness={0.3} />
+      <mesh material={paint} position={[d, pr * 0.7, 0]} rotation-x={Math.PI / 2}>
+        <cylinderGeometry args={[pr * 0.7, pr * 0.7, 2 * hw * 0.95, 20]} />
       </mesh>
       {[-1, 1].map((s) => (
-        <mesh key={`base${s}`} position={[d * 0.5, pr * 0.7, -s * hw * 0.975]} rotation-z={Math.PI / 2}>
-          <cylinderGeometry args={[pr * 0.65, pr * 0.65, d, 10]} />
-          <meshStandardMaterial color="#b31b27" roughness={0.32} metalness={0.3} />
+        <mesh material={paint} key={`base${s}`} position={[d * 0.5, pr * 0.7, -s * hw * 0.975]} rotation-z={Math.PI / 2}>
+          <cylinderGeometry args={[pr * 0.65, pr * 0.65, d, 20]} />
         </mesh>
       ))}
       {/* White nylon bottom skirt padding around the back of the net. */}
@@ -286,16 +313,9 @@ function Net({ side }: { side: 1 | -1 }) {
         <planeGeometry args={[d, 2 * hw * 0.96]} />
         <meshBasicMaterial color="#091320" transparent opacity={0.14} depthWrite={false} />
       </mesh>
-      <group ref={meshGroupRef}>
-        <mesh geometry={mesh.fill}>
-          <meshStandardMaterial color="#e6eef7" transparent opacity={0.08} side={THREE.DoubleSide} depthWrite={false} />
-        </mesh>
-        <lineSegments geometry={mesh.grid}>
-          <lineBasicMaterial color="#d8e4f0" transparent opacity={0.48} />
-        </lineSegments>
-      </group>
+      <mesh geometry={twine.g} material={twine.m} renderOrder={1} />
       {/* Red goal light mounted behind the playable net. */}
-      {side === 1 && (
+      {lamp && (
         <group position={[d + 1.6, h + 0.55, 0]}>
           <mesh>
             <cylinderGeometry args={[0.24, 0.28, 0.22, 12]} />

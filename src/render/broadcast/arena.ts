@@ -73,14 +73,13 @@ const endness = (p: Pt) => Math.min(1, Math.max(0, (Math.abs(p.x) - (RINK.halfLe
 const glassTop = (p: Pt) => RINK.glassHeight + (A.endGlassHeight - RINK.glassHeight) * endness(p);
 const bT = RINK.boardHeight;
 
-/** White boards with yellow kick plate, plain ad blocks, cap rail, and the dark glass stanchions. */
+/** White boards with yellow kick plate, cap rail, and the glass stanchions. */
 export function boardsGeometry(A: ArenaPreset['colors'] = LOOK.arena): THREE.BufferGeometry {
   const bs = ring(A.boardBlockFt, A.boardGapFt);
   const wall = sweep(bs, [
     { o0: 0, h0: 0, o1: 0, h1: bT, color: all(A.boards) },
     { o0: 0.6, h0: 0, o1: 0.6, h1: bT, color: all(A.boards) },
     { o0: -0.03, h0: 0, o1: -0.03, h1: 0.9, color: all(A.kick) },
-    { o0: -0.03, h0: 1.5, o1: -0.03, h1: 3.1, color: (s) => (s.straight && !s.gap ? A.ads[s.block % A.ads.length] : null) },
     { o0: -0.15, h0: bT, o1: -0.15, h1: bT + 0.12, color: all(A.cap) },
     { o0: -0.15, h0: bT + 0.12, o1: 0.75, h1: bT + 0.12, color: all(A.cap) },
   ]);
@@ -94,10 +93,39 @@ export function boardsGeometry(A: ArenaPreset['colors'] = LOOK.arena): THREE.Buf
   return mergeGeometries([wall, posts]);
 }
 
+/** Ad strip on the boards all the way round. `uv.x` counts strips of ADS_FT feet, a whole number of them in one lap. */
+export function adsGeometry(): THREE.BufferGeometry {
+  const segs = ring(6, 0).filter((s) => s.a.x !== s.b.x || s.a.z !== s.b.z);
+  const len = segs.map((s) => Math.hypot(s.b.x - s.a.x, s.b.z - s.a.z));
+  const lap = len.reduce((x, y) => x + y, 0), scale = Math.round(lap / ADS_FT) / lap;
+  const pos: number[] = [], uv: number[] = [], nor: number[] = [], idx: number[] = [];
+  let at = 0;
+  segs.forEach((s, i) => {
+    for (const [p, u] of [[s.a, at], [s.b, at + len[i]!]] as const) {
+      for (const [h, v] of [[1.12, 0], [3.3, 1]] as const) {
+        pos.push(p.x - p.nx * 0.035, h, p.z - p.nz * 0.035); nor.push(-p.nx, 0, -p.nz); uv.push(u * scale, v);
+      }
+    }
+    at += len[i]!;
+    const o = i * 4;
+    idx.push(o, o + 1, o + 3, o, o + 3, o + 2);
+  });
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx);
+  return g;
+}
+export const ADS_FT = 104;
+
 /** Clear glass panels between the stanchions, from the cap rail up. */
 export function glassGeometry(): THREE.BufferGeometry {
   return sweep(ring(A.glassBlockFt, A.stanchionFt), [
     { o0: 0.2, h0: bT + 0.12, o1: 0.2, h1: glassTop, color: (s) => (s.gap ? null : A.glass) },
+    // Polished edges, seen green and brighter than the panel.
+    { o0: 0.17, h0: glassTop, o1: 0.23, h1: glassTop, color: () => '#9fe0cf' },
+    { o0: 0.17, h0: (p) => glassTop(p) - 0.05, o1: 0.17, h1: glassTop, color: () => '#9fe0cf' },
   ]);
 }
 

@@ -11,12 +11,12 @@ const BASE = {
   },
   dpr: { low: 1, mediumMax: 1.25, highMax: 2 }, // pixel ratio per quality tier
   arena: {
-    boards: '#eef2f6', kick: '#d9ad2b', cap: '#b42330', stanchion: '#1b232e',
+    boards: '#d9dfe5', kick: '#c4981c', cap: '#a01824', stanchion: '#5d6976',
     ads: ['#1f4569', '#6e2532', '#224f3e', '#8e96a2'], // subdued broadcast board blocks
-    glass: '#cfe6f5', glassOpacity: 0.09, netting: '#12171e', nettingOpacity: 0.34,
+    glass: '#cfe6f5', glassOpacity: 0.07, netting: '#12171e', nettingOpacity: 0.34,
     seatA: '#22344f', seatB: '#1a2940', aisle: '#26303d', riser: '#121a26', concourse: '#0e1520', wall: '#0b1019',
     roof: '#0b1018', bank: '#e8f2fc', scoreboard: '#101824', scoreboardFace: '#162232',
-    boardBlockFt: 18, boardGapFt: 2, glassBlockFt: 9, stanchionFt: 0.35,
+    boardBlockFt: 18, boardGapFt: 2, glassBlockFt: 9, stanchionFt: 0.16,
     endGlassHeight: 12, netHeight: 8, // glass behind the goals is taller, with netting above it
     roofHeight: 52, bankHeight: 48, bankXs: [-75, -50, -25, 0, 25, 50, 75], bankWidth: 4, bankLength: 74,
   },
@@ -37,7 +37,8 @@ const BASE = {
   ice: {
     roughness: 0.11, wearAlpha: 0.11, wearColor: '#90a2b4', wearPxPerFt: 8, // clean resurfaced ice with restrained blade wear
     creaseStrokes: 190, slotStrokes: 165, rinkStrokes: 110, // subtle multi-scale wear, never dirty or washed out
-    reflectorOpacity: 0.88, reflectorSize: 512, // ice layer opacity over the High reflection, reflection texture size
+    color: '#a9b6c3', red: '#a00514', blue: '#0a2f80', crease: '#3f93cf',
+    reflectorSize: 512, mirror: 1.1, glint: 0.05, // High: mirror texture size and strength; how much of the key light glints on the ice
   },
   light: { hemisphere: 0.3, key: 2.4, environment: 0.62, exposure: 0.8 },
   // Key light shadow (High; smaller map on Medium): half width of the lit square (ft), map size, softness.

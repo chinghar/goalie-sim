@@ -6,175 +6,188 @@ import { RINK } from '../../sim/config';
 import { MAX_SKATERS, S_GOALIE, S_SHOOTER, S_SKATERS, SKATER_FIELDS } from '../../sim/snapshot';
 import { session } from '../../ui/session';
 import { LOOK } from '../look';
-import { fbmTile } from '../materials';
+import { NOISE_GLSL } from '../materials';
 import { roundedRect } from '../Rink';
 import { skateSprayBuffer, SPRAY_FIELDS, SPRAY_SLOTS } from '../skateController';
 import { wearStrokes } from './iceWear';
 
-/** Build a tileable tangent-space micro-crystalline ice normal map for grazing-angle overhead light shimmer. */
-function makeIceNormalMap(): THREE.CanvasTexture | null {
-  if (typeof document === 'undefined') return null;
-  const S = 128;
-  const h = new Float32Array(S * S);
-  for (let y = 0; y < S; y++) {
-    const v = y / S;
-    for (let x = 0; x < S; x++) {
-      const u = x / S;
-      // Fine crystalline frost fBM + subtle longitudinal Zamboni resurfacing shimmer streaks.
-      const crystal = fbmTile(u, v, 8, 71) * 0.72;
-      const lane = fbmTile(u * 0.5, v * 2.0, 6, 97) * 0.28;
-      h[y * S + x] = crystal + lane;
-    }
+const SCRATCH = '#ff0000', SNOW = '#00ff00';
+const NO_GROUP = new THREE.Group();
+
+/** Objects left out of the ice reflection (crowd, glass): costly, and too blurred to miss. */
+export const notReflected = new Set<THREE.Object3D>();
+
+const VERTEX = `
+  varying vec2 vIce; varying vec3 vIceWorld; varying vec4 vMirror; uniform mat4 uMirrorMatrix;
+`;
+const FRAGMENT = `
+  varying vec2 vIce; varying vec3 vIceWorld; varying vec4 vMirror;
+  uniform sampler2D uWear, uMirror; uniform float uMirrorOn; uniform vec3 uRed, uBlue, uCrease;
+  ${NOISE_GLSL}
+  // Exact box-filtered line: stays smooth when thinner than a pixel. a = signed distance to the line's centre, h = half width.
+  float line(float a, float h) { float w = max(fwidth(a) * 1.2, 1e-4); return clamp((a + h) / w + 0.5, 0.0, 1.0) - clamp((a - h) / w + 0.5, 0.0, 1.0); }
+  float fill(float d) { return clamp(0.5 - d / max(fwidth(d) * 1.2, 1e-4), 0.0, 1.0); }
+  float streaks(vec2 p, float a, float seed) {
+    vec2 q = mat2(cos(a), sin(a), -sin(a), cos(a)) * p;
+    q.y += 0.35 * sin(q.x * 0.13 + seed);
+    return smoothstep(0.80, 0.97, noise3(vec3(q.x * 0.22, q.y * 9.0, seed)));
   }
-  const c = document.createElement('canvas');
-  c.width = S; c.height = S;
-  const ctx = c.getContext('2d');
-  if (!ctx) return null;
-  const img = ctx.createImageData(S, S);
-  const d = img.data;
-  const str = 1.65;
-  for (let y = 0; y < S; y++) {
-    const ym = (y - 1 + S) % S, yp = (y + 1) % S;
-    for (let x = 0; x < S; x++) {
-      const xm = (x - 1 + S) % S, xp = (x + 1) % S;
-      const dx = (h[y * S + xp]! - h[y * S + xm]!) * str;
-      const dy = (h[yp * S + x]! - h[ym * S + x]!) * str;
-      const inv = 1 / Math.sqrt(dx * dx + dy * dy + 1);
-      const p = (y * S + x) * 4;
-      d[p] = Math.round((-dx * inv * 0.5 + 0.5) * 255);
-      d[p + 1] = Math.round((-dy * inv * 0.5 + 0.5) * 255);
-      d[p + 2] = Math.round((inv * 0.5 + 0.5) * 255);
-      d[p + 3] = 255;
-    }
+  vec3 iceNormal; float iceRough, iceSnow;
+  void iceSurface(inout vec3 albedo) {
+    vec2 P = vIce, A = abs(P);
+    vec3 V = normalize(cameraPosition - vIceWorld);
+    // Paint sits under about half an inch of clear ice.
+    vec2 Q = P - vec2(V.x, -V.z) / (V.y + 0.35) * 0.04, B = abs(Q);
+    float px = length(fwidth(P));
+    float red = line(Q.x, 0.5) + line(B.x - ${RINK.goalLineX.toFixed(1)}, ${RINK.goalLineHalfWidth.toFixed(4)});
+    vec2 c = vec2(B.x - 69.0, B.y - 22.0);
+    red += line(length(c) - 14.915, 0.085) + fill(length(c) - 1.0) + fill(length(vec2(B.x - 20.0, c.y)) - 1.0);
+    red += line(abs(c.x) - 2.8, 0.09) * line(abs(c.y) - 16.0, 1.0);
+    red += line(B.y - 11.0 - (B.x - 89.0) * 3.0 / 11.0, 0.09) * step(89.0, B.x);
+    float cr = max(max(length(vec2(B.x - 89.0, Q.y)) - 6.0, B.y - 4.0), B.x - 89.0);
+    red += line(cr - 0.085, 0.085) * step(B.x, 89.0);
+    float blue = line(B.x - ${RINK.blueLineX.toFixed(1)}, 0.5) + line(length(Q) - 14.915, 0.085) + line(length(Q) - 11.0, 0.4) + fill(length(Q) - 0.5);
+
+    vec2 wear = texture2D(uWear, P / vec2(${(2 * RINK.halfLength).toFixed(1)}, ${(2 * RINK.halfWidth).toFixed(1)}) + 0.5).rg;
+    float broad = noise3(vec3(P * 0.09, 1.0)) * 0.6 + noise3(vec3(P * 0.31, 5.0)) * 0.4;
+    // Fine blade scratches, faded out before they can shimmer.
+    float near = 1.0 - smoothstep(0.05, 0.22, px);
+    float fine = near > 0.0 ? near * (streaks(P, 0.35, 1.0) + streaks(P, 1.9, 7.0) + streaks(P, 2.7, 13.0)) * (0.35 + 0.65 * broad) : 0.0;
+    float scratch = clamp(wear.r + 0.32 * fine, 0.0, 1.0);
+    // Snow pushed against the boards.
+    vec2 q = A - vec2(${(RINK.halfLength - RINK.cornerRadius).toFixed(1)}, ${(RINK.halfWidth - RINK.cornerRadius).toFixed(1)});
+    float edge = ${RINK.cornerRadius.toFixed(1)} - length(max(q, 0.0)) - min(max(q.x, q.y), 0.0);
+    float drift = noise3(vec3(P * 1.7, 3.0)) * 0.6 + noise3(vec3(P * 6.0, 9.0)) * 0.4 * near + 0.2 * (1.0 - near);
+    iceSnow = clamp(wear.g + smoothstep(1.0, 0.05, edge + drift * 0.8) * 0.75, 0.0, 1.0);
+
+    albedo *= 0.95 + 0.09 * broad;
+    albedo = mix(albedo, uCrease, 0.82 * fill(cr));
+    albedo = mix(albedo, uBlue, 0.86 * clamp(blue, 0.0, 1.0));
+    albedo = mix(albedo, uRed, 0.88 * clamp(red, 0.0, 1.0));
+    albedo = mix(albedo, vec3(0.80, 0.85, 0.90), 0.42 * scratch);
+    albedo = mix(albedo, vec3(0.83, 0.87, 0.91), 0.85 * iceSnow);
+    albedo *= mix(0.62, 1.0, smoothstep(-0.1, 1.1, edge)); // boards shade the ice beside them
+
+    iceRough = clamp(0.10 + 0.07 * broad + 0.34 * scratch + 0.6 * iceSnow, 0.06, 0.95);
+    vec2 e = vec2(0.6, 0.0);
+    float h0 = noise3(vec3(P * 0.8, 2.0));
+    vec2 slope = vec2(noise3(vec3((P + e.xy) * 0.8, 2.0)) - h0, noise3(vec3((P + e.yx) * 0.8, 2.0)) - h0) * 0.012;
+    slope += (vec2(hash3(floor(vec3(P * 40.0, 1.0))), hash3(floor(vec3(P * 40.0, 2.0)))) - 0.5) * 0.10 * near * (scratch + iceSnow);
+    iceNormal = normalize(vec3(-slope.x, 1.0, slope.y));
   }
-  ctx.putImageData(img, 0, 0);
-  const tex = new THREE.CanvasTexture(c);
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(14, 6);
-  tex.anisotropy = 4;
-  return tex;
-}
+`;
 
 /**
- * Glossy NHL ice surface with varying roughness map (fresh outer ice vs. scuffed crease/slot),
- * dynamic skate-blade marks that accumulate as players skate, and High-quality planar Reflector.
+ * The ice: one opaque surface. Paint lines are drawn in the shader (smooth at any distance), the wear texture collects
+ * blade marks (red) and snow (green) as players skate, and High adds a blurred mirror image weighted by viewing angle.
  */
 export function Ice({ quality, wearScale = 1 }: { quality: 'medium' | 'high'; wearScale?: number }) {
   const L = LOOK.ice;
   const parts = useMemo(() => {
     const { halfLength: hl, halfWidth: hw, cornerRadius: cr } = RINK;
-    const geometry = new THREE.ShapeGeometry(new THREE.Shape(roundedRect(hl, hw, cr, 16)));
-    const pos = geometry.attributes.position;
-    const uv = geometry.attributes.uv;
-    for (let i = 0; i < pos.count; i++) uv.setXY(i, (pos.getX(i) + hl) / (2 * hl), (pos.getY(i) + hw) / (2 * hw));
-
+    const geometry = new THREE.ShapeGeometry(new THREE.Shape(roundedRect(hl, hw, cr, 32)));
     const k = L.wearPxPerFt;
-    const w = 2 * hl * k, h = 2 * hw * k;
-
-    // 1) Diffuse wear canvas (with overhead arena spotlight falloff + initial blade scuffs)
     const canvas = document.createElement('canvas');
-    canvas.width = w;
-    canvas.height = h;
+    canvas.width = 2 * hl * k;
+    canvas.height = 2 * hw * k;
     const c = canvas.getContext('2d')!;
-    const grad = c.createRadialGradient(w * 0.68, h * 0.5, h * 0.16, w * 0.55, h * 0.5, w * 0.64);
-    grad.addColorStop(0, '#f8fbff');
-    grad.addColorStop(0.62, '#eef4fa');
-    grad.addColorStop(1, '#dce7f2');
-    c.fillStyle = grad;
-    c.fillRect(0, 0, w, h);
-
-    // 2) Varying roughness + bump canvas: glossy zamboni lanes (0.10) vs. subtly scuffed crease/slot (0.24)
-    const rCanvas = document.createElement('canvas');
-    rCanvas.width = w >> 1;
-    rCanvas.height = h >> 1;
-    const rc = rCanvas.getContext('2d')!;
-    rc.fillStyle = '#1d1d1d';
-    rc.fillRect(0, 0, rCanvas.width, rCanvas.height);
-    // Subtle longitudinal Zamboni resurfacing passes for realistic grazing-angle specular sheen
-    for (let lane = 0; lane < 8; lane++) {
-      rc.fillStyle = lane % 2 === 0 ? 'rgba(255,255,255,0.028)' : 'rgba(0,0,0,0.02)';
-      const ly = (lane / 8) * rCanvas.height;
-      rc.fillRect(0, ly, rCanvas.width, rCanvas.height / 8);
-    }
-
-    c.strokeStyle = L.wearColor;
+    c.fillStyle = '#000';
+    c.fillRect(0, 0, canvas.width, canvas.height);
+    c.globalCompositeOperation = 'screen';
     c.lineCap = 'round';
-    c.lineWidth = 0.85;
-    rc.strokeStyle = '#606060';
-    rc.lineCap = 'round';
-    rc.lineWidth = 1.25;
-
+    c.strokeStyle = SCRATCH;
+    c.lineWidth = 1;
     for (const s of wearStrokes(wearScale)) {
-      c.globalAlpha = L.wearAlpha * s.alpha;
+      c.globalAlpha = 0.45 * s.alpha;
       const dx = Math.cos(s.angle) * s.len * 0.5 * k, dy = -Math.sin(s.angle) * s.len * 0.5 * k;
-      const px = (s.x + hl) * k, py = (hw - s.y) * k;
+      const px = (s.x + hl) * k, py = (hw - s.y) * k, bend = s.len * (s.alpha - 0.7) * k * 0.5;
       c.beginPath();
       c.moveTo(px - dx, py - dy);
-      c.lineTo(px + dx, py + dy);
+      c.quadraticCurveTo(px + dy * 0.1 + bend, py - dx * 0.1 + bend, px + dx, py + dy);
       c.stroke();
-
-      rc.globalAlpha = 0.16 * s.alpha;
-      rc.beginPath();
-      rc.moveTo((px - dx) * 0.5, (py - dy) * 0.5);
-      rc.lineTo((px + dx) * 0.5, (py + dy) * 0.5);
-      rc.stroke();
     }
-    c.globalAlpha = 1;
+    const wear = new THREE.CanvasTexture(canvas);
+    wear.anisotropy = 8;
 
-    const map = new THREE.CanvasTexture(canvas);
-    map.colorSpace = THREE.SRGBColorSpace;
-    map.anisotropy = 4;
+    // Reflector does the mirrored render; the ice material samples its texture.
+    const mirror = quality === 'high' ? new Reflector(geometry, { textureWidth: L.reflectorSize, textureHeight: L.reflectorSize, multisample: 0 }) : null;
+    let texture: THREE.Texture = wear;
+    if (mirror) {
+      texture = mirror.getRenderTarget().texture;
+      texture.generateMipmaps = true;
+      texture.minFilter = THREE.LinearMipmapLinearFilter;
+    }
+    const uniforms = {
+      uWear: { value: wear }, uMirror: { value: texture }, uMirrorOn: { value: 0 },
+      uMirrorMatrix: { value: mirror ? (mirror.material as THREE.ShaderMaterial).uniforms.textureMatrix!.value : new THREE.Matrix4() },
+      uRed: { value: new THREE.Color(L.red) }, uBlue: { value: new THREE.Color(L.blue) }, uCrease: { value: new THREE.Color(L.crease) },
+    };
+    const material = new THREE.MeshStandardMaterial({ color: L.color, roughness: 0.1 });
+    material.onBeforeCompile = (sh) => {
+      Object.assign(sh.uniforms, uniforms);
+      sh.vertexShader = VERTEX + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+        vIce = position.xy; vIceWorld = (modelMatrix * vec4(position, 1.0)).xyz; vMirror = uMirrorMatrix * vec4(position, 1.0);`);
+      sh.fragmentShader = FRAGMENT + sh.fragmentShader
+        .replace('#include <color_fragment>', 'iceSurface(diffuseColor.rgb);')
+        .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = iceRough;')
+        .replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(iceNormal, 0.0)).xyz);')
+        .replace('#include <aomap_fragment>', `
+          reflectedLight.directSpecular *= ${L.glint.toFixed(2)}; // the key light is a bank of lamps, not one hot spot
+          if (uMirrorOn > 0.5) {
+            float facing = clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0);
+            float fresnel = (0.05 + 0.85 * pow(1.0 - facing, 3.6)) * (1.0 - 0.8 * iceSnow);
+            vec2 uv = vMirror.xy / vMirror.w + iceNormal.xz * 0.35;
+            float lod = 0.7 + 4.6 * iceRough;
+            vec2 spread = vec2(0.004, 0.016) * (0.6 + 3.0 * iceRough);
+            vec3 image = textureLod(uMirror, uv, lod).rgb * 0.4;
+            image += (textureLod(uMirror, uv + spread * vec2(0.7, 1.0), lod).rgb + textureLod(uMirror, uv - spread * vec2(-0.7, 1.0), lod).rgb) * 0.2;
+            image += (textureLod(uMirror, uv + spread * vec2(-1.0, 2.2), lod).rgb + textureLod(uMirror, uv - spread * vec2(1.0, 2.2), lod).rgb) * 0.1;
+            reflectedLight.indirectSpecular = reflectedLight.indirectSpecular * 0.3 + min(image, vec3(4.0)) * fresnel * ${L.mirror.toFixed(2)};
+            reflectedLight.directDiffuse *= 1.0 - 0.85 * fresnel; // light that bounces off never reaches the paint
+            reflectedLight.indirectDiffuse *= 1.0 - 0.85 * fresnel;
+          }`);
+    };
+    material.customProgramCacheKey = () => 'ice';
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.rotation.x = -Math.PI / 2;
+    mesh.receiveShadow = true;
+    mesh.updateMatrixWorld();
+    mirror?.matrixWorld.copy(mesh.matrixWorld);
 
-    const roughMap = new THREE.CanvasTexture(rCanvas);
-    roughMap.anisotropy = 4;
-    const iceNormal = makeIceNormalMap();
-
-    const material = new THREE.MeshPhysicalMaterial({
-      map,
-      roughnessMap: roughMap,
-      normalMap: iceNormal ?? undefined,
-      normalScale: new THREE.Vector2(0.18, 0.18),
-      clearcoatNormalMap: iceNormal ?? undefined,
-      clearcoatNormalScale: new THREE.Vector2(0.12, 0.12),
-      color: '#bfcbd6',
-      roughness: 0.90,
-      metalness: 0.03,
-      ior: 1.31, // physical index of refraction of frozen water ice
-      clearcoat: 0.88,
-      clearcoatRoughness: 0.08,
-      sheen: 0.22,
-      sheenRoughness: 0.35,
-      sheenColor: new THREE.Color('#b8e0ff'), // cool frozen-ice subsurface depth sheen
-      transparent: quality === 'high',
-      opacity: quality === 'high' ? L.reflectorOpacity : 1,
-    });
-    const reflector = quality === 'high'
-      ? new Reflector(geometry, { textureWidth: L.reflectorSize, textureHeight: L.reflectorSize, color: 0x9aa7b4 })
-      : null;
-
-    // Track last skater + goalie positions for dynamic twin-blade carve & snow-scrape accumulation (zero allocations).
+    // Last skater and goalie positions, for blade marks.
     const prevPos = new Float32Array((MAX_SKATERS + 2) * 2);
     prevPos.fill(1e9);
-    return { geometry, map, roughMap, iceNormal, material, reflector, ctx: c, rCtx: rc, k, hl, hw, prevPos, frame: 0 };
+    return { geometry, wear, material, mirror, uniforms, mesh, ctx: c, k, hl, hw, prevPos, frame: 0 };
   }, [quality, L, wearScale]);
 
   useEffect(() => () => {
     parts.geometry.dispose();
-    parts.map.dispose();
-    parts.roughMap.dispose();
-    parts.iceNormal?.dispose();
+    parts.wear.dispose();
     parts.material.dispose();
-    parts.reflector?.dispose();
+    parts.mirror?.dispose();
   }, [parts]);
 
-  // Accumulate twin-blade skate grooves, goalie crease wear, and hard-stop snow scrapes onto BOTH diffuse & roughness maps (~12 Hz).
+  // Mirror image, before the main pass (Finish draws at priority 1). VR keeps the environment reflection only.
+  useFrame(({ gl, scene, camera }) => {
+    const { mirror, mesh, uniforms } = parts;
+    const on = mirror !== null && !gl.xr.isPresenting;
+    uniforms.uMirrorOn.value = on ? 1 : 0;
+    if (!on) return;
+    camera.updateMatrixWorld();
+    mesh.visible = false;
+    for (const o of notReflected) o.visible = false;
+    mirror.onBeforeRender(gl, scene, camera, mirror.geometry, mirror.material as THREE.Material, NO_GROUP);
+    for (const o of notReflected) o.visible = true;
+    mesh.visible = true;
+  }, 0.5);
+
+  // Accumulate twin-blade skate grooves, goalie crease wear, and hard-stop snow scrapes onto the wear texture (about 15 times a second).
   useFrame(() => {
     if (session.mode === 'idle' || session.paused) return;
     if ((++parts.frame & 3) !== 0) return;
     const v = session.view;
-    const { ctx, rCtx, k, hl, hw, prevPos } = parts;
+    const { ctx, k, hl, hw, prevPos } = parts;
     let dirty = false;
-    let roughDirty = false;
 
     const totalSlots = MAX_SKATERS + 2; // 0 = shooter, 1..MAX_SKATERS = other skaters, MAX_SKATERS+1 = goalie
     for (let i = 0; i < totalSlots; i++) {
@@ -204,8 +217,7 @@ export function Ice({ quality, wearScale = 1 }: { quality: 'medium' | 'high'; we
         const x1 = (sx + hl) * k, y1 = (hw - sy) * k;
         const offX = px * k, offY = -py * k;
 
-        // Diffuse twin blade scratches
-        ctx.strokeStyle = '#9aa8b8';
+        ctx.strokeStyle = SCRATCH;
         ctx.lineWidth = i === totalSlots - 1 ? 1.35 : 0.95;
         ctx.globalAlpha = i === totalSlots - 1 ? 0.16 : 0.13;
         ctx.beginPath();
@@ -213,41 +225,19 @@ export function Ice({ quality, wearScale = 1 }: { quality: 'medium' | 'high'; we
         ctx.moveTo(x0 + offX, y0 + offY); ctx.lineTo(x1 + offX, y1 + offY);
         ctx.stroke();
 
-        // Roughen carved ice on roughMap so overhead spotlights catch fresh scratches
-        rCtx.strokeStyle = '#7c7c7c';
-        rCtx.lineWidth = 1.35;
-        rCtx.globalAlpha = 0.14;
-        rCtx.beginPath();
-        rCtx.moveTo(x0 * 0.5, y0 * 0.5);
-        rCtx.lineTo(x1 * 0.5, y1 * 0.5);
-        rCtx.stroke();
-
         // Localized powdery snow-scrape patch during hard hockey stops or aggressive cuts
         if (stopIntensity > 0.48) {
-          ctx.fillStyle = '#f8fcff';
+          ctx.fillStyle = SNOW;
           ctx.globalAlpha = Math.min(0.24, (stopIntensity - 0.4) * 0.35);
           ctx.beginPath();
           ctx.arc(x1, y1, (0.55 + stopIntensity * 0.55) * k, 0, Math.PI * 2);
           ctx.fill();
-
-          rCtx.fillStyle = '#a8a8a8';
-          rCtx.globalAlpha = 0.22;
-          rCtx.beginPath();
-          rCtx.arc(x1 * 0.5, y1 * 0.5, (0.55 + stopIntensity * 0.55) * k * 0.5, 0, Math.PI * 2);
-          rCtx.fill();
         }
         dirty = true;
-        roughDirty = true;
       }
     }
-    if (dirty) parts.map.needsUpdate = true;
-    if (roughDirty) parts.roughMap.needsUpdate = true;
+    if (dirty) parts.wear.needsUpdate = true;
   });
 
-  return (
-    <>
-      <mesh geometry={parts.geometry} material={parts.material} rotation-x={-Math.PI / 2} receiveShadow renderOrder={1} />
-      {parts.reflector && <primitive object={parts.reflector} rotation-x={-Math.PI / 2} position-y={-0.01} />}
-    </>
-  );
+  return <primitive object={parts.mesh} />;
 }
