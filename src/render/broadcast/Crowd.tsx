@@ -86,13 +86,13 @@ export function Crowd({ count }: { count: number }) {
       sh.vertexShader = 'attribute vec3 aCheer;\nuniform float uTime;\nuniform float uFlash;\nuniform float uGoalAge;\nuniform float uCheer;\nuniform float uEnergy;\nuniform float uOtWin;\n' + sh.vertexShader
         .replace('#include <color_vertex>', `#include <color_vertex>
           vColor.rgb = mix(vColor.rgb, color.rgb, step(${HEAD_Y.toFixed(2)}, position.y));
-          float activeMag = mix(aCheer.x, 1.0, uOtWin);
-          float wLit = uCheer * activeMag * smoothstep(0.0, 0.25, max(0.0, uGoalAge - aCheer.y));
+          float crowdColorMag = mix(aCheer.x, 1.0, uOtWin);
+          float wLit = uCheer * crowdColorMag * smoothstep(0.0, 0.25, max(0.0, uGoalAge - aCheer.y));
           vColor.rgb += vec3(0.42, 0.14, 0.14) * uFlash + vec3(0.32, 0.22, 0.14) * wLit;`)
         .replace('#include <begin_vertex>', `#include <begin_vertex>
           float ph = instanceMatrix[3].x * 0.7 + instanceMatrix[3].z * 1.3 + aCheer.z;
-          float activeMag = mix(aCheer.x, 1.0, uOtWin);
-          float wave = uCheer * activeMag * smoothstep(0.0, 0.28, max(0.0, uGoalAge - aCheer.y));
+          float crowdWaveMag = mix(aCheer.x, 1.0, uOtWin);
+          float wave = uCheer * crowdWaveMag * smoothstep(0.0, 0.28, max(0.0, uGoalAge - aCheer.y));
           // Anticipatory stand-up in active pockets when scoring pressure peaks (uEnergy > 0.62).
           float suspenseLift = smoothstep(0.62, 0.98, uEnergy) * aCheer.x * 0.28;
           float standLift = wave * (0.52 + uOtWin * 0.16) + suspenseLift;
