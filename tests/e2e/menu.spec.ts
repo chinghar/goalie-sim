@@ -12,9 +12,10 @@ const seedGame = (page: Page) => page.addInitScript((v) => {
 }, PLAN_VERSION);
 const focused = (page: Page) => page.evaluate(() => { const e = document.activeElement as HTMLElement; return e.getAttribute('aria-label') ?? e.innerText; });
 
-for (const game of [false, true]) {
-  test(`menu: first view fits without scrolling${game ? ', with a saved game' : ''}`, async ({ page }) => {
+for (const [game, webFonts] of [[false, true], [true, true], [true, false]] as const) {
+  test(`menu: first view fits without scrolling${game ? ', with a saved game' : ''}${webFonts ? '' : ', without web fonts'}`, async ({ page }) => {
     if (game) await seedGame(page);
+    if (!webFonts) await page.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
     for (const [width, height] of [[1440, 900], [1280, 720], [1024, 768], [390, 844], [844, 390], [640, 360]] as const) {
       await page.setViewportSize({ width, height });
       await page.goto('/');

@@ -1,4 +1,7 @@
 /* Main menu: the arena is the hero, everything to press sits in one broadcast-style deck. 8 px grid, one ice accent. */
+/* Until the condensed web font arrives, or offline without it: Arial squeezed to the same width, so nothing overflows. */
+@font-face { font-family: "Menu Fallback"; src: local("Arial Bold"), local("Arial-BoldMT"), local("Liberation Sans Bold"), local("Arial"); font-weight: 100 900; size-adjust: 70%; }
+.menu, .dialog, .dialogWide { --font-display: "Barlow Condensed", "Menu Fallback", system-ui, sans-serif; }
 .menu { --ice: #dff2ff; --ink: #06121f; --deck: rgba(6, 12, 20, 0.92); --line: rgba(176, 208, 240, 0.18); --soft: #b9c8da;
   position: absolute; inset: 0; overflow: auto; display: grid; grid-template-rows: 1fr auto; font-size: 15px; isolation: isolate; }
 .menu::before { content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none; transition: opacity 200ms;
