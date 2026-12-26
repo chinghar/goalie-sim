@@ -7,6 +7,7 @@ export type ScoringTeam = 'home' | 'away' | null;
 export const feedbackState = {
   kind: 'none' as FeedbackKind,
   scoringTeam: null as ScoringTeam,
+  savingTeam: null as ScoringTeam,
   t0: 0,
   hitX: 0,
   hitY: 0,
@@ -15,7 +16,14 @@ export const feedbackState = {
   seq: 0,
 };
 
-export function triggerFeedback(outcome: string, x: number, y: number, z: number, scoringTeam: ScoringTeam = null): void {
+export function triggerFeedback(
+  outcome: string,
+  x: number,
+  y: number,
+  z: number,
+  scoringTeam: ScoringTeam = null,
+  savingTeam: ScoringTeam = null,
+): void {
   const kind: FeedbackKind = outcome === 'save' ? 'save'
     : outcome === 'goal' ? 'goal'
     : outcome === 'post' || outcome === 'crossbar' ? 'post'
@@ -24,6 +32,7 @@ export function triggerFeedback(outcome: string, x: number, y: number, z: number
   const now = performance.now();
   feedbackState.kind = kind;
   feedbackState.scoringTeam = kind === 'goal' ? (scoringTeam ?? 'away') : null;
+  feedbackState.savingTeam = kind === 'save' ? (savingTeam ?? 'home') : null;
   feedbackState.t0 = now;
   feedbackState.hitX = x;
   feedbackState.hitY = y;
@@ -36,6 +45,7 @@ export function triggerFeedback(outcome: string, x: number, y: number, z: number
 export function clearFeedback(): void {
   feedbackState.kind = 'none';
   feedbackState.scoringTeam = null;
+  feedbackState.savingTeam = null;
   feedbackState.t0 = 0;
   feedbackState.hitStopUntil = 0;
 }

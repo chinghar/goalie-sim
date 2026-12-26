@@ -244,7 +244,8 @@ class Session {
         this.notified = true;
         const tc = useStore.getState().teamColors;
         const scoringTeam = sim.outcome === 'goal' ? (tc?.your.isWhite ? 'home' : 'away') : null;
-        triggerFeedback(sim.outcome, sim.puck.x, sim.puck.y, sim.puck.z, scoringTeam);
+        const savingTeam = sim.outcome === 'save' ? (tc?.your.isWhite ? 'away' : 'home') : null;
+        triggerFeedback(sim.outcome, sim.puck.x, sim.puck.y, sim.puck.z, scoringTeam, savingTeam);
         const arenaNoise = LOOK.arenas[currentArena()].crowdNoise;
         const bigSave = sim.outcome === 'save' && (sim.poked || sim.saveKind === 'glove' || sim.saveKind === 'desperation' || sim.saveKind === 'lateralPad');
         if (this.mode === 'live') {

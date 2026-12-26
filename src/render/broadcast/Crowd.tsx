@@ -85,9 +85,18 @@ const VERTEX = `
   varying vec3 vBody; varying vec3 vTrim; varying vec3 vShade; varying vec2 vPart;
 `;
 
+/** Envelope (0..0.48) for a brief home-crowd celebration ripple after a home-goalie save. */
+export function computeSaveCheer(elapsedMs: number): number {
+  const dur = 1350;
+  if (elapsedMs < 0 || elapsedMs >= dur) return 0;
+  const attack = Math.min(1, elapsedMs / 100);
+  const fade = elapsedMs < 350 ? 1 : 1 - (elapsedMs - 350) / (dur - 350);
+  return 0.48 * attack * fade * fade;
+}
+
 /**
  * Spectators in sectors: each is one draw call, skipped when off screen, with a finer mesh when near. Per person: build,
- * pose, skin, hair or hat, jersey design; idle sway, and sectioned goal cheering (stand, jump, arms up, in a wave).
+ * pose, skin, hair or hat, jersey design; idle sway, sectioned goal cheering, and brief home-goalie save celebrations.
  */
 export function Crowd({ count, fill, nearFt, light }: { count: number; fill: number; nearFt: readonly [number, number]; light: number }) {
   const teamColors = useStore((s) => s.teamColors);
@@ -261,11 +270,12 @@ export function Crowd({ count, fill, nearFt, light }: { count: number; fill: num
     const otWinner = session.otActive ? useStore.getState().ot?.winner : null;
     const otWin = !!otWinner;
     const isGoal = feedbackState.kind === 'goal' || otWin;
+    const isHomeSave = !isGoal && feedbackState.kind === 'save' && feedbackState.savingTeam === 'home';
     const scorer = otWinner ?? feedbackState.scoringTeam;
-    // Home crowd ONLY erupts when the home team scores; away goals only animate the ~10% away fans.
-    uCheerTeam.value = isGoal && scorer ? (scorer === 'home' ? 1 : 0) : -1;
-    uOtWin.value = otWin && scorer === 'home' && !reduced ? 1 : 0;
     if (isGoal && !reduced && !session.paused) {
+      // Home crowd ONLY erupts when the home team scores; away goals only animate the ~10% away fans.
+      uCheerTeam.value = scorer ? (scorer === 'home' ? 1 : 0) : -1;
+      uOtWin.value = otWin && scorer === 'home' ? 1 : 0;
       const elapsed = performance.now() - feedbackState.t0;
       uFlash.value = elapsed >= 0 && elapsed < FEEDBACK.crowdFlash.durationMs
         ? Math.sin((elapsed / FEEDBACK.crowdFlash.durationMs) * Math.PI) * FEEDBACK.crowdFlash.boost
@@ -280,10 +290,29 @@ export function Crowd({ count, fill, nearFt, light }: { count: number; fill: num
         uGoalAge.value = Math.max(0.3, uGoalAge.value + 0.016);
         uCheer.value = 1;
       }
-    } else if (uFlash.value !== 0 || uCheer.value !== 0) {
+    } else if (isHomeSave && !reduced && !session.paused) {
+      // Brief, restrained home-crowd cheer ripple when the home goalie makes a save (no red goal flash).
+      const elapsed = performance.now() - feedbackState.t0;
+      const saveAmp = computeSaveCheer(elapsed);
       uFlash.value = 0;
-      uGoalAge.value = -1;
-      uCheer.value = 0;
+      uOtWin.value = 0;
+      if (saveAmp > 0) {
+        uCheerTeam.value = 1;
+        uGoalAge.value = elapsed * 0.001;
+        uCheer.value = saveAmp;
+      } else {
+        uCheerTeam.value = -1;
+        uGoalAge.value = -1;
+        uCheer.value = 0;
+      }
+    } else {
+      uCheerTeam.value = -1;
+      uOtWin.value = 0;
+      if (uFlash.value !== 0 || uCheer.value !== 0) {
+        uFlash.value = 0;
+        uGoalAge.value = -1;
+        uCheer.value = 0;
+      }
     }
   });
 

@@ -18,6 +18,7 @@ let otSim: OvertimeSim | null = null;
 let acc = 0;
 let eventIdx = 0;
 let goalHandled = false;
+let lastSaves = 0;
 let lastUiSync = 0;
 const inpTmp: InputState = { keys: 0, aimLat: 0, aimH: 0 };
 
@@ -75,6 +76,12 @@ function advanceOvertime(realDt: number): void {
     stepOvertime(sim, gInp);
     writeOvertimeSnapshot(sim, session.cur);
 
+    if (!goalHandled && sim.stats.saves > lastSaves) {
+      lastSaves = sim.stats.saves;
+      triggerFeedback('save', sim.puck.x, sim.puck.y, sim.puck.z, null, 'home');
+      if (crowdLoud > 0) crowdReact('save', crowdLoud);
+    }
+
     for (; eventIdx < sim.events.length; eventIdx++) {
       const e = sim.events[eventIdx]!;
       if (e.kind === 'goal') {
@@ -128,6 +135,7 @@ export function startOvertime(
   acc = 0;
   eventIdx = 0;
   goalHandled = false;
+  lastSaves = 0;
   lastUiSync = 0;
   writeOvertimeSnapshot(otSim, session.cur);
   session.prev.set(session.cur);

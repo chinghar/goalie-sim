@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { resolveMatchupJerseys, ROAD_WHITE } from '../../src/fullgame/nhlTeams';
-import { isHomeFan, resolveCrowdKits } from '../../src/render/broadcast/Crowd';
+import { computeSaveCheer, isHomeFan, resolveCrowdKits } from '../../src/render/broadcast/Crowd';
 import { BENCH_LAYOUT } from '../../src/render/broadcast/TeamBenches';
 import { clearFeedback, feedbackState, triggerFeedback } from '../../src/render/feedbackState';
 import { RINK } from '../../src/sim/config';
@@ -51,6 +51,23 @@ describe('team-matched crowd jerseys, home-only cheering, and player benches', (
     clearFeedback();
     expect(feedbackState.kind).toBe('none');
     expect(feedbackState.scoringTeam).toBeNull();
+    expect(feedbackState.savingTeam).toBeNull();
+  });
+
+  it('triggers brief restrained crowd celebration envelope on home-goalie saves', () => {
+    triggerFeedback('save', 87, 0.5, 1.2, null, 'home');
+    expect(feedbackState.kind).toBe('save');
+    expect(feedbackState.savingTeam).toBe('home');
+    expect(computeSaveCheer(-10)).toBe(0);
+    expect(computeSaveCheer(200)).toBeGreaterThan(0.4);
+    expect(computeSaveCheer(200)).toBeLessThan(0.55);
+    expect(computeSaveCheer(900)).toBeGreaterThan(0);
+    expect(computeSaveCheer(900)).toBeLessThan(computeSaveCheer(200));
+    expect(computeSaveCheer(1400)).toBe(0);
+
+    triggerFeedback('save', 87, 0.5, 1.2, null, 'away');
+    expect(feedbackState.savingTeam).toBe('away');
+    clearFeedback();
   });
 
   it('places both Home (+X) and Away (-X) team benches strictly outside the playing surface', () => {
