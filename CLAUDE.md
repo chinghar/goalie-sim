@@ -4,7 +4,7 @@ First-person hockey goalie simulator in the browser. See `docs/FEATURES.md` (all
 
 ## Current milestone
 
-Milestone 6 part 24: Menu redesign (approved 2026-12-26): main menu, first screen, menu camera, matchup picker, settings panels and pause. No sim, gameplay, in-game HUD or saved-data changes, no new packages. Milestones 1-5 and Milestone 6 parts 1-23 are built. Do not start any later part of Milestone 6 without the owner's approval.
+Milestone 6 part 25: Performance pass (approved 2026-12-26): faster loading and drawing with no visible loss of quality. No sim, gameplay, controls, menu layout, sound or saved-data changes, no new packages. Milestones 1-5 and Milestone 6 parts 1-24 are built. Do not start any later part of Milestone 6 without the owner's approval.
 
 ## Critical rules
 
@@ -29,6 +29,7 @@ npm run typecheck  # tsc --noEmit
 npm run lint       # scripts/lint.mjs (sim purity, per-frame allocation) + oxlint (.oxlintrc.json)
 npm test           # Vitest: tests/sim and tests/ui
 npm run e2e        # Playwright smoke tests (builds and serves dist/)
+node scripts/perf.mjs      # Measures the built game on the real GPU (local only; needs `npx vite preview`)
 node scripts/shootouts.mjs fetch|review|reprocess|schedule   # Daily Shootout data (local only)
 node scripts/games.mjs fetch|review|reprocess   # Real game data (local only)
 ```

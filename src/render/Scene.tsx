@@ -26,6 +26,12 @@ function Driver() {
   return null;
 }
 
+/** Draws nothing while the scene loads. On a fast screen, frames of an empty scene pile up and the first real one waits for them. */
+function Hold() {
+  useFrame(() => {}, 1); // taking over at priority 1 stops the automatic draw
+  return null;
+}
+
 /** Marks the scene ready once it has drawn a few frames, so the menu can fade it in whole. */
 function Ready() {
   const frames = useRef(0);
@@ -61,7 +67,7 @@ function Stage({ quality, arena }: { quality: Quality; arena: ArenaId }) {
     void Promise.all([loadPlayers(), quality === 'low' ? loadLow() : loadBroadcast().catch(loadLow)]).then(([players, stage]) => { if (live) startTransition(() => setParts({ players, stage })); }); // built in slices, so clicks get through
     return () => { live = false; };
   }, [quality]);
-  if (!parts) return null;
+  if (!parts) return <Hold />;
   const { players: [{ Goalie, Shooter, Skaters, Puck }, { FarGoalie }, { CameraRig }], stage: { low, Broadcast } } = parts;
   return (
     <>
