@@ -121,7 +121,7 @@
 }
 @media (min-width: 1200px) and (max-width: 1439px) {
   .face, .resumeGo b { font-size: 38px !important; }
-  .deckSaved { grid-template-columns: 326px 228px 1fr; }
+  .deckSaved { grid-template-columns: 346px 228px 1fr; }
   .group { padding: 16px 14px; }
   .group b { font-size: 23px; }
 }
