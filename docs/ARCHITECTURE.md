@@ -218,7 +218,7 @@ Zero-dependency browser WebXR using Three.js's built-in `gl.xr`. On mount, `App.
 
 ## Goal netting
 
-`src/render/netCloth.ts` is the netting as cloth: points joined by cords, pinned to the red frame. It is drawn only. `containPuckInsideGoal` in `src/sim/rinkBounds.ts` stays the hard boundary, and the cloth never changes the simulation.
+`src/render/netCloth.ts` is the netting as cloth: points joined by cords, pinned to the red frame. It is drawn only. `containPuckInsideGoal` in `src/sim/rinkBounds.ts` stays the hard boundary, and the cloth never changes the simulation. After a goal it also deadens the puck (`NET.backBounce`, `NET.dragPerTick`) so it comes to rest in the net; nothing before the goal counts is affected.
 
 - Time: `session.goalTick` (set in `netGoal.ts`) runs after every simulation tick of a goal, so slow motion, pause and replays move the net exactly like the live goal. The session keeps ticking it after the shot is done, until the net is still. Overtime calls it too.
 - Puck: the simulated boundary is a box, but the drawn mesh slopes, so the simulated puck can be beyond the mesh. `net.puck` is where the puck is drawn: held in the pocket, then eased back to its simulated place (`LOOK.net.holdS`, `returnS`). `Puck` in `Actors.tsx` uses it for the puck, shadow and trail.

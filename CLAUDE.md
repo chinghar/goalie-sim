@@ -4,7 +4,7 @@ First-person hockey goalie simulator in the browser. See `docs/FEATURES.md` (all
 
 ## Current milestone
 
-Milestone 6 part 26: Living net (approved 2026-12-26): the goal netting moves like real netting when a puck goes in. Drawing only: the hard boundary in `src/sim` stays, and there are no gameplay, controls, menu, sound or saved-data changes, no new packages. Milestones 1-5 and Milestone 6 parts 1-25 are built. Do not start any later part of Milestone 6 without the owner's approval.
+Milestone 6 part 26: Living net (approved 2026-12-26): the goal netting moves like real netting when a puck goes in. Drawing only, except that a scored puck now stays in the net (owner approved); the hard boundary in `src/sim` stays, and there are no gameplay, controls, menu, sound or saved-data changes, no new packages. Milestones 1-5 and Milestone 6 parts 1-25 are built. Do not start any later part of Milestone 6 without the owner's approval.
 
 ## Critical rules
 

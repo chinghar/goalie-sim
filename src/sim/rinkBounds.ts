@@ -165,7 +165,8 @@ export function isInsideRink(x: number, y: number, margin = SKATER_WALL_MARGIN):
 
 /**
  * Hard 3D interior netting boundary for a puck after a goal is scored into the net at `goalSign * goalLineX`.
- * Guarantees the puck can NEVER escape through the back mesh, left/right side mesh, or top roof mesh.
+ * Guarantees the puck can NEVER escape through the back mesh, left/right side mesh, or top roof mesh,
+ * and that it comes to rest in the net instead of sliding back out of the mouth.
  */
 export function containPuckInsideGoal(pk: Puck, goalSign: 1 | -1 = 1): void {
   const R = PUCK.radius;
@@ -178,7 +179,7 @@ export function containPuckInsideGoal(pk: Puck, goalSign: 1 | -1 = 1): void {
   // Back netting: deaden velocity like soft hockey twine so the puck drops cleanly in the net.
   if (sx > backX) {
     pk.x = backX * goalSign;
-    pk.vx = svx > 0 ? -svx * 0.08 * goalSign : pk.vx * 0.25;
+    pk.vx = svx > 0 ? -svx * NET.backBounce * goalSign : pk.vx * 0.25;
     pk.vy *= 0.25;
     pk.vz *= 0.2;
   }
@@ -198,6 +199,13 @@ export function containPuckInsideGoal(pk: Puck, goalSign: 1 | -1 = 1): void {
     if (pk.vz > 0) pk.vz = -pk.vz * 0.12;
     pk.vx *= 0.5;
     pk.vy *= 0.5;
+  }
+  if (pk.vx * goalSign <= 0) {
+    if (pk.onIce) {
+      pk.vx *= 1 - NET.dragPerTick;
+      pk.vy *= 1 - NET.dragPerTick;
+    }
+    if (pk.x * goalSign < RINK.goalLineX + R) pk.vx = 0;
   }
 }
 

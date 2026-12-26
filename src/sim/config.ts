@@ -23,6 +23,8 @@ export const NET = {
   postRadius: 2.375 / 24, // 2 3/8 in pipe
   depth: 40 / 12,
   shelfDepth: 22 / 12,
+  backBounce: 0.02, // share of its speed a scored puck keeps off the back netting
+  dragPerTick: 0.02, // speed a scored puck loses each tick on the ice in the net, once it is not moving deeper
 } as const;
 
 export const PUCK = {

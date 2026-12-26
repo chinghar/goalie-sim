@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_CONFIG, NET, PUCK, RINK } from '../../src/sim/config';
+import { DEFAULT_CONFIG, NET, PUCK, RINK, TICK_HZ } from '../../src/sim/config';
 import { createGoalie, updateGoalie } from '../../src/sim/goalie';
 import { KEY, type InputState } from '../../src/sim/input';
 import { createLoosePuckState, stepLoosePuck } from '../../src/sim/loosePuck';
 import { compilePossession } from '../../src/sim/possession';
-import { launchPuck, makePuck } from '../../src/sim/puck';
+import { integratePuck, launchPuck, makePuck } from '../../src/sim/puck';
 import {
   clampPointOutsideGoal, collidePuckOutsideGoal, containPuckInsideGoal, isOutsideGoal, SKATER_GOAL_MARGIN,
 } from '../../src/sim/rinkBounds';
@@ -107,6 +107,24 @@ describe('Hard goal-cage boundary, NHL loose-puck reactions & solid goalie body'
     launchPuck(frontPk, 80, 0, 0);
     const hitFront = collidePuckOutsideGoal(frontPk, RINK.goalLineX - 1.0, 0, 1.0, 1);
     expect(hitFront).toBe(false);
+  });
+
+  it('keeps a scored puck in the net until it stops, at both ends', () => {
+    for (const side of [1, -1] as const) for (const [y, z, vx, vy, vz] of [
+      [2.2, 3.4, 150, 0, 5], [0, 0.3, 125, 0, 0], [1.3, 1.6, 95, 60, 0], [-0.8, 0.9, 24, 0, 9], [0, 3.8, 130, 0, 30], [2.5, 1, 170, -80, 0], [0, 0.05, 12, 0, 0],
+    ] as const) {
+      const pk = makePuck(side * (RINK.goalLineX + 0.1), y);
+      launchPuck(pk, side * vx, vy, vz);
+      pk.z = z;
+      let out = 0;
+      for (let t = 0; t < 3 * TICK_HZ; t++) {
+        integratePuck(pk, DEFAULT_CONFIG.physics, DEFAULT_CONFIG.puckMotion.vertFrac);
+        containPuckInsideGoal(pk, side);
+        out = Math.max(out, RINK.goalLineX - pk.x * side);
+      }
+      expect(out).toBeLessThanOrEqual(0);
+      expect(Math.abs(pk.vx) + Math.abs(pk.vy)).toBeLessThan(0.5);
+    }
   });
 
   it('gives butterfly slides lower-friction glide momentum than upright skate-edge stops', () => {
