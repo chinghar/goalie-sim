@@ -102,12 +102,12 @@ export type GearColors = {
 };
 
 // Sculpted parts are modelled in feet at the standing part size, then fitted to the unit box by `build`.
-const tint = (hex: string, k: number) => `#${new THREE.Color(hex).multiplyScalar(k).getHexString()}`;
-type Layer = [sdf: Sdf, color: string, rough: number, cell?: number];
+export const tint = (hex: string, k: number) => `#${new THREE.Color(hex).multiplyScalar(k).getHexString()}`;
+export type Layer = [sdf: Sdf, color: string, rough: number, cell?: number];
 /** Paint on layer `on`: earlier paints win where they overlap. */
-type Print = [on: number, region: Sdf, color: string, rough?: number];
+export type Print = [on: number, region: Sdf, color: string, rough?: number];
 const sculpted = new Map<string, THREE.BufferGeometry[]>();
-const toGeometry = (m: Mesh) => {
+export const toGeometry = (m: Mesh) => {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(m.pos, 3));
   g.setAttribute('normal', new THREE.Float32BufferAttribute(m.nor, 3));
@@ -116,21 +116,21 @@ const toGeometry = (m: Mesh) => {
   return g;
 };
 /** Sculpted once per `key` (part and style); colours change without sculpting again. Layers darken each other where they meet. */
-const layers = (key: string, h: readonly [number, number, number], cell: number, list: Layer[], prints: Print[] = []): Piece[] => {
+export const layers = (key: string, h: readonly [number, number, number], cell: number, list: Layer[], prints: Print[] = [], finest = 0.022): Piece[] => {
   let geos = sculpted.get(key);
   if (!geos) {
     const solid = join(...list.map((l) => l[0]));
     const base = list.map(([sdf, , , c]) => sculpt(sdf, [-h[0], -h[1], -h[2]], h, c ?? cell, solid));
-    const cut = prints.map(([on, region]) => { const [inside, rest] = paint(base[on]!, region); base[on] = rest; return inside; });
+    const cut = prints.map(([on, region]) => { const [inside, rest] = paint(base[on]!, region, finest); base[on] = rest; return inside; });
     geos = [...base, ...cut].map(toGeometry);
     sculpted.set(key, geos);
   }
   const looks = [...list.map((l) => [l[1], l[2]] as const), ...prints.map((q) => [q[2], q[3] ?? list[q[0]]![2]] as const)];
   return looks.map(([color, rough], i) => ({ g: geos[i]!.clone(), color, rough })).filter((q) => q.g.index!.count > 0);
 };
-const band = (y0: number, y1: number): Sdf => (_x, y) => Math.max(y0 - y, y - y1);
+export const band = (y0: number, y1: number): Sdf => (_x, y) => Math.max(y0 - y, y - y1);
 
-const SKIN = '#c99c7c', SOCK = '#20242c', STEEL = '#c8d2dc';
+export const SKIN = '#c99c7c', SOCK = '#20242c', STEEL = '#c8d2dc';
 
 /** Left pad: face toward +X, outer edge toward -Z. The right pad is the same mesh mirrored. */
 function pad(c: GearColors): Piece[] {
@@ -230,9 +230,11 @@ const paddle = ({ dark: D, accent: A }: GearColors): Piece[] => {
   ], [[0, band(-0.5, 0.35), A], [0, band(0.62, 0.86), D, 0.8]]);
 };
 
-// Block digits for the goalie's back number: strokes in a 2 x 3 cell, drawn as slabs in the (Y, Z) plane.
-const STROKES: Record<string, string> = { 0: 'abcdef', 1: 'bc', 3: 'abgcd', 5: 'afgcd', 7: 'abc' };
-function digit(ch: string, z0: number, y0: number, w: number, h: number, t: number): Sdf {
+// Block digits for back numbers: strokes in a 2 x 3 cell, drawn as slabs in the (Y, Z) plane.
+const STROKES: Record<string, string> = {
+  0: 'abcdef', 1: 'bc', 2: 'abged', 3: 'abgcd', 4: 'fgbc', 5: 'afgcd', 6: 'afgedc', 7: 'abc', 8: 'abcdefg', 9: 'abcdfg',
+};
+export function digit(ch: string, z0: number, y0: number, w: number, h: number, t: number): Sdf {
   const at: Record<string, [number, number, number, number]> = {
     a: [h, 0, t, w], g: [0, 0, t, w], d: [-h, 0, t, w], b: [h / 2, w - t, h / 2 + t, t], c: [-h / 2, w - t, h / 2 + t, t], f: [h / 2, t - w, h / 2 + t, t], e: [-h / 2, t - w, h / 2 + t, t],
   };

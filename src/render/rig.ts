@@ -1,16 +1,16 @@
 import * as THREE from 'three';
 import type { Pose, LegPose } from './skate';
 import {
-  footGeometry, forearmGeometry, helmetGeometry, helmetShellGeometry, shinGeometry,
+  footGeometry, forearmGeometry, helmetGeometry, helmetShellGeometry, numberGeometry, shinGeometry,
   steelRunnerGeometry, thighGeometry, torsoGeometry, upperArmGeometry, visorGlassGeometry,
 } from './figure';
-import { HELMET_SHELL_MAT, STEEL_RUNNER_MAT, VISOR_GLASS_MAT } from './materials';
+import { HELMET_SHELL_MAT, NUMBER_MAT, STEEL_RUNNER_MAT, VISOR_GLASS_MAT } from './materials';
 
 // Jointed skater: pelvis at hip height carries the torso, two 2-bone legs (hip, knee, ankle, blade)
 // and two 2-bone arms (shoulder, elbow, hand) solved via analytical 2-bone IK.
 // Rig-local X forward, Y up, Z right. No React, no per-call allocation in applyPose / solveArmIK.
 
-export type Leg = { hip: THREE.Object3D; knee: THREE.Object3D; shinMesh: THREE.Mesh; ankle: THREE.Object3D; blade: THREE.Object3D };
+export type Leg = { hip: THREE.Object3D; knee: THREE.Object3D; thighMesh: THREE.Mesh; shinMesh: THREE.Mesh; ankle: THREE.Object3D; blade: THREE.Object3D };
 export type Arm = {
   shoulder: THREE.Object3D;
   upperMesh: THREE.Mesh;
@@ -20,7 +20,7 @@ export type Arm = {
 };
 export type Rig = {
   root: THREE.Group; pelvis: THREE.Group; torso: THREE.Group;
-  torsoMesh: THREE.Mesh; helmet: THREE.Mesh;
+  torsoMesh: THREE.Mesh; numberMesh: THREE.Mesh; helmet: THREE.Mesh; shellMesh: THREE.Mesh;
   armL: Arm; armR: Arm;
   shoulderL: THREE.Vector3; shoulderR: THREE.Vector3; // torso-local
   legL: Leg; legR: Leg;
@@ -33,7 +33,7 @@ export const FOREARM_LEN = 0.76;
 function makeLeg(pelvis: THREE.Object3D, jersey: string, material: THREE.Material, side: -1 | 1, trim?: string, accent?: string): Leg {
   const mesh = (g: THREE.BufferGeometry, parent: THREE.Object3D) => {
     const m = new THREE.Mesh(g, material);
-    m.castShadow = true;
+    m.castShadow = m.receiveShadow = true;
     parent.add(m);
     return m;
   };
@@ -41,13 +41,13 @@ function makeLeg(pelvis: THREE.Object3D, jersey: string, material: THREE.Materia
   const knee = new THREE.Object3D(); knee.position.y = -THIGH; hip.add(knee);
   const ankle = new THREE.Object3D(); ankle.position.y = -SHIN; knee.add(ankle);
   const blade = new THREE.Object3D(); blade.position.set(BLADE_X, BLADE_Y, 0); ankle.add(blade);
-  mesh(thighGeometry(), hip);
+  const thighMesh = mesh(thighGeometry(jersey), hip);
   const shinMesh = mesh(shinGeometry(jersey, trim, accent), knee);
   mesh(footGeometry(), ankle);
   const steel = new THREE.Mesh(steelRunnerGeometry(), STEEL_RUNNER_MAT);
   steel.castShadow = true;
   ankle.add(steel);
-  return { hip, knee, shinMesh, ankle, blade };
+  return { hip, knee, thighMesh, shinMesh, ankle, blade };
 }
 
 function makeArm(torso: THREE.Object3D, jersey: string, material: THREE.Material, x: number, y: number, z: number, trim?: string, accent?: string): Arm {
@@ -55,13 +55,13 @@ function makeArm(torso: THREE.Object3D, jersey: string, material: THREE.Material
   shoulder.position.set(x, y - HIP_Y, z);
   torso.add(shoulder);
   const upperMesh = new THREE.Mesh(upperArmGeometry(jersey, trim), material);
-  upperMesh.castShadow = true;
+  upperMesh.castShadow = upperMesh.receiveShadow = true;
   shoulder.add(upperMesh);
   const elbow = new THREE.Object3D();
   elbow.position.set(0, -UPPER_ARM_LEN, 0);
   shoulder.add(elbow);
   const forearmMesh = new THREE.Mesh(forearmGeometry(jersey, accent), material);
-  forearmMesh.castShadow = true;
+  forearmMesh.castShadow = forearmMesh.receiveShadow = true;
   elbow.add(forearmMesh);
   const hand = new THREE.Object3D();
   hand.position.set(0, -FOREARM_LEN, 0);
@@ -69,7 +69,7 @@ function makeArm(torso: THREE.Object3D, jersey: string, material: THREE.Material
   return { shoulder, upperMesh, elbow, forearmMesh, hand };
 }
 
-export function makeRig(jersey: string, material: THREE.Material, kind: 'shooter' | 'skater', trim?: string, accent?: string): Rig {
+export function makeRig(jersey: string, material: THREE.Material, kind: 'shooter' | 'skater', trim?: string, accent?: string, num = 9): Rig {
   const shooter = kind === 'shooter';
   const tx = shooter ? 0.1 : 0.05, hx = shooter ? 0.4 : 0.2, sx = shooter ? 0.3 : 0.17, sy = shooter ? 4.25 : 4.3;
   const root = new THREE.Group();
@@ -77,14 +77,16 @@ export function makeRig(jersey: string, material: THREE.Material, kind: 'shooter
   const torso = new THREE.Group(); pelvis.add(torso);
   const part = (g: THREE.BufferGeometry, x: number, y: number, z: number) => {
     const m = new THREE.Mesh(g, material);
-    m.position.set(x, y - HIP_Y, z); m.castShadow = true; torso.add(m);
+    m.position.set(x, y - HIP_Y, z); m.castShadow = m.receiveShadow = true; torso.add(m);
     return m;
   };
   const torsoMesh = part(torsoGeometry(jersey, trim, accent), tx, 3.55, 0);
   torsoMesh.rotation.z = shooter ? -0.2 : -0.14;
+  const numberMesh = new THREE.Mesh(numberGeometry(num, jersey, trim, accent), NUMBER_MAT);
+  torsoMesh.add(numberMesh);
   const helmet = part(helmetGeometry(), hx, 4.85, 0);
-  // Separate glossy polycarbonate helmet shell + translucent reflective visor attached to the head.
-  const shell = new THREE.Mesh(helmetShellGeometry(), HELMET_SHELL_MAT);
+  // Glossy helmet shell and see-through visor on the head.
+  const shell = new THREE.Mesh(helmetShellGeometry(jersey), HELMET_SHELL_MAT);
   shell.castShadow = true;
   helmet.add(shell);
   const visor = new THREE.Mesh(visorGlassGeometry(), VISOR_GLASS_MAT);
@@ -92,7 +94,7 @@ export function makeRig(jersey: string, material: THREE.Material, kind: 'shooter
   const armL = makeArm(torso, jersey, material, sx, sy, -0.62, trim, accent);
   const armR = makeArm(torso, jersey, material, sx, sy, 0.62, trim, accent);
   return {
-    root, pelvis, torso, torsoMesh, helmet, armL, armR,
+    root, pelvis, torso, torsoMesh, numberMesh, helmet, shellMesh: shell, armL, armR,
     shoulderL: armL.shoulder.position.clone(), shoulderR: armR.shoulder.position.clone(),
     legL: makeLeg(pelvis, jersey, material, -1, trim, accent), legR: makeLeg(pelvis, jersey, material, 1, trim, accent),
   };

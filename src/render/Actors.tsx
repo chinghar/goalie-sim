@@ -7,7 +7,7 @@ import { session } from '../ui/session';
 import { useStore } from '../ui/store';
 import { toThree } from './coords';
 import { prefersReducedMotion, PUCK_VISUAL } from './feedbackConfig';
-import { forearmGeometry, shinGeometry, torsoGeometry, upperArmGeometry } from './figure';
+import { forearmGeometry, helmetShellGeometry, numberGeometry, shinGeometry, thighGeometry, torsoGeometry, upperArmGeometry } from './figure';
 import { gearShapes } from './gear';
 import { makeGoalieLinks } from './goalieLinks';
 import { gearColors, LOOK, lowColors } from './look';
@@ -643,6 +643,8 @@ export function Shooter() {
 const DEFENDER = new THREE.MeshStandardMaterial({ color: '#e9edf2', roughness: 0.8 });
 const UP = new THREE.Vector3(0, 1, 0);
 
+const NUMBERS = [17, 22, 4, 61, 88, 14, 27, 6, 71, 12, 43]; // by skater slot; the shooter wears 9
+
 function Skater({ slot }: { slot: number }) {
   const root = useRef<THREE.Group>(null);
   const jersey = useRef<THREE.Mesh>(null);
@@ -662,23 +664,17 @@ function Skater({ slot }: { slot: number }) {
   // The rig is built only on Medium and High; Low draws box players.
   const walk = useMemo(() => ({
     role: 0,
-    rig: shaped ? makeRig(oppBase, FIG_MAT, 'skater', oppTrim, oppAcc) : null,
+    rig: shaped ? makeRig(oppBase, FIG_MAT, 'skater', oppTrim, oppAcc, NUMBERS[slot % NUMBERS.length]) : null,
     ctrl: createSkateController(slot + 1),
   }), [shaped, slot, oppBase, oppTrim, oppAcc]);
-  const figs = useMemo(() => ({
-    attack: {
-      torso: torsoGeometry(oppBase, oppTrim, oppAcc),
-      upper: upperArmGeometry(oppBase, oppTrim),
-      fore: forearmGeometry(oppBase, oppAcc),
-      shin: shinGeometry(oppBase, oppTrim, oppAcc),
-    },
-    defend: {
-      torso: torsoGeometry(yourBase, yourTrim, yourAcc),
-      upper: upperArmGeometry(yourBase, yourTrim),
-      fore: forearmGeometry(yourBase, yourAcc),
-      shin: shinGeometry(yourBase, yourTrim, yourAcc),
-    },
-  }), [oppBase, oppTrim, oppAcc, yourBase, yourTrim, yourAcc]);
+  const figs = useMemo(() => {
+    if (!shaped) return null;
+    const kit = (base: string, trim?: string, acc?: string) => ({
+      torso: torsoGeometry(base, trim, acc), number: numberGeometry(NUMBERS[slot % NUMBERS.length]!, base, trim, acc), shell: helmetShellGeometry(base),
+      upper: upperArmGeometry(base, trim), fore: forearmGeometry(base, acc), thigh: thighGeometry(base), shin: shinGeometry(base, trim, acc),
+    });
+    return { attack: kit(oppBase, oppTrim, oppAcc), defend: kit(yourBase, yourTrim, yourAcc) };
+  }, [shaped, slot, oppBase, oppTrim, oppAcc, yourBase, yourTrim, yourAcc]);
   // Reset cached role whenever team jersey kits change so skaters immediately re-apply updated geometries.
   useEffect(() => {
     walk.role = 0;
@@ -704,12 +700,15 @@ function Skater({ slot }: { slot: number }) {
     g.rotation.y = Math.atan2(fs, fc);
     const rig = walk.rig;
     if (rig) {
-      if (walk.role !== role) { // swap geometry only when the role changes
+      if (figs && walk.role !== role) { // swap geometry only when the role changes
         walk.role = role;
         const set = role === 4 ? figs.defend : figs.attack;
         j.geometry = set.torso;
         rig.armL.upperMesh.geometry = rig.armR.upperMesh.geometry = set.upper;
         rig.armL.forearmMesh.geometry = rig.armR.forearmMesh.geometry = set.fore;
+        rig.numberMesh.geometry = set.number;
+        rig.shellMesh.geometry = set.shell;
+        rig.legL.thighMesh.geometry = rig.legR.thighMesh.geometry = set.thigh;
         rig.legL.shinMesh.geometry = rig.legR.shinMesh.geometry = set.shin;
       }
       // Unified skating animation controller shared across every skater and every game mode.
