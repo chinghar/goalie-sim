@@ -198,6 +198,7 @@
 .table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .table th { text-align: left; color: #8aa0b8; font-weight: 500; padding: 4px 6px; border-bottom: 1px solid #22344a; }
 .table td { padding: 4px 6px; border-bottom: 1px solid #16212e; color: #dbe6f2; }
+.simulated { display: block; color: #8aa0b8; font-size: 12px; }
 .clipLink { display: block; color: #8fcfff; }
 .zoneAxis { display: flex; justify-content: space-between; width: 300px; font-size: 11px; color: #8aa0b8; }
 .sparks { display: flex; flex-wrap: wrap; gap: 16px; }

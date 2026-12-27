@@ -10,7 +10,7 @@ import { DEFAULT_CONFIG } from '../../src/sim/config';
 import {
   gauntlet, objectiveMet, objectivesFor, realScore, runScore, toOutcome, turns, verifySegment, type Outcome,
 } from '../../src/realgames/segment';
-import { scorebugText } from '../../src/realgames/scorebug';
+import { scorebugText, turnClock } from '../../src/realgames/scorebug';
 import { clockLeft, collection, dateText, difficultyOf, filterSegments, latestTitle, periodLabel } from '../../src/realgames/browse';
 
 const shot = (o: Partial<RealShot> = {}) => ({
@@ -294,6 +294,8 @@ describe('scorebug', () => {
     const sim = turns(GS, SEG, 'live', mine).list[3]!;
     expect(sim.accuracy).toBe('Simulated');
     // Real them before turn 2 is 2; the player saved it, so turn 3 stays at 2 (not the copied shot's score).
+    // The period comes from the turn's own time, not from the shot it copies.
+    expect(turnClock(GS, { ...sim, t: 3700, shot: { ...sim.shot, period: 1 } })).toBe('OT 03:20');
     expect(scorebugText(GS, SEG, 'live', 3, mine)).toBe(`BBB 2 – 1 AAA · 1st ${clockLeft(sim.t, 1, 300)} · 6v5 · Simulated · Shot 4/6`);
   });
   it('gauntlet shows running save percentage, not other segments', () => {

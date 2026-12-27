@@ -76,3 +76,23 @@ test('real games: a whole game starts on beating the real goalie', async ({ page
   await expect(page.getByRole('button', { name: 'Beat the real result' })).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByText('Allow fewer goals than the real goalie did.')).toBeVisible();
 });
+
+test('real games: the Live results table fits a phone', async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 390, height: 664 });
+  await page.goto('/');
+  await openMode(page, 'Real games');
+  await page.getByRole('button', { name: 'Collections' }).click();
+  await page.getByTestId('realgame-row').first().click();
+  await page.getByRole('button', { name: 'Live', exact: true }).click();
+  await page.getByRole('button', { name: 'Start', exact: true }).click();
+  const result = page.getByTestId('realgame-result');
+  for (let i = 0; i < 20 && !(await result.isVisible()); i++) {
+    await expect(page.getByTestId('outcome')).toBeVisible({ timeout: 20_000 });
+    await page.getByRole('button', { name: /Next shot|See result/ }).click();
+    await expect(page.getByTestId('outcome')).toBeHidden();
+    await expect(page.getByTestId('scorebug').or(result)).toBeVisible();
+  }
+  await expect(result).toBeVisible();
+  expect(await result.evaluate((e) => e.scrollWidth - e.clientWidth)).toBe(0);
+});

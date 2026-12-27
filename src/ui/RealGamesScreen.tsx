@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { clockLeft, collection, dateText, difficultyOf, filterSegments, latestTitle, periodLabel, type CollectionId, type Filters } from '../realgames/browse';
 import { realXg } from '../realgames/scenario';
+import { turnClock } from '../realgames/scorebug';
 import { gauntlet, objectiveMet, objectivesFor, realScore, runScore, turns, type Mode, type Objective } from '../realgames/segment';
 import type { GameFile, IndexGame, Segment } from '../realgames/types';
 import { toMenu } from './actions';
@@ -140,14 +141,15 @@ export function RealGamesScreen() {
           {' '}({finished.mine.filter((o) => o === 'goal').length} allowed vs {realGoals} real)
         </p>
         <table className={css.table}>
-          <thead><tr><th>#</th><th>Time</th><th>Shooter</th><th>Type</th><th>xG</th><th>You</th><th>Real</th>{mode === 'live' && <th>Accuracy</th>}</tr></thead>
+          <thead><tr><th>#</th><th>Time</th><th>Shooter</th><th>Type</th><th>xG</th><th>You</th><th>Real</th></tr></thead>
           <tbody>
             {list.map((t, i) => (
               <tr key={t.k}>
                 <td>{i + 1}</td>
-                <td>{periodLabel(t.shot.period, game.playoff)} {clockLeft(t.t, t.shot.period, game.otLength)}</td>
+                <td>{turnClock(game, t)}</td>
                 <td>
                   {game.players[t.shot.shooter]?.name ?? 'Unknown'}
+                  {t.accuracy === 'Simulated' && <span className={css.simulated}>Simulated</span>}
                   {t.accuracy === 'Reconstructed' && t.shot.result === 'goal' && t.shot.clip
                     && <a className={css.clipLink} href={t.shot.clip} target="_blank" rel="noopener noreferrer">Watch the real goal on NHL.com</a>}
                 </td>
@@ -155,7 +157,6 @@ export function RealGamesScreen() {
                 <td>{(realXg(t.shot) * 100).toFixed(0)}%</td>
                 <td>{WORD[finished.mine[i]!]}</td>
                 <td>{t.accuracy === 'Reconstructed' ? WORD[t.shot.result] : '–'}</td>
-                {mode === 'live' && <td>{t.accuracy}</td>}
               </tr>
             ))}
           </tbody>
