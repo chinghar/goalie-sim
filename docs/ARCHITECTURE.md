@@ -236,6 +236,8 @@ Tuning is in `LOOK.net`. Pucks hitting the outside of the net do not move it.
 
 `src/ot/sim.ts` is its own full-rink simulation. The home goalie is the same `GoalieState` as in the other modes: `session.playerInput` reads the player for both, and `predictShot` in `src/sim/goalie.ts` tells the glove button where a shot will pass. In the broadcast view `stepOvertime` gets no input and `computeAiHomeGoalieInput` plays the goalie. `stats.homeSaves` counts the home goalie's stops; `stats.saves` counts both goalies. `nextShot` and `replay` do nothing in overtime, except that `nextShot` starts a rematch after a winner.
 
+The balance values are in `config.overtime`, and `tests/sim/overtime.test.ts` plays 400 games each with a good and a still goalie to hold them in place. When you measure balance, spread the seeds (the test multiplies by 2654435761): neighboring seeds give nearly the same first random number, so seeds 1, 2, 3 all give the same team the opening faceoff.
+
 ## Getting ready
 
 Entering play from any other screen holds the game for `LOOK.start` seconds. A store subscription at the end of `src/ui/session.ts` sets `session.startIn` whenever the screen becomes `play` (not for the tutorial), and `session.advance` passes no time to the simulation or to overtime until it reaches 0. No tick runs, so recorded inputs still start at tick 0 and results are unchanged. The frame loop starts only when the scene is ready, so a slow load does not use up the count.

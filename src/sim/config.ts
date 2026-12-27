@@ -321,6 +321,15 @@ export const DEFAULT_CONFIG = {
     shotAnimSeconds: 0.42,    // duration of visible shot/pass follow-through
     otShotPrepSeconds: 0.12,  // brief readable blade load before OT shot release
   },
+  /** 3-on-3 overtime balance. */
+  overtime: {
+    farGoalieReachFt: 1.1,    // how far to each side the far goalie stops a puck standing up
+    farGoalieReactSeconds: 0.25, // after a shot leaves the stick the far goalie holds still this long (longer for slower levels)
+    aimErrPerFt: 0.03,        // extra aim spread (ft) for each foot from the net: long shots are harder to place
+    drawTieUpSeconds: 1.5,    // after a faceoff the centers and the losing team can't take the puck this long, so the draw is won cleanly
+    ownNetClearFt: 7,         // no pass back along a line that crosses the goal line this close to the middle of the passer's own net
+    settleSeconds: 4,         // after the opening faceoff the winners regroup this long before they attack
+  },
   /** Scripted plays (Milestone 3): passes, defenders, rebounds, shooter skill. */
   play: {
     passSpeed: 57, // ft/s a pass slides

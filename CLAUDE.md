@@ -4,7 +4,7 @@ First-person hockey goalie simulator in the browser. See `docs/FEATURES.md` (all
 
 ## Current milestone
 
-Milestone 6 part 29: Overtime you play (approved 2026-12-27): 3-on-3 overtime opens with the player in goal with working hands, its computer goalie moves the right way, its screens fit phones, and control hints match the hand-control setting. No change to results in `src/sim`, saved data or default settings, no new packages. Milestones 1-5 and Milestone 6 parts 1-28 are built. Do not start any later part of Milestone 6 without the owner's approval.
+Milestone 6 part 30: Fairer overtime (approved 2026-12-27): in 3-on-3 overtime a good goalie wins about half the time, and goals straight off the opening faceoff are rare. Overtime only: no change to other modes, saved data or default settings, no new packages. Milestones 1-5 and Milestone 6 parts 1-29 are built. Do not start any later part of Milestone 6 without the owner's approval.
 
 ## Critical rules
 

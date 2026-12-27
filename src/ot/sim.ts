@@ -118,6 +118,7 @@ export interface OvertimeSim {
   passIsDrop: boolean;
   shotTeam: OtTeam | null;
   shotPendingUntil: number;
+  shotTick: number;
   faceoffX: number;
   faceoffY: number;
   faceoffDropTick: number;
@@ -254,6 +255,7 @@ export function createOvertimeSim(seed: number, difficulty: Difficulty = 'colleg
     passIsDrop: false,
     shotTeam: null,
     shotPendingUntil: -1,
+    shotTick: -1,
     faceoffX: 0,
     faceoffY: 0,
     faceoffDropTick: Math.round(0.65 * TICK_HZ),
@@ -312,8 +314,9 @@ function stepAwayGoalie(sim: OvertimeSim): void {
   const g = sim.awayGoalie, pk = sim.puck, t = sim.tick;
   const dNet = dist(pk.x, pk.y, -GX, 0);
   const depth = pk.x < 0 ? clamp(1.8 + Math.min(35, dNet) * 0.08, 1.8, 4.5) : 1.6;
-  const tx = -GX + depth;
-  const ty = clamp(pk.y * (depth / Math.max(4, pk.x + GX)), -2.6, 2.6);
+  const reading = sim.puckState === 'shotFlight' && t < sim.shotTick + (sim.cfg.overtime.farGoalieReactSeconds / sim.cfg.difficulty[sim.difficulty].speedScale) * TICK_HZ;
+  const tx = reading ? g.x : -GX + depth;
+  const ty = reading ? g.y : clamp(pk.y * (depth / Math.max(4, pk.x + GX)), -2.6, 2.6);
   const maxSpd = 12.5;
   const dvx = clamp((tx - g.x) * 6.0, -maxSpd, maxSpd);
   const dvy = clamp((ty - g.y) * 6.0, -maxSpd, maxSpd);
@@ -324,17 +327,18 @@ function stepAwayGoalie(sim: OvertimeSim): void {
   g.yaw = clamp(Math.atan2(pk.y - g.y, Math.max(1.5, pk.x - g.x)), -0.95, 0.95);
 
   const incoming = sim.puckState === 'shotFlight' && pk.vx < -12 && pk.x < -15;
-  const wantDown = incoming && dNet < 24 && pk.z < 1.8 ? 1 : 0;
+  const wantDown = incoming && !reading && dNet < 24 && pk.z < 1.8 ? 1 : 0;
   g.down += (wantDown - g.down) * 10 * DT;
 
-  // Save check on shots entering the Away crease
-  if (sim.puckState === 'shotFlight' && pk.vx < -5 && pk.x < -GX + 6.5 && pk.x > -GX - 0.5) {
+  // Stop anything heading in: a shot, or a loose puck or missed pass sliding toward the net
+  const shot = sim.puckState === 'shotFlight';
+  if ((shot || sim.puckState === 'loose' || sim.puckState === 'passFlight') && pk.vx < -5 && pk.x < -GX + 6.5 && pk.x > -GX - 0.5) {
     const dy = Math.abs(pk.y - g.y);
-    const reachY = 1.65 + g.down * 0.85;
+    const reachY = sim.cfg.overtime.farGoalieReachFt + g.down * 0.85;
     const reachZ = g.down > 0.5 ? 2.55 : 3.55;
     const dCenter = dist(pk.x, pk.y, g.x, g.y);
     if (dCenter < 2.2 && dy < reachY && pk.z < reachZ) {
-      sim.stats.saves++;
+      if (shot) sim.stats.saves++;
       sim.events.push({ tick: t, kind: 'puck', strength: 0.7, x: pk.x, y: pk.y });
       // Cover vs realistic rebound into corner/slot
       const speed = Math.sqrt(pk.vx * pk.vx + pk.vy * pk.vy);
@@ -342,7 +346,7 @@ function stepAwayGoalie(sim: OvertimeSim): void {
         triggerCover(sim, -GX + 16, pk.y >= 0 ? 22 : -22, 'Away goalie cover');
         return;
       }
-      sim.stats.rebounds++;
+      if (shot) sim.stats.rebounds++;
       const side = pk.y >= g.y ? 1 : -1;
       const rebSpd = clamp(speed * 0.34, 16, 36);
       launchPuck(pk, rebSpd * 0.72, side * rebSpd * 0.78, pk.z > 1.2 ? 3.5 : 1.0);
@@ -433,6 +437,9 @@ function registerGoal(sim: OvertimeSim, scoringTeam: OtTeam): void {
   sim.events.push({ tick: sim.tick, kind: 'net', strength: 0.9, x: sim.puck.x, y: sim.puck.y });
   sim.events.push({ tick: sim.tick, kind: 'goal', strength: 1.0, x: sim.puck.x, y: sim.puck.y });
 }
+
+/** The first seconds after the opening faceoff: the winners regroup and the other team drops back. */
+const settling = (sim: OvertimeSim): boolean => sim.stats.elapsedS < sim.cfg.overtime.settleSeconds;
 
 /** Assign dynamic 3-on-3 triangle offensive roles and staggered defensive roles. */
 function assignRolesAndTargets(sim: OvertimeSim): void {
@@ -539,6 +546,9 @@ function assignRolesAndTargets(sim: OvertimeSim): void {
   if (sim.puckState === 'passFlight') {
     carrier.targetX = clamp(pk.x + pk.vx * 0.25, -MAX_X + 2, MAX_X - 2);
     carrier.targetY = clamp(pk.y + pk.vy * 0.25, -MAX_Y + 2, MAX_Y - 2);
+  } else if (carrier.decision === 'regroup' && settling(sim)) {
+    carrier.targetX = -dir * 32;
+    carrier.targetY = cIdx % 3 === 1 ? 12 : -12;
   } else if (carrier.decision === 'regroup') {
     carrier.targetX = clamp(carrier.x - dir * 24, -65, 65);
     carrier.targetY = clamp(-cSide * 18, -28, 28);
@@ -587,7 +597,7 @@ function assignRolesAndTargets(sim: OvertimeSim): void {
 
   // Pressure defender actively closes the gap on the carrier and angles them toward the boards.
   sk[pressIdx]!.role = 'pressure';
-  sk[pressIdx]!.targetX = clamp(carrier.x + dir * 2.1, -GX + 6, GX - 6);
+  sk[pressIdx]!.targetX = clamp(carrier.x + dir * (settling(sim) ? 26 : 2.1), -GX + 6, GX - 6);
   sk[pressIdx]!.targetY = clamp(carrier.y * 0.92, -32, 32);
 
   // Lane-cover defender protects the cross-ice passing lane to support1.
@@ -609,6 +619,12 @@ function evaluateCarrierAction(sim: OvertimeSim): void {
   if (sim.tick < c.decisionUntil) return;
 
   const dir = attDir(c.team);
+  // The opening faceoff winners take the puck back and set up, as real 3-on-3 teams do, rather than race straight in.
+  if (settling(sim) && c.x * dir < 20) {
+    c.decision = 'regroup';
+    c.decisionUntil = sim.tick + Math.round(0.2 * TICK_HZ);
+    return;
+  }
   const goalX = targetGoalX(c.team);
   const defBase = c.team === 'home' ? 3 : 0;
   const attBase = c.team === 'home' ? 0 : 3;
@@ -646,6 +662,9 @@ function evaluateCarrierAction(sim: OvertimeSim): void {
       open = Math.min(open, dist(t.x, t.y, def.x, def.y));
     }
     if (lane < 2.3) continue;
+    // Never back along a line into their own net: a missed pass would score on their own goalie.
+    const back = (c.x - t.x) * dir;
+    if (back > 1 && Math.abs(c.y + ((t.y - c.y) * (c.x + dir * GX) * dir) / back) < sim.cfg.overtime.ownNetClearFt) continue;
     const isDrop = (t.x - c.x) * dir < -4 && dp < 26 && (c.x * dir) > 15;
     const crossIce = c.y * t.y < -12;
     const mateGoalD = dist(t.x, t.y, goalX, 0);
@@ -745,7 +764,7 @@ function fireShot(sim: OvertimeSim, fromIdx: number, goalX: number, nearestDef: 
   const diff = sim.cfg.difficulty[sim.difficulty];
   const baseMph = sim.cfg.play.reboundShotMph;
   const mph = clamp((baseMph - 8 + nextDet01(sim.rngBox) * 22) * diff.speedScale, 30, 92);
-  const pressErr = (nearestDef < 6 ? 1.15 : 0.42) + diff.aimNoise * 1.1;
+  const pressErr = (nearestDef < 6 ? 1.15 : 0.42) + diff.aimNoise * 1.1 + dist(pk.x, pk.y, goalX, 0) * sim.cfg.overtime.aimErrPerFt;
   const aimSide = nextDet01(sim.rngBox) < 0.5 ? 1 : -1;
   const ty = aimSide * (NET.halfWidth - 0.38) + (nextDet01(sim.rngBox) - 0.5) * pressErr * 1.4;
   const tz = clamp(0.45 + nextDet01(sim.rngBox) * (NET.height - 0.8), 0.2, NET.height + 0.4);
@@ -760,6 +779,7 @@ function fireShot(sim: OvertimeSim, fromIdx: number, goalX: number, nearestDef: 
   sim.carrier = -1;
   sim.puckState = 'shotFlight';
   sim.shotTeam = c.team;
+  sim.shotTick = sim.tick;
   sim.shotPendingUntil = sim.tick + Math.round(1.6 * TICK_HZ);
   sim.lastTouchTeam = c.team;
   sim.lastTouchIdx = fromIdx;
@@ -802,6 +822,8 @@ export function stepOvertime(sim: OvertimeSim, homeGoalieInput: InputState | nul
       sim.puckState = 'loose';
       const winHome = nextDet01(sim.rngBox) < 0.5;
       const dx = winHome ? 18 : -18;
+      const tiedUntil = t + Math.round(sim.cfg.overtime.drawTieUpSeconds * TICK_HZ);
+      for (let i = 0; i < 6; i++) if (i % 3 === 0 || (i < 3) !== winHome) sim.skaters[i]!.cooldown = tiedUntil;
       const dy = (nextDet01(sim.rngBox) - 0.5) * 14;
       launchPuck(pk, dx, dy, 0);
       sim.tacticalPhase = 'Live play';
@@ -976,7 +998,7 @@ export function stepOvertime(sim: OvertimeSim, homeGoalieInput: InputState | nul
     const x1 = pk.x, y1 = pk.y, z1 = pk.z;
 
     // Home goalie (+89) swept 8-box save / catch / rebound collision
-    if (pk.x > GX - 12 && (sim.puckState === 'shotFlight' || sim.puckState === 'loose')) {
+    if (pk.x > GX - 12 && (sim.puckState === 'shotFlight' || sim.puckState === 'loose' || sim.puckState === 'passFlight')) {
       const g = sim.homeGoalie;
       let bestT = 2, bestIdx = -1;
       for (let i = 0; i < PART_COUNT; i++) {
