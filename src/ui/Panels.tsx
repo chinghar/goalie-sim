@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef } from 'react';
+import { lazy, Suspense, useLayoutEffect, useRef } from 'react';
 import { DEFAULT_CONFIG, SHOT_TYPES, type ShotType } from '../sim/config';
 import { PLAY_PRESET_IDS, PLAY_PRESETS } from '../sim/plays';
 import { closePanels, currentScenario, nextShot, toMenu } from './actions';
@@ -35,8 +35,9 @@ export function Panels() {
   const panel = useStore((s) => s.panel);
   const ref = useRef<HTMLDivElement>(null);
   // Each panel takes the focus, so Tab starts inside it. On the menu Escape goes back; in play it resumes (input.ts).
-  useEffect(() => { ref.current?.focus({ preventScroll: true }); }, [panel]);
-  useEffect(() => {
+  // Layout effects, so both are ready before the panel shows: a plain effect runs later and loses a quick Escape.
+  useLayoutEffect(() => { ref.current?.focus({ preventScroll: true }); }, [panel]);
+  useLayoutEffect(() => {
     const esc = (e: KeyboardEvent) => {
       const st = useStore.getState();
       if (e.key === 'Escape' && st.screen !== 'play' && !st.rebinding) ref.current?.querySelector<HTMLElement>('[data-back]')?.click();
