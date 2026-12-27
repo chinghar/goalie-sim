@@ -87,6 +87,7 @@ function onResult(result: ShotResult, analysis: Analysis | null): void {
 
 /** Start the next shot of the current mode. `restart` begins a new run (from the menu); a finished routine also restarts. */
 export function nextShot(restart = false): void {
+  if (session.startIn > 0 && !session.paused && !restart) return; // the shot being counted in comes first
   unlockAudio();
   const st = useStore.getState();
   if (st.embed) {

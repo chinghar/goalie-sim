@@ -170,6 +170,8 @@ export const LOOK = {
       tall: { front: -13, side: -5, up: 13, lookFront: 12, lookSide: 0, lookUp: -9, fov: 66 },
     },
   },
+  /** Entering play from a menu: the camera settles, then the count runs. Presses in the first `guardS` do not skip it (a double click). */
+  start: { settleS: 1, countS: 3, guardS: 0.5 },
   /** Goal netting (netCloth.ts): how it catches the puck, swings and settles. */
   net: {
     pocketFt: 0.9, giveFt: 1.1, softFtS: 45, // deepest pocket, reached this far from the frame; a shot this fast fills 63% of it

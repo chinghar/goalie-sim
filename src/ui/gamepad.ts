@@ -19,6 +19,7 @@ export const PAD = { A: 0, B: 1, X: 2, Y: 3, LB: 4, RB: 5, LT: 6, RT: 7, BACK: 8
 export const padCapture: { fn: ((button: number) => void) | null } = { fn: null };
 
 let prev: boolean[] = [];
+let skipBtn = -1; // the button that skipped the count does nothing else until it is let go
 let stickX = 0, stickY = 0; // the left stick's last menu direction: one push moves one step
 
 function poll(): void {
@@ -27,6 +28,7 @@ function poll(): void {
   for (const p of pads) if (p && p.connected) { pad = p; break; }
   if (!pad) { session.padKeys = 0; prev = []; return; }
   const b = pad.buttons.map((x) => x.pressed || x.value > 0.5);
+  if (skipBtn >= 0) { if (b[skipBtn]) b[skipBtn] = false; else skipBtn = -1; }
   const ax = pad.axes;
   const lx = ax[0] ?? 0, ly = ax[1] ?? 0, rx = ax[2] ?? 0, ry = ax[3] ?? 0;
   const st = useStore.getState();
@@ -44,7 +46,9 @@ function poll(): void {
     return;
   }
   if (st.screen === 'play') {
+    const press = session.startIn > 0 ? b.findIndex((_, i) => i !== PAD.START && pressed(i)) : -1;
     if (pressed(PAD.START)) togglePause();
+    else if (press >= 0 && session.skipStart()) { skipBtn = press; b[press] = false; }
     else if (!st.panel) {
       if (anyPressed('next')) nextShot();
       else if (anyPressed('replay')) replay();

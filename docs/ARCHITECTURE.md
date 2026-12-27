@@ -227,6 +227,16 @@ Zero-dependency browser WebXR using Three.js's built-in `gl.xr`. On mount, `App.
 
 Tuning is in `LOOK.net`. Pucks hitting the outside of the net do not move it.
 
+## Boards
+
+`boardBounce` in `src/sim/puck.ts` keeps `boardRestitution` of the speed into the boards and `boardVerticalKeep` of the vertical speed. The speed along the boards is lost by friction that grows with the impact (`boardSlideKeep`: `boardGrip`, at most `1 - boardFriction`), so the many light touches of a rim do not stop the puck. `src/sim/puckPredict.ts`, which the players read, uses the same bounce.
+
+## Getting ready
+
+Entering play from any other screen holds the game for `LOOK.start` seconds. A store subscription at the end of `src/ui/session.ts` sets `session.startIn` whenever the screen becomes `play` (not for the tutorial), and `session.advance` passes no time to the simulation or to overtime until it reaches 0. No tick runs, so recorded inputs still start at tick 0 and results are unchanged. The frame loop starts only when the scene is ready, so a slow load does not use up the count.
+
+`starting` in the store is 0 while the camera settles and a still copy of the old screen fades out (`App.tsx`), then 3, 2, 1 (`StartCount.tsx`), then null. `session.skipStart` ends it; `input.ts` and `gamepad.ts` ignore the key or button that skipped until it is let go.
+
 ## Performance
 
 `scripts/perf.mjs` measures the production build on the real GPU: load times, frame time with the frame cap off, script time (`--capped`), draw calls, triangles and memory (`--shots 20`). Compare two builds by alternating between them; runs then agree within about 0.1 ms.

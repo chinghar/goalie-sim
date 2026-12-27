@@ -14,6 +14,7 @@ const TouchControls = lazy(() => import('./TouchControls').then((m) => ({ defaul
 
 const Captions = lazy(() => import('./CaptionLine').then((m) => ({ default: m.Captions })));
 const Vignette = lazy(() => import('./Vignette').then((m) => ({ default: m.Vignette })));
+const StartCount = lazy(() => import('./StartCount').then((m) => ({ default: m.StartCount })));
 const Hud = lazy(() => import('./Hud').then((m) => ({ default: m.Hud })));
 const CreaseRadar = lazy(() => import('./CreaseRadar').then((m) => ({ default: m.CreaseRadar })));
 const MaskView = lazy(() => import('./MaskView').then((m) => ({ default: m.MaskView })));
@@ -40,6 +41,7 @@ export function App() {
   const panel = useStore((s) => s.panel);
   const embed = useStore((s) => s.embed);
   const sceneReady = useStore((s) => s.sceneReady);
+  const settling = useStore((s) => s.starting === 0);
   // Draw the menu as soon as its code arrives: left to itself, React holds back a replaced placeholder for 300 ms.
   const [, menuLoaded] = useState(false);
   useEffect(() => { void import('./Menu').then(() => menuLoaded(true), () => {}); }, []);
@@ -58,6 +60,18 @@ export function App() {
   }, []);
   // The boot screen (index.html) goes when the menu shows, or at once if this visit starts somewhere else.
   useEffect(() => { if (IS_EMBED || screen !== 'menu' || panel) document.getElementById('boot')?.remove(); }, [screen, panel]);
+  // Going into play, a still copy of the old screen fades out. The screen itself must go at once: the shootout and
+  // real games screens settle an unfinished shot as a goal whenever they draw.
+  const leaving = useRef<HTMLDivElement>(null);
+  useEffect(() => useStore.subscribe((s, was) => {
+    const box = leaving.current;
+    if (!box) return;
+    if (s.screen === 'play' && was.screen !== 'play' && s.tutorialStep === null) {
+      const old = [...wrap.current!.children].filter((c) => c !== box && !c.querySelector('canvas'));
+      box.replaceChildren(...old.map((c) => c.cloneNode(true)));
+      old.forEach((c, i) => { box.children[i]!.scrollTop = c.scrollTop; });
+    } else if (s.starting !== was.starting && s.starting !== 0) box.replaceChildren();
+  }), []);
   const colorMode = useStore((s) => s.settings.a11y.colorMode);
   useEffect(() => {
     const st = document.documentElement.style;
@@ -95,7 +109,7 @@ export function App() {
       <div className={screen === 'play' ? css.canvasPlay : css.canvas}>
         <Scene />
       </div>
-      {(screen === 'menu' || !sceneReady) && !IS_EMBED && <div className={sceneReady ? css.coverGone : css.cover} />}
+      {(screen === 'menu' || settling || !sceneReady) && !IS_EMBED && <div className={sceneReady ? css.coverGone : css.cover} />}
       {screen === 'menu' && !panel && !IS_EMBED && <Suspense fallback={null}><Menu /></Suspense>}
       {screen === 'play' && (
         <>
@@ -119,10 +133,12 @@ export function App() {
           <Suspense fallback={null}><DrillSummary /></Suspense>
           {!embed?.error && <Suspense fallback={null}><TouchControls /></Suspense>}
           <Suspense fallback={null}><Tutorial /></Suspense>
+          <Suspense fallback={null}><StartCount /></Suspense>
           {DEBUG_SKATER && <Suspense fallback={null}><SkaterDebugHud /></Suspense>}
           {DEBUG_AI && <Suspense fallback={null}><AiDebugHud /></Suspense>}
         </>
       )}
+      <div ref={leaving} className={settling ? css.leaving : undefined} inert aria-hidden="true" />
       {screen === 'calibrate' && <Suspense fallback={null}><Calibration /></Suspense>}
       {screen === 'stats' && <Suspense fallback={null}><Stats /></Suspense>}
       {screen === 'editor' && <Suspense fallback={null}><Editor /></Suspense>}

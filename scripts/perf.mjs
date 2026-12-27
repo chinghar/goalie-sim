@@ -77,6 +77,8 @@ async function scenes(quality, size) {
   await page.waitForTimeout(1200);
   out.menu = await measure(page, 2000);
   await page.getByRole('button', { name: 'Face a shot' }).click();
+  await page.waitForTimeout(1200);
+  await page.keyboard.press('Space'); // skip the count
   out.live = await measure(page, 1700);
   await page.getByTestId('outcome').waitFor({ timeout: 30_000 });
   out.goal = await measure(page, 2000);
@@ -88,6 +90,8 @@ async function scenes(quality, size) {
   await ot.page.getByRole('navigation', { name: 'Game modes' }).getByRole('button', { name: /^Play/ }).click();
   await ot.page.getByRole('button', { name: /3-on-3 Overtime/ }).click();
   await ot.page.locator('dialog [data-primary]').click();
+  await ot.page.waitForTimeout(1200);
+  await ot.page.keyboard.press('Space');
   await ot.page.waitForTimeout(1500);
   out.overtime = await measure(ot.page, 2500);
   await ot.page.close();

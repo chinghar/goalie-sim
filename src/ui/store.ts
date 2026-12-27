@@ -92,6 +92,8 @@ interface UIState {
   menuSetup: boolean;
   /** The 3D scene has drawn its first full frames. Not persisted. */
   sceneReady: boolean;
+  /** Getting ready after a menu: 0 while the view settles, then 3, 2, 1. Null once play runs. Not persisted. */
+  starting: number | null;
   /** The Controls panel is waiting for a key or button: play input is ignored. Not persisted. */
   rebinding: boolean;
   result: ShotResult | null;
@@ -198,6 +200,7 @@ export const useStore = create<UIState>()(
       panel: null,
       menuSetup: false,
       sceneReady: false,
+      starting: null,
       rebinding: false,
       result: null,
       analysis: null,

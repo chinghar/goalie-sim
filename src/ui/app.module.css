@@ -6,6 +6,20 @@
 /* Hides the scene until it has loaded whole, then fades: same backdrop as the boot screen in index.html. */
 .cover, .coverGone { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse at 68% 60%, #17324a 0%, #0a1420 48%, #060a10 100%); }
 .coverGone { opacity: 0; transition: opacity 380ms ease-out; }
+/* The screen play was entered from, over the arena. */
+.leaving { position: absolute; inset: 0; pointer-events: none; animation: leave 420ms ease-out forwards; }
+.leaving * { animation: none !important; transition: none !important; }
+@keyframes leave { to { opacity: 0; visibility: hidden; } }
+
+/* Getting ready: over the crowd, above the shooter and the puck. */
+.start { position: absolute; left: 50%; top: 9%; transform: translateX(-50%); min-width: 176px; padding: 10px 22px 11px; text-align: center; border-radius: 6px;
+  background: rgba(7, 11, 18, 0.86); border: 1px solid var(--border-strong); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 12px 32px rgba(0, 0, 0, 0.4);
+  backdrop-filter: blur(8px); pointer-events: none; animation: arrive 200ms ease-out; }
+@keyframes arrive { from { opacity: 0; } }
+.startTitle { font-family: var(--font-display); font-size: 21px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: var(--text); }
+.startNum { height: 58px; font-family: var(--font-display); font-size: 62px; line-height: 58px; font-weight: 700; color: var(--accent-bright); font-variant-numeric: tabular-nums; }
+.startHint { margin-top: 3px; font-size: 12px; color: var(--text-muted); white-space: nowrap; }
+.srOnly { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .sub { margin: 0 0 16px; color: var(--text-muted); font-size: 14px; line-height: 1.4; }
 .primary { width: 100%; padding: 11px 16px; border: 1px solid rgba(125, 211, 252, 0.3); border-radius: 5px;
   background: linear-gradient(180deg, #2b8ee8 0%, #1c6ec4 100%); color: #fff;
@@ -279,6 +293,7 @@ label.small:focus-within { outline: 2px solid #3a9bf0; }
   .outcome { font-size: 26px; }
   .captions { bottom: 210px; max-width: calc(100vw - 32px); white-space: normal; text-align: center; }
   .tutorial { left: 8px; right: 8px; bottom: auto; top: 50px; width: auto; }
+  .start { top: 136px; } /* under the hint and the radar */
 }
 
 @media (prefers-reduced-motion: reduce) {

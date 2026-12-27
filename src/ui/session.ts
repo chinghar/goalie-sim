@@ -56,6 +56,8 @@ class Session {
   /** True while held at release: the sim does not advance. */
   held = false;
   onFreeze: (() => void) | null = null;
+  /** Seconds left before play begins, after entering from a menu: until then the sim does not advance. */
+  startIn = 0;
   /** Replaces player input for a live tick (pick-the-save autopilot and chosen save). Writes into `out`. */
   script: ((sim: Sim, out: InputState) => void) | null = null;
   /** Puck tracking: ticks the aim stayed on the puck, out of ticks counted. */
@@ -188,6 +190,11 @@ class Session {
 
   /** Advance by real seconds; fills `view` with the interpolated snapshot. */
   advance(realDt: number, liveScale: number): void {
+    if (this.startIn > 0) {
+      if (this.paused) this.recount();
+      else this.setStart(this.startIn - Math.min(realDt, 0.1));
+      realDt = 0; // everything is drawn, nothing moves
+    }
     if (this.otActive && this.otTick) {
       this.otTick(realDt);
       return;
@@ -301,6 +308,25 @@ class Session {
     if (n > 0 && dot / n > TRACK_COS) this.track.on++;
   }
 
+  /** Hold play for this many seconds; 0 lets it run. The store is told only when the number shown changes. */
+  setStart(seconds: number): void {
+    this.startIn = Math.max(0, seconds);
+    const n = this.startIn === 0 ? null : this.startIn > LOOK.start.countS ? 0 : Math.ceil(this.startIn);
+    if (useStore.getState().starting !== n) useStore.getState().set({ starting: n });
+  }
+
+  /** The count was interrupted (paused, or another browser tab): begin it again. */
+  recount(): void {
+    if (this.startIn > 0) this.setStart(LOOK.start.countS);
+  }
+
+  /** A press skips the rest of the count. False if there is no count to skip. */
+  skipStart(): boolean {
+    if (this.startIn === 0 || this.paused || !useStore.getState().sceneReady) return false;
+    if (this.startIn < LOOK.start.settleS + LOOK.start.countS - LOOK.start.guardS) this.setStart(0);
+    return true;
+  }
+
   /** Let a held shot continue. */
   release(): void {
     this.held = false;
@@ -331,3 +357,10 @@ class Session {
 }
 
 export const session = new Session();
+
+// Every way into play from another screen gets the count, whatever the mode. The tutorial waits for the player by itself.
+useStore.subscribe((s, was) => {
+  if (s.screen === was.screen) return;
+  if (s.screen !== 'play' || s.tutorialStep !== null) { session.setStart(0); return; }
+  session.setStart(LOOK.start.settleS + LOOK.start.countS);
+});
