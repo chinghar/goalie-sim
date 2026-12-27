@@ -2,7 +2,7 @@
 // Simulates ice friction, gravity, and rounded-corner NHL board rebounds over a short horizon
 // so skaters anticipate where missed shots, rims, and rebounds will emerge instead of chasing from behind.
 import { PUCK, RINK, type SimConfig } from './config';
-import { PUCK_REST_Z, type Puck } from './puck';
+import { boardSlideKeep, PUCK_REST_Z, type Puck } from './puck';
 
 export const PREDICT_STEPS = 28;
 const STEP_DT = 0.05; // 28 * 0.05 = 1.40 s lookahead
@@ -161,8 +161,10 @@ export function updatePuckPrediction(
         if (vn < 0) {
           const tx = vx - vn * nx, ty = vy - vn * ny;
           const tanSp = Math.sqrt(tx * tx + ty * ty);
-          vx = tx * phys.boardFriction - vn * phys.boardRestitution * nx;
-          vy = ty * phys.boardFriction - vn * phys.boardRestitution * ny;
+          const keep = boardSlideKeep(-vn, tanSp, phys);
+          vx = tx * keep - vn * phys.boardRestitution * nx;
+          vy = ty * keep - vn * phys.boardRestitution * ny;
+          vz *= phys.boardVerticalKeep;
           if (!pred.boardHit) {
             pred.boardHit = true;
             pred.boardHitX = x;

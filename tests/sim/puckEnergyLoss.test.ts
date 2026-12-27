@@ -1,3 +1,4 @@
+import { createPuckPrediction, updatePuckPrediction } from '../../src/sim/puckPredict';
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_CONFIG, RINK } from '../../src/sim/config';
 import {
@@ -98,5 +99,49 @@ describe('Puck collision energy loss & surface-specific restitution', () => {
     expect(impact).toBeCloseTo(40, 2);
     expect(outSpd).toBeLessThan(inSpd * 0.9);
     expect(Math.abs(bp.spin)).toBeGreaterThan(5);
+  });
+
+  it('boards and glass deaden the puck, never add energy, and are predicted the same way', () => {
+    const phys = DEFAULT_CONFIG.physics;
+    // The share of speed kept: head-on, at 60 degrees and at 10 degrees to the boards.
+    for (const [deg, lo, hi] of [[90, 0.35, 0.45], [60, 0.5, 0.6], [10, 0.8, 1]] as const) {
+      const a = (deg * Math.PI) / 180, pk = makePuck(0, RINK.halfWidth + 0.1);
+      launchPuck(pk, 88 * Math.cos(a), 88 * Math.sin(a), 0);
+      boardBounce(pk, phys);
+      const kept = Math.hypot(pk.vx, pk.vy) / 88;
+      expect(kept).toBeGreaterThanOrEqual(lo);
+      expect(kept).toBeLessThanOrEqual(hi);
+    }
+    const still = { ...phys, dragPerFt: 0, iceFriction: 0 }; // only the bounce changes the speed
+    for (const [x, y, vx, vy, vz] of [
+      [0, 42.4, 10, 60, 0], [0, -42.4, 80, -8, 0], [99.9, 5, 70, 20, 0], [99.9, 0, 90, 0, 12], [92, 35, 50, 50, 0], [92, 35, 60, -10, -6],
+    ] as const) {
+      const pk = makePuck(x, y);
+      launchPuck(pk, vx, vy, vz);
+      if (vz !== 0) { pk.onIce = false; pk.vz = vz; pk.z = 5; }
+      const pred = createPuckPrediction();
+      updatePuckPrediction(pred, pk, still, 0, true);
+      pk.x += pk.vx * pred.ptsT[0]!; pk.y += pk.vy * pred.ptsT[0]!; // the prediction moves one step, then bounces
+      expect(boardBounce(pk, phys)).toBeGreaterThan(0);
+      expect(Math.hypot(pk.vx, pk.vy, pk.vz)).toBeLessThan(Math.hypot(vx, vy, vz));
+      expect(Math.abs(pk.vz)).toBeCloseTo(Math.abs(vz) * phys.boardVerticalKeep, 6);
+      const dt = pred.ptsT[1]! - pred.ptsT[0]!;
+      expect((pred.ptsX[1]! - pred.ptsX[0]!) / dt).toBeCloseTo(pk.vx, 6);
+      expect((pred.ptsY[1]! - pred.ptsY[0]!) / dt).toBeCloseTo(pk.vy, 6);
+    }
+  });
+
+  it('a rim still comes out of the corner', () => {
+    let sum = 0;
+    const gaps = [0.5, 1, 2, 3, 5, 8];
+    for (const gap of gaps) {
+      const pk = makePuck(60, RINK.halfWidth - gap - 0.13);
+      launchPuck(pk, 88, 0, 0);
+      let t = 0;
+      while (pk.y > RINK.halfWidth - RINK.cornerRadius && t++ < 1200) { integratePuck(pk, DEFAULT_CONFIG.physics); boardBounce(pk, DEFAULT_CONFIG.physics); }
+      expect(t).toBeLessThan(1200);
+      sum += Math.hypot(pk.vx, pk.vy);
+    }
+    expect(sum / gaps.length).toBeGreaterThan(88 * 0.5);
   });
 });

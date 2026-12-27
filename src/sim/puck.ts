@@ -131,6 +131,13 @@ export function launchPuck(pk: Puck, vx: number, vy: number, vz: number, spin = 
 const CORNER_X = RINK.halfLength - RINK.cornerRadius;
 const CORNER_Y = RINK.halfWidth - RINK.cornerRadius;
 
+/** Share of the speed along the boards kept on a hit: friction grows with the impact `vn`, down to `boardFriction`. */
+export function boardSlideKeep(vn: number, slide: number, phys: SimConfig['physics']): number {
+  const loss = slide > 0 ? (phys.boardGrip * (1 + phys.boardRestitution) * vn) / slide : 0;
+  const most = 1 - phys.boardFriction;
+  return 1 - (loss < most ? loss : most);
+}
+
 /** Bounce off the boards and glass (rounded rectangle). Returns the impact speed into the boards, or 0. */
 export function boardBounce(pk: Puck, phys: SimConfig['physics']): number {
   if (pk.z > RINK.glassHeight) return 0;
@@ -154,8 +161,10 @@ export function boardBounce(pk: Puck, phys: SimConfig['physics']): number {
   const vn = pk.vx * nx + pk.vy * ny;
   if (vn >= 0) return 0;
   const tx = pk.vx - vn * nx, ty = pk.vy - vn * ny;
-  pk.vx = tx * phys.boardFriction - vn * phys.boardRestitution * nx;
-  pk.vy = ty * phys.boardFriction - vn * phys.boardRestitution * ny;
+  const keep = boardSlideKeep(-vn, Math.sqrt(tx * tx + ty * ty), phys);
+  pk.vx = tx * keep - vn * phys.boardRestitution * nx;
+  pk.vy = ty * keep - vn * phys.boardRestitution * ny;
+  pk.vz *= phys.boardVerticalKeep;
   // Glancing board contact induces realistic spin from tangential scrub.
   pk.spin = pk.spin * 0.72 + (tx * ny - ty * nx) * 0.6;
   pk.wobA = 0;

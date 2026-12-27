@@ -188,8 +188,10 @@ export const DEFAULT_CONFIG = {
     iceBounceMinVz: 4.0, // ft/s of downward speed needed to bounce rather than settle
     iceBounceKeep: 0.88, // horizontal speed kept on an ice bounce
     spinBounceKick: 0.002, // sideways kick on an ice bounce, per (rad/s of spin * ft/s of impact)
-    boardRestitution: 0.66, // realistic board rebound (0.65-0.85)
-    boardFriction: 0.84, // tangential speed kept off the boards
+    boardRestitution: 0.42, // speed kept straight off the boards: a dead thud
+    boardFriction: 0.84, // least tangential speed kept off the boards, on a hard hit
+    boardGrip: 0.2, // friction coefficient along the boards: a light touch, as in a rim, loses little
+    boardVerticalKeep: 0.6, // vertical speed kept off the boards and glass
   },
   /** Spin (rad/s about the vertical) by shot type; the sign follows the shooter's hand. */
   spin: { wrist: 70, snap: 60, slap: 45, backhand: 30 } as Record<ShotType, number>,
