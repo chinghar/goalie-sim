@@ -4,6 +4,7 @@ import {
 } from './config';
 import { approach, clamp, datan2, dcos, dsin } from './math';
 import { KEY, type InputState } from './input';
+import type { Puck } from './puck';
 import { makeBox, type Box } from './shapes';
 import type { SimEvent } from './events';
 
@@ -95,6 +96,15 @@ function writeWorld(g: GoalieState): void {
     b.fx = g.fx; b.fy = g.fy; b.rx = g.rx; b.ry = g.ry;
     b.hf = g.local[o + 3]; b.hl = g.local[o + 4]; b.hz = g.local[o + 5];
   }
+}
+
+/** Where a shot in flight will pass the goalie, in goalie-local lateral and height: what the glove button reaches for. */
+export function predictShot(ctx: GoalieShotContext, g: GoalieState, pk: Puck, gravity: number): void {
+  const dtPlane = Math.max(0, Math.min(0.7, (g.x - pk.x) / pk.vx));
+  const predX = pk.x + pk.vx * dtPlane;
+  const predY = pk.y + pk.vy * dtPlane;
+  ctx.predLat = (predX - g.x) * g.rx + (predY - g.y) * g.ry;
+  ctx.predZ = Math.max(0.1, pk.z + pk.vz * dtPlane - 0.5 * gravity * dtPlane * dtPlane);
 }
 
 /** Advance the goalie one tick from input. While `track` is set, the goalie squares up to the puck at puckX/Y. */

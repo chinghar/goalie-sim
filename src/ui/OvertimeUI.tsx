@@ -1,5 +1,5 @@
 import css from './app.module.css';
-import { currentOvertimeSim, exitOvertimeToMenu, startOvertime, toggleOvertimeCam } from './overtime';
+import { currentOvertimeSim, exitOvertimeToMenu, rematchOvertime, toggleOvertimeCam } from './overtime';
 import { useStore } from './store';
 import { TeamBadge } from './TeamBadge';
 
@@ -9,6 +9,9 @@ function fmtOtClock(s: number): string {
   return `${m}:${String(sec).padStart(2, '0')}`;
 }
 
+/** Scorer ids in the simulation end in the position. */
+const POSITION: Record<string, string> = { C: 'center', W: 'winger', D: 'defender' };
+
 export function OvertimeUI() {
   const ot = useStore((s) => s.ot);
   if (!ot?.active) return null;
@@ -16,12 +19,14 @@ export function OvertimeUI() {
   const stats = sim?.stats;
   const home = ot.homeTeam ?? 'HOME';
   const away = ot.awayTeam ?? 'AWAY';
+  const stopped = stats?.homeSaves ?? 0;
+  const faced = stopped + (ot.winner === 'away' ? 1 : 0);
 
   return (
     <>
-      <div className={css.hudTop} style={{ pointerEvents: 'auto', gap: 10 }}>
-        <span data-testid="ot-scorebug" style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontWeight: 700, letterSpacing: '0.03em' }}>
-          <span>OT 3v3 · SUDDEN DEATH</span>
+      <div className={`${css.hudTop} ${css.otBar}`}>
+        <span className={css.otBug} data-testid="ot-scorebug">
+          <span>OT<span className={css.otExtra}> 3v3 · SUDDEN DEATH</span></span>
           <span className={css.hudSep}>/</span>
           <TeamBadge abbr={home} size="sm" />
           <span>{home} {ot.homeScore} – {ot.awayScore}</span>
@@ -29,8 +34,7 @@ export function OvertimeUI() {
           <span>{away}</span>
           <span className={css.hudSep}>/</span>
           <span>{fmtOtClock(ot.elapsedS)}</span>
-          <span className={css.hudSep}>/</span>
-          <span className={css.hudMeta}>{ot.phase}</span>
+          {!ot.winner && <span className={css.otExtra}><span className={css.hudSep}>/</span> <span className={css.hudMeta}>{ot.phase}</span></span>}
         </span>
         <button type="button" className={css.small} onClick={toggleOvertimeCam}>
           {ot.cam === 'broadcast' ? 'Play as Goalie' : 'Broadcast Cam'}
@@ -47,12 +51,13 @@ export function OvertimeUI() {
             {ot.winner === 'home' ? `${home} WINS IN OVERTIME!` : `${away} WINS IN OVERTIME!`}
           </h2>
           <p className={css.meta}>
-            Sudden-death winner by <strong>{ot.scorer}</strong> at {fmtOtClock(ot.elapsedS)} of OT
+            The {ot.winner === 'home' ? home : away} {POSITION[ot.scorer?.slice(-1) ?? ''] ?? 'team'} scored at {fmtOtClock(ot.elapsedS)}.
+          </p>
+          <p className={css.meta} data-testid="ot-stopped">
+            <strong>{ot.cam === 'goalie' ? 'You' : 'Your goalie'} stopped {stopped} of {faced} {faced === 1 ? 'shot' : 'shots'}.</strong>
           </p>
           {stats && (
             <div className={css.statList} style={{ margin: '12px 0' }}>
-              <span className={css.statKey}>Shots on goal</span>
-              <span className={css.statVal}>{stats.shotsOnGoal} ({stats.saves} saves)</span>
               <span className={css.statKey}>Passes</span>
               <span className={css.statVal}>{stats.passesCompleted}/{stats.passes} ({stats.passesIntercepted} int, {stats.passesSlipped} slipped)</span>
               <span className={css.statKey}>Odd-man rushes</span>
@@ -62,7 +67,7 @@ export function OvertimeUI() {
             </div>
           )}
           <div className={css.btns}>
-            <button type="button" className={css.primary} onClick={() => startOvertime(ot.cam, home, away)}>
+            <button type="button" className={css.primary} onClick={rematchOvertime}>
               Rematch
             </button>
             <button type="button" className={css.secondary} onClick={exitOvertimeToMenu}>

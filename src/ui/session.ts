@@ -150,9 +150,8 @@ class Session {
     for (let i = 0; i < 3; i++) this.camEye[i] = this.cur[S_EYE + i];
   }
 
-  /** Map the pointer to a hand target on a plane ahead of the eye, in goalie-local units. */
-  private liveInput(sim: Sim): InputState {
-    const g = sim.goalie;
+  /** The player's input for one tick. The pointer maps to a hand target on a plane ahead of the eye, in goalie-local units. */
+  playerInput(g: Sim['goalie']): InputState {
     // Steady camera: aim from the drawn eye so the cursor and the hands stay together on screen.
     const eye = useStore.getState().settings.a11y.steadyCamera ? this.camEye : this.eye;
     if (eye === this.eye) goalieEye(g, eye);
@@ -184,7 +183,6 @@ class Session {
     this.aimDir[0] = g.fx * dirF + g.rx * dirL;
     this.aimDir[1] = g.fy * dirF + g.ry * dirL;
     this.aimDir[2] = dirU;
-    if (this.script) this.script(sim, inp);
     return inp;
   }
 
@@ -194,6 +192,11 @@ class Session {
       if (this.paused) this.recount();
       else this.setStart(this.startIn - Math.min(realDt, 0.1));
       realDt = 0; // everything is drawn, nothing moves
+    }
+    const a11y = useStore.getState().settings.a11y;
+    if (a11y.fovDeg !== this.fovDeg) {
+      this.fovDeg = a11y.fovDeg;
+      this.tanHalfV = Math.tan((a11y.fovDeg * Math.PI) / 360);
     }
     if (this.otActive && this.otTick) {
       this.otTick(realDt);
@@ -214,11 +217,6 @@ class Session {
     this.crowdEnergy = crowdLoud > 0 && this.mode !== 'idle' && !this.paused ? Math.min(1, crowdTension * 0.85) : 0;
     crowdFrame(crowdLoud > 0 && this.mode !== 'idle' && !this.paused, crowdTension, crowdLoud);
     if (!sim || this.paused || this.mode === 'idle') return;
-    const a11y = settings.a11y;
-    if (a11y.fovDeg !== this.fovDeg) {
-      this.fovDeg = a11y.fovDeg;
-      this.tanHalfV = Math.tan((a11y.fovDeg * Math.PI) / 360);
-    }
     const dt = Math.min(realDt, 0.1);
     const scale = this.mode === 'replay' ? this.replaySpeed : liveScale;
     this.acc += dt * scale;
@@ -232,7 +230,8 @@ class Session {
       if (sim.phase === 'done' || this.held) { this.acc = 0; break; }
       let inp: InputState;
       if (this.mode === 'live') {
-        inp = this.liveInput(sim);
+        inp = this.playerInput(sim.goalie);
+        if (this.script) this.script(sim, inp);
         recordInput(this.log, sim.tick, inp);
       } else inp = inputAt(this.cursor!, sim.tick);
       this.prev.set(this.cur);

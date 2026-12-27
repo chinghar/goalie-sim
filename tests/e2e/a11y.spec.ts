@@ -32,8 +32,9 @@ test('remap: a rebound key works and the hints follow', async ({ page }) => {
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Main menu' }).click();
   await openMode(page, 'Controls tutorial');
-  await page.mouse.move(1000, 400);
   const tut = page.getByTestId('tutorial');
+  await expect(tut).toContainText('Press G');
+  await page.keyboard.press('KeyG', { delay: 250 });
   await expect(tut).toContainText(/J \/ D to shuffle/);
   await page.keyboard.down('KeyJ');
   await expect(tut).toContainText('Controls 3 / 6', { timeout: 5000 });

@@ -11,9 +11,10 @@ export function StartCount() {
   const device = useStore((s) => s.device);
   const covered = useStore((s) => s.panel !== null || !!s.challenge?.card || !!s.embed?.error);
   const { keys, pad } = useStore((s) => s.settings.a11y);
-  // Touch needs none: its buttons are labelled, and the hint about dragging is on screen.
-  const moves = device === 'gamepad' ? `Left stick moves · Right stick aims${pad.butterfly.length ? ` · ${padLabel(pad.butterfly[0]!)} drops` : ''}`
-    : device === 'keyboard' ? ['Mouse aims', keys.left.length && keys.right.length && `${keyLabel(keys.left[0]!)} / ${keyLabel(keys.right[0]!)} move`, keys.butterfly.length && `${keyLabel(keys.butterfly[0]!)} drops`].filter(Boolean).join(' · ')
+  const manual = useStore((s) => s.settings.handControl === 'manual');
+  // Touch needs none: its buttons are labelled, and the hint about the hands is on screen.
+  const moves = device === 'gamepad' ? ['Left stick moves', manual && 'Right stick aims', pad.butterfly.length && `${padLabel(pad.butterfly[0]!)} drops`, !manual && pad.cover.length && `${padLabel(pad.cover[0]!)} gloves`].filter(Boolean).join(' · ')
+    : device === 'keyboard' ? [manual && 'Mouse aims', keys.left.length && keys.right.length && `${keyLabel(keys.left[0]!)} / ${keyLabel(keys.right[0]!)} move`, keys.butterfly.length && `${keyLabel(keys.butterfly[0]!)} drops`, !manual && keys.cover.length && `${keyLabel(keys.cover[0]!)} gloves`].filter(Boolean).join(' · ')
     : null;
   const show = !!n && !covered; // once the view has settled
   return (

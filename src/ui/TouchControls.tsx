@@ -58,7 +58,7 @@ function Hold({ bit, label }: { bit: number; label: string }) {
     <button
       type="button"
       className={css.touchBtn}
-      onPointerDown={(e) => { e.stopPropagation(); capture(e); session.touchKeys |= bit; }}
+      onPointerDown={(e) => { e.stopPropagation(); capture(e); session.touchKeys |= bit; if (bit === KEY.COVER) useStore.getState().set({ dragged: true }); }}
       onPointerUp={off}
       onPointerCancel={off}
       onPointerMove={(e) => e.stopPropagation()}
@@ -98,7 +98,10 @@ export function TouchControls() {
   const resultShown = useStore((s) => s.result !== null && s.tutorialStep === null);
   const prompt = useStore((s) => s.prompt);
   const embed = useStore((s) => s.embed);
-  if (!active || panel || prompt || (upright && resultShown)) return null;
+  const ot = useStore((s) => s.ot);
+  if (ot?.winner || !active || panel || prompt || (upright && resultShown)) return null;
+  // Watching overtime: a computer plays the goalie, so only Pause does anything.
+  if (ot?.cam === 'broadcast') return <div className={css.touch} data-testid="touch-controls"><div className={css.touchRight}><div className={css.touchRow}><Tap label="Pause" onTap={togglePause} /></div></div></div>;
   const stand = <Tap label="Stand" onTap={() => { session.stand = !session.stand; }} />;
   const lookDown = <Hold bit={KEY.LOOK_DOWN} label="Look down" />;
   return (
@@ -108,8 +111,8 @@ export function TouchControls() {
         {/* Upright, Replay is left out: the result sheet that covers these controls has it. */}
         <div className={css.touchRow}>
           {!embed && <Tap label="Pause" onTap={togglePause} />}
-          {!upright && <Tap label="Replay" onTap={replay} />}
-          <Tap label="Next" onTap={() => nextShot()} />
+          {!upright && !ot && <Tap label="Replay" onTap={replay} />}
+          {!ot && <Tap label="Next" onTap={() => nextShot()} />}
           {upright && stand}
           {upright && lookDown}
         </div>

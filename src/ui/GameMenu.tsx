@@ -63,7 +63,7 @@ export function GameDialogs({ open, setOpen }: { open: GameDialog | null; setOpe
         title={open === 'ot' ? '3-on-3 overtime' : 'Full game'}
         onStart={(home, away, youAreHome) => {
           close();
-          if (open === 'ot') void ot().then((m) => m.startOvertime('broadcast', home, away, youAreHome));
+          if (open === 'ot') void ot().then((m) => m.startOvertime('goalie', home, away, youAreHome));
           else void fg().then((m) => (open === 'over' ? m.newGameOver(home, away, youAreHome) : m.startGame(home, away, youAreHome)));
         }}
         onCancel={close}

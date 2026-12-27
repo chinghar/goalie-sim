@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createOvertimeSim, stepOvertime, writeOvertimeSnapshot } from '../../src/ot/sim';
-import { TICK_HZ } from '../../src/sim/config';
+import { RINK, TICK_HZ } from '../../src/sim/config';
+import { KEY } from '../../src/sim/input';
 import { isInsideRink, isOutsideGoal, SKATER_GOAL_MARGIN, SKATER_WALL_MARGIN } from '../../src/sim/rinkBounds';
 import { S_SIZE } from '../../src/sim/snapshot';
 
@@ -114,5 +115,42 @@ describe('NHL 3-on-3 Sudden-Death Overtime continuous simulation', () => {
     if (totalPursuitSamples > 0) {
       expect(closingSamples / totalPursuitSamples).toBeGreaterThan(0.5);
     }
+  });
+
+  it('keeps the computer home goalie on the shooting angle, closer than one who never moves', () => {
+    const offAngle = (still: boolean) => {
+      let off = 0, n = 0;
+      for (let seed = 1; seed <= 12; seed++) {
+        const sim = createOvertimeSim(seed, 'college');
+        for (let t = 0; t < 60 * TICK_HZ && !sim.winner; t++) {
+          stepOvertime(sim, still ? { keys: 0, aimLat: 0, aimH: 0 } : null);
+          const pk = sim.puck;
+          if (sim.phase !== 'live' || pk.x < 40) continue;
+          // The spot 4 ft out from the net on the line to the puck.
+          off += Math.abs(sim.homeGoalie.y - (4 * pk.y) / (Math.hypot(RINK.goalLineX - pk.x, pk.y) || 1));
+          n++;
+        }
+      }
+      return off / n;
+    };
+    const ai = offAngle(false);
+    expect(ai).toBeLessThan(1.5);
+    expect(ai).toBeLessThan(offAngle(true));
+  });
+
+  it('lets the glove button stop a shot that beats a still goalie, and counts the stop', () => {
+    const shootAt = (keys: number) => {
+      const sim = createOvertimeSim(5, 'college');
+      while (sim.phase !== 'live') stepOvertime(sim, { keys: 0, aimLat: 0, aimH: 0 });
+      sim.puckState = 'shotFlight'; sim.shotTeam = 'away'; sim.carrier = -1; sim.shotPendingUntil = sim.tick + 2 * TICK_HZ;
+      Object.assign(sim.puck, { x: 60, y: -2.5, z: 2, vx: 90, vy: 0, vz: 5, onIce: false }); // inside the glove-side post
+      sim.skaters.forEach((k, i) => { k.x = -40; k.y = i * 5 - 12; });
+      for (let t = 0; t < TICK_HZ && sim.puckState === 'shotFlight'; t++) stepOvertime(sim, { keys, aimLat: 0, aimH: 0 });
+      return sim;
+    };
+    expect(shootAt(0).winner).toBe('away');
+    expect(shootAt(0).stats.homeSaves).toBe(0);
+    expect(shootAt(KEY.COVER).winner).toBeNull();
+    expect(shootAt(KEY.COVER).stats.homeSaves).toBe(1);
   });
 });

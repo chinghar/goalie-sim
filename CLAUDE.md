@@ -4,7 +4,7 @@ First-person hockey goalie simulator in the browser. See `docs/FEATURES.md` (all
 
 ## Current milestone
 
-Milestone 6 part 28: Phone play and first-time help (approved 2026-12-27): touch controls that can all be reached, a tutorial for the device in use, and phone layouts for the scenario creator, result, calibration, Daily Shootout and Stats. No simulation, saved-data or desktop play-layout changes, no new packages. Milestones 1-5 and Milestone 6 parts 1-27 are built. Do not start any later part of Milestone 6 without the owner's approval.
+Milestone 6 part 29: Overtime you play (approved 2026-12-27): 3-on-3 overtime opens with the player in goal with working hands, its computer goalie moves the right way, its screens fit phones, and control hints match the hand-control setting. No change to results in `src/sim`, saved data or default settings, no new packages. Milestones 1-5 and Milestone 6 parts 1-28 are built. Do not start any later part of Milestone 6 without the owner's approval.
 
 ## Critical rules
 

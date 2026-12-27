@@ -86,7 +86,7 @@ for (const [w, h] of [[390, 664], [750, 342]] as const) {
     await page.goto('/');
     await openMode(page, 'Controls tutorial');
     const tut = page.getByTestId('tutorial');
-    await expect(tut).toContainText('Drag on the view');
+    await expect(tut).toContainText('Press Glove / Cover');
     expect(await overlap(page, '[data-testid="tutorial"]', '[data-testid="touch-stick"]')).toBe(false);
     await expect(tut).toContainText('Controls 2 / 6', { timeout: 12_000 });
     await expect(tut).toContainText('round stick');

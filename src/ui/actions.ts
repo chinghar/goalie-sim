@@ -94,6 +94,10 @@ export function nextShot(restart = false): void {
     void import('./embed').then((m) => m.nextEmbedShot());
     return;
   }
+  if (st.ot) {
+    void import('./overtime').then((m) => m.rematchOvertime()); // only once there is a winner
+    return;
+  }
   if (st.game) {
     void import('./fullgame').then((m) => m.nextGameStep());
     return;
@@ -166,7 +170,7 @@ const PLAY_MODES = new Set<ModeId>(['free', 'repeat', 'reading', 'pick']);
 /** Open the scenario creator (pauses any shot in progress). Starts from the 2-on-1 if there is no play yet. */
 export function openEditor(): void {
   const st = useStore.getState();
-  if (st.shootout || st.realGame || st.game || st.challenge || st.embed) return;
+  if (st.shootout || st.realGame || st.game || st.challenge || st.embed || st.ot) return;
   session.paused = true;
   const openWith = (play: typeof st.play) =>
     useStore.getState().set({ screen: 'editor', panel: null, prompt: null, blackout: false, tutorialStep: null, play });
@@ -227,7 +231,7 @@ export function startTutorial(): void {
 
 export function replay(): void {
   const st = useStore.getState();
-  if (st.prompt || st.challenge?.card || st.embed?.error) return;
+  if (st.prompt || st.challenge?.card || st.embed?.error || st.ot) return;
   if (session.startReplay(true)) st.set({ panel: null });
 }
 

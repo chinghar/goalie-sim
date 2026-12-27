@@ -110,7 +110,7 @@ interface UIState {
   shotCount: number;
   /** Last input device used: picks the control hints shown. */
   device: 'keyboard' | 'gamepad' | 'touch';
-  /** A finger has dragged on the view this visit: the touch hint has done its job (not saved). */
+  /** The hands have been used by touch this visit (dragged, or Glove / Cover pressed): the touch hint has done its job (not saved). */
   dragged: boolean;
   tutorialStep: number | null;
   drill: DrillState;

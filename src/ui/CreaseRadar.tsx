@@ -24,6 +24,7 @@ export function CreaseRadar() {
   const challengeCard = useStore((s) => s.challenge?.card);
   const embedError = useStore((s) => s.embed?.error);
   const result = useStore((s) => s.result);
+  const watching = useStore((s) => s.ot?.cam === 'broadcast');
 
   const angleRef = useRef<SVGLineElement>(null);
   const coneRef = useRef<SVGPolygonElement>(null);
@@ -32,7 +33,7 @@ export function CreaseRadar() {
   const leftTickRef = useRef<HTMLDivElement>(null);
   const rightTickRef = useRef<HTMLDivElement>(null);
 
-  const visible = enabled && !replayActive && !blackout && !gameCard && !challengeCard && !embedError;
+  const visible = enabled && !replayActive && !blackout && !gameCard && !challengeCard && !embedError && !watching;
 
   useEffect(() => {
     if (!visible) return;

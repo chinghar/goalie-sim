@@ -7,7 +7,7 @@ import {
 } from '../sim/config';
 import { blendSkaterFacing, stepSkaterVelocity } from '../sim/skaterMove';
 import { clamp } from '../sim/math';
-import { createGoalie, goalieEye, updateGoalie, type GoalieState } from '../sim/goalie';
+import { createGoalie, goalieEye, predictShot, updateGoalie, type GoalieShotContext, type GoalieState } from '../sim/goalie';
 import { KEY, type InputState } from '../sim/input';
 import { boardBounce, integratePuck, launchPuck, makePuck, PUCK_REST_Z, resolveSurfaceCollision, type Puck } from '../sim/puck';
 import {
@@ -82,6 +82,8 @@ export interface OtStats {
   missedShots: number;
   blockedShots: number;
   saves: number;
+  /** Away shots stopped by the home goalie (the player); `saves` counts both goalies. */
+  homeSaves: number;
   rebounds: number;
   looseRecoveries: number;
   breakaways: number;
@@ -144,6 +146,7 @@ const nrmTmp = new Float64Array(3);
 const velStepTmp = new Float64Array(2);
 const faceStepTmp = new Float64Array(2);
 const aiGoalieInp: InputState = { keys: 0, aimLat: 0, aimH: 0 };
+const shotCtx: GoalieShotContext = { inFlightShot: false, canRead: false, predLat: 0, predZ: 2 };
 
 function dist(ax: number, ay: number, bx: number, by: number): number {
   const dx = ax - bx, dy = ay - by;
@@ -269,7 +272,7 @@ export function createOvertimeSim(seed: number, difficulty: Difficulty = 'colleg
     stats: {
       passes: 0, passesCompleted: 0, passesIntercepted: 0, passesBobbled: 0,
       passesSlipped: 0, passesFailedControl: 0, shotsOnGoal: 0, missedShots: 0,
-      blockedShots: 0, saves: 0, rebounds: 0, looseRecoveries: 0,
+      blockedShots: 0, saves: 0, homeSaves: 0, rebounds: 0, looseRecoveries: 0,
       breakaways: 0, twoOnOnes: 0, threeOnTwos: 0, possessionChanges: 0,
       goals: 0, elapsedS: 0,
     },
@@ -288,11 +291,11 @@ function computeAiHomeGoalieInput(sim: OvertimeSim, out: InputState): void {
   const gx = GX - depth;
   const gy = clamp(pk.y * (depth / Math.max(4, GX - pk.x)), -2.6, 2.6);
   const dx = gx - g.x, dy = gy - g.y;
-  // Goalie local: +fwd = -X, +right = -Y
+  // Goalie local: +fwd = -X, +right = +Y
   if (dx < -0.25) out.keys |= KEY.OUT;
   else if (dx > 0.25) out.keys |= KEY.IN;
-  if (dy > 0.22) out.keys |= KEY.LEFT;
-  else if (dy < -0.22) out.keys |= KEY.RIGHT;
+  if (dy > 0.22) out.keys |= KEY.RIGHT;
+  else if (dy < -0.22) out.keys |= KEY.LEFT;
 
   // Drop into butterfly or react with glove when a shot comes into the Home end.
   const incoming = sim.puckState === 'shotFlight' && pk.vx > 14 && pk.x > 25;
@@ -782,7 +785,10 @@ export function stepOvertime(sim: OvertimeSim, homeGoalieInput: InputState | nul
     computeAiHomeGoalieInput(sim, aiGoalieInp);
     gInp = aiGoalieInp;
   }
-  updateGoalie(sim.homeGoalie, gInp, true, pk.x, pk.y, sim.cfg, [], t);
+  // As in every other mode, the glove button needs to know that a shot is on its way.
+  shotCtx.inFlightShot = shotCtx.canRead = sim.puckState === 'shotFlight' && pk.vx > sim.cfg.goalie.gloveReact.minInFlightVx;
+  if (shotCtx.inFlightShot) predictShot(shotCtx, sim.homeGoalie, pk, sim.cfg.physics.gravity);
+  updateGoalie(sim.homeGoalie, gInp, true, pk.x, pk.y, sim.cfg, [], t, shotCtx);
 
   // 2. Stoppage & faceoff state transitions.
   if (sim.phase === 'stoppage') {
@@ -982,6 +988,7 @@ export function stepOvertime(sim: OvertimeSim, homeGoalieInput: InputState | nul
         const vn = pk.vx * nrmTmp[0]! + pk.vy * nrmTmp[1]! + pk.vz * nrmTmp[2]!;
         if (vn < 0) {
           sim.stats.saves++;
+          if (sim.puckState === 'shotFlight' && sim.shotTeam === 'away') sim.stats.homeSaves++;
           sim.events.push({ tick: t, kind: 'puck', strength: Math.min(1, -vn / 80), x: pk.x, y: pk.y });
           const sp = Math.sqrt(pk.vx * pk.vx + pk.vy * pk.vy);
           if (bestIdx === GLOVE && sp < 65 && (gInp.keys & KEY.COVER || nextDet01(sim.rngBox) < 0.35)) {

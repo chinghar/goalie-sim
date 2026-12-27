@@ -57,7 +57,7 @@ export function Panels() {
 
 function Pause() {
   const set = useStore((s) => s.set);
-  const locked = useStore((s) => !!(s.game || s.challenge));
+  const locked = useStore((s) => !!(s.game || s.challenge || s.ot));
   return (
     <div className={css.panel} data-testid="pause" role="dialog" aria-label="Paused">
       <h2>Paused</h2>
@@ -107,7 +107,7 @@ function SettingsPanel() {
         <span className={css.label}>Touch controls</span>
         <Segmented value={s.touchControls} options={[['auto', 'Auto'], ['on', 'On'], ['off', 'Off']] as const} onChange={(touchControls) => setSettings({ touchControls })} />
       </div>
-      <p className={css.note}>Gamepads work when connected (press any button). Left stick moves, right stick aims, {s.a11y.pad.butterfly.length ? s.a11y.pad.butterfly.map(padLabel).join(' or ') : 'no button'} drops to the butterfly.</p>
+      <p className={css.note}>Gamepads work when connected (press any button). Left stick moves, {s.handControl === 'manual' && 'right stick aims, '}{s.a11y.pad.butterfly.length ? s.a11y.pad.butterfly.map(padLabel).join(' or ') : 'no button'} drops to the butterfly.</p>
       <h3 className={css.label} style={{ marginTop: 14 }}>Sound</h3>
       <div className={css.field}>
         <span className={css.label}>Volume: {Math.round(s.volume * 100)}%</span>

@@ -10,13 +10,19 @@ import { useTouchActive } from './TouchControls';
 const STEP_MS = 9000; // 6 steps: under 60 s even if no step is completed
 type Device = 'keyboard' | 'touch' | 'gamepad';
 const held = (bits: number) => ((session.keys | session.padKeys | session.touchKeys) & bits) !== 0;
+const manual = () => useStore.getState().settings.handControl === 'manual';
+/** The hands are on a button unless Settings gives them to the mouse, a finger or the right stick. */
+function gloveText(button: string): Record<Device, string> {
+  const does = 'as a shot comes: the glove or blocker reaches for it. Near a loose puck, it covers.';
+  return { keyboard: `Press ${button} ${does}`, gamepad: `Press ${button} ${does}`, touch: `Press Glove / Cover ${does}` };
+}
 /** `k` names the key or button bound to an action, for a keyboard or a gamepad. */
 const STEPS: { text: (k: (a: PadAction) => string, key: (a: KeyAction) => string) => Record<Device, string>; done: () => boolean }[] = [
-  { text: () => ({
+  { text: (k) => manual() ? ({
     keyboard: 'Move the mouse. Left of center moves the glove, right moves the blocker.',
     touch: 'Drag on the view. Left of center moves the glove, right moves the blocker.',
     gamepad: 'Move the right stick. Left moves the glove, right moves the blocker.',
-  }), done: () => session.pointerMoved && Math.abs(session.pointerX) > 0.3 },
+  }) : gloveText(k('cover')), done: () => manual() ? session.pointerMoved && Math.abs(session.pointerX) > 0.3 : held(KEY.COVER) },
   { text: (k, key) => ({
     keyboard: `${key('left')} / ${key('right')} to shuffle side to side. Hold ${k('tpush')} for a faster T-push.`,
     touch: 'Push the round stick left or right to shuffle. Hold T-push as well to go faster.',

@@ -13,7 +13,7 @@ test.describe('touch', () => {
     await page.reload();
     await page.getByRole('button', { name: 'Face a shot' }).tap();
     await expect(page.getByTestId('touch-stick')).toBeVisible();
-    await expect(page.getByText('Drag on the view to move the glove and blocker')).toBeVisible();
+    await expect(page.getByText('Press Glove / Cover as the shot comes')).toBeVisible();
     // Hold the stick to the right (shuffle), then hold Butterfly.
     const stick = page.getByTestId('touch-stick');
     const box = (await stick.boundingBox())!;

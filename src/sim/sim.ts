@@ -3,7 +3,7 @@ import {
   type PartName, type PuckMotion, type ShotType, type SimConfig, type Traffic,
 } from './config';
 import type { SimEvent } from './events';
-import { createGoalie, updateGoalie, type GoalieShotContext, type GoalieState } from './goalie';
+import { createGoalie, predictShot, updateGoalie, type GoalieShotContext, type GoalieState } from './goalie';
 import { KEY, type InputState } from './input';
 import { createLoosePuckState, stepLoosePuck, type LoosePuckState } from './loosePuck';
 import type { PossessionScenario, ShotStyle } from './possession';
@@ -458,13 +458,7 @@ export function step(sim: Sim, input: InputState): void {
     const baseReady = !sim.preHeldCover && t >= shot.releaseTick + screenDelay;
     const redirReady = sim.redirectTick < 0 || t >= sim.redirectTick + Math.round(GR.redirectDelaySeconds * TICK_HZ);
     shotCtx.canRead = baseReady && redirReady;
-    const g = sim.goalie;
-    const dtPlane = Math.max(0, Math.min(0.7, (g.x - pk.x) / pk.vx));
-    const predX = pk.x + pk.vx * dtPlane;
-    const predY = pk.y + pk.vy * dtPlane;
-    const predZ = Math.max(0.1, pk.z + pk.vz * dtPlane - 0.5 * cfg.physics.gravity * dtPlane * dtPlane);
-    shotCtx.predLat = (predX - g.x) * g.rx + (predY - g.y) * g.ry;
-    shotCtx.predZ = predZ;
+    predictShot(shotCtx, sim.goalie, pk, cfg.physics.gravity);
   } else {
     shotCtx.canRead = false;
   }

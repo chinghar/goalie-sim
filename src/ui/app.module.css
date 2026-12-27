@@ -54,6 +54,8 @@
   font-variant-numeric: tabular-nums; pointer-events: none; backdrop-filter: blur(8px); }
 .hudMeta { color: var(--text-muted); font-weight: 500; }
 .hudSep { color: rgba(148, 184, 224, 0.3); margin: 0 5px; }
+.otBar { pointer-events: auto; }
+.otBug { display: inline-flex; align-items: center; gap: 5px; font-weight: 700; letter-spacing: 0.03em; white-space: nowrap; }
 .scorebug { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: 12px; color: var(--text); }
 .rgRow { display: block; width: 100%; text-align: left; margin-top: 4px; padding: 6px 10px; border-radius: 6px; border: 1px solid #22344a;
   background: #0f1823; color: #dbe6f2; cursor: pointer; font-size: 13px; }
@@ -316,11 +318,18 @@ label.small:focus-within { outline: 2px solid #3a9bf0; }
   .tutorial .btns { margin-top: 6px; }
   .radarResult { display: none; }
 }
+/* Overtime on phones: the score, and beside or under it the two buttons, clear of the crease radar. */
+@media (max-width: 599px), (max-height: 499px) {
+  .otExtra { display: none; }
+  .otBar { left: 10px; top: 8px; max-width: calc(100vw - 152px); box-sizing: border-box; padding: 4px 8px; gap: 4px 8px; }
+  .otBar button { min-height: 44px; }
+}
 /* Upright phone: the result is a bottom sheet over the touch-control area (they hide while it shows), so the
    net and shooter in the top half stay clear. Its Replay and Next stay in reach at the bottom. */
 @media (max-width: 599px) and (orientation: portrait) {
   .touchHint { max-width: calc(100vw - 134px); }
   .radar { top: 52px; right: 10px; padding: 3px; }
+  .otBar { flex-wrap: wrap; max-width: calc(100vw - 116px); }
   .radar svg { width: 84px; height: 66px; }
   .resultTop { top: auto; left: 8px; right: 8px; bottom: 8px; width: auto; max-height: 46dvh; padding: 12px 14px 0; box-sizing: border-box; }
   .resultTop .btns { position: sticky; bottom: 0; margin: 10px -14px 0; padding: 10px 14px 12px; background: var(--surface-solid); border-top: 1px solid var(--border); }

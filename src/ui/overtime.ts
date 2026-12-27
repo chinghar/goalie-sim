@@ -6,7 +6,6 @@ import { createOvertimeSim, stepOvertime, writeOvertimeSnapshot, type OvertimeSi
 import { clearFeedback, triggerFeedback } from '../render/feedbackState';
 import { LOOK } from '../render/look';
 import { DT } from '../sim/config';
-import { KEY, type InputState } from '../sim/input';
 import { S_DISCRETE, S_EYE, S_GOALIE, S_SIZE } from '../sim/snapshot';
 import { currentArena } from './arena';
 import { randomSeed, toMenu } from './actions';
@@ -20,7 +19,6 @@ let eventIdx = 0;
 let goalHandled = false;
 let lastSaves = 0;
 let lastUiSync = 0;
-const inpTmp: InputState = { keys: 0, aimLat: 0, aimH: 0 };
 
 export function currentOvertimeSim(): OvertimeSim | null {
   return otSim;
@@ -35,7 +33,7 @@ function syncUi(force = false): void {
   useStore.getState().set({
     ot: {
       active: true,
-      cam: prev?.cam ?? 'broadcast',
+      cam: prev?.cam ?? 'goalie',
       winner: otSim.winner,
       scorer: otSim.winningScorer,
       elapsedS: otSim.stats.elapsedS,
@@ -66,18 +64,11 @@ function advanceOvertime(realDt: number): void {
   while (acc >= DT) {
     acc -= DT;
     session.prev.set(session.cur);
-    let gInp: InputState | null = null;
-    if (playerControlsGoalie) {
-      inpTmp.keys = session.keys | session.padKeys | session.touchKeys | session.vrKeys | (session.stand ? KEY.STAND : 0);
-      inpTmp.aimLat = 0;
-      inpTmp.aimH = 0;
-      gInp = inpTmp;
-    }
-    stepOvertime(sim, gInp);
+    stepOvertime(sim, playerControlsGoalie ? session.playerInput(sim.homeGoalie) : null);
     writeOvertimeSnapshot(sim, session.cur);
 
-    if (!goalHandled && sim.stats.saves > lastSaves) {
-      lastSaves = sim.stats.saves;
+    if (!goalHandled && sim.stats.homeSaves > lastSaves) {
+      lastSaves = sim.stats.homeSaves;
       triggerFeedback('save', sim.puck.x, sim.puck.y, sim.puck.z, null, 'home');
       if (crowdLoud > 0) crowdReact('save', crowdLoud);
     }
@@ -118,7 +109,7 @@ function advanceOvertime(realDt: number): void {
 }
 
 export function startOvertime(
-  cam: 'broadcast' | 'goalie' = 'broadcast',
+  cam: 'broadcast' | 'goalie' = 'goalie',
   homeTeam?: string,
   awayTeam?: string,
   youAreHome?: boolean,
@@ -172,6 +163,12 @@ export function startOvertime(
       awayTeam: away,
     },
   });
+}
+
+/** After the winner: the same teams again, from the same camera. */
+export function rematchOvertime(): void {
+  const ot = useStore.getState().ot;
+  if (ot?.winner) startOvertime(ot.cam, ot.homeTeam, ot.awayTeam);
 }
 
 export function toggleOvertimeCam(): void {

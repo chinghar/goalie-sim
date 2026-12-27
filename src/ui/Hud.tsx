@@ -134,7 +134,7 @@ export function Hud() {
             onClick={() => setSettings({ showAnalysis: !settings.showAnalysis })}>Angle lines</button>
         </div>
       )}
-      {touch && !dragged && !replayActive && tutorial === null && <div className={css.touchHint}>Drag on the view to move the glove and blocker</div>}
+      {touch && !dragged && !replayActive && tutorial === null && <div className={css.touchHint}>{settings.handControl === 'manual' ? 'Drag on the view to move the glove and blocker' : 'Press Glove / Cover as the shot comes'}</div>}
       <div className={css.hintStack}>
         {!embed && !panel && !touch && (
           <div className={css.hudBottomRow}>

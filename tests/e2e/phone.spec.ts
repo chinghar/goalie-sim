@@ -15,7 +15,7 @@ async function waitResult(page: Page) {
 const label = (page: Page) => page.locator('[class*="hudTop"]');
 // The touch layer itself is 0 px tall, so check its Pause button.
 const pads = (page: Page) => page.getByTestId('touch-controls').getByText('Pause', { exact: true });
-const hint = (page: Page) => page.getByText('Drag on the view to move the glove and blocker');
+const hint = (page: Page) => page.getByText('Press Glove / Cover as the shot comes');
 
 test.describe('phone', () => {
   test.use({ isMobile: true, hasTouch: true, viewport: { width: 390, height: 844 } });
