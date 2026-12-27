@@ -63,9 +63,14 @@ export function collection(index: readonly IndexGame[], id: CollectionId): Hit[]
 }
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/** '2023-12-21' as 'Dec 21, 2023'. */
+export const dateText = (d: string): string => `${MONTHS[Number(d.slice(5, 7)) - 1]} ${Number(d.slice(8, 10))}, ${d.slice(0, 4)}`;
+
 export function latestTitle(latestDate: string, nowMs: number): string {
   const yesterday = new Date(nowMs - 86400000).toISOString().slice(0, 10);
-  return latestDate === yesterday ? 'Last night in the NHL' : `Latest games: ${MONTHS[Number(latestDate.slice(5, 7)) - 1]} ${Number(latestDate.slice(8, 10))}`;
+  if (latestDate === yesterday) return 'Last night in the NHL';
+  const text = dateText(latestDate);
+  return `Latest games: ${latestDate.slice(0, 4) === yesterday.slice(0, 4) ? text.slice(0, -6) : text}`;
 }
 
 export function periodLabel(period: number, playoff: boolean): string {

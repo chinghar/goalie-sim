@@ -67,6 +67,11 @@ export function turns(game: GameFile, seg: Segment, mode: Mode, mine: readonly O
   }
 }
 
+/** The objectives that can be both met and missed: one shot cannot beat "at most one", and nobody allows fewer than no goals. */
+export function objectivesFor(shots: number, realGoals: number): Objective[] {
+  return ['survive', ...(shots > 1 ? ['maxOne' as const] : []), ...(realGoals > 0 ? ['beatReal' as const] : [])];
+}
+
 export function objectiveMet(obj: Objective, mine: readonly Outcome[], realGoals: number): boolean {
   const goals = mine.filter((o) => o === 'goal').length;
   return obj === 'survive' ? goals === 0 : obj === 'maxOne' ? goals <= 1 : goals < realGoals;

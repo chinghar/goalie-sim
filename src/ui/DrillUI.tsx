@@ -29,21 +29,23 @@ export function ModeSelect() {
   );
 }
 
+const savesText = (n: number) => `${n} ${n === 1 ? 'save' : 'saves'}`;
+
 /** One line for the HUD: the mode and the run's progress or score. */
 export function useDrillStatus(): string {
   const mode = useStore((s) => s.settings.mode);
   const d = useStore((s) => s.drill);
   const label = MODE_INFO[mode].label;
   const avg = mean(d.scores);
-  if (isRoutine(mode)) return `${label} ${Math.min(d.i + (d.finished ? 0 : 1), ROUTINE_LENGTH)}/${ROUTINE_LENGTH} · ${d.saves} saves`;
+  if (isRoutine(mode)) return `${label} ${Math.min(d.i + (d.finished ? 0 : 1), ROUTINE_LENGTH)}/${ROUTINE_LENGTH} · ${savesText(d.saves)}`;
   if (mode === 'reading') return avg === null ? label : `${label} · avg miss ${avg.toFixed(1)} ft (${d.scores.length})`;
   if (mode === 'angle') return avg === null ? label : `${label} · avg ${Math.round(avg)}/100 (${d.scores.length})`;
   if (mode === 'tracking') return avg === null ? label : `${label} · avg ${Math.round(avg)}% on the puck (${d.scores.length})`;
   if (mode === 'imported') {
     const n = useStore.getState().imported.length;
-    return n ? `${label} ${(d.i % n) + 1}/${n} · ${d.saves} saves` : label;
+    return n ? `${label} ${(d.i % n) + 1}/${n} · ${savesText(d.saves)}` : label;
   }
-  if (mode === 'pick') return d.scores.length === 0 ? label : `${label} · ${d.scores.filter((x) => x === 1).length}/${d.scores.length} best picks · ${d.saves} saves`;
+  if (mode === 'pick') return d.scores.length === 0 ? label : `${label} · ${d.scores.filter((x) => x === 1).length}/${d.scores.length} best picks · ${savesText(d.saves)}`;
   return label;
 }
 
@@ -113,8 +115,8 @@ export function DrillSummary() {
     <div className={css.summary} data-testid="drill-summary">
       <h2>{MODE_INFO[mode].label} done</h2>
       <p className={css.meta}>
-        {d.saves} saves on {d.onNet} shots on net ({ROUTINE_LENGTH} shots).
-        {best !== null && <><br />Today's best: {best} saves.</>}
+        {savesText(d.saves)} on {d.onNet} shots on net ({ROUTINE_LENGTH} shots).
+        {best !== null && <><br />Today's best: {savesText(best)}.</>}
       </p>
       <button type="button" className={css.primary} onClick={() => nextShot(true)}>Run it again</button>
       <button type="button" className={css.secondary} onClick={toMenu}>Main menu</button>

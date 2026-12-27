@@ -72,5 +72,5 @@ export function faceRealShot(game: GameFile, seg: Segment, mode: Mode, k: number
   };
   const hand = game.players[turn.shot.shooter]?.hand ?? null;
   session.startShot(shotScenario(turn.shot, hand, turn.seedKey, r.current.heightFt), shotSeed(seg.id, k), null);
-  st.set({ screen: 'play', panel: null, realGame: { segmentId: seg.id, mode, k, objective }, prompt: null, guess: null, choice: null, blackout: false, trackPct: null, tutorialStep: null });
+  st.set({ screen: 'play', panel: null, realGame: { segmentId: seg.id, mode, k, objective, shooter: game.players[turn.shot.shooter]?.name ?? null }, prompt: null, guess: null, choice: null, blackout: false, trackPct: null, tutorialStep: null });
 }

@@ -8,10 +8,10 @@ import { recordInput } from '../../src/sim/replay';
 import { createSim, getResult, step } from '../../src/sim/sim';
 import { DEFAULT_CONFIG } from '../../src/sim/config';
 import {
-  gauntlet, objectiveMet, realScore, runScore, toOutcome, turns, verifySegment, type Outcome,
+  gauntlet, objectiveMet, objectivesFor, realScore, runScore, toOutcome, turns, verifySegment, type Outcome,
 } from '../../src/realgames/segment';
 import { scorebugText } from '../../src/realgames/scorebug';
-import { clockLeft, collection, difficultyOf, filterSegments, latestTitle, periodLabel } from '../../src/realgames/browse';
+import { clockLeft, collection, dateText, difficultyOf, filterSegments, latestTitle, periodLabel } from '../../src/realgames/browse';
 
 const shot = (o: Partial<RealShot> = {}) => ({
   x: 80, y: 5, type: 'wrist' as const, rawType: null, result: 'save' as const, missReason: null, tag: 'rush' as const, ...o,
@@ -256,6 +256,19 @@ describe('browse', () => {
     const now = Date.parse('2026-12-17T10:00Z');
     expect(latestTitle('2026-12-16', now)).toBe('Last night in the NHL');
     expect(latestTitle('2026-12-15', now)).toBe('Latest games: Dec 15');
+    expect(latestTitle('2024-06-24', now)).toBe('Latest games: Jun 24, 2024');
+    expect(dateText('2024-04-05')).toBe('Apr 5, 2024');
+  });
+
+  it('objectivesFor offers only objectives that can be met and missed', () => {
+    expect(objectivesFor(1, 0)).toEqual(['survive']);
+    expect(objectivesFor(1, 1)).toEqual(['survive', 'beatReal']);
+    expect(objectivesFor(4, 0)).toEqual(['survive', 'maxOne']);
+    expect(objectivesFor(30, 2)).toEqual(['survive', 'maxOne', 'beatReal']);
+    for (const shots of [1, 2]) for (const real of [0, 1]) for (const o of objectivesFor(shots, real)) {
+      expect(objectiveMet(o, Array<Outcome>(shots).fill('save'), real)).toBe(true);
+      expect(objectiveMet(o, Array<Outcome>(shots).fill('goal'), real)).toBe(false);
+    }
   });
 
   it('periodLabel/clockLeft in regular and playoff OT', () => {

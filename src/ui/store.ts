@@ -156,7 +156,7 @@ interface UIState {
   /** The Daily Shootout shot being faced (practice shots are not recorded), or null outside the shootout. */
   shootout: { day: string; k: number; practice: boolean } | null;
   /** The Real Game Scenarios shot being faced (or the run just finished), or null outside it. */
-  realGame: { segmentId: string; mode: Mode; k: number; objective: Objective } | null;
+  realGame: { segmentId: string; mode: Mode; k: number; objective: Objective; shooter: string | null } | null;
   setSettings: (p: Partial<Settings>) => void;
   setA11y: (p: Partial<A11y>) => void;
   setSetup: (p: Partial<ShotSetup>) => void;

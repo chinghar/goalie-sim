@@ -57,8 +57,11 @@
 .otBar { pointer-events: auto; }
 .otBug { display: inline-flex; align-items: center; gap: 5px; font-weight: 700; letter-spacing: 0.03em; white-space: nowrap; }
 .scorebug { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: 12px; color: var(--text); }
-.rgRow { display: block; width: 100%; text-align: left; margin-top: 4px; padding: 6px 10px; border-radius: 6px; border: 1px solid #22344a;
+.rgRow { display: flex; flex-wrap: wrap; gap: 2px 14px; align-items: baseline; width: 100%; text-align: left; margin-top: 4px; padding: 9px 12px; border-radius: 6px; border: 1px solid #22344a;
   background: #0f1823; color: #dbe6f2; cursor: pointer; font-size: 13px; }
+.rgRow b { min-width: 104px; font-size: 14px; color: #fff; }
+.rgRow span { color: #b9c8da; }
+.rgRow span:last-child { margin-left: auto; }
 .rgRow:hover { border-color: var(--accent-bright); }
 .badge { padding: 2px 7px; border-radius: 4px; background: rgba(37, 137, 232, 0.88); color: #fff; font-family: var(--font-mono); font-size: 10px; font-weight: 700; letter-spacing: 0.06em; }
 .replayBar { position: absolute; left: 16px; top: 46px; display: flex; gap: 6px; align-items: center; padding: 4px 6px;
@@ -160,6 +163,7 @@
 .field select { width: 100%; padding: 6px; background: #0f1823; color: #e8eef5; border: 1px solid #33465a; border-radius: 6px; }
 .note { font-size: 12px; color: #8aa0b8; margin-top: 6px; }
 .check { display: flex; gap: 6px; align-items: center; font-size: 13px; }
+.stats .check select { min-height: 36px; max-width: 100%; padding: 0 8px; background: #0f1823; color: #e8eef5; border: 1px solid #33465a; border-radius: 6px; }
 
 .tutorial { position: absolute; left: 16px; bottom: 44px; width: 360px; padding: 14px 16px; border-radius: 10px;
   background: rgba(10, 16, 24, 0.88); border: 1px solid #3a9bf0; }
@@ -194,6 +198,7 @@
 .table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .table th { text-align: left; color: #8aa0b8; font-weight: 500; padding: 4px 6px; border-bottom: 1px solid #22344a; }
 .table td { padding: 4px 6px; border-bottom: 1px solid #16212e; color: #dbe6f2; }
+.clipLink { display: block; color: #8fcfff; }
 .zoneAxis { display: flex; justify-content: space-between; width: 300px; font-size: 11px; color: #8aa0b8; }
 .sparks { display: flex; flex-wrap: wrap; gap: 16px; }
 .spark { display: flex; flex-direction: column; gap: 4px; }
@@ -347,6 +352,7 @@ label.small:focus-within { outline: 2px solid #3a9bf0; }
 }
 /* Too narrow for the map beside its settings: one column that scrolls. */
 @media (max-width: 719px) {
+  .rgRow span:last-child { flex-basis: 100%; margin-left: 0; }
   .editor { display: block; overflow: auto; }
   .editMain, .editSide { overflow: visible; }
 }

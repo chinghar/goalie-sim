@@ -16,6 +16,8 @@ test('real games: browse, brief, play a segment, result, leave mid-shot', async 
   await page.getByRole('button', { name: 'Collections' }).click();
   await page.getByRole('button', { name: 'Penalty kills' }).click();
   const row = page.getByTestId('realgame-row').first();
+  // Rows read as words, not codes or raw dates.
+  await expect(row).toContainText(/[A-Z]{3} at [A-Z]{3}[A-Z][a-z]{2} \d{1,2}, \d{4} · .+ left\d+ shots? · Penalty kill · (Easy|Medium|Hard)/);
     await row.click();
   await expect(page.getByTestId('briefing')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Survive' })).toHaveAttribute('aria-pressed', 'true');
@@ -26,6 +28,8 @@ test('real games: browse, brief, play a segment, result, leave mid-shot', async 
     await expect(page.getByTestId('scorebug')).toBeVisible();
     if (i === 0) await page.screenshot({ path: dir + 'realgames-scorebug.png' });
     await expect(page.getByTestId('outcome')).toBeVisible({ timeout: 20_000 });
+    // The result names the real shooter, not the play's own "S".
+    await expect(page.getByTestId('result')).not.toContainText(/— S(Left|Right)-handed/);
     await page.getByRole('button', { name: /Next shot|See result/ }).click();
     await expect(page.getByTestId('outcome')).toBeHidden();
     await expect(page.getByTestId('scorebug').or(page.getByTestId('realgame-result'))).toBeVisible();
@@ -61,4 +65,14 @@ test('real games: browse, brief, play a segment, result, leave mid-shot', async 
   const after = await stored();
   expect(after[key]).toEqual({ ...before[key], current: null, started: null });
   expect(errors).toEqual([]);
+});
+
+test('real games: a whole game starts on beating the real goalie', async ({ page }) => {
+  await page.goto('/');
+  await openMode(page, 'Real games');
+  await page.getByRole('button', { name: 'Goalie Gauntlet' }).click();
+  await expect(page.getByText(/Showing the top 50 of \d+/)).toBeVisible();
+  await page.getByTestId('realgame-row').first().click();
+  await expect(page.getByRole('button', { name: 'Beat the real result' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByText('Allow fewer goals than the real goalie did.')).toBeVisible();
 });

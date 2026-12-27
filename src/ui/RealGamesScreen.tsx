@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
-import { clockLeft, collection, difficultyOf, filterSegments, latestTitle, periodLabel, type CollectionId, type Filters } from '../realgames/browse';
+import { clockLeft, collection, dateText, difficultyOf, filterSegments, latestTitle, periodLabel, type CollectionId, type Filters } from '../realgames/browse';
 import { realXg } from '../realgames/scenario';
-import { gauntlet, objectiveMet, realScore, runScore, turns, type Mode, type Objective } from '../realgames/segment';
+import { gauntlet, objectiveMet, objectivesFor, realScore, runScore, turns, type Mode, type Objective } from '../realgames/segment';
 import type { GameFile, IndexGame, Segment } from '../realgames/types';
 import { toMenu } from './actions';
 import css from './app.module.css';
@@ -22,12 +22,17 @@ type Hit = ReturnType<typeof filterSegments>[number];
 interface Open { game: GameFile; seg: Segment; objective: Objective; mode: Mode }
 
 const OBJECTIVES = [['survive', 'Survive'], ['maxOne', 'Allow at most one'], ['beatReal', 'Beat the real result']] as const;
+const GOAL_TEXT: Record<Objective, string> = { survive: 'Allow no goals.', maxOne: 'Allow no more than one goal.', beatReal: 'Allow fewer goals than the real goalie did.' };
 const MODES = [['replay', 'Replay'], ['live', 'Live']] as const;
 const REPLAY_ONLY = [['replay', 'Replay']] as const;
 const COLLECTIONS = [['otWinners', 'OT winners'], ['game7s', 'Game 7s'], ['penaltyKills', 'Penalty kills'], ['famousSaves', 'Famous saves']] as const;
 const SITUATIONS = [['EV', 'Even strength'], ['PP', 'Power play'], ['PK', 'Penalty kill'], ['OT', 'Overtime']] as const;
+const SITUATION = Object.fromEntries(SITUATIONS) as Record<(typeof SITUATIONS)[number][0], string>;
 const WORD = { goal: 'Goal', save: 'Save', miss: 'Miss' } as const;
 const FOOTER = "Real NHL play-by-play: shooter, spot, shot type, result, score, clock and strength. Skating paths are simulated: real tracking isn't available. This is a game, not training advice.";
+const LIMIT = 50;
+const shotsText = (n: number) => `${n} ${n === 1 ? 'shot' : 'shots'}`;
+const realGoalsIn = (game: GameFile, seg: Segment) => game.goalies.find((g) => g.goalie.id === seg.goalieId)!.shots.slice(seg.first, seg.last + 1).filter((s) => s.result === 'goal').length;
 const cap = (s: string) => s[0]!.toUpperCase() + s.slice(1);
 const NO_FILTERS: Filters = { team: null, season: null, goalieId: null, situation: null, difficulty: null };
 
@@ -107,7 +112,9 @@ export function RealGamesScreen() {
       if (!s) throw new Error(`no segment ${segId}`);
       // An unfinished run (reload or leaving mid-shot) is discarded without penalty.
       for (const m of ['replay', 'live'] as const) { const k = recordKey(s, m); saveSeg(k, settleAbandoned(loadSeg(k))); }
-      setOpen({ game: file, seg: s, objective: 'survive', mode: 'replay' });
+      // A whole-game shutout is rare, so a gauntlet starts on beating the real goalie.
+      const beat = !segId && realGoalsIn(file, s) > 0;
+      setOpen({ game: file, seg: s, objective: beat ? 'beatReal' : 'survive', mode: 'replay' });
     } catch {
       setFailed(true);
     }
@@ -133,23 +140,22 @@ export function RealGamesScreen() {
           {' '}({finished.mine.filter((o) => o === 'goal').length} allowed vs {realGoals} real)
         </p>
         <table className={css.table}>
-          <thead><tr><th>#</th><th>Time</th><th>Shooter</th><th>Type</th><th>xG</th><th>You</th><th>Real</th><th>Accuracy</th><th>Highlight</th></tr></thead>
+          <thead><tr><th>#</th><th>Time</th><th>Shooter</th><th>Type</th><th>xG</th><th>You</th><th>Real</th>{mode === 'live' && <th>Accuracy</th>}</tr></thead>
           <tbody>
             {list.map((t, i) => (
               <tr key={t.k}>
                 <td>{i + 1}</td>
                 <td>{periodLabel(t.shot.period, game.playoff)} {clockLeft(t.t, t.shot.period, game.otLength)}</td>
-                <td>{game.players[t.shot.shooter]?.name ?? 'Unknown'}</td>
+                <td>
+                  {game.players[t.shot.shooter]?.name ?? 'Unknown'}
+                  {t.accuracy === 'Reconstructed' && t.shot.result === 'goal' && t.shot.clip
+                    && <a className={css.clipLink} href={t.shot.clip} target="_blank" rel="noopener noreferrer">Watch the real goal on NHL.com</a>}
+                </td>
                 <td>{t.shot.type}</td>
                 <td>{(realXg(t.shot) * 100).toFixed(0)}%</td>
                 <td>{WORD[finished.mine[i]!]}</td>
                 <td>{t.accuracy === 'Reconstructed' ? WORD[t.shot.result] : '–'}</td>
-                <td>{t.accuracy}</td>
-                <td>
-                  {t.accuracy === 'Reconstructed' && t.shot.result === 'goal' && t.shot.clip
-                    ? <a href={t.shot.clip} target="_blank" rel="noopener noreferrer">Watch the real goal on NHL.com</a>
-                    : t.accuracy === 'Reconstructed' && t.shot.result === 'goal' ? 'No clip available' : 'No clip (save/miss)'}
-                </td>
+                {mode === 'live' && <td>{t.accuracy}</td>}
               </tr>
             ))}
           </tbody>
@@ -172,11 +178,12 @@ export function RealGamesScreen() {
     const [h, a] = home ? [first.score.us, first.score.them] : [first.score.them, first.score.us];
     const isGauntlet = seg.id.endsWith('-all');
     const summary = data.index.find((g) => g.id === game.id)?.segments.find((s) => s.id === seg.id);
+    const objectives = objectivesFor(seg.last - seg.first + 1, realGoalsIn(game, seg));
     const upd = (p: Partial<Open>) => setOpen({ ...open, ...p });
     return (
       <Shell title="Briefing" testId="briefing">
         <div className={css.cards}>
-          <div><b>{game.away.abbrev} at {game.home.abbrev}</b><span>{game.date}{game.playoff ? ' · playoffs' : ''}</span></div>
+          <div><b>{game.away.abbrev} at {game.home.abbrev}</b><span>{dateText(game.date)}{game.playoff ? ' · playoffs' : ''}</span></div>
           <div><b>{gg.goalie.name}</b><span>The goalie you replace ({home ? game.home.abbrev : game.away.abbrev})</span></div>
           <div><b>{periodLabel(first.period, game.playoff)} {clockLeft(first.t, first.period, game.otLength)}</b><span>First shot</span></div>
           <div><b>{game.away.abbrev} {a} – {h} {game.home.abbrev}</b><span>Score before it</span></div>
@@ -186,7 +193,8 @@ export function RealGamesScreen() {
           <div><b>{seg.last - seg.first + 1}</b><span>Shots</span></div>
         </div>
         <h3>Objective</h3>
-        <div className={css.btnRow}><Segmented value={objective} options={OBJECTIVES} onChange={(v) => upd({ objective: v })} /></div>
+        <div className={css.btnRow}><Segmented value={objective} options={OBJECTIVES.filter(([o]) => objectives.includes(o))} onChange={(v) => upd({ objective: v })} /></div>
+        <p className={css.note}>{GOAL_TEXT[objective]}</p>
         <h3>Mode</h3>
         <div className={css.btnRow}><Segmented value={isGauntlet ? 'replay' : mode} options={isGauntlet ? REPLAY_ONLY : MODES} onChange={(v) => upd({ mode: v })} /></div>
         <p className={css.note}>The real play is fixed in Replay; in Live, the game goes its own way after your first different result.</p>
@@ -203,6 +211,7 @@ export function RealGamesScreen() {
       .sort((a, b) => b.drama - a.drama)
       .flatMap((g) => g.goalies.filter((x) => filters.goalieId === null || x.id === filters.goalieId).map((x) => ({ g, x })))
     : [];
+  const total = tab === 'gauntlet' ? rows.length : hits.length;
   return (
     <Shell title="Real games" testId="realgames">
       <p className={css.note}>Face the real shots from NHL games, in your own net.</p>
@@ -213,24 +222,26 @@ export function RealGamesScreen() {
       {(tab === 'all' || tab === 'gauntlet') && (
         <div className={css.btnRow}>
           <Pick label="Team" value={filters.team} options={options.teams.map((t) => [t, t] as const)} onChange={(team) => setFilters({ ...filters, team })} />
-          <Pick label="Season" value={filters.season} options={options.seasons.map((t) => [t, t] as const)} onChange={(season) => setFilters({ ...filters, season })} />
+          <Pick label="Season" value={filters.season} options={options.seasons.map((t) => [t, `${t.slice(0, 4)}–${t.slice(6)}`] as const)} onChange={(season) => setFilters({ ...filters, season })} />
           <Pick label="Goalie" value={filters.goalieId} options={options.goalies} onChange={(goalieId) => setFilters({ ...filters, goalieId })} />
           {tab === 'all' && <Pick label="Situation" value={filters.situation} options={SITUATIONS} onChange={(situation) => setFilters({ ...filters, situation })} />}
           {tab === 'all' && <Pick label="Difficulty" value={filters.difficulty} options={[['easy', 'Easy'], ['medium', 'Medium'], ['hard', 'Hard']] as const} onChange={(difficulty) => setFilters({ ...filters, difficulty })} />}
         </div>
       )}
+      {total > LIMIT && <p className={css.note}>Showing the top {LIMIT} of {total.toLocaleString('en-US')}.{tab === 'all' || tab === 'gauntlet' ? ' Use the filters to find others.' : ''}</p>}
       {busy && <p className={css.note}>Loading real games…</p>}
       <div>
         {tab === 'gauntlet'
-          ? rows.slice(0, 50).map(({ g, x }) => (
+          ? rows.slice(0, LIMIT).map(({ g, x }) => (
             <button key={`${g.id}-${x.id}`} type="button" className={css.rgRow} data-testid="realgame-row" onClick={() => openBriefing(g, null, x.id)}>
-              {x.name} · {g.away.abbrev} at {g.home.abbrev} · {x.shots} shots
+              <b>{x.name}</b><span>{g.away.abbrev} at {g.home.abbrev} · {dateText(g.date)}</span><span>{shotsText(x.shots)}</span>
             </button>
           ))
-          : hits.slice(0, 50).map(({ game, seg }) => (
+          : hits.slice(0, LIMIT).map(({ game, seg }) => (
             <button key={seg.id} type="button" className={css.rgRow} data-testid="realgame-row"
               onClick={() => openBriefing(game, seg.id)}>
-              {game.away.abbrev} at {game.home.abbrev} · {game.date} · {when(game, seg.start, seg.period)} · {seg.situation} · {cap(difficultyOf(seg, data.index))}
+              <b>{game.away.abbrev} at {game.home.abbrev}</b><span>{dateText(game.date)} · {when(game, seg.start, seg.period)} left</span>
+              <span>{shotsText(seg.shots.length)} · {SITUATION[seg.situation]} · {cap(difficultyOf(seg, data.index))}</span>
             </button>
           ))}
         {tab !== 'gauntlet' && hits.length === 0 && <p className={css.note}>No matching segments.</p>}
