@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { LOOK } from '../render/look';
 import { NET } from '../sim/config';
+import { nextShot } from './actions';
 import css from './app.module.css';
 import { clearHistory, download, loadHistory } from './history';
 import {
@@ -112,7 +113,10 @@ export function Stats() {
         <button type="button" className={css.seg} onClick={() => set({ screen: 'menu' })}>Back</button>
       </div>
       {rs.length === 0 ? (
-        <p className={css.meta}>No shots yet. Face some shots and they show up here.</p>
+        <>
+          <p className={css.meta}>No shots yet. Face some shots and they show up here.</p>
+          <button type="button" className={css.faceTurn} onClick={() => { set({ activePlay: null, possessionLock: null }); nextShot(true); }}>Face a shot</button>
+        </>
       ) : (
         <>
           <div className={css.cards}>
@@ -159,15 +163,15 @@ export function Stats() {
           </table>
         </>
       )}
-      <div className={css.btns}>
-        <button type="button" className={css.secondary} disabled={rs.length === 0} onClick={() => download(`goalie-sim-${stamp()}.json`, JSON.stringify(rs, null, 1), 'application/json')}>Export JSON</button>
-        <button type="button" className={css.secondary} disabled={rs.length === 0} onClick={() => download(`goalie-sim-${stamp()}.csv`, toCSV(rs), 'text/csv')}>Export CSV</button>
+      {rs.length > 0 && <div className={css.btns}>
+        <button type="button" className={css.secondary} onClick={() => download(`goalie-sim-${stamp()}.json`, JSON.stringify(rs, null, 1), 'application/json')}>Export JSON</button>
+        <button type="button" className={css.secondary} onClick={() => download(`goalie-sim-${stamp()}.csv`, toCSV(rs), 'text/csv')}>Export CSV</button>
         {!confirm ? (
-          <button type="button" className={css.secondary} disabled={rs.length === 0} onClick={() => setConfirm(true)}>Clear history</button>
+          <button type="button" className={css.secondary} onClick={() => setConfirm(true)}>Clear history</button>
         ) : (
           <button type="button" className={css.danger} onClick={() => { clearHistory(); setConfirm(false); setRs([]); }}>Delete all {rs.length} shots</button>
         )}
-      </div>
+      </div>}
     </div>
   );
 }

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { toMenu } from './actions';
 import css from './app.module.css';
 import { useStore } from './store';
+import { useTouchActive } from './TouchControls';
 
 const BEAT_MS = 600;
 const BEATS = 12;
@@ -13,6 +14,7 @@ const WARMUP = 2;
  */
 export function Calibration() {
   const setSettings = useStore((s) => s.setSettings);
+  const touch = useTouchActive();
   const [running, setRunning] = useState(false);
   const [flash, setFlash] = useState(false);
   const [result, setResult] = useState<number | null>(null);
@@ -63,13 +65,13 @@ export function Calibration() {
   return (
     <div className={css.calib} data-testid="calibration">
       <h2>Input-lag calibration</h2>
-      <p className={css.sub}>Press Space (or click) in rhythm with the flash, {BEATS} beats. Try to land exactly on it.</p>
+      <p className={css.sub}>{touch ? 'Tap the screen' : 'Press Space (or click)'} in rhythm with the flash, {BEATS} beats. Try to land exactly on it.</p>
       <div className={flash ? css.pulseOn : css.pulse} />
       {!running && result === null && <button type="button" className={css.primary} style={{ width: 240 }} onClick={begin}>Start</button>}
       {!running && result !== null && (
         <>
           <p>{result < 0 ? 'Not enough taps. Try again.' : `Measured offset: ${result} ms`}</p>
-          <div className={css.btns} style={{ width: 360 }}>
+          <div className={css.btns} style={{ width: 'min(360px, 100%)' }}>
             {result >= 0 && (
               <button type="button" className={css.primary} onClick={() => { setSettings({ lagMs: result }); toMenu(); }}>
                 Save
@@ -79,7 +81,7 @@ export function Calibration() {
           </div>
         </>
       )}
-      <button type="button" className={css.link} style={{ marginTop: 20 }} onClick={toMenu}>Back</button>
+      <button type="button" className={css.calibBack} onClick={toMenu}>Back</button>
     </div>
   );
 }

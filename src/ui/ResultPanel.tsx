@@ -6,6 +6,7 @@ import { DrillResult } from './DrillUI';
 import { isLastTurn } from './realgames';
 import { keyHint } from './bindings';
 import { useStore } from './store';
+import { PHONE, useMedia } from './screen';
 import { useTouchActive } from './TouchControls';
 
 // Clip export needs the browser's recorder and canvas capture; the recorder code loads on first use.
@@ -47,6 +48,7 @@ export function ResultPanel() {
   const guess = useStore((s) => s.guess);
   const keys = useStore((s) => s.settings.a11y.keys);
   const touch = useTouchActive();
+  const compact = useMedia(PHONE) && touch;
   if (!result || tutorial !== null || game?.card || challenge?.card) return null;
   let reaction = 'No reaction';
   if (result.reactionTicks !== null) {
@@ -87,7 +89,7 @@ export function ResultPanel() {
         {shotHeadline}
         {shotMods && <><br /><span className={css.note}>{shotMods}</span></>}
       </p>
-      <NetDiagram y={result.netY} z={result.netZ} width={238} guess={guess} />
+      <NetDiagram y={result.netY} z={result.netZ} width={compact ? 132 : 238} guess={guess} />
       {!embed && <DrillResult />}
       <div className={css.statList}>
         <span className={css.statKey}>Spot</span>

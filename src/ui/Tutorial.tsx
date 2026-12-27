@@ -3,23 +3,52 @@ import { KEY } from '../sim/input';
 import { nextShot } from './actions';
 import css from './app.module.css';
 import { session } from './session';
-import { keyLabel, type KeyAction } from './bindings';
+import { keyLabel, padLabel, type KeyAction, type PadAction } from './bindings';
 import { useStore } from './store';
+import { useTouchActive } from './TouchControls';
 
 const STEP_MS = 9000; // 6 steps: under 60 s even if no step is completed
-const STEPS: { text: (k: (a: KeyAction) => string) => string; done: () => boolean }[] = [
-  { text: () => 'Move the mouse. Left of center moves the glove, right moves the blocker.', done: () => session.pointerMoved && Math.abs(session.pointerX) > 0.3 },
-  { text: (k) => `${k('left')} / ${k('right')} to shuffle side to side. Hold ${k('tpush')} for a faster T-push.`, done: () => (session.keys & (KEY.LEFT | KEY.RIGHT)) !== 0 },
-  { text: (k) => `${k('out')} / ${k('in')} to move out of the crease and back in.`, done: () => (session.keys & (KEY.OUT | KEY.IN)) !== 0 },
-  { text: (k) => `Hold ${k('butterfly')} to drop into the butterfly. Release to recover.`, done: () => (session.keys & KEY.BUTTERFLY) !== 0 },
-  { text: (k) => `Hold ${k('postL')} or ${k('postR')} to seal the left or right post. ${k('stand')} switches standing and crouch. Hold ${k('lookDown')} to look down at your pads.`, done: () => (session.keys & (KEY.POST_L | KEY.POST_R)) !== 0 },
-  { text: (k) => `${k('replay')} replays a shot, ${k('next')} starts the next one, Esc pauses. Get set: here comes a shot.`, done: () => false },
+type Device = 'keyboard' | 'touch' | 'gamepad';
+const held = (bits: number) => ((session.keys | session.padKeys | session.touchKeys) & bits) !== 0;
+/** `k` names the key or button bound to an action, for a keyboard or a gamepad. */
+const STEPS: { text: (k: (a: PadAction) => string, key: (a: KeyAction) => string) => Record<Device, string>; done: () => boolean }[] = [
+  { text: () => ({
+    keyboard: 'Move the mouse. Left of center moves the glove, right moves the blocker.',
+    touch: 'Drag on the view. Left of center moves the glove, right moves the blocker.',
+    gamepad: 'Move the right stick. Left moves the glove, right moves the blocker.',
+  }), done: () => session.pointerMoved && Math.abs(session.pointerX) > 0.3 },
+  { text: (k, key) => ({
+    keyboard: `${key('left')} / ${key('right')} to shuffle side to side. Hold ${k('tpush')} for a faster T-push.`,
+    touch: 'Push the round stick left or right to shuffle. Hold T-push as well to go faster.',
+    gamepad: `Push the left stick left or right to shuffle. Hold ${k('tpush')} for a faster T-push.`,
+  }), done: () => held(KEY.LEFT | KEY.RIGHT) },
+  { text: (_, key) => ({
+    keyboard: `${key('out')} / ${key('in')} to move out of the crease and back in.`,
+    touch: 'Push the round stick up to come out of the crease, down to go back in.',
+    gamepad: 'Push the left stick up to come out of the crease, down to go back in.',
+  }), done: () => held(KEY.OUT | KEY.IN) },
+  { text: (k) => {
+    const pad = `Hold ${k('butterfly')} to drop into the butterfly. Release to recover.`;
+    return { keyboard: pad, gamepad: pad, touch: 'Hold Butterfly to drop into the butterfly. Let go to recover.' };
+  }, done: () => held(KEY.BUTTERFLY) },
+  { text: (k) => {
+    const pad = `Hold ${k('postL')} or ${k('postR')} to seal the left or right post. ${k('stand')} switches standing and crouch. Hold ${k('lookDown')} to look down at your pads.`;
+    return { keyboard: pad, gamepad: pad, touch: 'Hold Post L or Post R to seal a post. Stand switches standing and crouch. Hold Look down to see your pads.' };
+  }, done: () => held(KEY.POST_L | KEY.POST_R) },
+  { text: (k) => ({
+    keyboard: `${k('replay')} replays a shot, ${k('next')} starts the next one, Esc pauses. Get set: here comes a shot.`,
+    touch: 'After a shot, Replay shows it again and Next starts another. Get set: here comes a shot.',
+    gamepad: `${k('replay')} replays a shot, ${k('next')} starts the next one, Start pauses. Get set: here comes a shot.`,
+  }), done: () => false },
 ];
 
 export function Tutorial() {
   const step = useStore((s) => s.tutorialStep);
   const set = useStore((s) => s.set);
-  const keys = useStore((s) => s.settings.a11y.keys);
+  const { keys, pad } = useStore((s) => s.settings.a11y);
+  const used = useStore((s) => s.device);
+  const touch = useTouchActive();
+  const device: Device = used === 'gamepad' ? used : touch ? 'touch' : 'keyboard';
   const [elapsed, setElapsed] = useState(0);
   useEffect(() => {
     if (step === null) return;
@@ -44,10 +73,13 @@ export function Tutorial() {
     set({ tutorialStep: null });
     nextShot();
   };
+  const names = (labels: string[]) => [...new Set(labels)].join(' or ');
+  const key = (a: KeyAction) => names(keys[a].map(keyLabel)) || 'an unset key';
+  const padOrKey = (a: PadAction) => (device === 'gamepad' ? names(pad[a].map(padLabel)) || 'an unset button' : key(a));
   return (
     <div className={css.tutorial} data-testid="tutorial">
       <span className={css.label}>Controls {step + 1} / {STEPS.length}</span>
-      <p>{STEPS[step].text((a) => (keys[a].length ? [...new Set(keys[a].map(keyLabel))].join(' or ') : 'an unset key'))}</p>
+      <p>{STEPS[step].text(padOrKey, key)[device]}</p>
       <div className={css.progress}><div style={{ width: `${Math.min(100, (elapsed / STEP_MS) * 100)}%` }} /></div>
       <div className={css.btns}>
         <button type="button" className={css.secondary} onClick={skip}>Skip to a shot</button>

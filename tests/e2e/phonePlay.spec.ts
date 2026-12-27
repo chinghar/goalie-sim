@@ -1,0 +1,122 @@
+import { expect, test, type Page } from '@playwright/test';
+import { openMode } from './menu';
+
+// Every mode can be played on a phone: the stick and the buttons are all in reach, and the help names what is there.
+const SIZES = [[320, 568], [390, 664], [430, 932], [568, 320], [750, 342], [932, 430], [820, 1180]] as const;
+
+test.use({ isMobile: true, hasTouch: true, viewport: { width: 390, height: 664 } });
+
+/** Whether two shown elements overlap. */
+const overlap = async (page: Page, a: string, b: string) => page.evaluate(([a, b]) => {
+  const [p, q] = [a, b].map((s) => document.querySelector(s!)!.getBoundingClientRect());
+  return p!.left < q!.right && q!.left < p!.right && p!.top < q!.bottom && q!.top < p!.bottom;
+}, [a, b]);
+const HINT = '[class*="touchHint"]';
+
+for (const [w, h] of SIZES) {
+  test(`${w}x${h}: the whole stick and every button can be touched, and the hint is clear`, async ({ page }) => {
+    await page.setViewportSize({ width: w, height: h });
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Face a shot' }).tap();
+    await expect(page.getByTestId('touch-stick')).toBeVisible();
+    await expect(page.getByTestId('crease-radar')).toBeVisible();
+    await expect(page.locator(HINT)).toBeVisible();
+    const bad = await page.evaluate(() => {
+      const out: string[] = [];
+      const reach = (el: Element, name: string, round: boolean) => {
+        const r = el.getBoundingClientRect();
+        for (let i = 1; i < 10; i++) for (let j = 1; j < 10; j++) {
+          if (round && Math.hypot(i / 10 - 0.5, j / 10 - 0.5) > 0.48) continue;
+          const hit = document.elementFromPoint(r.left + (r.width * i) / 10, r.top + (r.height * j) / 10);
+          if (!hit || !el.contains(hit)) { out.push(`${name} is covered or off the screen`); return; }
+        }
+      };
+      reach(document.querySelector('[data-testid="touch-stick"]')!, 'stick', true);
+      for (const b of document.querySelectorAll('[data-testid="touch-controls"] button')) {
+        reach(b, b.textContent!, false);
+        if (b.getBoundingClientRect().height < 44) out.push(`${b.textContent} is too short`);
+        if (b.scrollWidth > b.clientWidth) out.push(`${b.textContent} does not fit its button`);
+      }
+      return out;
+    });
+    expect(bad).toEqual([]);
+    for (const other of ['[class*="hudTop"]', '[data-testid="crease-radar"]', '[data-testid="touch-controls"] button']) expect(await overlap(page, HINT, other)).toBe(false);
+    if (await page.getByTestId('start-count').count()) expect(await overlap(page, HINT, '[data-testid="start-count"]')).toBe(false);
+  });
+
+  test(`${w}x${h}: the scenario creator shows its rink and stays on the screen`, async ({ page }) => {
+    await page.setViewportSize({ width: w, height: h });
+    await page.goto('/');
+    await openMode(page, 'Scenario creator');
+    const map = (await page.locator('[class*="editMap"]').boundingBox())!;
+    expect(map.width).toBeGreaterThan(200);
+    expect(map.height).toBeGreaterThan(130);
+    const right = await page.locator('[class*="editSide"]').evaluate((el) => Math.max(...[...el.querySelectorAll('*')].map((c) => c.getBoundingClientRect().right)));
+    expect(right).toBeLessThanOrEqual(w);
+    await expect(page.getByRole('button', { name: 'Play it', exact: true })).toHaveCount(1);
+  });
+}
+
+for (const [w, h] of [[390, 664], [750, 342]] as const) {
+  test(`${w}x${h}: the result shows the net and every number without scrolling`, async ({ page }) => {
+    await page.setViewportSize({ width: w, height: h });
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Face a shot' }).tap();
+    await expect(page.getByTestId('outcome')).toBeVisible({ timeout: 25_000 });
+    await page.waitForTimeout(400); // the panel slides in
+    const hidden = await page.getByTestId('result').evaluate((el) => {
+      // The longest words a shot can have, whatever this one was.
+      el.children[1]!.childNodes[0]!.textContent = 'One-timer — Rebound scramble — RW';
+      el.children[1]!.querySelector('span')!.textContent = 'Right-handed, deflected, blocked by D, wobbling';
+      const list = el.querySelector('[class*="statList"]')!;
+      if (list.children.length < 8) for (let i = 0; i < 2; i++) list.append(list.children[i]!.cloneNode(true));
+      list.children[5]!.textContent = 'Lateral pad save, Rebound off right pad (38 mph), 2 rebound shots';
+      const box = el.getBoundingClientRect();
+      const btns = el.querySelector('[class*="btns"]')!;
+      const end = getComputedStyle(btns).position === 'sticky' ? btns.getBoundingClientRect().top : box.bottom;
+      return [...el.querySelectorAll('svg, [class*="statList"] > *')].filter((c) => c.getBoundingClientRect().bottom > end).map((c) => c.textContent);
+    });
+    expect(hidden).toEqual([]);
+  });
+}
+
+for (const [w, h] of [[390, 664], [750, 342]] as const) {
+  test(`${w}x${h}: the tutorial teaches the touch controls and notices them`, async ({ page }) => {
+    await page.setViewportSize({ width: w, height: h });
+    await page.goto('/');
+    await openMode(page, 'Controls tutorial');
+    const tut = page.getByTestId('tutorial');
+    await expect(tut).toContainText('Drag on the view');
+    expect(await overlap(page, '[data-testid="tutorial"]', '[data-testid="touch-stick"]')).toBe(false);
+    await expect(tut).toContainText('Controls 2 / 6', { timeout: 12_000 });
+    await expect(tut).toContainText('round stick');
+    const stick = page.getByTestId('touch-stick');
+    const b = (await stick.boundingBox())!;
+    const at = (dx: number, dy: number) => ({ pointerId: 7, pointerType: 'touch', isPrimary: true, clientX: b.x + b.width / 2 + dx, clientY: b.y + b.height / 2 + dy });
+    await stick.dispatchEvent('pointerdown', at(45, 0));
+    await expect(tut).toContainText('Controls 3 / 6', { timeout: 3000 });
+    await stick.dispatchEvent('pointermove', at(0, -45));
+    await expect(tut).toContainText('Controls 4 / 6', { timeout: 3000 });
+    await stick.dispatchEvent('pointerup', at(0, 0));
+    await expect(tut).not.toContainText(/mouse|Space|Esc/);
+  });
+}
+
+test('calibration, the shootout and empty stats work on a phone', async ({ page }) => {
+  for (const [w, h] of [[390, 664], [750, 342]] as const) {
+    await page.setViewportSize({ width: w, height: h });
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Calibrate input lag' }).tap();
+    await expect(page.getByTestId('calibration')).toContainText('Tap the screen in rhythm');
+    const dot = (await page.locator('[class*="pulse"]').boundingBox())!;
+    expect(dot.width).toBeCloseTo(dot.height, 0);
+    await page.getByRole('button', { name: 'Back' }).tap();
+    await openMode(page, 'Daily Shootout');
+    await expect(page.getByRole('button', { name: 'Face the shot' })).toBeInViewport({ ratio: 1 });
+    await page.getByRole('button', { name: 'Menu', exact: true }).tap();
+    await page.getByRole('button', { name: 'Stats and history' }).tap();
+    await expect(page.getByRole('button', { name: 'Export CSV' })).toHaveCount(0);
+    await page.getByTestId('stats').getByRole('button', { name: 'Face a shot' }).tap();
+    await expect(page.getByTestId('touch-stick')).toBeVisible();
+  }
+});

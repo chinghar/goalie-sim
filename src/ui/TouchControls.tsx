@@ -99,22 +99,28 @@ export function TouchControls() {
   const prompt = useStore((s) => s.prompt);
   const embed = useStore((s) => s.embed);
   if (!active || panel || prompt || (upright && resultShown)) return null;
+  const stand = <Tap label="Stand" onTap={() => { session.stand = !session.stand; }} />;
+  const lookDown = <Hold bit={KEY.LOOK_DOWN} label="Look down" />;
   return (
     <div className={css.touch} data-testid="touch-controls">
       <Stick />
       <div className={css.touchRight}>
+        {/* Upright, Replay is left out: the result sheet that covers these controls has it. */}
         <div className={css.touchRow}>
           {!embed && <Tap label="Pause" onTap={togglePause} />}
-          <Tap label="Replay" onTap={replay} />
+          {!upright && <Tap label="Replay" onTap={replay} />}
           <Tap label="Next" onTap={() => nextShot()} />
+          {upright && stand}
+          {upright && lookDown}
         </div>
         <div className={css.touchRow}>
           <Hold bit={KEY.POST_L} label="Post L" />
           <Hold bit={KEY.POST_R} label="Post R" />
-          <Hold bit={KEY.LOOK_DOWN} label="Look down" />
+          <Hold bit={KEY.POKE} label="Poke" />
+          {!upright && lookDown}
         </div>
         <div className={css.touchRow}>
-          <Tap label="Stand" onTap={() => { session.stand = !session.stand; }} />
+          {!upright && stand}
           <Hold bit={KEY.COVER} label="Glove / Cover" />
           <Hold bit={KEY.TPUSH} label="T-push" />
           <Hold bit={KEY.BUTTERFLY} label="Butterfly" />

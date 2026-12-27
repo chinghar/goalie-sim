@@ -94,11 +94,11 @@ export function ShootoutScreen() {
           <h3>Next shooter</h3>
           <div className={css.cards} data-testid="scouting">
             <div><b>{card.number !== null ? `#${card.number} ` : ''}{card.name}</b><span>Shoots {card.hand === 'L' ? 'left' : card.hand === 'R' ? 'right' : '(unknown)'}</span></div>
-            <div><b>{card.goals}/{card.attempts}</b><span>Goals in other shootouts in this data</span></div>
-            <div><b>{card.favorite ? SHOT[card.favorite] ?? card.favorite : '–'}</b><span>Most used shot elsewhere{card.dekes ? ` · ${card.dekes} deke${card.dekes === 1 ? '' : 's'}` : ''}</span></div>
+            {card.attempts > 0 && <div><b>{card.goals}/{card.attempts}</b><span>Goals in other shootouts in this data</span></div>}
+            {card.attempts > 0 && <div><b>{card.favorite ? SHOT[card.favorite] ?? card.favorite : '–'}</b><span>Most used shot elsewhere{card.dekes ? ` · ${card.dekes} deke${card.dekes === 1 ? '' : 's'}` : ''}</span></div>}
           </div>
-          <p className={css.note}>One attempt per shot. Leaving or reloading mid-shot counts as a goal.</p>
-          <button type="button" className={css.primary} onClick={() => faceTurn(s, day, next.k, false, onDay)}>Face the shot</button>
+          <p className={css.note}>{card.attempts === 0 && 'No other shootouts for this shooter in this data. '}One attempt per shot. Leaving or reloading mid-shot counts as a goal.</p>
+          <button type="button" className={css.faceTurn} onClick={() => faceTurn(s, day, next.k, false, onDay)}>Face the shot</button>
         </>
       )}
 

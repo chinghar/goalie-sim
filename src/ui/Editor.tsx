@@ -9,6 +9,7 @@ import { parsePlayText } from './textPlay';
 import css from './app.module.css';
 import { addSkater, blankPlay, deleteSaved, embedSnippet, encodeShare, loadSaved, mirrorPlay, remixPlay, removeSkater, savePlay } from './playEdit';
 import { useStore } from './store';
+import { useTouchActive } from './TouchControls';
 
 const JOB_LABEL: Record<DefenderJob, string> = { path: 'Follow path', block: 'Block the shot', lane: 'Cover the passing lane', netFront: 'Stand in front of the net' };
 const TEND_LABEL: Record<Tendency, string> = { mixed: 'Anywhere', gloveHigh: 'Glove high', blockerHigh: 'Blocker high', low: 'Low corners', fiveHole: 'Five-hole', farSide: 'Far side' };
@@ -233,6 +234,7 @@ export function Editor() {
     if (p) setSel(p.skaters[p.skaters.length - 1]!.id);
   };
 
+  const touch = useTouchActive();
   const go = () => {
     const err = playFromEditor();
     if (err) setMsg(`Can't play this yet: ${err}`);
@@ -330,7 +332,7 @@ export function Editor() {
 
       <div className={css.editSide}>
         <div className={css.btnRow}>
-          <button type="button" className={css.primary} onClick={go} disabled={!!error}>Play it (Ctrl+Enter)</button>
+          <button type="button" className={css.primary} onClick={go} disabled={!!error}>Play it{touch ? '' : ' (Ctrl+Enter)'}</button>
         </div>
         <div className={css.btnRow}>
           <button type="button" className={css.small} onClick={() => replace(remixPlay(play, Math.random))}>Remix</button>

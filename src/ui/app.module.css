@@ -1,4 +1,5 @@
-.app { position: relative; width: 100vw; height: 100vh; }
+/* dvh: on iPhones 100vh runs under the browser's own toolbar. */
+.app { position: relative; width: 100vw; height: 100vh; height: 100dvh; }
 .canvas, .canvasPlay { position: absolute; inset: 0; }
 .canvasPlay { cursor: crosshair; }
 
@@ -18,6 +19,7 @@
 @keyframes arrive { from { opacity: 0; } }
 .startTitle { font-family: var(--font-display); font-size: 21px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: var(--text); }
 .startNum { height: 58px; font-family: var(--font-display); font-size: 62px; line-height: 58px; font-weight: 700; color: var(--accent-bright); font-variant-numeric: tabular-nums; }
+.startMoves { margin-top: 3px; font-size: 13px; font-weight: 600; color: var(--text); white-space: nowrap; }
 .startHint { margin-top: 3px; font-size: 12px; color: var(--text-muted); white-space: nowrap; }
 .srOnly { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .sub { margin: 0 0 16px; color: var(--text-muted); font-size: 14px; line-height: 1.4; }
@@ -80,7 +82,7 @@
 .keys b { color: #e8eef5; font-weight: 600; }
 .captions { position: absolute; left: 50%; bottom: 190px; transform: translateX(-50%); padding: 4px 12px; border-radius: 6px;
   background: rgba(0, 0, 0, 0.75); color: #fff; font-size: 16px; font-weight: 600; pointer-events: none; white-space: nowrap; }
-.touchHint { position: absolute; left: 50%; top: 12px; transform: translateX(-50%); padding: 3px 8px; border-radius: 6px;
+.touchHint { position: absolute; left: 16px; top: 52px; padding: 3px 8px; border-radius: 6px;
   background: rgba(10, 16, 24, 0.6); font-size: 12px; color: #9fb3c8; pointer-events: none; }
 
 @keyframes riseIn {
@@ -163,18 +165,22 @@
 .progress { height: 3px; background: #24425f; border-radius: 2px; overflow: hidden; }
 .progress div { height: 100%; background: #3a9bf0; }
 
-.calib { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+.calib { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: safe center; padding: 16px; overflow: auto;
   background: rgba(6, 10, 15, 0.94); text-align: center; }
-.pulse { width: 120px; height: 120px; margin: 30px; border-radius: 50%; background: #1c2a3a; }
+.calib h2 { margin: 0 0 10px; font-family: var(--font-display); font-size: 36px; font-weight: 800; line-height: 1; text-transform: uppercase; }
+.calibBack { composes: secondary; width: 160px; min-height: 44px; margin-top: 16px; }
+.pulse { flex: none; width: 120px; height: 120px; margin: 30px; border-radius: 50%; background: #1c2a3a; }
 .pulseOn { composes: pulse; background: #e8f4ff; }
 
 /* Stats screen: full panel over a dimmed scene. */
 .stats { position: absolute; inset: 24px; overflow: auto; padding: 22px 26px; border-radius: 10px;
   background: rgba(8, 13, 20, 0.96); border: 1px solid rgba(160, 200, 240, 0.2); }
-.stats h2 { margin: 0; font-size: 22px; }
+.stats h2 { margin: 0; font-family: var(--font-display); font-size: 36px; font-weight: 800; line-height: 1; text-transform: uppercase; }
 .stats h3 { margin: 18px 0 8px; font-size: 14px; color: #cfdbe8; text-transform: uppercase; letter-spacing: 0.06em; }
 .statsHead { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
-.statsHead .seg { flex: 0 0 auto; }
+.statsHead .seg, .statsHead .small { flex: 0 0 auto; min-height: 44px; padding: 0 18px; font-size: 14px; }
+/* The way into play stays in reach when the screen is longer than the window. */
+.faceTurn { composes: primary; position: sticky; bottom: -22px; z-index: 1; min-height: 52px; margin: 6px 0; }
 .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); margin-top: 14px;
   border-top: 1px solid rgba(148, 184, 224, 0.16); border-bottom: 1px solid rgba(148, 184, 224, 0.16); }
 .cards div { padding: 12px 14px; border-right: 1px solid rgba(148, 184, 224, 0.1); }
@@ -210,6 +216,9 @@
 /* Touch controls: thumbs at the bottom corners, the middle of the view stays clear. */
 .canvas, .canvasPlay { touch-action: none; }
 .touch { position: absolute; left: 0; right: 0; bottom: 0; height: 0; }
+/* Gaps between the buttons still take a drag that aims. */
+.touchRight { pointer-events: none; }
+.touchRight button { pointer-events: auto; }
 .stick { position: absolute; left: 28px; bottom: 28px; width: 130px; height: 130px; border-radius: 50%;
   background: rgba(10, 16, 24, 0.45); border: 2px solid rgba(160, 200, 240, 0.35); display: flex; align-items: center;
   justify-content: center; touch-action: none; }
@@ -225,9 +234,10 @@
   background: #0b121b; overflow: hidden; }
 .editMain { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: auto; }
 .editTop { display: flex; gap: 8px; margin-bottom: 8px; }
-.editName { flex: 1; padding: 6px 8px; font-size: 16px; background: #0f1823; color: #e8eef5; border: 1px solid #33465a; border-radius: 6px; }
+.editName { flex: 1; min-width: 0; padding: 6px 8px; font-size: 16px; background: #0f1823; color: #e8eef5; border: 1px solid #33465a; border-radius: 6px; }
 .editTop select, .editSide select, .evRow select { padding: 5px; background: #0f1823; color: #e8eef5; border: 1px solid #33465a; border-radius: 6px; }
-.editMap { width: 100%; max-height: 62vh; background: #1a2532; border-radius: 8px; touch-action: none; user-select: none; }
+.editMap { flex: none; width: 100%; max-height: 62vh; background: #1a2532; border-radius: 8px; touch-action: none; user-select: none; }
+.editTop select { min-width: 0; max-width: 50%; }
 .timeline { margin-top: 10px; }
 .tlBar { position: relative; height: 34px; background: #16212d; border: 1px solid #33465a; border-radius: 6px; cursor: pointer; touch-action: none; }
 .tlScrub { position: absolute; top: 0; bottom: 0; width: 2px; background: #3a9bf0; pointer-events: none; }
@@ -273,27 +283,66 @@ label.small:focus-within { outline: 2px solid #3a9bf0; }
   .sheet { width: min(480px, 100vw); max-height: none; padding: 20px; }
   .sheetBack { bottom: -20px; margin: 20px -20px -20px; padding: 10px 20px 12px; }
   .resultTop { max-height: calc(100dvh - 24px); }
+  /* The net beside the numbers, so both show without scrolling. */
+  .resultTop { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 12px; align-content: start; }
+  .resultTop > * { grid-column: 1 / -1; }
+  .resultTop > .resultHead { grid-row: 1; }
+  .resultTop > .meta:nth-child(2) { grid-row: 2; margin: 2px 0 4px; }
+  .resultTop > svg { grid-area: 3 / 1; }
+  .resultTop > .statList { grid-area: 3 / 2; align-self: center; margin: 0; }
+  .stats { inset: 0; padding: 16px; border: 0; border-radius: 0; }
+  .stats h2 { font-size: 30px; }
+  .faceTurn { bottom: -16px; }
+  .cards { margin-top: 8px; }
   .summary, .prompt { max-width: calc(100vw - 24px); max-height: calc(100dvh - 24px); overflow: auto; box-sizing: border-box; }
 }
 /* Short sideways screens: the result stays top right, above the touch buttons (176 px tall), and scrolls inside. */
 @media (max-height: 499px) {
-  .resultTop { top: 8px; right: 8px; max-height: calc(100dvh - 192px); padding: 8px 12px; box-sizing: border-box; }
-  .resultTop svg { width: 120px; height: auto; }
+  .resultTop { top: 8px; right: 8px; width: min(400px, calc(100vw - 292px)); max-height: calc(100dvh - 192px); padding: 8px 12px; box-sizing: border-box; }
+  .resultTop .outcome { font-size: 24px; }
+  /* Outcome over the net, words over the numbers: room for the longest shot description. */
+  .resultTop { grid-template-rows: auto auto 1fr; }
+  .resultTop > .resultHead { grid-area: 1 / 1; }
+  .resultTop > svg { grid-area: 2 / 1 / span 2; }
+  .resultTop > .meta:nth-child(2) { grid-area: 1 / 2 / span 2; margin: 0 0 4px; font-size: 12px; line-height: 1.25; }
+  .resultTop > .meta:nth-child(2) br { display: none; }
+  .resultTop > .meta:nth-child(2) .note { margin: 0 0 0 4px; }
+  .resultTop > .statList { grid-area: 3 / 2; align-self: start; gap: 0 10px; line-height: 1.25; }
+  .touchHint { max-width: calc(50vw - 128px); }
+  .start { top: 8px; padding: 6px 18px; }
+  .pulse { width: 96px; height: 96px; margin: 12px; }
+  .tutorial { top: 50px; bottom: auto; width: min(360px, calc(50vw - 24px)); padding: 8px 12px; }
+  .tutorial p { margin: 2px 0 6px; font-size: 13px; }
+  .tutorial .btns { margin-top: 6px; }
   .radarResult { display: none; }
 }
 /* Upright phone: the result is a bottom sheet over the touch-control area (they hide while it shows), so the
    net and shooter in the top half stay clear. Its Replay and Next stay in reach at the bottom. */
 @media (max-width: 599px) and (orientation: portrait) {
-  .touchHint { top: 50px; max-width: calc(100vw - 32px); text-align: center; }
+  .touchHint { max-width: calc(100vw - 134px); }
   .radar { top: 52px; right: 10px; padding: 3px; }
   .radar svg { width: 84px; height: 66px; }
   .resultTop { top: auto; left: 8px; right: 8px; bottom: 8px; width: auto; max-height: 46dvh; padding: 12px 14px 0; box-sizing: border-box; }
-  .resultTop svg { width: 160px; height: auto; margin: 6px auto; }
   .resultTop .btns { position: sticky; bottom: 0; margin: 10px -14px 0; padding: 10px 14px 12px; background: var(--surface-solid); border-top: 1px solid var(--border); }
   .outcome { font-size: 26px; }
   .captions { bottom: 210px; max-width: calc(100vw - 32px); white-space: normal; text-align: center; }
   .tutorial { left: 8px; right: 8px; bottom: auto; top: 50px; width: auto; }
   .start { top: 136px; } /* under the hint and the radar */
+  /* The stick has the left; the six held buttons sit beside it and the rest above. */
+  .touch { --stick: clamp(96px, 30vw, 116px); }
+  .stick { left: 12px; bottom: 14px; width: var(--stick); height: var(--stick); }
+  .touchRight { left: 12px; right: 12px; bottom: 14px; }
+  .touchRow { gap: 8px; }
+  .touchRow:not(:first-child) { margin-left: calc(var(--stick) + 8px); }
+  .touchBtn { flex: 1 1 0; min-width: 0; min-height: calc((var(--stick) - 8px) / 2); padding: 2px; font-size: clamp(11.5px, 3.4vw, 14px); line-height: 1.15; }
+}
+/* Too narrow for the map beside its settings: one column that scrolls. */
+@media (max-width: 719px) {
+  .editor { display: block; overflow: auto; }
+  .editMain, .editSide { overflow: visible; }
+}
+@media (pointer: coarse) {
+  .stats .small, .stats .smallOn, .stats .seg, .stats .segOn, .rgRow, .editor .small, .chip, .chipOn { min-height: 44px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
