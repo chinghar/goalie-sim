@@ -144,14 +144,15 @@ export const STANCES: Record<StanceId, StancePose> = {
 
 /** Full-game mode (Milestone 6 part 11): how a made-up game is planned. Changing a planning value means bumping PLAN_VERSION in src/fullgame/plan.ts. */
 export const FULL_GAME = {
-  shots: [28, 34] as const, // shots against per game, uniform
+  // Every shot you face is a real scoring chance, so a game has fewer than an NHL total: with more, no goalie could win.
+  shots: [16, 20] as const, // shots against per game, uniform
   periodS: 1200,
   periodMoves: 2, // up to this many shots move between periods (each stays within a third ±2)
   edgeS: 5, // no shot in the first or last 5 s of a period
   minGapS: 20,
-  pps: 3, // opponent power plays per game
+  pps: 1, // opponent power plays per game
   ppS: 120,
-  teamGoalsMean: 3.0, // your team's goals: Poisson
+  teamGoalsMean: 4.5, // your team's goals: Poisson
   teamGoalsCap: 7,
   shootoutRounds: 3,
   homeShootoutChance: 0.32,

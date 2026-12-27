@@ -74,6 +74,7 @@ export function Hud() {
   const challenge = useStore((s) => s.challenge);
   const embed = useStore((s) => s.embed);
   const ot = useStore((s) => s.ot);
+  const lock = useStore((s) => s.possessionLock);
   const result = useStore((s) => s.result);
   if (embed?.error || ot?.active) return null;
   const speed = playSpeed({ challenge, settings });
@@ -105,7 +106,7 @@ export function Hud() {
             <>
               <span>{mode}</span>
               <span className={css.hudSep}>/</span>
-              <span className={css.hudMeta}>{session.sim?.scenario.play?.name ?? PRESET_LABEL[settings.preset]}</span>
+              <span className={css.hudMeta}>{lock === 'powerPlay5v4' ? '5v4 Penalty kill' : lock === 'emptyNet6v5' ? '6v5 Empty net' : session.sim?.scenario.play?.name ?? PRESET_LABEL[settings.preset]}</span>
               <span className={css.hudSep}>/</span>
               <span className={css.hudMeta}>{settings.difficulty[0].toUpperCase() + settings.difficulty.slice(1)}</span>
               {tutorial === null && (

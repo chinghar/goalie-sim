@@ -1,5 +1,7 @@
 import { expect, test } from 'vitest';
 import { FULL_GAME } from '../../src/sim/config';
+import { KEY } from '../../src/sim/input';
+import { createSim, step } from '../../src/sim/sim';
 import { gameState, planGame, savePct, shootoutDone, shootoutShot, type GameShot, type ShotOutcome } from '../../src/fullgame/plan';
 
 // Full-game mode: a seed plans the whole made-up game.
@@ -14,8 +16,8 @@ test('counts and spacing', () => {
   for (let seed = 1; seed <= 200; seed++) {
     const p = planGame(seed, 'pro', 'college');
     const n = p.shots.length;
-    expect(n).toBeGreaterThanOrEqual(28);
-    expect(n).toBeLessThanOrEqual(34);
+    expect(n).toBeGreaterThanOrEqual(16);
+    expect(n).toBeLessThanOrEqual(20);
     for (const per of [1, 2, 3] as const) {
       const ts = p.shots.filter((s) => s.period === per).map((s) => s.t);
       expect(Math.abs(ts.length - n / 3)).toBeLessThanOrEqual(2);
@@ -26,7 +28,7 @@ test('counts and spacing', () => {
       }
     }
     p.shots.forEach((s, k) => expect(s.k).toBe(k));
-    expect(p.pps).toHaveLength(3);
+    expect(p.pps).toHaveLength(1);
     for (const pp of p.pps) {
       expect(pp.end - pp.start).toBe(120);
       expect(p.shots.filter((s) => s.t >= pp.start && s.t < pp.end && s.pp).length).toBeGreaterThanOrEqual(2);
@@ -87,6 +89,46 @@ test('goals after the last shot count', () => {
   expect(st.home).toBe(p.goals.length);
   expect(st.saves).toBe(p.shots.length);
 });
+
+// A goalie who stays on the angle and answers each shot 190 ms after it is taken, or one who never moves.
+function winShare(moves: boolean, games: number): number {
+  let wins = 0;
+  const input = { keys: 0, aimLat: 0, aimH: 0 };
+  for (let i = 1; i <= games; i++) {
+    const p = planGame(Math.imul(i, 2654435761) >>> 0, 'pro', 'college');
+    let against = 0;
+    for (const shot of p.shots) {
+      const sim = createSim({ ...shot.scenario, goalieHeightFt: 6.1 }, shot.seed);
+      let seen = 0;
+      while (sim.phase !== 'done' && !sim.outcome) {
+        const g = sim.goalie, pk = sim.puck;
+        input.keys = 0;
+        if (moves) {
+          const dx = 89 - pk.x, d = Math.hypot(dx, pk.y) || 1;
+          const x = 89 - (4 * dx) / d, y = (4 * pk.y) / d;
+          if (g.y < y - 0.3) input.keys |= KEY.RIGHT; else if (g.y > y + 0.3) input.keys |= KEY.LEFT;
+          if (g.x > x + 0.4) input.keys |= KEY.OUT; else if (g.x < x - 0.4) input.keys |= KEY.IN;
+          seen = pk.vx > 45 && Math.abs(pk.y + (pk.vy * dx) / pk.vx) < 4.5 ? seen + 1 : 0;
+          if (seen > 46) {
+            const s = (g.x - pk.x) / pk.vx;
+            input.keys |= pk.z + pk.vz * s - 16 * s * s > 1.6 ? KEY.COVER : KEY.BUTTERFLY;
+          }
+        }
+        step(sim, input);
+      }
+      if (sim.outcome === 'goal') against++;
+    }
+    wins += p.goals.length > against ? 1 : p.goals.length === against ? 0.5 : 0;
+  }
+  return wins / games;
+}
+
+test('a good goalie can win about half of College games, a still one cannot', () => {
+  const good = winShare(true, 60);
+  expect(good).toBeGreaterThan(0.38);
+  expect(good).toBeLessThan(0.62);
+  expect(winShare(false, 60)).toBeLessThan(0.1);
+}, 120_000);
 
 test('savePct', () => {
   expect(savePct(11, 12)).toBe('.917');

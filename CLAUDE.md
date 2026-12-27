@@ -4,7 +4,7 @@ First-person hockey goalie simulator in the browser. See `docs/FEATURES.md` (all
 
 ## Current milestone
 
-Milestone 6 part 30: Fairer overtime (approved 2026-12-27): in 3-on-3 overtime a good goalie wins about half the time, and goals straight off the opening faceoff are rare. Overtime only: no change to other modes, saved data or default settings, no new packages. Milestones 1-5 and Milestone 6 parts 1-29 are built. Do not start any later part of Milestone 6 without the owner's approval.
+Milestone 6 part 31: A full game you can win (approved 2026-12-27): a full game has 16-20 shots and one opponent power play instead of 28-34 and three, and your team scores a little more, so a good goalie wins about half at College. The penalty kill and empty net situations are named on screen, and results say where a power-play shooter was in plain words. No change to results of a single shot in `src/sim` or default settings, no new packages. A game in progress from before is dropped (plan version 6); the win-loss record stays. Milestones 1-5 and Milestone 6 parts 1-30 are built. Do not start any later part of Milestone 6 without the owner's approval.
 
 ## Critical rules
 

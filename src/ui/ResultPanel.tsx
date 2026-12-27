@@ -31,6 +31,12 @@ const SCENARIO_LABEL: Record<string, string> = {
   powerPlay5v4: '5v4 Power play', emptyNet6v5: '6v5 Empty net',
 };
 
+/** Plain words for the power-play spots; the other shooters use hockey's own short names (LW, RD). */
+const SHOOTER: Record<string, string> = {
+  PP_QB: 'from the point', PP_L: 'from the left side', PP_R: 'from the right side',
+  PP_BUMP: 'from the slot', PP_NET: 'at the net', PP_EX: 'extra attacker',
+};
+
 export function ResultPanel() {
   const result = useStore((s) => s.result);
   const scale = useStore((s) => s.resultScale);
@@ -62,7 +68,7 @@ export function ResultPanel() {
   const shotHeadline = [
     result.oneTimer ? 'One-timer' : TYPE[result.shotType],
     result.scenario ? SCENARIO_LABEL[result.scenario] : '',
-    result.shooterId,
+    result.shooterId && (SHOOTER[result.shooterId] ?? result.shooterId),
   ].filter(Boolean).join(' — ');
   const shotMods = [
     `${result.handedness === 'L' ? 'Left' : 'Right'}-handed`,

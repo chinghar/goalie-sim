@@ -76,6 +76,15 @@ test('scenario creator draft does not hijack Free play; menu is organized', asyn
   expect(errors).toEqual([]);
 });
 
+test('situations: the score strip names the one you picked, and results use plain words', async ({ page }) => {
+  await page.goto('/');
+  await openMode(page, '5v4 Penalty kill');
+  await expect(page.getByText(/^Free play\/5v4 Penalty kill\//)).toBeVisible();
+  await expect(page.getByTestId('result')).toBeVisible({ timeout: 25_000 });
+  await expect(page.getByTestId('result')).toContainText('5v4 Power play');
+  await expect(page.getByTestId('result')).not.toContainText('PP_');
+});
+
 test.describe('phone', () => {
   test.use({ isMobile: true, hasTouch: true, viewport: { width: 390, height: 844 } });
   test('live camera: Goalie POV default on phone', async ({ page }) => {
