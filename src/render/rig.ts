@@ -104,7 +104,7 @@ export function makeRig(jersey: string, material: THREE.Material, kind: 'shooter
     meshes: [],
   };
   // Nobody is quite the same size: a little taller or shorter above the waist, a little broader or slimmer. Skates, stride and stick stay put.
-  const { height, build } = LOOK.figureVary, tall = ((num * 37) % 11) / 5 - 1, broad = ((num * 53) % 13) / 6 - 1;
+  const { height, build } = LOOK.figureVary, tall = (((num + 2) * 37 + 5) % 11) / 5 - 1, broad = (((num + 4) * 53 + 6) % 13) / 6 - 1; // -1..1; number 9 is average
   torso.scale.setScalar(1 + height * tall);
   torsoMesh.scale.set(1 + build * broad, 1, 1 + build * broad);
   for (const m of [armL.upperMesh, armR.upperMesh, rig.legL.thighMesh, rig.legR.thighMesh]) m.scale.set(1 + build * broad, 1, 1 + build * broad);
