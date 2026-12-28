@@ -13,6 +13,7 @@ const MOVE_ON = 0.45;
 function Stick() {
   const [knob, setKnob] = useState<[number, number]>([0, 0]);
   const origin = useRef<[number, number] | null>(null);
+  const taught = useStore((s) => s.taught.includes('stick'));
   const update = (e: React.PointerEvent) => {
     e.stopPropagation();
     if (!origin.current) return;
@@ -33,7 +34,7 @@ function Stick() {
   };
   return (
     <div
-      className={css.stick}
+      className={taught ? css.stickTaught : css.stick}
       data-testid="touch-stick"
       onPointerDown={(e) => {
         e.stopPropagation();
@@ -51,13 +52,17 @@ function Stick() {
   );
 }
 
+/** The tutorial lights up the control it is teaching. */
+const useBtnClass = (label: string): string => useStore((s) => (s.taught.includes(label) ? css.touchBtnTaught : css.touchBtn));
+
 /** Button held down for a KEY bit. */
 function Hold({ bit, label }: { bit: number; label: string }) {
+  const cls = useBtnClass(label);
   const off = (e: React.PointerEvent) => { e.stopPropagation(); session.touchKeys &= ~bit; };
   return (
     <button
       type="button"
-      className={css.touchBtn}
+      className={cls}
       onPointerDown={(e) => { e.stopPropagation(); capture(e); session.touchKeys |= bit; if (bit === KEY.COVER) useStore.getState().set({ dragged: true }); }}
       onPointerUp={off}
       onPointerCancel={off}
@@ -69,8 +74,9 @@ function Hold({ bit, label }: { bit: number; label: string }) {
 }
 
 function Tap({ label, onTap }: { label: string; onTap: () => void }) {
+  const cls = useBtnClass(label);
   return (
-    <button type="button" className={css.touchBtn} onPointerDown={(e) => e.stopPropagation()} onPointerMove={(e) => e.stopPropagation()} onClick={onTap}>
+    <button type="button" className={cls} onPointerDown={(e) => e.stopPropagation()} onPointerMove={(e) => e.stopPropagation()} onClick={onTap}>
       {label}
     </button>
   );
@@ -101,7 +107,9 @@ export function TouchControls() {
   const embed = useStore((s) => s.embed);
   const ot = useStore((s) => s.ot);
   const card = useStore((s) => !!s.challenge?.card); // its own buttons are all that work
-  if (card || ot?.winner || !active || panel || prompt || (upright && resultShown)) return null;
+  const taught = useStore((s) => s.taught);
+  const tutorialEnd = useStore((s) => s.tutorialCard === 'end');
+  if (tutorialEnd || card || ot?.winner || !active || panel || prompt || (upright && resultShown)) return null;
   // Watching overtime a computer plays the goalie, and the result on a sideways phone needs the room: only Pause is left.
   if (ot?.cam === 'broadcast' || (phone && resultShown)) return <div className={css.touch} data-testid="touch-controls"><div className={css.touchRight}><div className={css.touchRow}><Tap label="Pause" onTap={togglePause} /></div></div></div>;
   const stand = <Tap label="Stand" onTap={() => { session.stand = !session.stand; }} />;
@@ -113,9 +121,9 @@ export function TouchControls() {
         {/* Upright, Replay is left out: the result sheet that covers these controls has it. */}
         <div className={css.touchRow}>
           {!embed && <Tap label="Pause" onTap={togglePause} />}
-          {!upright && !ot && <Tap label="Replay" onTap={replay} />}
+          {(upright ? taught.includes('Replay') : !ot) && <Tap label="Replay" onTap={replay} />}
           {!ot && <Tap label="Next" onTap={() => nextShot()} />}
-          {upright && stand}
+          {upright && !taught.includes('Replay') && stand}
           {upright && lookDown}
         </div>
         <div className={css.touchRow}>

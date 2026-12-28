@@ -56,7 +56,7 @@ function poll(): void {
     }
   }
   const sx = lx < -MOVE_ON ? -1 : lx > MOVE_ON ? 1 : 0, sy = ly < -MOVE_ON ? -1 : ly > MOVE_ON ? 1 : 0;
-  if (st.screen !== 'play' || st.panel) {
+  if (st.screen !== 'play' || st.panel || st.tutorialCard) {
     // Menus: the D-pad or left stick moves, A presses, B goes back.
     const dx = pressed(PAD.LEFT) ? -1 : pressed(PAD.RIGHT) ? 1 : sx !== stickX ? sx : 0;
     const dy = pressed(PAD.UP) ? -1 : pressed(PAD.DOWN) ? 1 : sy !== stickY ? sy : 0;

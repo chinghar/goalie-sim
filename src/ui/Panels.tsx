@@ -1,7 +1,7 @@
 import { lazy, Suspense, useLayoutEffect, useRef } from 'react';
 import { DEFAULT_CONFIG, SHOT_TYPES, type ShotType } from '../sim/config';
 import { PLAY_PRESET_IDS, PLAY_PRESETS } from '../sim/plays';
-import { closePanels, currentScenario, nextShot, toMenu } from './actions';
+import { closePanels, currentScenario, endTutorial, nextShot, toMenu, tutorialGo } from './actions';
 import css from './app.module.css';
 import { padLabel } from './bindings';
 import { NetDiagram } from './NetDiagram';
@@ -58,11 +58,19 @@ export function Panels() {
 
 function Pause() {
   const set = useStore((s) => s.set);
-  const locked = useStore((s) => !!(s.game || s.challenge || s.ot));
+  const locked = useStore((s) => !!(s.game || s.challenge || s.ot || s.tutorialStep !== null));
+  const step = useStore((s) => (s.tutorialCard === 'end' ? null : s.tutorialStep));
   return (
     <div className={css.panel} data-testid="pause" role="dialog" aria-label="Paused">
       <h2>Paused</h2>
       <button type="button" className={css.primary} data-primary data-back onClick={closePanels}>Resume</button>
+      {step !== null && ( // here too, so a gamepad can reach them
+        <>
+          {step > 0 && <button type="button" className={css.secondary} onClick={() => tutorialGo(-1)}>Back one step</button>}
+          <button type="button" className={css.secondary} onClick={() => tutorialGo(1)}>Skip this step</button>
+          <button type="button" className={css.secondary} onClick={() => { closePanels(); endTutorial(); }}>Skip tutorial</button>
+        </>
+      )}
       {!locked && <button type="button" className={css.secondary} onClick={() => set({ panel: 'setup' })}>Shot setup</button>}
       <button type="button" className={css.secondary} onClick={() => set({ panel: 'settings' })}>Settings</button>
       <button type="button" className={css.secondary} onClick={toMenu}>Main menu</button>

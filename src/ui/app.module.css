@@ -170,10 +170,32 @@
 .check { display: flex; gap: 6px; align-items: center; font-size: 13px; }
 .stats .check select { min-height: 36px; max-width: 100%; padding: 0 8px; background: #0f1823; color: #e8eef5; border: 1px solid #33465a; border-radius: 6px; }
 
-.tutorial { position: absolute; left: 16px; bottom: 44px; width: 360px; padding: 14px 16px; border-radius: 10px;
-  background: rgba(10, 16, 24, 0.88); border: 1px solid #3a9bf0; }
-.tutorial p { margin: 6px 0 10px; font-size: 15px; }
-.tutorialDone { float: right; font-size: 13px; font-weight: 700; color: var(--save); }
+.tutorial { position: absolute; left: 16px; bottom: 56px; width: 380px; box-sizing: border-box; padding: 14px 16px 16px; border-radius: 10px;
+  background: rgba(10, 16, 24, 0.92); border: 1px solid #3a9bf0; }
+.tutorialTouch { composes: tutorial; top: 12px; bottom: auto; } /* the stick has the bottom left */
+.hudTop[hidden] { display: none; }
+.tutCount { font-size: 13px; font-weight: 600; color: var(--text-muted); }
+.tutBody h2 { margin: 2px 0 8px; font-family: var(--font-display); font-size: 24px; font-weight: 800; line-height: 1.05; }
+.tutBody p { margin: 0 0 8px; font-size: 16px; line-height: 1.4; }
+.tutBody .tutWhen { color: #b9c8da; font-size: 15px; }
+.tutBody .tutHint { color: #ffd38a; font-size: 15px; }
+.tutKeys { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin-bottom: 8px; font-size: 14px; }
+.tutKeys kbd, .tutList kbd { display: inline-block; min-width: 28px; box-sizing: border-box; padding: 5px 9px; text-align: center; border-radius: 6px;
+  background: #e8f1fa; border-bottom: 3px solid #9fb6cc; color: #0b1622; font: 700 14px/1.1 var(--font-mono); }
+.tutPart { color: var(--text); }
+.tutPartDone { color: var(--save); }
+.tutPartDone kbd { background: var(--save); border-bottom-color: rgba(0, 0, 0, 0.35); }
+.tutorialDone { font-size: 16px; font-weight: 700; color: var(--save); }
+.tutNav { display: flex; gap: 6px; margin: 10px 0 12px; }
+.tutNav button { flex: 1 1 auto; margin: 0; padding: 6px 8px; min-height: 36px; white-space: nowrap; }
+.tutNav button:disabled { opacity: 0.4; cursor: default; }
+.tutEnd { composes: panel; }
+.tutEndBtns { display: flex; gap: 8px; }
+.tutEnd .primary, .tutEnd .secondary { flex: 1; min-height: 48px; margin: 0; }
+.tutList { display: grid; gap: 0; margin: 0 0 20px; font-size: 15px; }
+.tutList div { display: flex; justify-content: space-between; gap: 16px; padding: 6px 0; border-top: 1px solid rgba(176, 208, 240, 0.14); }
+.tutList dt { color: #b9c8da; }
+.tutList dd { margin: 0; text-align: right; font-weight: 600; }
 .progress { height: 3px; background: #24425f; border-radius: 2px; overflow: hidden; }
 .progress div { height: 100%; background: #3a9bf0; }
 
@@ -246,6 +268,10 @@
 .touchBtn { min-width: 76px; min-height: 48px; padding: 6px 10px; border-radius: 10px; border: 1px solid rgba(160, 200, 240, 0.4);
   background: rgba(10, 16, 24, 0.6); color: #e8eef5; font-size: 14px; touch-action: none; user-select: none; }
 .touchBtn:active { background: rgba(58, 155, 240, 0.7); }
+.touchBtnTaught { composes: touchBtn; }
+.stickTaught { composes: stick; }
+.touchBtnTaught, .stickTaught { border-color: #ffd38a; box-shadow: 0 0 0 3px #ffb02e; animation: taught 1s ease-in-out infinite alternate; }
+@keyframes taught { to { box-shadow: 0 0 0 3px #ffb02e, 0 0 18px 6px rgba(255, 176, 46, 0.65); } }
 
 /* Scenario creator: top-down map and timeline on the left, settings on the right. */
 .editor { position: absolute; inset: 0; display: grid; grid-template-columns: 1fr 380px; gap: 16px; padding: 16px;
@@ -309,6 +335,11 @@ label.small:focus-within { outline: 2px solid #3a9bf0; }
   .resultTop > svg { grid-area: 3 / 1; }
   .resultTop > .statList { grid-area: 3 / 2; align-self: center; margin: 0; }
   .replayBar { right: 8px; left: 8px; flex-wrap: wrap; }
+  /* The whole list and both buttons show without scrolling. */
+  .tutEnd { padding: 12px 16px; }
+  .tutEnd h2 { margin-bottom: 6px; font-size: 26px; }
+  .tutList { margin-bottom: 10px; font-size: 14px; }
+  .tutList div { padding: 3px 0; line-height: 1.25; }
   .replayBar button { flex: 1 0 auto; min-height: 36px; padding: 3px 4px; }
   .replayGap { display: none; }
   .stats { inset: 0; padding: 16px; border: 0; border-radius: 0; }
@@ -337,9 +368,20 @@ label.small:focus-within { outline: 2px solid #3a9bf0; }
   .touchHint { top: 62px; max-width: calc(50vw - 128px); }
   .start { top: 8px; padding: 6px 18px; }
   .pulse { width: 96px; height: 96px; margin: 12px; }
-  .tutorial { top: 50px; bottom: auto; width: min(360px, calc(50vw - 24px)); padding: 8px 12px; }
-  .tutorial p { margin: 2px 0 6px; font-size: 13px; }
-  .tutorial .btns { margin-top: 6px; }
+  .tutEnd { width: calc(100vw - 24px); max-width: 720px; }
+  .tutEnd h2 { font-size: 20px; margin-bottom: 4px; }
+  .tutList { grid-template-columns: 1fr 1fr; gap: 0 20px; font-size: 13px; }
+  /* A strip along the top: the stick and the buttons need the rest. Its own buttons sit beside the step number. */
+  .tutorialTouch { left: 8px; right: 8px; top: 8px; width: auto; padding: 6px 10px 8px; }
+  .tutorialTouch .tutCount { line-height: 36px; }
+  .tutorialTouch .tutNav { position: absolute; right: 8px; top: 6px; margin: 0; }
+  .tutorialTouch .progress { display: none; }
+  .tutorialTouch h2 { position: absolute; left: 116px; top: 6px; margin: 0; font-size: 18px; line-height: 36px; }
+  .tutorialTouch p { margin: 0 0 2px; font-size: 13px; line-height: 1.3; }
+  .tutorialTouch .tutHint, .tutorialTouch .tutWhen { font-size: 13px; }
+  .tutorialTouch .btns { margin-top: 4px; }
+  .tutorialTouch .btns button { flex: 0 1 200px; min-height: 40px; }
+  .tutorialTouch .tutKeys { display: none; } /* the lit control says it */
   .radarResult { display: none; }
 }
 /* Overtime on phones: the score, and beside or under it the two buttons, clear of the crease radar. */
@@ -361,7 +403,12 @@ label.small:focus-within { outline: 2px solid #3a9bf0; }
   .resultTop .btns { position: sticky; bottom: 0; margin: 10px -14px 0; padding: 10px 14px 12px; background: var(--surface-solid); border-top: 1px solid var(--border); }
   .outcome { font-size: 26px; }
   .captions { bottom: 210px; max-width: calc(100vw - 32px); white-space: normal; text-align: center; }
-  .tutorial { left: 8px; right: 8px; bottom: auto; top: 50px; width: auto; }
+  .tutorial, .tutorialTouch { left: 8px; right: 8px; bottom: auto; top: 8px; width: auto; padding: 10px 12px; }
+  .tutorial h2 { font-size: 20px; margin-bottom: 4px; }
+  .tutorial p { margin-bottom: 6px; font-size: 14px; line-height: 1.35; }
+  .tutorial .tutWhen, .tutorial .tutHint { font-size: 13px; }
+  .tutorial .tutKeys { margin-bottom: 4px; }
+  .tutNav button { min-height: 44px; }
   .start { top: 146px; } /* under the hint and the radar */
   /* The stick has the left; the six held buttons sit beside it and the rest above. */
   .touch { --stick: clamp(96px, 30vw, 116px); }
@@ -383,6 +430,7 @@ label.small:focus-within { outline: 2px solid #3a9bf0; }
 
 @media (prefers-reduced-motion: reduce) {
   .coverGone { transition: none; }
+  .touchBtnTaught, .stickTaught { animation: none; }
   .result, .resultTop, .primary, .secondary, .seg { animation: none !important; transition: none !important; }
 }
 

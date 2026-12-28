@@ -3,6 +3,7 @@ import type { Analysis } from '../sim/analysis';
 import type { ShotResult } from '../sim/sim';
 import { DEFAULT_CONFIG } from '../sim/config';
 import { stopGoalHorn, unlockAudio } from '../audio/sfx';
+import { LOOK } from '../render/look';
 import { resetSkating } from '../render/skating';
 import { validatePlay } from '../sim/play';
 import type { PossessionScenario } from '../sim/possession';
@@ -102,6 +103,10 @@ export function nextShot(restart = false): void {
   if (session.startIn > 0 && !session.paused && !restart) return; // the shot being counted in comes first
   unlockAudio();
   const st = useStore.getState();
+  if (st.tutorialStep !== null) {
+    session.onTutorKey?.('next');
+    return;
+  }
   if (st.embed) {
     void import('./embed').then((m) => m.nextEmbedShot());
     return;
@@ -215,6 +220,14 @@ export function submitChoice(c: SaveChoice): void {
   session.release();
 }
 
+const TUTORIAL_WAIT_S = 36000; // ten hours: the shooter stands still for as long as the player needs
+
+/** The tutorial's moves are tried with nobody shooting. */
+export function tutorialWait(): void {
+  if (session.sim?.scenario.readySeconds === TUTORIAL_WAIT_S && session.mode === 'live') return;
+  session.startShot({ ...makeScenario('slot'), goalieHeightFt: useStore.getState().settings.heightFt, traffic: 'none', puckMotion: 'clean', readySeconds: TUTORIAL_WAIT_S }, 1);
+}
+
 export function startTutorial(): void {
   unlockAudio();
   session.paused = false;
@@ -222,13 +235,29 @@ export function startTutorial(): void {
   session.script = null;
   session.track.active = false;
   session.onLiveResult = null;
-  session.startShot({ ...currentScenario(), preset: 'slot', traffic: 'none', puckMotion: 'clean', readySeconds: 600, play: null }, 1);
+  tutorialWait();
   useStore.getState().set({ screen: 'play', panel: null, tutorialStep: 0, prompt: null, blackout: false });
+}
+
+/** Back (-1) or on (1) by one step. */
+export function tutorialGo(by: 1 | -1): void {
+  const st = useStore.getState();
+  if (st.tutorialStep === null) return;
+  session.paused = false;
+  st.set({ panel: null, tutorialStep: Math.max(0, st.tutorialStep + by) });
+}
+
+/** Leave the tutorial for a real shot, with the usual count first. */
+export function endTutorial(): void {
+  useStore.getState().set({ tutorialStep: null });
+  nextShot();
+  session.setStart(LOOK.start.countS);
 }
 
 export function replay(): void {
   const st = useStore.getState();
   if (st.prompt || st.challenge?.card || st.embed?.error || st.ot) return;
+  if (st.tutorialStep !== null) session.onTutorKey?.('replay');
   if (session.startReplay(true)) st.set({ panel: null });
 }
 

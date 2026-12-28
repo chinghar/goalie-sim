@@ -52,6 +52,8 @@ class Session {
   recordAs: string | null = null;
   /** Called once per live shot when its result is known. */
   onLiveResult: ((result: ShotResult, analysis: Analysis | null) => void) | null = null;
+  /** The tutorial hears the Replay and Next controls, which have nothing to act on there. */
+  onTutorKey: ((what: 'replay' | 'next') => void) | null = null;
   /** Hold the live sim just after the release tick (shot-reading and pick-the-save drills). */
   freezeAtRelease = false;
   /** True while held at release: the sim does not advance. */

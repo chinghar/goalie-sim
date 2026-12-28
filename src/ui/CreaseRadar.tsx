@@ -5,6 +5,7 @@ import { S_GOALIE, S_PUCK, S_SHOOTER } from '../sim/snapshot';
 import css from './app.module.css';
 import { computeRadar, RADAR, type RadarOut } from './creaseRadarMath';
 import { session } from './session';
+import { PHONE, useMedia } from './screen';
 import { useStore } from './store';
 
 // Compact top-right crease radar + subtle peripheral post-edge cues.
@@ -18,6 +19,7 @@ const POST_TAP_COOLDOWN_MS = 400;
 
 export function CreaseRadar() {
   const enabled = useStore((s) => s.settings.creaseRadar);
+  const tutorial = useStore((s) => s.tutorialStep !== null);
   const replayActive = useStore((s) => s.replayActive);
   const blackout = useStore((s) => s.blackout);
   const gameCard = useStore((s) => s.game?.card);
@@ -25,6 +27,7 @@ export function CreaseRadar() {
   const embedError = useStore((s) => s.embed?.error);
   const result = useStore((s) => s.result);
   const watching = useStore((s) => s.ot?.cam === 'broadcast');
+  const covered = useMedia(PHONE) && tutorial; // by the tutorial's card
 
   const angleRef = useRef<SVGLineElement>(null);
   const coneRef = useRef<SVGPolygonElement>(null);
@@ -33,7 +36,7 @@ export function CreaseRadar() {
   const leftTickRef = useRef<HTMLDivElement>(null);
   const rightTickRef = useRef<HTMLDivElement>(null);
 
-  const visible = enabled && !replayActive && !blackout && !gameCard && !challengeCard && !embedError && !watching;
+  const visible = enabled && !covered && !replayActive && !blackout && !gameCard && !challengeCard && !embedError && !watching;
 
   useEffect(() => {
     if (!visible) return;

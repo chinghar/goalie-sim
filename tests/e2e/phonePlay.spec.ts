@@ -81,28 +81,6 @@ for (const [w, h] of [[390, 664], [750, 342]] as const) {
   });
 }
 
-for (const [w, h] of [[390, 664], [750, 342]] as const) {
-  test(`${w}x${h}: the tutorial teaches the touch controls and notices them`, async ({ page }) => {
-    await page.setViewportSize({ width: w, height: h });
-    await page.goto('/');
-    await openMode(page, 'Controls tutorial');
-    const tut = page.getByTestId('tutorial');
-    await expect(tut).toContainText('Press Glove / Cover');
-    expect(await overlap(page, '[data-testid="tutorial"]', '[data-testid="touch-stick"]')).toBe(false);
-    await expect(tut).toContainText('Controls 2 / 7', { timeout: 12_000 });
-    await expect(tut).toContainText('round stick');
-    const stick = page.getByTestId('touch-stick');
-    const b = (await stick.boundingBox())!;
-    const at = (dx: number, dy: number) => ({ pointerId: 7, pointerType: 'touch', isPrimary: true, clientX: b.x + b.width / 2 + dx, clientY: b.y + b.height / 2 + dy });
-    await stick.dispatchEvent('pointerdown', at(45, 0));
-    await expect(tut).toContainText('Controls 3 / 7', { timeout: 3000 });
-    await stick.dispatchEvent('pointermove', at(0, -45));
-    await expect(tut).toContainText('Controls 4 / 7', { timeout: 3000 });
-    await stick.dispatchEvent('pointerup', at(0, 0));
-    await expect(tut).not.toContainText(/mouse|Space|Esc/);
-  });
-}
-
 test('calibration, the shootout and empty stats work on a phone', async ({ page }) => {
   for (const [w, h] of [[390, 664], [750, 342]] as const) {
     await page.setViewportSize({ width: w, height: h });

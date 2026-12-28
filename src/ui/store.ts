@@ -113,6 +113,10 @@ interface UIState {
   /** The hands have been used by touch this visit (dragged, or Glove / Cover pressed): the touch hint has done its job (not saved). */
   dragged: boolean;
   tutorialStep: number | null;
+  /** Labels of the touch controls the tutorial is teaching now. */
+  taught: readonly string[];
+  /** The tutorial is asking something (play stands still, so a gamepad moves between its buttons), or showing its last card. */
+  tutorialCard: 'ask' | 'end' | null;
   drill: DrillState;
   /** Open drill prompt at the release: read the shot, or pick the save. */
   prompt: null | 'read' | 'pick';
@@ -222,6 +226,8 @@ export const useStore = create<UIState>()(
       device: 'keyboard',
       dragged: false,
       tutorialStep: null,
+      taught: [],
+      tutorialCard: null,
       drill: freshDrill(),
       prompt: null,
       guess: null,

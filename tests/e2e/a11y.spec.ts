@@ -33,12 +33,15 @@ test('remap: a rebound key works and the hints follow', async ({ page }) => {
   await page.getByRole('button', { name: 'Main menu' }).click();
   await openMode(page, 'Controls tutorial');
   const tut = page.getByTestId('tutorial');
-  await expect(tut).toContainText('Press G');
-  await page.keyboard.press('KeyG', { delay: 250 });
-  await expect(tut).toContainText(/J \/ D to shuffle/);
-  await page.keyboard.down('KeyJ');
-  await expect(tut).toContainText('Controls 3 / 7', { timeout: 5000 });
-  await page.keyboard.up('KeyJ');
+  await expect(tut).toContainText('Hold J to slide left. Then hold D');
+  await expect(tut.locator('kbd').first()).toHaveText('J');
+  await page.keyboard.press('KeyA', { delay: 250 }); // no longer a control
+  await page.keyboard.press('KeyD', { delay: 250 });
+  await page.waitForTimeout(400);
+  await expect(tut).not.toContainText('Got it');
+  await page.keyboard.press('KeyJ', { delay: 250 });
+  await expect(tut).toContainText('Got it');
+  await expect(tut).toContainText('Step 2 of 16', { timeout: 5000 });
 });
 
 test('remap: freed action warns, Escape is refused, reset restores', async ({ page }) => {

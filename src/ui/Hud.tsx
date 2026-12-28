@@ -87,7 +87,7 @@ export function Hud() {
   return (
     <>
       {flashClass && <div key={`${shotCount}-${result?.outcome}`} className={flashClass} aria-hidden="true" />}
-      <div className={css.hudTop}>
+      <div className={css.hudTop} hidden={tutorial !== null}>
         <span>
           {/* Re-read each shot (shotCount changes): the running scenario may be a play. */}
           {embed ? (
@@ -127,7 +127,7 @@ export function Hud() {
           <button type="button" className={css.small} onClick={openEditor} style={{ pointerEvents: 'auto', whiteSpace: 'nowrap' }}>{touch ? 'Edit play' : 'Edit play (Tab)'}</button>
         )}
       </div>
-      {replayActive && (
+      {replayActive && tutorial === null && (
         <div className={css.replayBar}>
           <Segmented small value={camera} options={CAMS.map(([c, a, l]) => [c, `${keys[a].length && !touch ? `${keyLabel(keys[a][0])} ` : ''}${l}`] as const)} onChange={(c) => set({ camera: c })} />
           <span className={css.replayGap} />

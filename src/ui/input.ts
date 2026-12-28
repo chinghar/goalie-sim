@@ -39,6 +39,8 @@ export function attachInput(target: HTMLElement): () => void {
     if ((e.code === 'Space' || e.code === 'Enter') && !e.repeat && !onButton(e) && session.skipStart()) { skipKey = e.code; e.preventDefault(); return; }
     // Tab: back to the scenario creator while facing a play.
     if (e.code === 'Tab' && session.sim?.scenario.play && !st.prompt && !st.embed) { e.preventDefault(); openEditor(); return; }
+    // The tutorial's own buttons take a fresh press; a key still held from the shot does not press them.
+    if (st.tutorialCard && (e.code === 'Space' || e.code === 'Enter') && !e.repeat && onButton(e)) return;
     const act = keyAction(st.settings.a11y.keys, e.code);
     const bit = act && BIT[act];
     if (bit) { session.keys |= bit; e.preventDefault(); return; }

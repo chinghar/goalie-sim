@@ -32,7 +32,7 @@ test('stance and replay camera screenshots', async ({ page }) => {
     await page.waitForTimeout(800);
   }
 
-  await page.locator('[data-testid=tutorial] button').evaluate((el) => (el as HTMLElement).click());
+  await page.locator('[data-testid=tutorial] button', { hasText: 'Skip tutorial' }).evaluate((el) => (el as HTMLElement).click());
   await expect(page.getByTestId('outcome')).toBeVisible({ timeout: 20_000 });
   await page.waitForTimeout(1300);
   for (const [key, name] of [['1', 'goalie'], ['2', 'shooter'], ['3', 'overhead']] as const) {

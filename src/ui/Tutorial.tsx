@@ -1,107 +1,174 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { KEY } from '../sim/input';
-import { nextShot } from './actions';
+import { endTutorial, toMenu, tutorialGo, tutorialWait } from './actions';
 import css from './app.module.css';
+import { keyHint } from './bindings';
 import { session } from './session';
-import { keyLabel, padLabel, type KeyAction, type PadAction } from './bindings';
 import { useStore } from './store';
 import { useTouchActive } from './TouchControls';
+import { CONTROL_STEPS, controlSteps, practiceResult, practiceShots, TUTORIAL_STEPS, type Device, type Did, type Practice, type Step } from './tutorialSteps';
 
-const STEP_MS = 9000; // 7 steps, the last shorter: under 60 s even if no step is completed
-const LAST_MS = 3500;
-const DONE_MS = 700; // how long "Got it" shows
-type Device = 'keyboard' | 'touch' | 'gamepad';
+const HINT_MS = 8000; // how long a move may take before a clearer hint shows
+const DONE_MS = 1500; // how long "Got it" shows
+
 const inputs = () => session.lastReplay?.inputs ?? [];
-/** Recorded inputs when the step began: a tap too short to be caught while held is still in the log. */
-let from = 0;
-const held = (bits: number) => ((session.keys | session.padKeys | session.touchKeys) & bits) !== 0 || inputs().slice(from).some((f) => (f.keys & bits) !== 0);
-const manual = () => useStore.getState().settings.handControl === 'manual';
-/** The hands are on a button unless Settings gives them to the mouse, a finger or the right stick. */
-function gloveText(button: string): Record<Device, string> {
-  const does = 'as a shot comes: the glove or blocker reaches for it. Near a loose puck, it covers.';
-  return { keyboard: `Press ${button} ${does}`, gamepad: `Press ${button} ${does}`, touch: `Press Glove / Cover ${does}` };
-}
-/** `k` names the key or button bound to an action, for a keyboard or a gamepad. */
-const STEPS: { text: (k: (a: PadAction) => string, key: (a: KeyAction) => string) => Record<Device, string>; done: () => boolean }[] = [
-  { text: (k) => manual() ? ({
-    keyboard: 'Move the mouse. Left of center moves the glove, right moves the blocker.',
-    touch: 'Drag on the view. Left of center moves the glove, right moves the blocker.',
-    gamepad: 'Move the right stick. Left moves the glove, right moves the blocker.',
-  }) : gloveText(k('cover')), done: () => manual() ? session.pointerMoved && Math.abs(session.pointerX) > 0.3 : held(KEY.COVER) },
-  { text: (k, key) => ({
-    keyboard: `${key('left')} / ${key('right')} to shuffle side to side. Hold ${k('tpush')} for a faster T-push.`,
-    touch: 'Push the round stick left or right to shuffle. Hold T-push as well to go faster.',
-    gamepad: `Push the left stick left or right to shuffle. Hold ${k('tpush')} for a faster T-push.`,
-  }), done: () => held(KEY.LEFT | KEY.RIGHT) },
-  { text: (_, key) => ({
-    keyboard: `${key('out')} / ${key('in')} to move out of the crease and back in.`,
-    touch: 'Push the round stick up to come out of the crease, down to go back in.',
-    gamepad: 'Push the left stick up to come out of the crease, down to go back in.',
-  }), done: () => held(KEY.OUT | KEY.IN) },
-  { text: (k) => {
-    const pad = `Hold ${k('butterfly')} to drop into the butterfly. Release to recover.`;
-    return { keyboard: pad, gamepad: pad, touch: 'Hold Butterfly to drop into the butterfly. Let go to recover.' };
-  }, done: () => held(KEY.BUTTERFLY) },
-  { text: (k) => {
-    const pad = `Hold ${k('postL')} or ${k('postR')} to seal the left or right post. ${k('stand')} switches standing and crouch. Hold ${k('lookDown')} to look down at your pads.`;
-    return { keyboard: pad, gamepad: pad, touch: 'Hold Post L or Post R to seal a post. Stand switches standing and crouch. Hold Look down to see your pads.' };
-  }, done: () => held(KEY.POST_L | KEY.POST_R) },
-  { text: (k) => {
-    const does = 'to poke the puck away when it is close. It opens your legs for a moment.';
-    return { keyboard: `Press ${k('poke')} ${does}`, gamepad: `Press ${k('poke')} ${does}`, touch: `Press Poke ${does}` };
-  }, done: () => held(KEY.POKE) },
-  { text: (k) => ({
-    keyboard: `${k('replay')} replays a shot, ${k('next')} starts the next one, Esc pauses. Get set: here comes a shot.`,
-    touch: 'After a shot, Replay shows it again and Next starts another. Get set: here comes a shot.',
-    gamepad: `${k('replay')} replays a shot, ${k('next')} starts the next one, Start pauses. Get set: here comes a shot.`,
-  }), done: () => false },
-];
 
+/** Teaches every control, one a step. Only the player moves it on: by doing the step, or with its buttons. */
 export function Tutorial() {
   const step = useStore((s) => s.tutorialStep);
-  const set = useStore((s) => s.set);
   const { keys, pad } = useStore((s) => s.settings.a11y);
+  const manual = useStore((s) => s.settings.handControl === 'manual');
+  const heightFt = useStore((s) => s.settings.heightFt);
   const used = useStore((s) => s.device);
+  const covered = useStore((s) => s.panel !== null);
   const touch = useTouchActive();
   const device: Device = used === 'gamepad' ? used : touch ? 'touch' : 'keyboard';
-  const [elapsed, setElapsed] = useState(0);
-  const [done, setDone] = useState(false);
+  const steps = useMemo(() => controlSteps(device, keys, pad, manual), [device, keys, pad, manual]);
+  const shots = useMemo(() => practiceShots(device, keys, pad, manual, heightFt), [device, keys, pad, manual, heightFt]);
+  const [say, setSay] = useState('');
+  if (step === null) return null;
+  const end = step >= TUTORIAL_STEPS;
+  return (
+    <>
+      <div className={css.srOnly} role="status">{covered ? '' : say}</div>
+      {end ? <Learned steps={steps} hidden={covered} /> : (
+        <section className={touch ? css.tutorialTouch : css.tutorial} data-testid="tutorial" aria-label="Controls tutorial" hidden={covered}>
+          <div className={css.tutCount}>Step {step + 1} of {TUTORIAL_STEPS}</div>
+          {step < CONTROL_STEPS
+            ? <Move key={step} step={steps[step]!} say={setSay} />
+            : <Shot key={step} shot={shots[step - CONTROL_STEPS]!} say={setSay} />}
+          <div className={css.tutNav}>
+            <button type="button" className={css.secondary} disabled={step === 0} onClick={() => tutorialGo(-1)}>Back</button>
+            <button type="button" className={css.secondary} onClick={() => tutorialGo(1)}>Skip this step</button>
+            <button type="button" className={css.secondary} onClick={endTutorial}>Skip tutorial</button>
+          </div>
+          <div className={css.progress}><div style={{ width: `${((step + 1) / TUTORIAL_STEPS) * 100}%` }} /></div>
+        </section>
+      )}
+    </>
+  );
+}
+
+/** One control: waits until every part of it has been done, however long that takes. */
+function Move({ step, say }: { step: Step; say: (s: string) => void }) {
+  const [done, setDone] = useState(0); // parts done, as bits
+  const [slow, setSlow] = useState(false);
+  const all = done === (1 << step.parts.length) - 1;
+  const live = useRef(step);
+  useEffect(() => { live.current = step; }, [step]);
   useEffect(() => {
-    if (step === null) return;
-    from = inputs().length;
-    let last = performance.now(), t = 0, doneAt = -1;
+    tutorialWait();
+    session.stand = false;
+    let seen = 0, from = inputs().length, t = 0, doneAt = -1, last = performance.now(), wasPaused = false;
+    const did: Did = { keys: 0, aimX: 0, press: null, paused: false, first: false };
+    const look = () => {
+      live.current.parts.forEach((p, i) => { did.first = (seen & 1) !== 0; if (p.saw(did)) seen |= 1 << i; });
+      setDone(seen);
+    };
+    session.onTutorKey = (what) => { did.press = what; look(); did.press = null; };
     const id = setInterval(() => {
       const now = performance.now(), dt = now - last;
       last = now;
-      if (session.paused) return; // the pause menu stops the step too
+      if (session.paused) { wasPaused = true; return; } // the pause menu stops the step too
+      did.paused = wasPaused;
+      did.aimX = session.pointerMoved ? session.pointerX : 0;
+      // The input log catches a tap too short to be held at the next look.
+      const log = inputs();
+      for (; from < log.length; from++) { did.keys = log[from]!.keys; look(); }
+      did.keys = session.keys | session.padKeys | session.touchKeys | (session.stand ? KEY.STAND : 0);
+      look();
       t += dt;
-      setElapsed(t);
-      if (doneAt < 0 && STEPS[step].done()) { doneAt = t; setDone(true); }
-      if (doneAt >= 0 ? t - doneAt <= DONE_MS : t <= (step === STEPS.length - 1 ? LAST_MS : STEP_MS)) return;
-      if (step + 1 < STEPS.length) set({ tutorialStep: step + 1 });
-      else {
-        set({ tutorialStep: null });
-        nextShot();
-      }
+      if (t > HINT_MS) setSlow(true);
+      if (doneAt < 0 && seen === (1 << live.current.parts.length) - 1) doneAt = t;
+      if (doneAt >= 0 && t - doneAt >= DONE_MS) tutorialGo(1);
     }, 100);
-    return () => { clearInterval(id); setElapsed(0); setDone(false); };
-  }, [step, set]);
-  if (step === null) return null;
-  const skip = () => {
-    set({ tutorialStep: null });
-    nextShot();
-  };
-  const names = (labels: string[]) => [...new Set(labels)].join(' or ');
-  const key = (a: KeyAction) => names(keys[a].map(keyLabel)) || 'an unset key';
-  const padOrKey = (a: PadAction) => (device === 'gamepad' ? names(pad[a].map(padLabel)) || 'an unset button' : key(a));
+    return () => { clearInterval(id); session.onTutorKey = null; };
+  }, []);
+  const lit = step.touch.join();
+  useEffect(() => {
+    useStore.getState().set({ taught: lit && !all ? lit.split(',') : [] });
+    return () => useStore.getState().set({ taught: [] });
+  }, [lit, all]);
+  const hint = slow && !all;
+  const words = all ? 'Got it.' : hint ? step.hint : `${step.title}. ${step.text} ${step.when}`;
+  useEffect(() => say(words), [say, words]);
   return (
-    <div className={css.tutorial} data-testid="tutorial">
-      <span className={css.label}>Controls {step + 1} / {STEPS.length}</span>
-      <span role="status" className={css.tutorialDone}>{done ? '✓ Got it' : ''}</span>
-      <p>{STEPS[step].text(padOrKey, key)[device]}</p>
-      <div className={css.progress}><div style={done ? { width: '100%', background: 'var(--save)' } : { width: `${Math.min(100, (elapsed / (step === STEPS.length - 1 ? LAST_MS : STEP_MS)) * 100)}%` }} /></div>
-      <div className={css.btns}>
-        <button type="button" className={css.secondary} onClick={skip}>Skip to a shot</button>
+    <div className={css.tutBody}>
+      <h2>{step.title}</h2>
+      <div className={css.tutKeys} aria-hidden="true">
+        {step.parts.map((p, i) => (
+          <span key={i} className={done & (1 << i) ? css.tutPartDone : css.tutPart}>
+            {p.show.map((k, j) => <span key={j}>{j > 0 && ' + '}<kbd>{k}</kbd></span>)}{done & (1 << i) ? ' ✓' : ''}
+          </span>
+        ))}
+        {all && <span className={css.tutorialDone}>✓ Got it</span>}
+      </div>
+      <p>{step.text}</p>
+      {hint ? <p className={css.tutHint}>{step.hint}</p> : <p className={css.tutWhen}>{step.when}</p>}
+    </div>
+  );
+}
+
+/** One slow shot: starts when the player says so, says what happened, and lets them try again or carry on. */
+function Shot({ shot, say }: { shot: Practice; say: (s: string) => void }) {
+  const [state, setState] = useState<'ask' | 'live' | 'done'>('ask');
+  const result = useStore((s) => s.result);
+  const covered = useStore((s) => s.panel !== null);
+  const keys = useStore((s) => (s.device === 'keyboard' ? s.settings.a11y.keys : null));
+  const main = useRef<HTMLButtonElement>(null);
+  const start = () => { session.stand = false; session.startShot(shot.scenario, shot.seed); setState('live'); };
+  if (state === 'live' && result) setState('done');
+  const next = state === 'ask' ? start : () => tutorialGo(1);
+  useEffect(() => {
+    session.onTutorKey = (what) => { if (what === 'next' && state !== 'live') next(); };
+    return () => { session.onTutorKey = null; };
+  });
+  const asking = state !== 'live';
+  const lit = shot.touch.join();
+  useEffect(() => {
+    useStore.getState().set({ tutorialCard: asking ? 'ask' : null, taught: state === 'done' || !lit ? [] : lit.split(',') });
+    return () => useStore.getState().set({ tutorialCard: null, taught: [] });
+  }, [asking, state, lit]);
+  useEffect(() => { if (asking && !covered) main.current?.focus(); }, [asking, covered]);
+  const words = state === 'done' && result ? practiceResult(result, shot) : shot.text;
+  useEffect(() => say(state === 'done' ? words : `${shot.title}. ${words}`), [say, state, words, shot.title]);
+  const hint = keys ? keyHint(keys, 'next') : '';
+  return (
+    <div className={css.tutBody}>
+      <h2>{shot.title}</h2>
+      <p data-testid="practice-text">{words}</p>
+      {asking && (
+        <div className={css.btns}>
+          <button ref={main} type="button" className={css.primary} data-primary onClick={next}>{state === 'ask' ? 'Start' : 'Carry on'}{hint}</button>
+          {state === 'done' && <button type="button" className={css.secondary} onClick={start}>Try again</button>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** The last card: every control, with the player's own keys and buttons. */
+function Learned({ steps, hidden }: { steps: Step[]; hidden: boolean }) {
+  const main = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    useStore.getState().set({ tutorialCard: 'end' });
+    main.current?.focus();
+    return () => useStore.getState().set({ tutorialCard: null });
+  }, []);
+  return (
+    <div className={css.tutEnd} data-testid="tutorial-end" role="dialog" aria-label="Your controls" hidden={hidden}>
+      <h2>Your controls</h2>
+      <dl className={css.tutList}>
+        {steps.map((s) => (
+          <div key={s.title}>
+            <dt>{s.title}</dt>
+            <dd>{[...new Set(s.parts.filter((p) => !p.show[0]!.endsWith(' again')).map((p) => p.show.join(' + ')))].join(' / ')}</dd>
+          </div>
+        ))}
+      </dl>
+      <div className={css.tutEndBtns}>
+        <button ref={main} type="button" className={css.primary} data-primary onClick={endTutorial}>Face a shot</button>
+        <button type="button" className={css.secondary} onClick={toMenu}>Main menu</button>
       </div>
     </div>
   );
