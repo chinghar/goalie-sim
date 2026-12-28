@@ -3,6 +3,7 @@ import type { Analysis } from '../sim/analysis';
 import type { ShotResult } from '../sim/sim';
 import { DEFAULT_CONFIG } from '../sim/config';
 import { stopGoalHorn, unlockAudio } from '../audio/sfx';
+import { resetSkating } from '../render/skating';
 import { validatePlay } from '../sim/play';
 import type { PossessionScenario } from '../sim/possession';
 import { bestChoice, drawPossession, isRoutine, pickScript, planShot, RECORDED, ROUTINE_LENGTH, utcDay, type ModeId, type SaveChoice } from './drills';
@@ -257,9 +258,9 @@ export function toMenu(): void {
   stopGoalHorn();
   session.paused = true;
   session.saveStreak = 0;
+  if (session.otActive) resetSkating(session.cur);
   session.otActive = false;
   session.otTick = null;
-  session.otFarGoalie.active = false;
   session.onLiveResult = null;
   useStore.getState().set({ screen: 'menu', panel: null, activePlay: null, possessionLock: null, ot: null, teamColors: null, tutorialStep: null, prompt: null, blackout: false, shootout: null, shootoutDay: null, game: null, challenge: null, offer: null, drill: freshDrill() });
 }

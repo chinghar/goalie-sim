@@ -20,6 +20,7 @@ import { makeRecord } from './stats';
 import { S_DISCRETE, S_EYE, S_GOALIE, S_SIZE, writeSnapshot } from '../sim/snapshot';
 import { LOOK } from '../render/look';
 import { clearFeedback, feedbackState, triggerFeedback } from '../render/feedbackState';
+import { drawSkating, holdSkating, resetSkating, tickSkating } from '../render/skating';
 import { smoothEye } from './comfort';
 import { playSpeed, useStore } from './store';
 
@@ -68,7 +69,6 @@ class Session {
   /** Continuous 3-on-3 sudden-death overtime hook (set lazily by src/ui/overtime.ts). */
   otActive = false;
   otTick: ((dt: number) => void) | null = null;
-  otFarGoalie = { active: false, x: -86, y: 0, yaw: 0, down: 0 };
   private aimDir = new Float64Array(3);
   /** Set by the goal net's drawing: runs after every tick of a goal and says whether the net still moves. */
   goalTick: (() => boolean) | null = null;
@@ -125,12 +125,23 @@ class Session {
     const cursor = createCursor(r.inputs);
     // Start 1.5 s before release.
     const from = Math.max(0, sim.shot.releaseTick - Math.round(1.5 * TICK_HZ));
-    while (sim.tick < from) step(sim, inputAt(cursor, sim.tick));
     this.sim = sim;
     this.cursor = cursor;
     this.mode = 'replay';
     this.paused = false;
     this.reset();
+    // Skate everyone up to that moment too, so the replay opens on the poses the live shot had.
+    while (sim.tick < from) {
+      this.prev.set(this.cur);
+      step(sim, inputAt(cursor, sim.tick));
+      writeSnapshot(sim, this.cur);
+      tickSkating(this.prev, this.cur);
+    }
+    this.view.set(this.cur);
+    this.prev.set(this.cur);
+    for (let i = 0; i < 3; i++) this.camEye[i] = this.cur[S_EYE + i];
+    holdSkating();
+    drawSkating(1);
     this.eventIdx = sim.events.length;
     useStore.getState().set({ replayActive: true, replayResult: null });
     return true;
@@ -148,6 +159,7 @@ class Session {
     this.prev.set(this.cur);
     this.view.set(this.cur);
     for (let i = 0; i < 3; i++) this.camEye[i] = this.cur[S_EYE + i];
+    resetSkating(this.cur);
   }
 
   /** The player's input for one tick. The pointer maps to a hand target on a plane ahead of the eye, in goalie-local units. */
@@ -225,6 +237,7 @@ class Session {
       if (sim.phase === 'done' && sim.outcome === 'goal') {
         // The shot is over, but the net may still be swinging.
         this.prev.set(this.cur);
+        holdSkating();
         if (this.goalTick?.()) continue;
       }
       if (sim.phase === 'done' || this.held) { this.acc = 0; break; }
@@ -237,6 +250,7 @@ class Session {
       this.prev.set(this.cur);
       step(sim, inp);
       writeSnapshot(sim, this.cur);
+      tickSkating(this.prev, this.cur);
       if (this.mode === 'live') {
         if (this.track.active && sim.tick > sim.shot.readyTicks && !sim.outcome) this.trackTick(sim);
         if (this.freezeAtRelease && sim.tick === sim.shot.releaseTick + 1) {
@@ -291,6 +305,7 @@ class Session {
     for (let i = 0; i < S_SIZE; i++) v[i] = p[i] + (c[i] - p[i]) * a;
     for (let k = 0; k < S_DISCRETE.length; k++) v[S_DISCRETE[k]] = c[S_DISCRETE[k]];
     v[S_GOALIE + 2] = p[S_GOALIE + 2] + (c[S_GOALIE + 2] - p[S_GOALIE + 2]) * a;
+    drawSkating(a);
     if (a11y.steadyCamera) smoothEye(this.camEye, v, S_EYE, dt, LOOK.comfort.steadyTau);
     else for (let i = 0; i < 3; i++) this.camEye[i] = v[S_EYE + i];
   }

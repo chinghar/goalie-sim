@@ -45,28 +45,26 @@ describe('unified SkateController', () => {
 
   it('transitions smoothly from idle -> accelerate -> stride -> fast -> glide -> hockeyStop with localized ice spray', () => {
     const c = createSkateController(0);
-    const sim = {};
     let x = 0;
     let v = 0;
-    let tick = 1;
     const seen = new Set<SkateState>();
     let maxStopSpray = 0;
     let maxGlideSpray = 0;
 
     // 0.3s stationary idle
-    for (let i = 0; i < Math.round(0.3 / DT); i++, tick++) {
-      stepSkateController(c, sim, tick, x, 0, 1, 0, x, 0, 1, 0, x, 0);
+    for (let i = 0; i < Math.round(0.3 / DT); i++) {
+      stepSkateController(c, x, 0, 1, 0, x, 0, 1, 0);
       seen.add(c.state);
     }
     expect(c.state).toBe('idle');
     expect(c.sprayIntensity).toBe(0);
 
     // 1.5s explosive acceleration up to 16 ft/s and brief sustained top speed
-    for (let i = 0; i < Math.round(1.5 / DT); i++, tick++) {
+    for (let i = 0; i < Math.round(1.5 / DT); i++) {
       const x0 = x;
       v = Math.min(16, v + 14 * DT);
       x += v * DT;
-      stepSkateController(c, sim, tick, x0, 0, 1, 0, x, 0, 1, 0, x, 0);
+      stepSkateController(c, x0, 0, 1, 0, x, 0, 1, 0);
       seen.add(c.state);
     }
     expect(seen.has('accelerate')).toBe(true);
@@ -75,11 +73,11 @@ describe('unified SkateController', () => {
     // 0.9s gentle coasting / gliding (stride phase should pause once in glide)
     let glideStartPhase = -1;
     let glideEndPhase = -1;
-    for (let i = 0; i < Math.round(0.9 / DT); i++, tick++) {
+    for (let i = 0; i < Math.round(0.9 / DT); i++) {
       const x0 = x;
       v = Math.max(4.5, v - 3.0 * DT);
       x += v * DT;
-      stepSkateController(c, sim, tick, x0, 0, 1, 0, x, 0, 1, 0, x, 0);
+      stepSkateController(c, x0, 0, 1, 0, x, 0, 1, 0);
       seen.add(c.state);
       if (c.state === 'glide') {
         if (glideStartPhase < 0) glideStartPhase = c.phase;
@@ -93,11 +91,11 @@ describe('unified SkateController', () => {
 
     // 0.5s hard hockey stop from 11 ft/s down to 0
     v = 11;
-    for (let i = 0; i < Math.round(0.5 / DT); i++, tick++) {
+    for (let i = 0; i < Math.round(0.5 / DT); i++) {
       const x0 = x;
       v = Math.max(0, v - 26 * DT);
       x += v * DT;
-      stepSkateController(c, sim, tick, x0, 0, 1, 0, x, 0, 1, 0, x, 0);
+      stepSkateController(c, x0, 0, 1, 0, x, 0, 1, 0);
       seen.add(c.state);
       if (c.state === 'hockeyStop') maxStopSpray = Math.max(maxStopSpray, c.sprayIntensity);
     }
@@ -107,23 +105,21 @@ describe('unified SkateController', () => {
 
   it('triggers backward C-cut and pivot transitions when travel flips opposite to facing', () => {
     const c = createSkateController(2);
-    const sim = {};
     let x = 20;
-    let tick = 1;
     const seen = new Set<SkateState>();
 
     // 0.35s skate forward (+X while facing +X)
-    for (let i = 0; i < Math.round(0.35 / DT); i++, tick++) {
+    for (let i = 0; i < Math.round(0.35 / DT); i++) {
       const x0 = x;
       x += 10 * DT;
-      stepSkateController(c, sim, tick, x0, 0, 1, 0, x, 0, 1, 0, x, 0);
+      stepSkateController(c, x0, 0, 1, 0, x, 0, 1, 0);
       seen.add(c.state);
     }
     // 0.8s pivot to skating backward (-X while still facing +X)
-    for (let i = 0; i < Math.round(0.8 / DT); i++, tick++) {
+    for (let i = 0; i < Math.round(0.8 / DT); i++) {
       const x0 = x;
       x -= 9 * DT;
-      stepSkateController(c, sim, tick, x0, 0, 1, 0, x, 0, 1, 0, x, 0);
+      stepSkateController(c, x0, 0, 1, 0, x, 0, 1, 0);
       seen.add(c.state);
     }
     expect(seen.has('pivot')).toBe(true);

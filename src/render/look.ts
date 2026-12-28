@@ -95,6 +95,12 @@ const BASE = {
     crossoverTurn: 1.0, crossoverFull: 2.2, crossAbduct: 0.32, crossPushKeep: 0.58,
     backFrom: 1.6, backFull: 1.95, backLean: 0.18, backTwist: 0.42, backKnee: 0.22, backPushFwd: 0.1,
     smoothTau: 0.15, turnTau: 0.58,
+    maxSpeed: 32, // ft/s: a faster move in one tick is two players being pushed apart
+    holdS: 0.14, pivotS: 0.26, // shortest time in one skating state; length of a forward-backward pivot
+    blendTau: 0.085, jointRate: 14, // seconds to blend between states; fastest a joint may turn, radians per second
+    hipMax: 0.9, // radians the hips may turn away from the chest, so the blades follow the way the skater travels
+    swingRate: 6, // per second: how fast a shot's or a pass's upper-body swing may build up or fade
+    farGoalieTau: 0.45, // seconds: how slowly the far goalie follows the puck across
     shiftFt: 0.28, twistRad: 0.16,
     armStretchMin: 0.75, armStretchMax: 1.3,
     shooterArmStretchMax: 1.6,

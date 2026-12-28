@@ -13,11 +13,10 @@ import { gearShapes } from './gear';
 import { makeGoalieLinks } from './goalieLinks';
 import { gearColors, LOOK, lowColors } from './look';
 import { FABRIC_MAT, GOALIE_GEAR_MAT } from './materials';
-import { applyPose, makeRig, setDetail, solveArmIK } from './rig';
-import {
-  createSkateController, evaluateStatePose, publishSkateSpray, resetSkateController, stepSkateController,
-} from './skateController';
+import { applyPose, HIP_Y, makeRig, poseBoxes, setDetail, solveArmIK } from './rig';
+import { evaluateStatePose } from './skateController';
 import { skaterDebugRef } from './skaterDebugState';
+import { readShot, shooterBody, skating } from './skating';
 import { BLADE_MAT, bladeGeoL, bladeGeoR, makeHockeyStick, STICK_SPEC } from './stick';
 
 const unitBox = new THREE.BoxGeometry(1, 1, 1);
@@ -337,18 +336,9 @@ const SH = {
   tape: new THREE.MeshStandardMaterial({ color: '#edf1f5', roughness: 0.72 }),
 };
 const FIG_MAT = FABRIC_MAT;
-/** Shooter body point in one snapshot: puck carry point minus the carry offset. Right of facing (fc, fs) is (fs, -fc). */
-function shooterBody(b: Float64Array, axis: 0 | 1): number {
-  const fc = b[S_SHOOTER + 2], fs = b[S_SHOOTER + 3], hand = b[S_SHOOTER + 6];
-  const ps = b[S_SHOOTER + 7] === 3 ? -hand : hand;
-  return axis === 0
-    ? b[S_SHOOTER] - fc * carryForward - fs * ps * carryLateral
-    : b[S_SHOOTER + 1] - fs * carryForward + fc * ps * carryLateral;
-}
 const HANDS_FWD = 0.72, HANDS_UP = 3.05, HANDS_LAT = 0.42;
 const { carryForward, carryLateral } = DEFAULT_CONFIG.shooter;
 
-const ease = (t: number) => t * t * (3 - 2 * t);
 const STICK_DOWN = new THREE.Vector3(0, -1, 0);
 
 export function Shooter() {
@@ -360,6 +350,7 @@ export function Shooter() {
   const blade = useRef<THREE.Mesh>(null);
   const legL = useRef<THREE.Mesh>(null);
   const legR = useRef<THREE.Mesh>(null);
+  const upper = useRef<THREE.Group>(null);
   const shaped = useStore((s) => s.settings.quality) !== 'low';
   const teamColors = useStore((s) => s.teamColors);
   const attackBase = teamColors?.opp.base ?? LOOK.figure.attack;
@@ -372,7 +363,6 @@ export function Shooter() {
   const skate = useMemo(() => (shaped ? {
     rig: makeRig(attackBase, FIG_MAT, 'shooter', attackTrim, attackAcc),
     stick: makeHockeyStick(),
-    ctrl: createSkateController(0),
     showcasePhase: 0,
   } : null), [shaped, attackBase, attackTrim, attackAcc]);
   const tmp = useMemo(() => ({
@@ -420,30 +410,16 @@ export function Shooter() {
     if (skate?.rig) setDetail(skate.rig, state.camera.position.distanceTo(g.position) > LOOK.detail.farFt);
     g.rotation.y = Math.atan2(fs, fc);
 
-    // 4-phase shooting envelope blended over the skating stride (Load -> Drive -> Release -> Follow-through).
+    // 4-phase shot (load, drive, release, follow through) for the stick. The body's part is already in the skating pose.
     const maxFlex = type === 2 ? 1.0 : type === 1 ? 0.85 : 0.62;
     const liftMax = type === 2 ? -1.45 : type === 1 ? -0.62 : -0.28;
     const dragMax = type === 2 ? -0.18 : type === 1 ? -0.32 : -0.68;
-    let load = 0, drive = 0, follow = 0, flex = 0;
-    if (phase === 2) {
-      if (prog < 0.72) {
-        load = ease(prog / 0.72);
-      } else {
-        const d = ease((prog - 0.72) / 0.28);
-        load = 1 - d * 0.55;
-        drive = d;
-        flex = d * maxFlex;
-      }
-    } else if (phase === 3) {
-      const rel = ease(Math.min(1, prog / 0.18));
-      flex = (1 - rel) * maxFlex;
-      const hold = prog < 0.38 ? ease(prog / 0.38) : 1 - ease(Math.min(1, (prog - 0.38) / 0.62));
-      follow = hold;
-    }
+    const { load, drive, follow, flex: bend } = readShot(v), flex = bend * maxFlex;
+    let pose = skating[0]!.drawn;
 
     if (!skate) {
       // Low graphics fallback.
-      if (!swing.current || !aim.current || !shaft.current || !blade.current || !legL.current || !legR.current) return;
+      if (!swing.current || !aim.current || !shaft.current || !blade.current || !legL.current || !legR.current || !upper.current) return;
       const r = rest[(hand > 0 ? 2 : 0) + (ps > 0 ? 1 : 0)];
       aim.current.position.set(0, 0, hand * HANDS_LAT);
       aim.current.quaternion.copy(r.q);
@@ -452,26 +428,15 @@ export function Shooter() {
       blade.current.position.set(0.25, -r.len + 0.08, 0);
       swing.current.rotation.set(0, ps * dragMax * load + ps * 0.6 * follow, liftMax * load + (type === 2 ? 1.1 : 0.85) * follow);
       torso.current.rotation.y = -ps * 0.35 * load + ps * 0.32 * follow;
-      const swingLeg = phase === 1 && v[S_SHOOTER + 8] === 1 ? Math.sin(prog * 14) * 0.35 : 0;
-      legL.current.rotation.z = swingLeg;
-      legR.current.rotation.z = -swingLeg;
+      poseBoxes(legL.current, legR.current, upper.current, pose);
       return;
     }
 
-    // Unified skating animation controller with hysteresis, speed-adaptive strides, turns & hockey stops.
-    const { rig, stick, ctrl } = skate;
+    const { rig, stick } = skate, ctrl = skating[0]!.ctrl;
     // The puck replay camera sits on the blade, which would fill the view.
     const st = useStore.getState();
     stick.root.visible = !(st.replayActive && st.camera === 'puck');
-    const p = session.prev, c = session.cur;
-    const x0 = shooterBody(p, 0), y0 = shooterBody(p, 1), x1 = shooterBody(c, 0), y1 = shooterBody(c, 1);
     const sim = session.sim, tick = sim ? sim.tick : 0;
-    let pose = stepSkateController(
-      ctrl, sim, tick,
-      x0, y0, p[S_SHOOTER + 2], p[S_SHOOTER + 3],
-      x1, y1, c[S_SHOOTER + 2], c[S_SHOOTER + 3],
-      bx, by,
-    );
     // Optional developer-only ?debugSkater=1 showcase state override so every state can be inspected cleanly.
     const sc = skaterDebugRef.showcaseState;
     if (sc) {
@@ -483,16 +448,7 @@ export function Shooter() {
       pose = evaluateStatePose(sc, skate.showcasePhase, ctrl.raw, ctrl.targetPose, 0, 0, skate.showcasePhase);
     }
 
-    // Publish blade-level ice spray telemetry (active only on stops, hard brakes, sharp cuts, or explosive starts).
-    publishSkateSpray(0, bx, by, ctrl.sprayIntensity, ctrl.sprayDirX, ctrl.sprayDirY);
-
-    // Blend shooting weight transfer and torso windup over the lower-body skating state.
-    const savedShift = pose.shift, savedTwist = pose.twist, savedLean = pose.lean;
-    pose.shift += -ps * 0.22 * load + ps * 0.26 * (drive + follow * 0.6);
-    pose.twist += -ps * 0.42 * load + ps * (0.28 * drive + 0.36 * follow);
-    pose.lean += 0.1 * drive;
     applyPose(rig, pose);
-    pose.shift = savedShift; pose.twist = savedTwist; pose.lean = savedLean;
 
     // Position the curved L-shaped stick by locking its mid-blade pocket directly to the puck when carrying,
     // solving backward from blade pocket -> butt so the puck never floats detached from the blade.
@@ -614,42 +570,46 @@ export function Shooter() {
   }
   return (
     <group ref={root}>
-      <mesh ref={legL} position={[0, 1.3, -0.35]} castShadow>
+      <mesh ref={legL} castShadow>
         <boxGeometry args={[0.45, 2.6, 0.4]} />
         <primitive object={SH.pants} attach="material" />
       </mesh>
-      <mesh ref={legR} position={[0, 1.3, 0.35]} castShadow>
+      <mesh ref={legR} castShadow>
         <boxGeometry args={[0.45, 2.6, 0.4]} />
         <primitive object={SH.pants} attach="material" />
       </mesh>
       <group ref={torso}>
-        <mesh position={[0.1, 3.55, 0]} rotation-z={-0.25} castShadow>
-          <boxGeometry args={[0.85, 1.9, 1.45]} />
-          <primitive object={SH.jersey} attach="material" />
-        </mesh>
-        <mesh position={[0.4, 4.85, 0]} castShadow>
-          <sphereGeometry args={[0.42, 16, 12]} />
-          <primitive object={SH.helmet} attach="material" />
-        </mesh>
-        <mesh position={[0.78, 4.75, 0]}>
-          <boxGeometry args={[0.08, 0.42, 0.5]} />
-          <primitive object={SH.skin} attach="material" />
-        </mesh>
-        <mesh position={[0.45, 3.6, -0.75]} rotation-z={0.6} castShadow>
-          <boxGeometry args={[0.3, 1.4, 0.3]} />
-          <primitive object={SH.jersey} attach="material" />
-        </mesh>
-        <mesh position={[0.45, 3.6, 0.75]} rotation-z={0.6} castShadow>
-          <boxGeometry args={[0.3, 1.4, 0.3]} />
-          <primitive object={SH.jersey} attach="material" />
-        </mesh>
+        <group ref={upper}>
+          <group position-y={-HIP_Y}>
+            <mesh position={[0.1, 3.55, 0]} rotation-z={-0.25} castShadow>
+              <boxGeometry args={[0.85, 1.9, 1.45]} />
+              <primitive object={SH.jersey} attach="material" />
+            </mesh>
+            <mesh position={[0.4, 4.85, 0]} castShadow>
+              <sphereGeometry args={[0.42, 16, 12]} />
+              <primitive object={SH.helmet} attach="material" />
+            </mesh>
+            <mesh position={[0.78, 4.75, 0]}>
+              <boxGeometry args={[0.08, 0.42, 0.5]} />
+              <primitive object={SH.skin} attach="material" />
+            </mesh>
+            <mesh position={[0.45, 3.6, -0.75]} rotation-z={0.6} castShadow>
+              <boxGeometry args={[0.3, 1.4, 0.3]} />
+              <primitive object={SH.jersey} attach="material" />
+            </mesh>
+            <mesh position={[0.45, 3.6, 0.75]} rotation-z={0.6} castShadow>
+              <boxGeometry args={[0.3, 1.4, 0.3]} />
+              <primitive object={SH.jersey} attach="material" />
+            </mesh>
+          </group>
+        </group>
         {sticks}
       </group>
     </group>
   );
 }
 
-// Other skaters (screen, tip, passer, defender): static bodies, sticks reaching to a blade point.
+// Other skaters (screen, tip, passer, defender): sticks reach to a blade point.
 const DEFENDER = new THREE.MeshStandardMaterial({ color: '#e9edf2', roughness: 0.8 });
 const UP = new THREE.Vector3(0, 1, 0);
 
@@ -658,6 +618,9 @@ function Skater({ slot }: { slot: number }) {
   const jersey = useRef<THREE.Mesh>(null);
   const stick = useRef<THREE.Mesh>(null);
   const blade = useRef<THREE.Mesh>(null);
+  const legL = useRef<THREE.Mesh>(null);
+  const legR = useRef<THREE.Mesh>(null);
+  const upper = useRef<THREE.Group>(null);
   const shaped = useStore((s) => s.settings.quality) !== 'low';
   const teamColors = useStore((s) => s.teamColors);
   const oppBase = teamColors?.opp.base ?? LOOK.figure.attack;
@@ -673,7 +636,6 @@ function Skater({ slot }: { slot: number }) {
   const walk = useMemo(() => ({
     role: 0,
     rig: shaped ? makeRig(oppBase, FIG_MAT, 'skater', oppTrim, oppAcc, NUMBERS[slot % NUMBERS.length]) : null,
-    ctrl: createSkateController(slot + 1),
   }), [shaped, slot, oppBase, oppTrim, oppAcc]);
   const figs = useMemo(() => {
     if (!shaped) return null;
@@ -698,11 +660,8 @@ function Skater({ slot }: { slot: number }) {
     if (!g || !st || !bl || !j) return;
     const on = role !== 0;
     g.visible = on; st.visible = on; bl.visible = on;
-    if (!on) {
-      resetSkateController(walk.ctrl);
-      publishSkateSpray(slot + 1, 0, 0, 0, 0, 0);
-      return;
-    } // a slot filled later starts from its own motion
+    if (!on) return;
+    const pose = skating[slot + 1]!.drawn;
     const fc = v[o + 2], fs = v[o + 3];
     toThree(v[o], v[o + 1], 0, g.position);
     if (walk.rig) setDetail(walk.rig, state.camera.position.distanceTo(g.position) > LOOK.detail.farFt);
@@ -720,30 +679,11 @@ function Skater({ slot }: { slot: number }) {
         rig.legL.thighMesh.geometry = rig.legR.thighMesh.geometry = set.thigh;
         rig.legL.shinMesh.geometry = rig.legR.shinMesh.geometry = set.shin;
       }
-      // Unified skating animation controller shared across every skater and every game mode.
-      const p = session.prev, c = session.cur;
-      const sim = session.sim, tick = sim ? sim.tick : 0;
-      const pose = stepSkateController(
-        walk.ctrl, sim, tick,
-        p[o], p[o + 1], p[o + 2], p[o + 3],
-        c[o], c[o + 1], c[o + 2], c[o + 3],
-        v[o], v[o + 1],
-      );
-      // Blend shot/pass follow-through twist & drive lean onto lower-body skating pose across all modes.
-      const anim = v[o + 5]!;
-      if (anim > 0.01) {
-        const handSign = slot % 2 === 0 ? 1 : -1;
-        const savedTwist = pose.twist, savedLean = pose.lean, savedShift = pose.shift;
-        pose.twist += handSign * 0.42 * anim;
-        pose.lean += 0.12 * anim;
-        pose.shift += handSign * 0.16 * anim;
-        applyPose(rig, pose);
-        pose.twist = savedTwist; pose.lean = savedLean; pose.shift = savedShift;
-      } else {
-        applyPose(rig, pose);
-      }
-      publishSkateSpray(slot + 1, v[o], v[o + 1], walk.ctrl.sprayIntensity, walk.ctrl.sprayDirX, walk.ctrl.sprayDirY);
-    } else j.material = role === 4 ? DEFENDER : SH.jersey;
+      applyPose(rig, pose);
+    } else {
+      j.material = role === 4 ? DEFENDER : SH.jersey;
+      if (legL.current && legR.current && upper.current) poseBoxes(legL.current, legR.current, upper.current, pose);
+    }
     // Stick: from the top hand (in front of the chest) to the blade heel, offset so the mid-blade pocket
     // sits directly on the target puck/blade point (v[o+6..o+8]) with zero visual gap.
     const anim = v[o + 5]!;
@@ -778,22 +718,24 @@ function Skater({ slot }: { slot: number }) {
           {walk.rig && <primitive object={walk.rig.root} />}
         </group>
       ) : (
-      <group ref={root}>
-          <mesh position={[0, 1.3, -0.35]} castShadow>
+        <group ref={root}>
+          <mesh ref={legL} castShadow>
             <boxGeometry args={[0.45, 2.6, 0.4]} />
             <primitive object={SH.pants} attach="material" />
           </mesh>
-          <mesh position={[0, 1.3, 0.35]} castShadow>
+          <mesh ref={legR} castShadow>
             <boxGeometry args={[0.45, 2.6, 0.4]} />
             <primitive object={SH.pants} attach="material" />
           </mesh>
-          <mesh ref={jersey} position={[0.05, 3.55, 0]} rotation-z={-0.15} castShadow material={SH.jersey}>
-            <boxGeometry args={[0.85, 1.9, 1.45]} />
-          </mesh>
-          <mesh position={[0.2, 4.85, 0]} castShadow>
-            <sphereGeometry args={[0.42, 16, 12]} />
-            <primitive object={SH.helmet} attach="material" />
-          </mesh>
+          <group ref={upper}>
+            <mesh ref={jersey} position={[0.05, 3.55 - HIP_Y, 0]} rotation-z={-0.15} castShadow material={SH.jersey}>
+              <boxGeometry args={[0.85, 1.9, 1.45]} />
+            </mesh>
+            <mesh position={[0.2, 4.85 - HIP_Y, 0]} castShadow>
+              <sphereGeometry args={[0.42, 16, 12]} />
+              <primitive object={SH.helmet} attach="material" />
+            </mesh>
+          </group>
         </group>
       )}
       <mesh ref={stick} castShadow>

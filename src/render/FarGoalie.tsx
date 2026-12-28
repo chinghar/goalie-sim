@@ -1,13 +1,12 @@
 import { useFrame } from '@react-three/fiber';
 import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
-import { PART_NAMES, RINK, STANCES, type PartName } from '../sim/config';
-import { S_PUCK } from '../sim/snapshot';
-import { session } from '../ui/session';
+import { PART_NAMES, STANCES, type PartName } from '../sim/config';
 import { useStore } from '../ui/store';
 import { gearShapes } from './gear';
 import { makeGoalieLinks } from './goalieLinks';
 import { GOALIE_GEAR_MAT } from './materials';
+import { farGoalie } from './skating';
 
 const unitBox = new THREE.BoxGeometry(1, 1, 1);
 const FAR_GOALIE_COLORS = {
@@ -30,57 +29,51 @@ export function FarGoalie() {
     ? { ...FAR_GOALIE_COLORS, jersey: teamColors.opp.base, trim: teamColors.opp.trim, mask: teamColors.opp.trim }
     : FAR_GOALIE_COLORS), [teamColors]);
   const shapes = useMemo(() => (shaped ? gearShapes(colors, 'far') : null), [shaped, colors]);
-  const links = useMemo(() => {
-    if (!shapes) return null;
-    const l = makeGoalieLinks(shapes.links, GOALIE_GEAR_MAT);
-    PART_NAMES.forEach((n, i) => { const { c, e } = STANCES.standing[n]; l.parts.set([c[0], c[2], c[1], e[0], e[2], e[1]], i * 6); });
-    l.place();
-    return l;
-  }, [shapes]);
+  const links = useMemo(() => (shapes ? makeGoalieLinks(shapes.links, GOALIE_GEAR_MAT) : null), [shapes]);
   useEffect(() => {
     FAR_JERSEY.color.set(colors.jersey);
     FAR_TRIM.color.set(colors.trim);
     FAR_MASK.color.set(colors.mask);
   }, [colors]);
   const grp = useRef<THREE.Group>(null);
-  const smoothZ = useRef(0);
-  const smoothYaw = useRef(0);
+  const parts = useRef<(THREE.Mesh | null)[]>([]);
 
-  useFrame((_, dt) => {
+  useFrame(() => {
     const g = grp.current;
     if (!g) return;
-    const otG = session.otFarGoalie;
-    if (otG.active) {
-      g.position.set(otG.x, -otG.down * 0.65, -otG.y);
-      g.rotation.y = otG.yaw;
-      return;
+    g.position.set(farGoalie.x, 0, -farGoalie.y);
+    g.rotation.y = farGoalie.yaw;
+    // From standing (0) down to the butterfly (1): the same stances, sizes and pad shapes as the player's goalie.
+    const d = farGoalie.down;
+    for (let i = 0; i < PART_NAMES.length; i++) {
+      const m = parts.current[i], a = STANCES.standing[PART_NAMES[i]!], b = STANCES.butterfly[PART_NAMES[i]!];
+      if (!m) continue;
+      const fwd = a.e[0] + (b.e[0] - a.e[0]) * d, lat = a.e[1] + (b.e[1] - a.e[1]) * d, up = a.e[2] + (b.e[2] - a.e[2]) * d;
+      const x = a.c[0] + (b.c[0] - a.c[0]) * d, z = a.c[1] + (b.c[1] - a.c[1]) * d, y = a.c[2] + (b.c[2] - a.c[2]) * d;
+      m.position.set(x, y, z);
+      m.scale.set(2 * fwd, 2 * up, 2 * lat);
+      if (shapes && i < 2) {
+        m.geometry = lat > up ? shapes.lyingPad : shapes.parts.padL;
+        if (i === 1) m.scale.z = -m.scale.z;
+      }
+      if (!links) continue;
+      const k = i * 6, l = links.parts;
+      l[k] = x; l[k + 1] = y; l[k + 2] = z; l[k + 3] = fwd; l[k + 4] = up; l[k + 5] = lat;
     }
-    const puckY = session.view[S_PUCK + 1] ?? 0;
-    const targetZ = Math.max(-1.6, Math.min(1.6, -puckY * 0.04));
-    const targetYaw = Math.max(-0.18, Math.min(0.18, puckY * 0.004));
-    const a = 1 - Math.exp(-Math.min(dt, 0.05) / 0.45);
-    smoothZ.current += (targetZ - smoothZ.current) * a;
-    smoothYaw.current += (targetYaw - smoothYaw.current) * a;
-    g.position.set(-RINK.goalLineX + 3.2, 0, smoothZ.current);
-    g.rotation.y = smoothYaw.current;
+    links?.place();
   });
 
-  const pose = STANCES.standing;
   return (
-    <group ref={grp} position={[-RINK.goalLineX + 3.2, 0, 0]}>
-      {PART_NAMES.map((n) => {
-        const pp = pose[n];
-        return (
-          <mesh
-            key={n}
-            geometry={shapes ? shapes.parts[n] : unitBox}
-            material={shaped ? GOALIE_GEAR_MAT : FAR_MAT[n]}
-            position={[pp.c[0], pp.c[2], pp.c[1]]}
-            scale={[2 * pp.e[0], 2 * pp.e[2], (n === 'padR' && shaped ? -2 : 2) * pp.e[1]]}
-            castShadow
-          />
-        );
-      })}
+    <group ref={grp}>
+      {PART_NAMES.map((n, i) => (
+        <mesh
+          key={n}
+          ref={(el) => { parts.current[i] = el; }}
+          geometry={shapes ? shapes.parts[n] : unitBox}
+          material={shaped ? GOALIE_GEAR_MAT : FAR_MAT[n]}
+          castShadow
+        />
+      ))}
       {links && <primitive object={links.group} />}
     </group>
   );

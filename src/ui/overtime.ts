@@ -5,6 +5,7 @@ import { resolveMatchupJerseys } from '../fullgame/nhlTeams';
 import { createOvertimeSim, stepOvertime, writeOvertimeSnapshot, type OvertimeSim } from '../ot/sim';
 import { clearFeedback, triggerFeedback } from '../render/feedbackState';
 import { LOOK } from '../render/look';
+import { drawSkating, resetSkating, tickSkating } from '../render/skating';
 import { DT } from '../sim/config';
 import { S_DISCRETE, S_EYE, S_GOALIE, S_SIZE } from '../sim/snapshot';
 import { currentArena } from './arena';
@@ -66,6 +67,7 @@ function advanceOvertime(realDt: number): void {
     session.prev.set(session.cur);
     stepOvertime(sim, playerControlsGoalie ? session.playerInput(sim.homeGoalie) : null);
     writeOvertimeSnapshot(sim, session.cur);
+    tickSkating(session.prev, session.cur, sim.awayGoalie);
 
     if (!goalHandled && sim.stats.homeSaves > lastSaves) {
       lastSaves = sim.stats.homeSaves;
@@ -96,14 +98,8 @@ function advanceOvertime(realDt: number): void {
   for (let i = 0; i < S_SIZE; i++) v[i] = p[i]! + (c[i]! - p[i]!) * a;
   for (let k = 0; k < S_DISCRETE.length; k++) v[S_DISCRETE[k]!] = c[S_DISCRETE[k]!]!;
   v[S_GOALIE + 2] = p[S_GOALIE + 2]! + (c[S_GOALIE + 2]! - p[S_GOALIE + 2]!) * a;
+  drawSkating(a);
   for (let i = 0; i < 3; i++) session.camEye[i] = v[S_EYE + i]!;
-
-  // Publish live Away goalie (-89) state to FarGoalie renderer (zero allocations).
-  session.otFarGoalie.active = true;
-  session.otFarGoalie.x = sim.awayGoalie.x;
-  session.otFarGoalie.y = sim.awayGoalie.y;
-  session.otFarGoalie.yaw = sim.awayGoalie.yaw;
-  session.otFarGoalie.down = sim.awayGoalie.down;
 
   syncUi(false);
 }
@@ -135,7 +131,7 @@ export function startOvertime(
   session.paused = false;
   session.otActive = true;
   session.otTick = advanceOvertime;
-  session.otFarGoalie.active = true;
+  resetSkating(session.cur, otSim.awayGoalie);
   st.set({
     screen: 'play',
     panel: null,
@@ -180,7 +176,7 @@ export function stopOvertime(): void {
   otSim = null;
   session.otActive = false;
   session.otTick = null;
-  session.otFarGoalie.active = false;
+  resetSkating(session.cur);
   stopGoalHorn();
   clearFeedback();
 }

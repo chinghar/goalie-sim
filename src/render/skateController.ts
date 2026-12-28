@@ -1,7 +1,7 @@
 import { DT } from '../sim/config';
 import { LOOK } from './look';
 import {
-  jumped, motionFrom, newMotion, newPose, newSkateSmooth, smoothMotion,
+  motionFrom, newMotion, newPose, newSkateSmooth, smoothMotion,
   type LegPose, type Motion, type Pose, type SkateSmooth,
 } from './skate';
 
@@ -53,10 +53,7 @@ export interface SkateController {
   /** Subtle deterministic posture variation (±5%) so teammates don't move identically. */
   leanBias: number;
   kneeBias: number;
-  /** Previous position & speed for acceleration / stride distance calculation. */
-  lastX: number;
-  lastY: number;
-  hasPos: boolean;
+  /** Previous speed, for acceleration. */
   prevSpeed: number;
   accel: number;
   /** Elapsed time for subtle idle breathing / weight balance. */
@@ -68,20 +65,19 @@ export interface SkateController {
   strideLenFt: number;
   edgeAngle: number;
   /** Internal scratch buffers (zero GC). */
-  simRef: unknown;
-  lastTick: number;
   raw: Motion;
   smooth: SkateSmooth;
   motion: Motion;
   targetPose: Pose;
+  /** Pose after the last sim tick, and the one before it: a drawn frame lies between the two. */
   pose: Pose;
+  prevPose: Pose;
 }
 
 const GRAVITY_FT_S2 = 32.174;
 const TWO_PI = Math.PI * 2;
-const MIN_HOLD_SEC = 0.14;
-const PIVOT_DUR_SEC = 0.26;
-const BLEND_TAU_SEC = 0.085;
+const ACCEL_EASE = 1 - Math.exp(-DT / 0.10);
+const POSE_EASE = 1 - Math.exp(-DT / LOOK.skate.blendTau);
 
 /** Deterministic pseudo-random offset in [-1, 1] from slot index. */
 function slotHash(slot: number, salt: number): number {
@@ -101,9 +97,6 @@ export function createSkateController(slot: number): SkateController {
     phaseOffset,
     leanBias: slotHash(slot, 1) * 0.045,
     kneeBias: slotHash(slot, 2) * 0.055,
-    lastX: 0,
-    lastY: 0,
-    hasPos: false,
     prevSpeed: 0,
     accel: 0,
     idleClock: (slot * 0.73) % TWO_PI,
@@ -112,19 +105,20 @@ export function createSkateController(slot: number): SkateController {
     sprayDirY: 0,
     strideLenFt: 5.8,
     edgeAngle: 0,
-    simRef: null,
-    lastTick: 0,
     raw: newMotion(),
     smooth: newSkateSmooth(),
     motion: newMotion(),
     targetPose: newPose(),
     pose: newPose(),
+    prevPose: newPose(),
   };
 }
 
+/** Back to standing: a new shot, a replay start, or a slot that is filled again. */
 export function resetSkateController(c: SkateController): void {
-  c.smooth.has = false;
-  c.hasPos = false;
+  c.smooth.has = true; // a skater starts from a standstill and eases into its motion
+  c.smooth.speed = c.smooth.travel = c.smooth.turn = 0;
+  c.motion.speed = c.motion.travel = c.motion.turn = 0;
   c.prevSpeed = 0;
   c.accel = 0;
   c.state = 'idle';
@@ -133,20 +127,15 @@ export function resetSkateController(c: SkateController): void {
   c.prevBackward = false;
   c.sprayIntensity = 0;
   c.phase = c.phaseOffset;
+  c.idleClock = (c.slot * 0.73) % TWO_PI;
+  evaluateStatePose('idle', c.phase, c.motion, c.pose, c.leanBias, c.kneeBias, c.idleClock);
+  copyPose(c.prevPose, c.pose);
 }
 
 const clamp = (v: number, lo: number, hi: number): number => (v < lo ? lo : v > hi ? hi : v);
 const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
 
-function lerpLeg(dst: LegPose, src: LegPose, t: number): void {
-  dst.flex += (src.flex - dst.flex) * t;
-  dst.abduct += (src.abduct - dst.abduct) * t;
-  dst.twist += (src.twist - dst.twist) * t;
-  dst.knee += (src.knee - dst.knee) * t;
-  dst.ankle += (src.ankle - dst.ankle) * t;
-}
-
-function copyPose(dst: Pose, src: Pose): void {
+export function copyPose(dst: Pose, src: Pose): void {
   dst.shift = src.shift;
   dst.lean = src.lean;
   dst.roll = src.roll;
@@ -159,15 +148,49 @@ function copyPose(dst: Pose, src: Pose): void {
   dst.legR.knee = src.legR.knee; dst.legR.ankle = src.legR.ankle;
 }
 
-function blendPose(dst: Pose, src: Pose, t: number): void {
-  dst.shift += (src.shift - dst.shift) * t;
-  dst.lean += (src.lean - dst.lean) * t;
-  dst.roll += (src.roll - dst.roll) * t;
-  dst.twist += (src.twist - dst.twist) * t;
-  dst.pelvisDip = (dst.pelvisDip ?? 0) + ((src.pelvisDip ?? 0) - (dst.pelvisDip ?? 0)) * t;
-  dst.lowerYaw = (dst.lowerYaw ?? 0) + ((src.lowerYaw ?? 0) - (dst.lowerYaw ?? 0)) * t;
-  lerpLeg(dst.legL, src.legL, t);
-  lerpLeg(dst.legR, src.legR, t);
+/** One tick from a toward b: a smooth blend, and no joint turns faster than LOOK.skate.jointRate. */
+const ease = (a: number, b: number, t: number): number => {
+  const most = LOOK.skate.jointRate * DT;
+  return a + clamp((b - a) * t, -most, most);
+};
+
+function easeLeg(dst: LegPose, src: LegPose, t: number): void {
+  dst.flex = ease(dst.flex, src.flex, t);
+  dst.abduct = ease(dst.abduct, src.abduct, t);
+  dst.twist = ease(dst.twist, src.twist, t);
+  dst.knee = ease(dst.knee, src.knee, t);
+  dst.ankle = ease(dst.ankle, src.ankle, t);
+}
+
+function easePose(dst: Pose, src: Pose, t: number): void {
+  dst.shift = ease(dst.shift, src.shift, t);
+  dst.lean = ease(dst.lean, src.lean, t);
+  dst.roll = ease(dst.roll, src.roll, t);
+  dst.twist = ease(dst.twist, src.twist, t);
+  dst.pelvisDip = ease(dst.pelvisDip ?? 0, src.pelvisDip ?? 0, t);
+  dst.lowerYaw = ease(dst.lowerYaw ?? 0, src.lowerYaw ?? 0, t);
+  easeLeg(dst.legL, src.legL, t);
+  easeLeg(dst.legR, src.legR, t);
+}
+
+function mixLeg(out: LegPose, a: LegPose, b: LegPose, t: number): void {
+  out.flex = lerp(a.flex, b.flex, t);
+  out.abduct = lerp(a.abduct, b.abduct, t);
+  out.twist = lerp(a.twist, b.twist, t);
+  out.knee = lerp(a.knee, b.knee, t);
+  out.ankle = lerp(a.ankle, b.ankle, t);
+}
+
+/** The pose at a point (0..1) between two ticks. */
+export function mixPose(out: Pose, a: Pose, b: Pose, t: number): void {
+  out.shift = lerp(a.shift, b.shift, t);
+  out.lean = lerp(a.lean, b.lean, t);
+  out.roll = lerp(a.roll, b.roll, t);
+  out.twist = lerp(a.twist, b.twist, t);
+  out.pelvisDip = lerp(a.pelvisDip ?? 0, b.pelvisDip ?? 0, t);
+  out.lowerYaw = lerp(a.lowerYaw ?? 0, b.lowerYaw ?? 0, t);
+  mixLeg(out.legL, a.legL, b.legL, t);
+  mixLeg(out.legR, a.legR, b.legR, t);
 }
 
 /**
@@ -247,10 +270,8 @@ function selectNextState(c: SkateController, speed: number, accel: number, trave
   }
 
   // 8. Coasting / gliding: gentle deceleration at any speed, or low-speed balanced glide.
-  if (speed < (cur === 'glide' ? 5.2 : 4.2) || (accel < -1.0 && accel > -5.5)) {
-    return 'glide';
-  }
-  if (cur === 'glide' && accel < 0.8 && accel > -5.5) {
+  // Holding a speed takes strides, so a glide ends once the skater stops slowing down.
+  if (speed < (cur === 'glide' ? 5.2 : 4.2) || (accel < (cur === 'glide' ? -0.5 : -1.0) && accel > -5.5)) {
     return 'glide';
   }
 
@@ -386,6 +407,17 @@ function evalHockeyLeg(
 }
 
 /**
+ * How far to turn the hips so the blades run along the ice instead of sliding across it. Forward and backward skating
+ * line up with the way the skater travels; past LOOK.skate.hipMax the turn eases off, to none for a step straight sideways.
+ */
+function skatesToward(travel: number): number {
+  const max = LOOK.skate.hipMax, a = Math.abs(travel), side = Math.sign(travel);
+  if (a <= max) return travel;
+  if (a >= Math.PI - max) return travel - side * Math.PI;
+  return (side * max * (Math.PI / 2 - a)) / (Math.PI / 2 - max);
+}
+
+/**
  * Evaluate the target pose directly from state, phase, and smoothed motion (exported for tests & debug showcase).
  */
 export function evaluateStatePose(
@@ -449,93 +481,58 @@ export function evaluateStatePose(
   if (state === 'hockeyStop') lowerYaw = m.travel >= 0 ? 0.42 : -0.42;
   else if (state === 'brake') lowerYaw = m.travel >= 0 ? 0.22 : -0.22;
   else if (state === 'pivot') lowerYaw = m.turn >= 0 ? 0.32 : -0.32;
-  else if (state === 'shuffle') lowerYaw = clamp(m.travel * 0.35, -0.35, 0.35);
-  else if (state !== 'idle' && state !== 'backward') {
-    lowerYaw = clamp(m.travel * 0.45, -0.36, 0.36);
-  }
+  else if (state !== 'idle') lowerYaw = skatesToward(m.travel);
   out.lowerYaw = lowerYaw;
 
   return out;
 }
 
 /**
- * Step the unified skating animation controller for one player from two sim snapshots (prev, cur).
- * Zero per-frame allocations; driven deterministically by sim ticks.
+ * Step one skater's animation by exactly one sim tick, from the snapshots before and after it (position and facing).
+ * Never called per drawn frame: that is what keeps the motion the same in every mode, at every frame rate and speed.
+ * Zero allocations.
  */
 export function stepSkateController(
   c: SkateController,
-  sim: unknown,
-  tick: number,
   x0: number, y0: number, fc0: number, fs0: number,
   x1: number, y1: number, fc1: number, fs1: number,
-  curX: number, curY: number,
 ): Pose {
-  const didJump = jumped(x0, y0, x1, y1);
-  const reset = sim !== c.simRef || tick < c.lastTick || didJump;
-  const dTicks = reset ? 0 : Math.max(0, tick - c.lastTick);
-  c.simRef = sim;
-  c.lastTick = tick;
-
+  const K = LOOK.skate;
+  copyPose(c.prevPose, c.pose);
   motionFrom(x0, y0, fc0, fs0, x1, y1, fc1, fs1, c.raw);
-  if (reset) {
-    c.smooth.has = false;
-    c.hasPos = false;
-    c.prevSpeed = c.raw.speed;
-    c.accel = 0;
+  // Two players pushed apart move a long way in one tick. That is a nudge, not skating.
+  c.raw.speed = Math.min(c.raw.speed, K.maxSpeed);
+  if (c.smooth.speed < LOOK.skate.standBelow) c.smooth.travel = c.raw.travel; // setting off: the first stride already points the right way
+  smoothMotion(c.smooth, c.raw, 1, c.motion);
+
+  const rawAccel = (c.motion.speed - c.prevSpeed) / DT;
+  c.accel += (clamp(rawAccel, -45, 45) - c.accel) * ACCEL_EASE;
+  c.prevSpeed = c.motion.speed;
+  c.idleClock = (c.idleClock + DT) % (TWO_PI * 10);
+  c.holdSec += DT;
+  if (c.pivotSec > 0) c.pivotSec = Math.max(0, c.pivotSec - DT);
+
+  // Detect forward <-> backward pivot transition while moving.
+  const isBack = Math.abs(c.motion.travel) > (c.prevBackward ? 1.45 : 1.95); // the gap keeps sideways skating from flickering
+  if (c.motion.speed > 2.4 && isBack !== c.prevBackward) c.pivotSec = K.pivotS;
+  c.prevBackward = isBack;
+
+  // State machine transition with hysteresis & minimum hold window.
+  const nextState = selectNextState(c, c.motion.speed, c.accel, c.motion.travel, c.motion.turn);
+  const urgent = nextState === 'hockeyStop' || nextState === 'pivot' || c.state === 'idle'; // setting off never waits
+  if (nextState !== c.state && (urgent || c.holdSec >= K.holdS)) {
+    c.state = nextState;
     c.holdSec = 0;
-    c.pivotSec = 0;
-    c.sprayIntensity = 0;
-  }
-
-  smoothMotion(c.smooth, c.raw, dTicks, c.motion);
-
-  const dtSec = dTicks * DT;
-  if (dtSec > 0) {
-    const rawAccel = (c.motion.speed - c.prevSpeed) / dtSec;
-    const aAlpha = 1 - Math.exp(-dtSec / 0.10);
-    c.accel += (clamp(rawAccel, -45, 45) - c.accel) * aAlpha;
-    c.prevSpeed = c.motion.speed;
-    c.idleClock = (c.idleClock + dtSec) % (TWO_PI * 10);
-    c.holdSec += dtSec;
-    if (c.pivotSec > 0) c.pivotSec = Math.max(0, c.pivotSec - dtSec);
-
-    // Detect forward <-> backward pivot transition while moving.
-    const isBack = Math.abs(c.motion.travel) > Math.PI * 0.55;
-    if (c.motion.speed > 2.4 && isBack !== c.prevBackward) {
-      c.pivotSec = PIVOT_DUR_SEC;
-    }
-    c.prevBackward = isBack;
-
-    // State machine transition with hysteresis & minimum hold window.
-    const nextState = selectNextState(c, c.motion.speed, c.accel, c.motion.travel, c.motion.turn);
-    const urgent = nextState === 'hockeyStop' || nextState === 'pivot';
-    if (nextState !== c.state && (urgent || c.holdSec >= MIN_HOLD_SEC)) {
-      c.state = nextState;
-      c.holdSec = 0;
-    }
   }
 
   // Advance stride phase proportionally to actual ground distance traveled with speed-adaptive stride length.
   const strideLen = strideLengthForState(c.state, c.motion.speed);
   c.strideLenFt = strideLen;
-  if (c.hasPos && !reset) {
-    const dist = Math.hypot(curX - c.lastX, curY - c.lastY);
-    if (dist <= LOOK.strideJumpFt && strideLen > 0.5) {
-      c.phase = (c.phase + (TWO_PI * dist) / strideLen) % TWO_PI;
-    }
-  }
-  c.lastX = curX;
-  c.lastY = curY;
-  c.hasPos = true;
+  if (strideLen > 0.5) c.phase = (c.phase + (TWO_PI * c.raw.speed * DT) / strideLen) % TWO_PI;
 
   // Evaluate target pose & smoothly cross-fade into output pose.
   evaluateStatePose(c.state, c.phase, c.motion, c.targetPose, c.leanBias, c.kneeBias, c.idleClock);
-  if (reset) {
-    copyPose(c.pose, c.targetPose);
-  } else if (dtSec > 0) {
-    const blend = 1 - Math.exp(-dtSec / BLEND_TAU_SEC);
-    blendPose(c.pose, c.targetPose, blend);
-  }
+  easePose(c.pose, c.targetPose, POSE_EASE);
 
   // Compute localized ice spray intensity (only during hockey stops, hard braking, sharp carving, or explosive starts).
   const bankAbs = Math.abs(c.pose.roll);
