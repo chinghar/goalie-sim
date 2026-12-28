@@ -48,6 +48,7 @@ test('pick the save: the goalie sets itself, the pick plays out', async ({ page 
   await page.getByRole('button', { name: 'Butterfly' }).click();
   await expect(page.getByTestId('outcome')).toBeVisible({ timeout: 20_000 });
   await expect(page.getByTestId('pick-result')).toContainText('You picked: Butterfly.');
+  await expect(page.getByTestId('reaction')).toHaveCount(0); // the pick is made with the shot stopped, so there is no reaction to time
   expect(errors).toEqual([]);
 });
 

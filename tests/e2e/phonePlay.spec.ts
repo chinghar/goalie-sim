@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { PLAN_VERSION, planGame } from '../../src/fullgame/plan';
 import { openMode } from './menu';
 
 // Every mode can be played on a phone: the stick and the buttons are all in reach, and the help names what is there.
@@ -150,3 +151,26 @@ test('320x568: the start button of a full game fits its box', async ({ page }) =
   const over = await page.getByRole('button', { name: /^Play [A-Z]{3} vs/i }).evaluate((b) => b.getBoundingClientRect().right - b.closest('dialog')!.getBoundingClientRect().right);
   expect(over).toBeLessThan(0);
 });
+
+for (const [width, height] of [[568, 320], [667, 375], [390, 664], [820, 1180]] as const) {
+  test(`${width}x${height}: nothing covers the buttons of a full game's card`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    const plan = planGame(5, 'pro', 'college');
+    const outcomes = Array(plan.shots.filter((s) => s.period === 1).length - 1).fill('save');
+    await page.addInitScript((v) => localStorage.setItem('goalie-sim-game', v), JSON.stringify({
+      current: { planVersion: PLAN_VERSION, seed: 5, level: 'pro', difficulty: 'college', outcomes, shootout: null, summary: { home: 0, away: 0, period: 1 } },
+      record: { wins: 0, losses: 0 },
+    }));
+    await page.goto('/');
+    await page.getByRole('button', { name: /^Continue game/ }).tap();
+    await expect(page.getByTestId('outcome')).toBeVisible({ timeout: 25_000 });
+    await page.getByTestId('result').getByRole('button', { name: /^Next shot/ }).tap();
+    await expect(page.getByTestId('game-card')).toBeVisible();
+    const covered = await page.getByTestId('game-card').getByRole('button').evaluateAll((els) => els.filter((b) => {
+      const r = b.getBoundingClientRect();
+      return [[0.5, 0.5], [0.05, 0.1], [0.95, 0.1], [0.05, 0.9], [0.95, 0.9]].some(([x, y]) =>
+        !b.contains(document.elementFromPoint(r.left + r.width * x!, r.top + r.height * y!)));
+    }).map((b) => b.textContent));
+    expect(covered).toEqual([]);
+  });
+}

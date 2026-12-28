@@ -52,6 +52,7 @@ export function ResultPanel() {
   const embed = useStore((s) => s.embed);
   const tutorial = useStore((s) => s.tutorialStep);
   const guess = useStore((s) => s.guess);
+  const choice = useStore((s) => s.choice);
   const keys = useStore((s) => s.settings.a11y.keys);
   const touch = useTouchActive();
   const compact = useMedia(PHONE) && touch;
@@ -108,11 +109,16 @@ export function ResultPanel() {
             <span className={css.statVal}>{contactSummary}</span>
           </>
         )}
-        <span className={css.statKey}>Reaction</span>
-        <span className={css.statVal}>
-          <span data-testid="reaction">{reaction}</span>
-          {lagMs > 0 && result.reactionTicks !== null && <span className={css.note}> (−{lagMs} ms)</span>}
-        </span>
+        {/* Shot reading and Pick the save stop at the release, so there is no reaction to time. */}
+        {guess === null && choice === null && (
+          <>
+            <span className={css.statKey}>Reaction</span>
+            <span className={css.statVal}>
+              <span data-testid="reaction">{reaction}</span>
+              {lagMs > 0 && result.reactionTicks !== null && <span className={css.note}> (−{lagMs} ms)</span>}
+            </span>
+          </>
+        )}
       </div>
       {game?.note && <p className={css.meta} data-testid="game-note">{game.note}</p>}
       {challenge && <Suspense fallback={null}><ChallengeStrip /></Suspense>}

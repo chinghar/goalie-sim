@@ -147,3 +147,35 @@ test('game: Tab does not open the scenario creator', async ({ page }) => {
   await page.waitForTimeout(300);
   await expect(page.getByTestId('scoreboard')).toBeVisible();
 });
+
+test('game: the strip above agrees with the intermission card', async ({ page }) => {
+  // A game where the opponent's or your goal comes early in the 2nd, before its first shot.
+  let seed = 1, plan = planGame(seed, 'pro', 'college');
+  const p2 = (p: typeof plan) => p.shots.find((s) => s.period === 2)!.t;
+  while (!plan.goals.some((g) => g.t >= 1200 && g.t < p2(plan))) plan = planGame(++seed, 'pro', 'college');
+  const n1 = plan.shots.filter((s) => s.period === 1).length;
+  const home = plan.goals.filter((g) => g.t < 1200).length;
+  await seedStore(page, KEY, { current: saved(seed, Array(n1 - 1).fill('save')), record: { wins: 0, losses: 0 } });
+  await page.goto('/');
+  await page.getByRole('button', { name: /^Continue game/ }).click();
+  await outcome(page);
+  await page.getByRole('button', { name: /^Next shot/ }).click();
+  await expect(page.getByTestId('game-card')).toContainText('End of 1st');
+  await expect(page.getByTestId('scoreboard')).toContainText(`HOME ${home} – `);
+  await expect(page.getByTestId('scoreboard')).toContainText('End of 1st');
+  await expect(page.getByTestId('scoreboard')).not.toContainText('2nd');
+});
+
+test('game: a shootout shows its own score and leaves the game score alone', async ({ page }) => {
+  let seed = 1, plan = planGame(seed, 'pro', 'college');
+  while (plan.goals.length < 1 || plan.goals.length > plan.shots.length) plan = planGame(++seed, 'pro', 'college');
+  const n = plan.goals.length;
+  const tie = [...Array(n).fill('goal'), ...Array(plan.shots.length - n).fill('save')];
+  await seedStore(page, KEY, { current: saved(seed, tie, { shootout: { theirs: [true], mine: [true] } }), record: { wins: 0, losses: 0 } });
+  await page.goto('/');
+  await page.getByRole('button', { name: /^Continue game/ }).click();
+  await expect(page.getByTestId('scoreboard')).toContainText('SO 1–1');
+  await outcome(page);
+  await expect(page.getByTestId('scoreboard')).toContainText(/SO [12]–[12]/);
+  await expect(page.getByTestId('scoreboard')).toContainText(`HOME ${n}–${n}`);
+});

@@ -4,7 +4,7 @@ First-person hockey goalie simulator in the browser. See `docs/FEATURES.md` (all
 
 ## Current milestone
 
-Milestone 6 part 33: Replays and results on phones (approved 2026-12-27): on every phone, either way up, the replay camera, speed and angle-line buttons and the buttons of a result are on screen and can be tapped. On a sideways phone the touch controls step aside for the result except Pause, as they already do upright. No change to `src/sim`, desktop layout, saved results or default settings, no new packages. Milestones 1-5 and Milestone 6 parts 1-32 are built. Do not start any later part of Milestone 6 without the owner's approval.
+Milestone 6 part 34: Full game score cards (approved 2026-12-27): between periods and at the end of a full game the score reads on one line, the strip at the top agrees with the card, a shootout keeps its own score, and no touch control covers the card's buttons. Shot reading and Pick the save show no reaction time. No change to `src/sim`, saved games or default settings, no new packages. Milestones 1-5 and Milestone 6 parts 1-33 are built. Do not start any later part of Milestone 6 without the owner's approval.
 
 ## Critical rules
 
