@@ -78,6 +78,7 @@ export function Hud() {
   const result = useStore((s) => s.result);
   if (embed?.error || ot?.active) return null;
   const speed = playSpeed({ challenge, settings });
+  const difficulty = session.sim?.scenario.difficulty ?? settings.difficulty;
   const run = realGame ? activeRun() : null;
   const flashClass = !replayActive && result
     ? result.outcome === 'save' ? css.flashSave
@@ -107,19 +108,20 @@ export function Hud() {
               <span data-testid="shootout-turn">{shootout.round} · {shootout.shooter}{!shootout.practice && ` · You ${shootout.score[0]}–${shootout.score[1]}`}</span>
             </>
           ) : (
-            <>
+            <span data-testid="hud-shot">
               <span>{mode}</span>
+              {/* The shot being faced: drills and routines pick their own setup and difficulty. Angle and depth has no one setup. */}
+              {(lock || settings.mode !== 'angle') && <><span className={css.hudSep}>/</span>
+              <span className={css.hudMeta}>{lock === 'powerPlay5v4' ? '5v4 Penalty kill' : lock === 'emptyNet6v5' ? '6v5 Empty net' : session.sim?.scenario.play?.name ?? PRESET_LABEL[session.sim?.scenario.preset ?? settings.preset]}</span></>}
               <span className={css.hudSep}>/</span>
-              <span className={css.hudMeta}>{lock === 'powerPlay5v4' ? '5v4 Penalty kill' : lock === 'emptyNet6v5' ? '6v5 Empty net' : session.sim?.scenario.play?.name ?? PRESET_LABEL[settings.preset]}</span>
-              <span className={css.hudSep}>/</span>
-              <span className={css.hudMeta}>{settings.difficulty[0].toUpperCase() + settings.difficulty.slice(1)}</span>
+              <span className={css.hudMeta}>{difficulty[0].toUpperCase() + difficulty.slice(1)}</span>
               {tutorial === null && (
                 <>
                   <span className={css.hudSep}>/</span>
                   <span>Shot {shotCount}</span>
                 </>
               )}
-            </>
+            </span>
           )}
         </span>
         {speed !== 1 && !replayActive && <span className={css.badge}>{speed}x</span>}

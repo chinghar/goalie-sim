@@ -9,7 +9,7 @@ import { keyHint } from './bindings';
 import { useStore } from './store';
 import { PHONE, useMedia } from './screen';
 import { useTouchActive } from './TouchControls';
-import { whyText } from './Feedback';
+import { positionText, whyText } from './Feedback';
 import type { ShotResult } from '../sim/sim';
 
 // Clip export needs the browser's recorder and canvas capture; the recorder code loads on first use.
@@ -62,7 +62,9 @@ export function ResultPanel() {
   const analysis = useStore((s) => s.analysis);
   const keys = useStore((s) => s.settings.a11y.keys);
   const touch = useTouchActive();
-  const routineDone = useStore((s) => s.drill.finished && isRoutine(s.settings.mode)) && !shootout && !realGame && !game && !challenge && !embed;
+  const drills = !shootout && !realGame && !game && !challenge && !embed; // the other modes keep the drill setting, but play their own shots
+  const mode = useStore((s) => s.settings.mode);
+  const routineDone = useStore((s) => s.drill.finished) && isRoutine(mode) && drills;
   const compact = useMedia(PHONE) && touch;
   if (!result || tutorial !== null || game?.card || challenge?.card) return null;
   let reaction = 'No reaction';
@@ -70,7 +72,8 @@ export function ResultPanel() {
     const ms = (result.reactionTicks / 240) * 1000 - lagMs * scale;
     reaction = `${Math.max(0, Math.round(ms))} ms${scale !== 1 ? ` (sim time, ${scale}x)` : ''}`;
   }
-  const why = analysis && guess === null && choice === null ? whyText(analysis, result) : null;
+  // The angle drill says where the goalie stood, on every shot.
+  const why = !analysis || guess !== null || choice !== null ? null : drills && mode === 'angle' ? positionText(analysis) : whyText(analysis, result);
   const accentClass = result.outcome === 'save' ? css.resultSave
     : result.outcome === 'goal' ? css.resultGoal
     : result.outcome === 'post' || result.outcome === 'crossbar' ? css.resultPost
@@ -109,7 +112,7 @@ export function ResultPanel() {
         {shootout?.note && <><br /> <b data-testid="shootout-note">{shootout.note}</b></>}
       </p>
       <NetDiagram y={result.netY} z={result.netZ} width={compact ? 132 : 238} guess={guess} />
-      {!embed && <DrillResult />}
+      {drills && <DrillResult />}
       <div className={css.statList}>
         <span className={css.statKey}>{isBlocked(result) ? 'Headed' : 'Spot'}</span>
         <span className={css.statVal}>{result.netY !== null && result.netZ !== null ? describeSpot(result.netY, result.netZ) : 'Short of net'}</span>

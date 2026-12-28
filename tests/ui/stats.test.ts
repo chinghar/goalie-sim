@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { analyzeShot, type Analysis } from '../../src/sim/analysis';
 import { runReplay } from '../../src/sim/replay';
 import { distanceBand, goalReasons, groupBy, makeRecord, sessions, sideOf, summarize, toCSV, zoneOf, type ShotRecord } from '../../src/ui/stats';
-import { whyText } from '../../src/ui/Feedback';
+import { positionText, whyText } from '../../src/ui/Feedback';
 import { scenario } from '../sim/helpers';
 
 function rec(over: Partial<ShotRecord>): ShotRecord {
@@ -43,6 +43,10 @@ describe('stats', () => {
     expect(whyText(at('position', 2.1, 1), r)).toBe('Out of position: 2.1 ft too far to your right.');
     expect(whyText(at('position', -0.8, 0), r)).toBe('Out of position: 0.8 ft too far to your left.');
     expect(whyText(at('position', 0.3, -2.5), r)).toBe('Out of position: 2.5 ft too deep in the net.');
+    const pos = (angleErr: number, depthErr: number) => positionText({ ...at(null, angleErr, depthErr), anticipation: 61.7 });
+    expect(pos(0.2, -1)).toBe('Position 62/100: close to the right angle and depth.');
+    expect(pos(-1.3, 0)).toBe('Position 62/100: 1.3 ft too far to your left.');
+    expect(pos(1, 2)).toBe('Position 62/100: 1.0 ft too far to your right, 2.0 ft too far out.');
     expect(whyText(at('late'), r)).toBe('You made no move after the shot.');
     expect(whyText(at('late'), { reactionTicks: 90 })).toBe('Your first move came too late.');
   });

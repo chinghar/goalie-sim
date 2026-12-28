@@ -4,8 +4,8 @@ import { KEY } from '../../src/sim/input';
 import { DEFAULT_CONFIG, type PresetId } from '../../src/sim/config';
 import { createRng } from '../../src/sim/rng';
 import { resolveShot } from '../../src/sim/shot';
-import { createSim, step } from '../../src/sim/sim';
-import { bestChoice, drawPossession, fitsSetup, hashSeed, pickScript, planShot, ROUTINE_LENGTH } from '../../src/ui/drills';
+import { createSim, getResult, step } from '../../src/sim/sim';
+import { bestChoice, drawPossession, fitsSetup, hashSeed, pickScript, planShot, ROUTINE_LENGTH, type SaveChoice } from '../../src/ui/drills';
 import { importedScenario } from '../../src/ui/importShots';
 import { scenario } from '../sim/helpers';
 
@@ -88,6 +88,40 @@ describe('drills', () => {
     expect(bestChoice(0.3, 0.4)).toBe('butterfly');
     expect(bestChoice(-2.5, 1.5)).toBe('gloveLow');
     expect(bestChoice(null, 1)).toBeNull();
+  });
+
+  it('picking the right save beats always dropping, and beats the wrong side', () => {
+    const depth = (d: number) => Math.min(4.5, Math.max(1.5, 1 + 0.1 * d));
+    const play = (sc: ReturnType<typeof scenario>, seed: number, c: SaveChoice | null) => {
+      const sim = createSim(sc, seed), script = pickScript(() => c, depth), inp = { keys: 0, aimLat: 0, aimH: 0 };
+      while (!sim.outcome && sim.phase !== 'done') { script(sim, inp); step(sim, inp); }
+      return getResult(sim)!;
+    };
+    const saved = (sc: ReturnType<typeof scenario>, seed: number, c: SaveChoice) => play(sc, seed, c).outcome !== 'goal';
+    const other: Record<SaveChoice, SaveChoice> = { gloveHigh: 'blockerHigh', blockerHigh: 'gloveHigh', gloveLow: 'blockerLow', blockerLow: 'gloveLow', butterfly: 'butterfly' };
+    let n = 0, right = 0, drop = 0, wrong = 0;
+    for (let i = 1; i <= 60; i++) {
+      const d = drawPossession(planShot('pick', scenario({ traffic: null }), i, 0)!.scenario, Math.imul(i, 2654435761) >>> 0, null, true);
+      const still = play(d.scenario, d.seed, null); // the shot's path is settled at the release
+      const best = bestChoice(still.netY, still.netZ);
+      if (still.outcome !== 'goal' || !best || best === 'butterfly') continue;
+      n++;
+      right += +saved(d.scenario, d.seed, best);
+      drop += +saved(d.scenario, d.seed, 'butterfly');
+      wrong += +saved(d.scenario, d.seed, other[best]);
+    }
+    expect(n).toBeGreaterThan(20);
+    expect(right / n).toBeGreaterThan(0.8);
+    expect(drop / n).toBeLessThan(0.75);
+    expect(wrong / n).toBeLessThan(0.75);
+  }, 30_000);
+
+  it('shot reading and pick the save: nothing redirects the puck after the release, unless it was asked for', () => {
+    for (const mode of ['reading', 'pick'] as const) {
+      expect(planShot(mode, scenario({ traffic: null }), 0, 0)!.scenario.traffic).toBe('none');
+      expect(planShot(mode, scenario({ traffic: 'tip' }), 0, 0)!.scenario.traffic).toBe('tip');
+    }
+    expect(planShot('free', scenario({ traffic: null }), 0, 0)!.scenario.traffic).toBeNull();
   });
 
   it('pick-the-save autopilot gets the goalie onto the suggested angle before the release', () => {

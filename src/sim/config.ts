@@ -410,6 +410,11 @@ export const DEFAULT_CONFIG = {
     approach: readonly [number, number]; approachJitterY: number; approachSpeed: number;
     types: readonly ShotType[];
   }>,
+  /** Pick the save: how far to its side (ft from the goalie's middle) and how high (ft) a right pick may reach, and where a wrong one goes. */
+  pickReach: {
+    side: [0.4, 3.4] as readonly [number, number], high: [2, 4.2] as readonly [number, number], low: [0.2, 2.2] as readonly [number, number],
+    wrongSide: 1.7, wrongHigh: 3.3, wrongLow: 1.3,
+  },
   /** What each shot setup promises. The menu side redraws a shot's seed, up to `tries` times, until the shot fits. */
   setupFit: { slotMaxFt: 30, slotMaxDeg: 45, pointMinFt: 34, tries: 60 },
   timing: {

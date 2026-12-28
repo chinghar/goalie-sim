@@ -4,7 +4,7 @@ First-person hockey goalie simulator in the browser. See `docs/FEATURES.md` (all
 
 ## Current milestone
 
-Milestone 6 part 37: The shot you picked (approved 2026-12-27): the Slot, Point and One-timer setups give shots from the slot, from far out, and one-timers. The menu side (`drawPossession` in `src/ui/drills.ts`) redraws the seed until the shot fits and has the traffic asked for; `setupFit` in `src/sim/config.ts` says what fits. No change to the simulation, the Daily challenge, friend challenges, full games, saved replays or default settings, no new packages. Milestones 1-5 and Milestone 6 parts 1-36 are built. Do not start any later part of Milestone 6 without the owner's approval.
+Milestone 6 part 38: Drills that teach the right thing (approved 2026-12-27): in Pick the save the goalie drops and reaches for the puck when the picked side and height are right, so the right pick is the one that pays; Shot reading and Pick the save have no screen or tip unless asked for; Angle and depth says how far off the position was on every shot; the top strip names the shot being faced. No change to the simulation, other modes, saved results or default settings, no new packages. Milestones 1-5 and Milestone 6 parts 1-37 are built. Do not start any later part of Milestone 6 without the owner's approval.
 
 ## Critical rules
 

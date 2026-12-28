@@ -2,6 +2,7 @@
 // Randomness here is UI-side (choosing scenarios); every chosen scenario and seed is recorded, so replays stay exact.
 
 import { AIM_UNITS_PER_FT, DEFAULT_CONFIG, NET, RINK, SHOT_TYPES, type Difficulty, type PresetId, type ShotType } from '../sim/config';
+import { predictShot, type GoalieShotContext } from '../sim/goalie';
 import { KEY, type InputState } from '../sim/input';
 import { pickPossessionScenario, type PossessionScenario } from '../sim/possession';
 import { createRng } from '../sim/rng';
@@ -122,6 +123,10 @@ export function planShot(mode: ModeId, base: Scenario, i: number, now: number, i
       return { scenario: { ...base, preset: 'slot', release: null, traffic: 'none', ai5v5: true, play: null }, seed: null };
     case 'tracking':
       return { scenario: { ...base, preset: 'point', release: null, traffic: 'screen', ai5v5: true, play: null }, seed: null };
+    case 'reading':
+    case 'pick':
+      // Nothing changes the puck's path after the release unless it was asked for: the answer has to be readable there.
+      return { scenario: base.play ? base : { ...base, traffic: base.traffic ?? 'none' }, seed: null };
     default:
       return { scenario: base, seed: null };
   }
@@ -164,13 +169,9 @@ export const SAVE_CHOICES: readonly (readonly [SaveChoice, string])[] = [
   ['gloveHigh', 'Glove high'], ['blockerHigh', 'Blocker high'], ['butterfly', 'Butterfly'], ['gloveLow', 'Glove low'], ['blockerLow', 'Blocker low'],
 ];
 const ft = (v: number) => Math.round(v * AIM_UNITS_PER_FT);
-const CHOICE_INPUT: Record<SaveChoice, InputState> = {
-  gloveHigh: { keys: 0, aimLat: ft(-1.7), aimH: ft(3.3) },
-  blockerHigh: { keys: 0, aimLat: ft(1.7), aimH: ft(3.1) },
-  gloveLow: { keys: KEY.BUTTERFLY, aimLat: ft(-1.7), aimH: ft(1.3) },
-  blockerLow: { keys: KEY.BUTTERFLY, aimLat: ft(1.7), aimH: ft(1.2) },
-  butterfly: { keys: KEY.BUTTERFLY, aimLat: 0, aimH: 0 },
-};
+const isGlove = (c: SaveChoice) => c === 'gloveHigh' || c === 'gloveLow';
+const isHigh = (c: SaveChoice) => c === 'gloveHigh' || c === 'blockerHigh';
+const between = (v: number, r: readonly [number, number]) => Math.min(r[1], Math.max(r[0], v));
 
 /** The save that best matches where the puck went (net coordinates: y across, z up). */
 export function bestChoice(y: number | null, z: number | null): SaveChoice | null {
@@ -182,15 +183,32 @@ export function bestChoice(y: number | null, z: number | null): SaveChoice | nul
 
 /**
  * Pick-the-save input: before the release the goalie moves onto the suggested angle and depth by itself;
- * after it, the chosen save (nothing until one is picked).
+ * after it, the chosen save (nothing until one is picked): a drop, with the hand on that side going up or down.
+ * The part of the pick that was right (side, height) follows the puck; the part that was wrong goes to that side or
+ * height anyway, and a wrong side slides the goalie that way too.
  */
 export function pickScript(choice: () => SaveChoice | null, depthFor: (dist: number) => number): (sim: Sim, out: InputState) => void {
+  const R = DEFAULT_CONFIG.pickReach;
+  const at: GoalieShotContext = { inFlightShot: true, canRead: true, predLat: 0, predZ: 0 };
+  let aimLat = 0, aimH = 0;
   return (sim, out) => {
     const g = sim.goalie;
     if (sim.tick > sim.shot.releaseTick) {
-      const c = choice();
-      const p = c ? CHOICE_INPUT[c] : { keys: 0, aimLat: 0, aimH: 0 };
-      out.keys = p.keys; out.aimLat = p.aimLat; out.aimH = p.aimH;
+      const c = choice(), pk = sim.puck, p = sim.shot.predicted;
+      out.keys = c ? KEY.BUTTERFLY : 0; out.aimLat = 0; out.aimH = 0;
+      if (!c || c === 'butterfly') return;
+      const best = p && bestChoice(p.y, p.z);
+      const side = isGlove(c) ? -1 : 1, high = isHigh(c);
+      const sideRight = best === null || (best !== 'butterfly' && isGlove(best) === isGlove(c));
+      const heightRight = best === null || isHigh(best) === high;
+      // Follow the puck until it reaches the goalie, then hold.
+      if (pk.x < g.x && pk.vx > 0) {
+        predictShot(at, g, pk, DEFAULT_CONFIG.physics.gravity);
+        aimLat = side * (sideRight ? between(at.predLat * side, R.side) : R.wrongSide);
+        aimH = heightRight ? between(at.predZ, high ? R.high : R.low) : high ? R.wrongHigh : R.wrongLow;
+      }
+      if (!sideRight) out.keys |= side < 0 ? KEY.LEFT : KEY.RIGHT;
+      out.aimLat = ft(aimLat); out.aimH = ft(aimH);
       return;
     }
     const dx = sim.puck.x - RINK.goalLineX, dy = sim.puck.y;

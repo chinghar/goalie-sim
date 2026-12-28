@@ -60,14 +60,17 @@ test('tracking and angle drills score each shot', async ({ page }) => {
   await start(page, 'angle');
   await expect(page.getByTestId('outcome')).toBeVisible({ timeout: 20_000 });
   await expect(page.getByText(/Angle and depth · avg \d+\/100/)).toBeVisible();
+  await expect(page.getByTestId('why')).toContainText(/^Position \d+\/100: .+\.$/);
 });
 
 test('warm-up routine runs 10 shots, then a summary', async ({ page }) => {
   test.setTimeout(150_000);
   const errors = collectErrors(page);
   await start(page, 'warmup');
+  const shots = ['Slot/Youth', 'Slot/Youth', 'Point/Youth', 'Point/Junior', 'Slot/Junior', 'Slot/Junior', 'Point/College', 'One-timer/College', 'Breakaway/College', 'Slot/Pro'];
   for (let i = 1; i <= 10; i++) {
     await expect(page.getByText(new RegExp(`Warm-up routine ${i}/10`))).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByTestId('hud-shot')).toContainText(shots[i - 1]); // the shot being faced, not the menu's setup
     await expect(page.getByTestId('outcome')).toBeVisible({ timeout: 20_000 });
     if (i < 10) {
       await page.waitForTimeout(1300);
