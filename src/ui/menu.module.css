@@ -78,6 +78,7 @@
 .setup > div { margin: 0; }
 .label, .setup > div:first-child > span:first-child { display: block; margin-bottom: 8px; color: var(--soft); font-size: 14px; font-weight: 600; }
 .setup select, .side select { width: 100%; min-height: 44px; padding: 0 12px; border: 1px solid rgba(176, 208, 240, 0.36); border-radius: 4px; background: #0d1825; color: #fff; font-size: 15px; }
+.trayFace { display: none; }
 .setup p { margin: 8px 0 0; color: var(--soft); font-size: 14px; }
 .setup label { min-height: 44px; font-size: 14px; }
 /* Segmented control: one track, the choice filled in. */
@@ -217,4 +218,5 @@
 /* On phones the tray covers the deck: what is under it can't take the focus. */
 @media (max-width: 699px), (max-height: 499px) {
   .tray ~ .deck, .tray ~ .deckSaved { visibility: hidden; }
+  .setup .trayFace { display: block; position: sticky; bottom: 0; box-shadow: 0 -6px 0 #08101a; grid-column: 1 / -1; min-height: 52px; padding: 12px 20px; font-size: 28px !important; }
 }

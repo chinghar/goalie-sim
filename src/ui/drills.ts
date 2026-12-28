@@ -29,6 +29,9 @@ export const MODE_INFO: Record<ModeId, { label: string; desc: string }> = {
 };
 export const MODE_ORDER: readonly ModeId[] = ['free', 'repeat', 'warmup', 'daily', 'adaptive', 'reading', 'angle', 'tracking', 'pick', 'imported'];
 
+/** Modes that choose their own shots, or their shots and difficulty: the menu leaves out the choices they ignore. */
+export const OWN_SETUP: Partial<Record<ModeId, 'shot' | 'both'>> = { warmup: 'both', daily: 'both', adaptive: 'both', angle: 'shot', tracking: 'shot', imported: 'shot' };
+
 /** Modes whose shots go into the save-percentage history. Reading and pick-the-save have their own scores. */
 export const RECORDED: ReadonlySet<ModeId> = new Set(['free', 'repeat', 'warmup', 'daily', 'adaptive', 'angle', 'tracking', 'imported']);
 

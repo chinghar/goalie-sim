@@ -103,6 +103,40 @@ test('menu: quick setup changes the setup line and stays for the shot', async ({
   await expect(page.getByText(/^Free play\/Breakaway\/Youth/)).toBeVisible();
 });
 
+for (const [width, height] of [[390, 664], [320, 568], [750, 342], [568, 320]] as const) {
+  test(`menu: ${width}x${height}: pick a drill and start it from quick setup`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto('/');
+    await openQuickSetup(page);
+    const tray = page.getByRole('region', { name: 'Quick setup' });
+    await tray.getByLabel('Mode').selectOption('angle');
+    await expect(tray.getByRole('button', { name: 'Slot' })).toHaveCount(0); // this drill picks its own shots
+    await expect(tray.getByRole('button', { name: 'Junior' })).toBeVisible();
+    await tray.getByLabel('Mode').selectOption('warmup');
+    await expect(tray.getByRole('button', { name: 'Junior' })).toHaveCount(0); // and this one its own levels
+    await tray.getByRole('button', { name: 'Close' }).click();
+    await expect(page.getByRole('button', { name: /^Change setup/ })).toHaveAccessibleName('Change setup: Warm-up routine');
+    await openQuickSetup(page);
+    await tray.getByLabel('Mode').selectOption('free');
+    await expect(tray.getByRole('button', { name: 'Slot' })).toBeVisible();
+    await expect(face(page)).toBeInViewport({ ratio: 1 }); // with every choice showing
+    await tray.getByLabel('Mode').selectOption('warmup');
+    await face(page).click();
+    await expect(page.getByText(/^Warm-up routine 1\/10/)).toBeVisible();
+  });
+}
+
+test('menu: starting imported shots with none says why, on a phone too', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 664 });
+  await page.goto('/');
+  await openQuickSetup(page);
+  await page.getByLabel('Mode', { exact: true }).selectOption('imported');
+  await face(page).click();
+  await expect(page.getByRole('alert')).toContainText('No imported shots yet');
+  await expect(page.getByRole('alert')).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole('region', { name: 'Quick setup' })).toHaveCount(0);
+});
+
 test('menu: matchup picker fits every size and cancels', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' }); // measure it in place, not sliding in
   for (const [width, height] of [[1440, 900], [390, 844], [844, 390]] as const) {

@@ -5,7 +5,7 @@ import { DEFAULT_CONFIG, type PresetId } from '../../src/sim/config';
 import { createRng } from '../../src/sim/rng';
 import { resolveShot } from '../../src/sim/shot';
 import { createSim, getResult, step } from '../../src/sim/sim';
-import { bestChoice, drawPossession, fitsSetup, hashSeed, pickScript, planShot, ROUTINE_LENGTH, type SaveChoice } from '../../src/ui/drills';
+import { bestChoice, drawPossession, fitsSetup, hashSeed, MODE_ORDER, OWN_SETUP, pickScript, planShot, ROUTINE_LENGTH, type SaveChoice } from '../../src/ui/drills';
 import { importedScenario } from '../../src/ui/importShots';
 import { scenario } from '../sim/helpers';
 
@@ -18,6 +18,20 @@ beforeEach(() => {
 });
 
 describe('drills', () => {
+  it('the menu offers exactly the choices each mode uses', () => {
+    const random = Math.random;
+    Math.random = () => 0.5;
+    try {
+      const shots = [{ x: 60, y: 5, type: 'wrist', mph: 70 }] as Parameters<typeof planShot>[4];
+      const plan = (mode: (typeof MODE_ORDER)[number], preset: PresetId, difficulty: 'youth' | 'pro') => planShot(mode, scenario({ preset, difficulty }), 0, 0, shots)!.scenario;
+      for (const mode of MODE_ORDER) {
+        const usesShot = plan(mode, 'point', 'pro').preset !== plan(mode, 'breakaway', 'pro').preset;
+        const usesLevel = plan(mode, 'point', 'youth').difficulty !== plan(mode, 'point', 'pro').difficulty;
+        expect([usesShot, usesLevel], mode).toEqual([OWN_SETUP[mode] === undefined, OWN_SETUP[mode] !== 'both']);
+      }
+    } finally { Math.random = random; }
+  });
+
   it('a shot fits the setup it was picked for, from more than one kind of play, and the same first seed gives the same shot', () => {
     for (const preset of ['slot', 'point', 'oneTimer'] as PresetId[]) {
       const kinds = new Set<unknown>();

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { currentScenario, nextShot, openEditor, startTutorial } from './actions';
 import css from './menu.module.css';
 import { ModeSelect } from './DrillUI';
-import { MODE_INFO } from './drills';
+import { MODE_INFO, OWN_SETUP } from './drills';
 import { ContinueCard, GameDialogs, type GameDialog } from './GameMenu';
 import { droppedThisVisit, loadGame } from './gameSave';
 import { BigIcon, Icon, type ModeIcon } from './MenuIcons';
@@ -89,7 +89,8 @@ export function Menu() {
   ];
   const group = groups.find((g) => g.id === tray);
   const status = notice ?? vrError ?? (droppedThisVisit() ? 'Your saved game was from an older version and was removed.' : null);
-  const setupLine = [MODE_INFO[settings.mode].label, PRESET_LABEL[settings.preset], level].join(', ');
+  const own = OWN_SETUP[settings.mode];
+  const setupLine = [MODE_INFO[settings.mode].label, !own && PRESET_LABEL[settings.preset], own !== 'both' && level].filter(Boolean).join(', ');
 
   return (
     <div
@@ -125,14 +126,16 @@ export function Menu() {
             ) : (
               <div className={css.setup}>
                 <ModeSelect />
-                <div>
+                {!own && <div>
                   <div className={css.label}>Shot</div>
                   <div className={css.seg}><Segmented value={settings.preset} options={PRESETS} onChange={(preset) => change({ preset })} /></div>
-                </div>
-                <div>
+                </div>}
+                {own !== 'both' && <div>
                   <div className={css.label}>Difficulty</div>
                   <div className={css.seg}><Segmented value={settings.difficulty} options={DIFFS} onChange={(difficulty) => change({ difficulty })} /></div>
-                </div>
+                </div>}
+                {/* Phones only: the tray covers the deck's own button. It closes first, so a notice (no imported shots) is not behind it. */}
+                <button type="button" className={`${css.face} ${css.trayFace}`} onClick={() => { openTray(null); face(); }}>Face a shot</button>
               </div>
             )}
           </section>
