@@ -4,9 +4,8 @@ import type { ShotResult } from '../sim/sim';
 import { DEFAULT_CONFIG } from '../sim/config';
 import { stopGoalHorn, unlockAudio } from '../audio/sfx';
 import { validatePlay } from '../sim/play';
-import { pickPossessionScenario, type PossessionScenario } from '../sim/possession';
-import { createRng } from '../sim/rng';
-import { bestChoice, isRoutine, pickScript, planShot, RECORDED, ROUTINE_LENGTH, utcDay, type ModeId, type SaveChoice } from './drills';
+import type { PossessionScenario } from '../sim/possession';
+import { bestChoice, drawPossession, isRoutine, pickScript, planShot, RECORDED, ROUTINE_LENGTH, utcDay, type ModeId, type SaveChoice } from './drills';
 import type { Shared } from './playEdit';
 import { session } from './session';
 import { freshDrill, useStore } from './store';
@@ -142,15 +141,15 @@ export function nextShot(restart = false): void {
     if (drillSeed === null || restart || key !== drillKey) { drillSeed = seed; drillKey = key; }
     seed = drillSeed;
   }
-  const liveScenario = st.possessionLock
-    ? { ...plan.scenario, play: null, ai5v5: true, possession: st.possessionLock }
-    : (!plan.scenario.play && !plan.scenario.release && !plan.scenario.possession && mode !== 'imported')
-      ? (() => {
-        const nextPos = pickPossessionScenario(plan.scenario.preset, createRng(seed ^ 0x51a7), mode === 'free' ? lastFreePossession : null);
-        if (mode === 'free') lastFreePossession = nextPos;
-        return { ...plan.scenario, possession: nextPos };
-      })()
-      : plan.scenario;
+  let liveScenario = plan.scenario;
+  if (st.possessionLock) {
+    liveScenario = { ...plan.scenario, play: null, ai5v5: true, possession: st.possessionLock };
+  } else if (!plan.scenario.play && !plan.scenario.release && !plan.scenario.possession && mode !== 'imported') {
+    // A seed that was given (the daily challenge's, a shared play's) is kept. Angle and depth wants shots from all over.
+    const match = plan.seed === null && st.seedOnce === null && mode !== 'angle';
+    ({ scenario: liveScenario, seed } = drawPossession(plan.scenario, seed, mode === 'free' ? lastFreePossession : null, match));
+    if (mode === 'free') lastFreePossession = liveScenario.possession as PossessionScenario;
+  }
   session.paused = false;
   session.freezeAtRelease = mode === 'reading' || mode === 'pick';
   session.track.active = mode === 'tracking';

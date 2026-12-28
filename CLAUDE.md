@@ -4,7 +4,7 @@ First-person hockey goalie simulator in the browser. See `docs/FEATURES.md` (all
 
 ## Current milestone
 
-Milestone 6 part 36: Know why it went in (approved 2026-12-27): every goal's result says in one line why it went in, Stats lists the reasons for the latest goals with the drill that practices the most common one, and a shot a defender stopped says BLOCKED. The reasons in `src/sim/analysis.ts` tell rebounds, tips and the glove key apart. No change to shots, saves, difficulty, saved results or default settings, no new packages. Milestones 1-5 and Milestone 6 parts 1-35 are built. Do not start any later part of Milestone 6 without the owner's approval.
+Milestone 6 part 37: The shot you picked (approved 2026-12-27): the Slot, Point and One-timer setups give shots from the slot, from far out, and one-timers. The menu side (`drawPossession` in `src/ui/drills.ts`) redraws the seed until the shot fits and has the traffic asked for; `setupFit` in `src/sim/config.ts` says what fits. No change to the simulation, the Daily challenge, friend challenges, full games, saved replays or default settings, no new packages. Milestones 1-5 and Milestone 6 parts 1-36 are built. Do not start any later part of Milestone 6 without the owner's approval.
 
 ## Critical rules
 

@@ -1,9 +1,12 @@
 // Modes and drills: what the next shot is, and when a routine ends.
 // Randomness here is UI-side (choosing scenarios); every chosen scenario and seed is recorded, so replays stay exact.
 
-import { AIM_UNITS_PER_FT, NET, RINK, SHOT_TYPES, type Difficulty, type PresetId, type ShotType } from '../sim/config';
+import { AIM_UNITS_PER_FT, DEFAULT_CONFIG, NET, RINK, SHOT_TYPES, type Difficulty, type PresetId, type ShotType } from '../sim/config';
 import { KEY, type InputState } from '../sim/input';
+import { pickPossessionScenario, type PossessionScenario } from '../sim/possession';
+import { createRng } from '../sim/rng';
 import type { Scenario } from '../sim/scenario';
+import { resolveShot, type ResolvedShot } from '../sim/shot';
 import type { Sim } from '../sim/sim';
 import { loadHistory } from './history';
 import { importedScenario, type ImportedShot } from './importShots';
@@ -121,6 +124,37 @@ export function planShot(mode: ModeId, base: Scenario, i: number, now: number, i
       return { scenario: { ...base, preset: 'point', release: null, traffic: 'screen', ai5v5: true, play: null }, seed: null };
     default:
       return { scenario: base, seed: null };
+  }
+}
+
+/** Is this the kind of shot the setup's name promises? */
+export function fitsSetup(preset: PresetId, s: Pick<ResolvedShot, 'distanceFt' | 'angleDeg' | 'oneTimer'>): boolean {
+  const F = DEFAULT_CONFIG.setupFit;
+  switch (preset) {
+    case 'slot': return s.distanceFt <= F.slotMaxFt && Math.abs(s.angleDeg) <= F.slotMaxDeg;
+    case 'point': return s.distanceFt >= F.pointMinFt;
+    case 'oneTimer': return s.oneTimer;
+    case 'breakaway': return true;
+  }
+}
+
+/**
+ * The possession a shot comes from, and its seed. With `match`, the seed is redrawn until the shot fits its setup and
+ * has the traffic that was asked for; the same first seed always ends at the same shot. When no shot has both in time
+ * (a screen in front of a close shot is rare), one with the right traffic is played.
+ */
+export function drawPossession(sc: Scenario, seed: number, previous: PossessionScenario | null, match: boolean): { scenario: Scenario; seed: number } {
+  let rightTraffic: { scenario: Scenario; seed: number } | null = null;
+  for (let i = 1; ; i++) {
+    const draw = { scenario: { ...sc, possession: pickPossessionScenario(sc.preset, createRng(seed ^ 0x51a7), previous) }, seed };
+    if (!match) return draw;
+    const shot = resolveShot(DEFAULT_CONFIG, draw.scenario, createRng(seed));
+    if (sc.traffic === null || shot.traffic === sc.traffic) {
+      if (fitsSetup(sc.preset, shot)) return draw;
+      rightTraffic ??= draw;
+    }
+    if (i >= DEFAULT_CONFIG.setupFit.tries) return rightTraffic ?? draw;
+    seed = (seed + 0x9e3779b9) >>> 0;
   }
 }
 

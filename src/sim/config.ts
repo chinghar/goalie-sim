@@ -410,6 +410,8 @@ export const DEFAULT_CONFIG = {
     approach: readonly [number, number]; approachJitterY: number; approachSpeed: number;
     types: readonly ShotType[];
   }>,
+  /** What each shot setup promises. The menu side redraws a shot's seed, up to `tries` times, until the shot fits. */
+  setupFit: { slotMaxFt: 30, slotMaxDeg: 45, pointMinFt: 34, tries: 60 },
   timing: {
     timeoutSeconds: 3, // after release with no result: miss
     framePendingSeconds: 0.4, // after a goalie, post or crossbar touch, time allowed for it to still go in

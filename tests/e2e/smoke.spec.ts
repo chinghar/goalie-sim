@@ -157,3 +157,20 @@ test('a goal says why it went in, and Stats offers the drill for it', async ({ p
   await page.getByTestId('why-goals').getByRole('button', { name: /^Practice: / }).click();
   await expect(page.getByText(/^(Angle and depth|Repeat drill)/).first()).toBeVisible();
 });
+
+test('the One-timer setup gives one-timers', async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Shot setup' }).click();
+  await page.getByRole('radio', { name: 'One-timer' }).or(page.getByRole('button', { name: 'One-timer' })).click();
+  await page.getByRole('button', { name: 'Back' }).click();
+  await page.getByRole('button', { name: 'Face a shot' }).click();
+  const label = page.getByTestId('outcome');
+  for (let i = 0; i < 3; i++) {
+    await expect(label).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByTestId('result')).toContainText('One-timer');
+    await page.waitForTimeout(1300);
+    await page.keyboard.press('n');
+    await expect(label).toHaveCount(0);
+  }
+});

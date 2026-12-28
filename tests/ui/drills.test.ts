@@ -1,8 +1,11 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { analyzeShot } from '../../src/sim/analysis';
 import { KEY } from '../../src/sim/input';
+import { DEFAULT_CONFIG, type PresetId } from '../../src/sim/config';
+import { createRng } from '../../src/sim/rng';
+import { resolveShot } from '../../src/sim/shot';
 import { createSim, step } from '../../src/sim/sim';
-import { bestChoice, hashSeed, pickScript, planShot, ROUTINE_LENGTH } from '../../src/ui/drills';
+import { bestChoice, drawPossession, fitsSetup, hashSeed, pickScript, planShot, ROUTINE_LENGTH } from '../../src/ui/drills';
 import { importedScenario } from '../../src/ui/importShots';
 import { scenario } from '../sim/helpers';
 
@@ -15,6 +18,41 @@ beforeEach(() => {
 });
 
 describe('drills', () => {
+  it('a shot fits the setup it was picked for, from more than one kind of play, and the same first seed gives the same shot', () => {
+    for (const preset of ['slot', 'point', 'oneTimer'] as PresetId[]) {
+      const kinds = new Set<unknown>();
+      let unmatched = 0;
+      for (let i = 1; i <= 40; i++) {
+        const sc = scenario({ preset, traffic: null, puckMotion: null }), seed = Math.imul(i, 2654435761) >>> 0;
+        const d = drawPossession(sc, seed, null, true);
+        const shot = resolveShot(DEFAULT_CONFIG, d.scenario, createRng(d.seed));
+        expect(fitsSetup(preset, shot), `${preset} ${i}`).toBe(true);
+        expect(drawPossession(sc, seed, null, true)).toEqual(d);
+        kinds.add(d.scenario.possession);
+        const plain = drawPossession(sc, seed, null, false);
+        expect(plain.seed).toBe(seed);
+        if (!fitsSetup(preset, resolveShot(DEFAULT_CONFIG, plain.scenario, createRng(seed)))) unmatched++;
+      }
+      expect(kinds.size).toBeGreaterThan(3);
+      expect(unmatched).toBeGreaterThan(0);
+    }
+  });
+
+  it('a shot has the traffic that was asked for, and the tracking drill has a screen every time', () => {
+    const drawn = (sc: ReturnType<typeof scenario>, i: number) => {
+      const d = drawPossession(sc, Math.imul(i, 2654435761) >>> 0, null, true);
+      return resolveShot(DEFAULT_CONFIG, d.scenario, createRng(d.seed));
+    };
+    for (let i = 1; i <= 25; i++) {
+      const tracking = drawn(planShot('tracking', scenario(), i, 0)!.scenario, i);
+      expect(tracking.traffic).toBe('screen');
+      expect(fitsSetup('point', tracking)).toBe(true);
+      for (const preset of ['slot', 'oneTimer'] as PresetId[]) for (const traffic of ['none', 'screen', 'tip'] as const) {
+        expect(drawn(scenario({ preset, traffic }), i).traffic, `${preset} ${traffic} ${i}`).toBe(traffic);
+      }
+    }
+  });
+
   it('daily challenge: the same 10 shots for everyone on a day, different the next day, then done', () => {
     const day1 = Date.UTC(2026, 11, 17, 9), sameDay = Date.UTC(2026, 11, 17, 23), day2 = Date.UTC(2026, 11, 18, 9);
     for (let i = 0; i < ROUTINE_LENGTH; i++) {
