@@ -69,6 +69,20 @@ test('game: the picked difficulty is used', async ({ page }) => {
   expect(await page.evaluate((k) => JSON.parse(localStorage.getItem(k)!).current.difficulty, KEY)).toBe('youth');
 });
 
+test('game: Rematch keeps the level of the game just played', async ({ page }) => {
+  const plan = planGame(5, 'pro', 'college');
+  await seedStore(page, KEY, { current: saved(5, Array(plan.shots.length - 1).fill('goal')), record: { wins: 0, losses: 0 } }); // lost by far
+  await page.goto('/');
+  await page.getByRole('button', { name: /^Continue game/ }).click();
+  await outcome(page);
+  await page.getByRole('button', { name: /^Next shot/ }).click();
+  await expect(page.getByTestId('game-card')).toContainText('LOSS');
+  await page.getByRole('button', { name: 'Rematch' }).click();
+  await expect(page.getByTestId('game-card')).toHaveCount(0);
+  const now = await page.evaluate((k) => JSON.parse(localStorage.getItem(k)!).current, KEY);
+  expect([now.difficulty, now.outcomes.length]).toEqual(['college', 0]); // the settings say Junior
+});
+
 test('game: final screen and record', async ({ page }) => {
   let seed = 1;
   while (planGame(seed, 'pro', 'college').goals.length < 2) seed++; // HOME wins even if the last shot goes in

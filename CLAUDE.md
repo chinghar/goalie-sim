@@ -4,7 +4,7 @@ First-person hockey goalie simulator in the browser. See `docs/FEATURES.md` (all
 
 ## Current milestone
 
-Milestone 6 part 40: The game's level (approved 2026-12-27): the matchup dialog for a full game and 3-on-3 overtime has a difficulty choice (the same setting as free play; Cancel leaves it alone); the final card names the game's level and Rematch keeps it; the strip in routines and imported shots counts the shot on screen, once. No change to the simulation, the game plan or saved games, no new packages. Milestones 1-5 and Milestone 6 parts 1-39 are built. Do not start any later part of Milestone 6 without the owner's approval.
+Milestone 6 part 41: Stats for your level (approved 2026-12-27): the Stats screen can show one difficulty at a time (everything on it; exports and Clear history keep covering all shots); a friend challenge names its level on the menu, during the shots and on the final card. No change to the simulation, saved history or challenge links, no new packages. Milestones 1-5 and Milestone 6 parts 1-40 are built. Do not start any later part of Milestone 6 without the owner's approval.
 
 ## Critical rules
 

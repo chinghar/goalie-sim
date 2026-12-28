@@ -68,6 +68,7 @@ export function ChallengeCard() {
     <div className={css.panel} data-testid="challenge-card">
       <h2>Challenge complete</h2>
       <p className={css.outcome} style={{ fontSize: 20 }} data-testid="challenge-result">{resultLine(all, you)}</p>
+      <p className={css.meta}>{CHALLENGE.shots} shots at {cap(c.difficulty)}</p>
       <table className={css.table} style={{ marginTop: 10 }}>
         <thead>
           <tr><th>#</th><th>Player</th><th>Shots</th><th>Stop</th><th>React</th></tr>

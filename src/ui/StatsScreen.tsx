@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { LOOK } from '../render/look';
-import { NET } from '../sim/config';
+import { NET, normalizeDifficulty, type Difficulty } from '../sim/config';
 import { nextShot } from './actions';
 import css from './app.module.css';
 import { clearHistory, download, loadHistory } from './history';
@@ -9,6 +9,7 @@ import {
   type ShotRecord, type Summary,
 } from './stats';
 import { MODE_INFO } from './drills';
+import { DIFFS, Segmented } from './Segmented';
 import { useStore } from './store';
 import { WHY } from './Feedback';
 
@@ -126,7 +127,11 @@ function WhyGoals({ rs }: { rs: readonly ShotRecord[] }) {
 
 export function Stats() {
   const set = useStore((s) => s.set);
-  const [rs, setRs] = useState<readonly ShotRecord[]>(() => [...loadHistory()]);
+  const [history, setHistory] = useState<readonly ShotRecord[]>(() => [...loadHistory()]);
+  const [level, setLevel] = useState<Difficulty | 'all'>('all');
+  const levelOf = (r: ShotRecord) => normalizeDifficulty(r.difficulty); // old records use older names
+  const played = DIFFS.filter(([d]) => history.some((r) => levelOf(r) === d));
+  const rs = level === 'all' ? history : history.filter((r) => levelOf(r) === level);
   const all = summarize(rs);
   const sess = sessions(rs).slice(-20);
   const [confirm, setConfirm] = useState(false);
@@ -144,6 +149,11 @@ export function Stats() {
         </>
       ) : (
         <>
+          {played.length > 1 && (
+            <div className={css.levels} role="group" aria-label="Difficulty">
+              <Segmented value={level} options={[['all', 'All levels'], ...played]} onChange={setLevel} />
+            </div>
+          )}
           <div className={css.cards}>
             <div><b data-testid="stat-shots">{all.shots}</b><span>shots</span></div>
             <div><b data-testid="stat-svpct">{pct(all.svPct)}</b><span>save % ({all.saves}/{all.onNet} on net)</span></div>
@@ -190,12 +200,12 @@ export function Stats() {
         </>
       )}
       {rs.length > 0 && <div className={css.btns}>
-        <button type="button" className={css.secondary} onClick={() => download(`goalie-sim-${stamp()}.json`, JSON.stringify(rs, null, 1), 'application/json')}>Export JSON</button>
-        <button type="button" className={css.secondary} onClick={() => download(`goalie-sim-${stamp()}.csv`, toCSV(rs), 'text/csv')}>Export CSV</button>
+        <button type="button" className={css.secondary} onClick={() => download(`goalie-sim-${stamp()}.json`, JSON.stringify(history, null, 1), 'application/json')}>Export JSON</button>
+        <button type="button" className={css.secondary} onClick={() => download(`goalie-sim-${stamp()}.csv`, toCSV(history), 'text/csv')}>Export CSV</button>
         {!confirm ? (
           <button type="button" className={css.secondary} onClick={() => setConfirm(true)}>Clear history</button>
         ) : (
-          <button type="button" className={css.danger} onClick={() => { clearHistory(); setConfirm(false); setRs([]); }}>Delete all {rs.length} shots</button>
+          <button type="button" className={css.danger} onClick={() => { clearHistory(); setConfirm(false); setHistory([]); setLevel('all'); }}>Delete all {history.length} shots</button>
         )}
       </div>}
     </div>

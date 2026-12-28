@@ -99,7 +99,7 @@ export function Hud() {
               <a className={css.link} href={embed.openUrl} target="_blank" rel="noopener" style={{ pointerEvents: 'auto' }}>Open in Goalie Sim</a>
             </>
           ) : game ? <Suspense fallback={null}><Scoreboard /></Suspense> : challenge ? (
-            <>Challenge <span className={css.hudSep}>/</span> <span className={css.hudMeta}>Shot {Math.min(10, challenge.mine.length + (result ? 0 : 1))}/10</span></>
+            <>Challenge <span className={css.hudSep}>/</span> <span className={css.hudMeta}>Shot {Math.min(10, challenge.mine.length + (result ? 0 : 1))}/10</span>{challenge.card !== 'intro' && <> <span className={css.hudSep}>/</span> <span className={css.hudMeta}>{difficulty[0].toUpperCase() + difficulty.slice(1)}</span></>}</>
           ) : realGame && run ? (
             <span className={css.scorebug} data-testid="scorebug">{scorebugText(run.game, run.seg, run.mode, realGame.k, (loadSeg(recordKey(run.seg, run.mode)).current ?? lastRun())?.mine ?? [])}</span>
           ) : shootout ? (

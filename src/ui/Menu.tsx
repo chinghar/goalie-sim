@@ -64,6 +64,7 @@ export function Menu() {
   const face = (possessionLock: 'powerPlay5v4' | 'emptyNet6v5' | null = null) => { set({ activePlay: null, possessionLock }); nextShot(true); };
   const leave = (id: string, p: Parameters<typeof set>[0]) => { returnTo = id; set(p); };
 
+  const level = DIFFS.find(([d]) => d === settings.difficulty)?.[1];
   const { wins, losses } = saved.record;
   const groups: { id: Exclude<Tray, 'setup'>; title: string; line: ReactNode; modes: Mode[] }[] = [
     { id: 'play', title: 'Play', line: wins + losses > 0 ? `Games: ${wins}–${losses}` : 'Full game, overtime, friends', modes: [
@@ -71,7 +72,7 @@ export function Menu() {
         ? { icon: 'game', name: 'New game', desc: 'Pick two teams and start over.', go: () => setDialog('abandon') }
         : { icon: 'game', name: 'Full game (NHL)', desc: 'Pick two teams and play three periods.', go: () => setDialog('new') },
       { icon: 'overtime', name: '3-on-3 Overtime (NHL)', desc: 'Sudden death: the next goal wins.', go: () => setDialog('ot') },
-      { icon: 'challenge', name: 'Challenge a friend', desc: 'Face 10 shots, then send them the same 10.', go: () => void ch().then((m) => m.startChallenge()) },
+      { icon: 'challenge', name: 'Challenge a friend', desc: `Face 10 shots at ${level}, then send them the same 10.`, go: () => void ch().then((m) => m.startChallenge()) },
     ] },
     { id: 'situations', title: 'Situations', line: 'Penalty kill, empty net', modes: [
       { icon: 'penaltyKill', name: '5v4 Penalty kill', desc: 'Your team is one skater short.', go: () => face('powerPlay5v4') },
@@ -88,7 +89,7 @@ export function Menu() {
   ];
   const group = groups.find((g) => g.id === tray);
   const status = notice ?? vrError ?? (droppedThisVisit() ? 'Your saved game was from an older version and was removed.' : null);
-  const setupLine = [MODE_INFO[settings.mode].label, PRESET_LABEL[settings.preset], DIFFS.find(([d]) => d === settings.difficulty)?.[1]].join(', ');
+  const setupLine = [MODE_INFO[settings.mode].label, PRESET_LABEL[settings.preset], level].join(', ');
 
   return (
     <div

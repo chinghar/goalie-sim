@@ -19,8 +19,10 @@ test('challenge: start, play 10, copy link', async ({ page, context }) => {
   await page.goto('/');
   await openMode(page, 'Challenge a friend');
   await expect(page.getByText('Challenge / Shot 1/10')).toBeVisible();
+  await expect(page.getByText('Challenge / Shot 1/10 / Junior')).toBeVisible(); // a new player's level
   await playAllTen(page);
   await expect(page.getByTestId('challenge-card')).toContainText('You stopped');
+  await expect(page.getByTestId('challenge-card')).toContainText('10 shots at Junior');
   await page.getByLabel('Your name').fill('Sam');
   await page.getByRole('button', { name: 'Copy challenge link' }).click();
   await expect(page.getByText('Link copied.')).toBeVisible();

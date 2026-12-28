@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { expect, test, type Page } from '@playwright/test';
 import { openQuickSetup } from './menu';
 
@@ -202,4 +203,28 @@ test('a new player starts at Junior and is offered an easier level after 10 shot
   await page.getByRole('button', { name: 'Try Youth' }).click();
   await expect(page.getByTestId('hud-shot')).toContainText('Youth');
   await expect(page.getByTestId('offer')).toHaveCount(0);
+});
+
+test('Stats can show one difficulty at a time, and exports keep them all', async ({ page }) => {
+  await page.addInitScript(() => {
+    const shot = (difficulty: string, outcome: string) => ({ t: Date.now(), session: 'a', mode: 'free', preset: 'slot', difficulty, outcome, scenario: {}, shotType: 'wrist', traffic: 'none', distanceFt: 20, netY: 0, netZ: 1, xg: 0.1, reactionMs: null, timeScale: 1, anticipation: 0, read: 'none', reason: null });
+    // 'hard' is how older records say Pro.
+    localStorage.setItem('goalie-sim-history', JSON.stringify([shot('youth', 'save'), shot('youth', 'save'), shot('college', 'goal'), shot('hard', 'goal')]));
+  });
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Stats and history' }).click();
+  await expect(page.getByTestId('stat-svpct')).toHaveText('.500');
+  const level = page.getByRole('group', { name: 'Difficulty' });
+  await expect(level.getByRole('button')).toHaveText(['All levels', 'Youth', 'College', 'Pro']); // only the ones played
+  expect(await page.getByTestId('stats').evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
+  await level.getByRole('button', { name: 'Youth' }).click();
+  await expect(page.getByTestId('stat-svpct')).toHaveText('1.000');
+  await expect(page.getByTestId('stat-shots')).toHaveText('2');
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Export JSON' }).click();
+  expect(JSON.parse(await readFile((await (await download).path())!, 'utf8'))).toHaveLength(4);
+  await page.getByRole('button', { name: 'Clear history' }).click();
+  await page.getByRole('button', { name: 'Delete all 4 shots' }).click();
+  await expect(page.getByText(/No shots yet/)).toBeVisible();
 });
