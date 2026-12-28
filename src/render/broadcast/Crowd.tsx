@@ -40,10 +40,12 @@ const vivid = (c: THREE.Color) => {
 };
 const SKINS = ['#e3b79a', '#d3a07e', '#b57f5c', '#8a5a3c', '#5b3a28'].map((c) => new THREE.Color(c));
 const HAIRS = ['#15110f', '#2a1c14', '#4a3020', '#7a5836', '#a8895a', '#8b8b8d'].map((c) => new THREE.Color(c));
+const COATS = C.palette.map((c) => new THREE.Color(c));
+const hasHat = (i: number) => hash01(i * 11.9 + 6) > 0.68;
 const SECTORS = 20; // around the bowl, each split into lower and upper rows: small enough to skip those off screen
 
 const VERTEX = `
-  attribute vec2 aPart; attribute vec4 aCheer; attribute vec3 aTrim; attribute vec3 aSkin; attribute vec3 aHair; attribute vec2 aLook;
+  attribute vec2 aPart; attribute vec4 aCheer; attribute vec3 aTrim; attribute vec3 aSkin; attribute vec3 aHair; attribute vec4 aLook;
   uniform float uTime, uFlash, uGoalAge, uCheer, uEnergy, uOtWin, uCheerTeam;
   varying vec3 vBody; varying vec3 vTrim; varying vec3 vShade; varying vec2 vPart;
 `;
@@ -87,11 +89,22 @@ export function Crowd({ count, fill, nearFt, light }: { count: number; fill: num
           float isArm = aPart.x > 0.5 && aPart.x < 1.5 || (aPart.x > 1.5 && aPart.x < 2.5 && position.y < 2.4) ? 1.0 : 0.0;
           float up = isArm * (aLook.y * (1.0 - wave) + wave * (1.95 + 0.35 * sin(uGoalAge * 11.0 + ph)));
           float cu = cos(up), su = sin(up);
-          objectNormal.xy = mat2(cu, su, -su, cu) * objectNormal.xy;`)
+          objectNormal.xy = mat2(cu, su, -su, cu) * objectNormal.xy;
+          // Heads look about: hair, hat and face turn together.
+          float isHead = step(3.02, position.y) * step(1.5, aPart.x) + step(5.5, aPart.x) * step(position.y, 3.02);
+          float ct = cos(aLook.w * isHead), st = sin(aLook.w * isHead);
+          objectNormal.xz = mat2(ct, st, -st, ct) * objectNormal.xz;`)
         .replace('#include <begin_vertex>', `#include <begin_vertex>
           transformed.y -= ${SHOULDER_Y.toFixed(2)} * isArm;
           transformed.xy = mat2(cu, su, -su, cu) * transformed.xy;
           transformed.y += ${SHOULDER_Y.toFixed(2)} * isArm;
+          transformed.xz = mat2(ct, st, -st, ct) * transformed.xz;
+          // Caps and long hair: only on those who have them.
+          if (aPart.x > 5.5 ? aLook.z < 1.5 : aPart.x > 4.5 && abs(aLook.z - 1.0) > 0.5) transformed = vec3(0.0, 3.4, 0.0);
+          // Some sit up, some slouch or lean on their knees.
+          float hunch = fract(ph * 7.3), above = smoothstep(1.4, 3.0, position.y);
+          transformed.y -= above * 0.32 * hunch * (1.0 - wave);
+          transformed.x += above * 0.42 * max(0.0, hunch - 0.55) * 2.0 * (1.0 - wave);
           // Heads get up a little when scoring pressure peaks (uEnergy > 0.62).
           float standLift = wave * (0.8 + uOtWin * 0.2) + smoothstep(0.62, 0.98, uEnergy) * aCheer.x * 0.28;
           float jump = wave * abs(sin(uGoalAge * 10.5 + ph * 1.7)) * (0.5 + uOtWin * 0.22);
@@ -106,7 +119,7 @@ export function Crowd({ count, fill, nearFt, light }: { count: number; fill: num
           vShade *= 1.0 + vec3(0.85, 0.45, 0.35) * uFlash * crowdTeam + vec3(0.40, 0.30, 0.2) * wave;`)
         .replace('#include <color_vertex>', `
           vec3 base = instanceColor;
-          vColor = vec4(aPart.x < 1.5 ? base : aPart.x < 2.5 ? aSkin : aPart.x < 3.5 ? aHair : vec3(0.018, 0.022, 0.034), 1.0);`);
+          vColor = vec4(aPart.x < 1.5 ? base : aPart.x < 2.5 ? aSkin : aPart.x < 3.5 || aPart.x > 4.5 ? aHair : mix(vec3(0.018, 0.022, 0.034), vec3(0.05, 0.043, 0.035), step(0.6, fract(aCheer.z * 3.1))), 1.0);`);
       sh.fragmentShader = `varying vec3 vBody; varying vec3 vTrim; varying vec3 vShade; varying vec2 vPart;\n${sh.fragmentShader}`
         .replace('#include <color_fragment>', `#include <color_fragment>
           // Jersey designs: hem and sleeve stripes, a yoke, or plain with a scarf. Blended out where they would flicker.
@@ -141,12 +154,12 @@ export function Crowd({ count, fill, nearFt, light }: { count: number; fill: num
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), upAxis = new THREE.Vector3(0, 1, 0), sc = new THREE.Vector3();
     const sectors = groups.filter((g) => g.length).map((ids) => {
       const n = ids.length;
-      const cheer = new Float32Array(n * 4), skin = new Float32Array(n * 3), hair = new Float32Array(n * 3), look = new Float32Array(n * 2);
+      const cheer = new Float32Array(n * 4), skin = new Float32Array(n * 3), hair = new Float32Array(n * 3), look = new Float32Array(n * 4);
       const trim = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3);
       const hairAttr = new THREE.InstancedBufferAttribute(hair, 3);
       const shared: Record<string, THREE.InstancedBufferAttribute> = {
         aCheer: new THREE.InstancedBufferAttribute(cheer, 4), aSkin: new THREE.InstancedBufferAttribute(skin, 3), aHair: hairAttr,
-        aLook: new THREE.InstancedBufferAttribute(look, 2), aTrim: trim,
+        aLook: new THREE.InstancedBufferAttribute(look, 4), aTrim: trim,
       };
       const geos = shapes.map((base) => {
         const g = new THREE.BufferGeometry();
@@ -170,9 +183,11 @@ export function Crowd({ count, fill, nearFt, light }: { count: number; fill: num
         cheer[j * 4 + 3] = home ? 1 : 0;
         SKINS[Math.floor(hash01(i * 6.1 + 2) ** 1.5 * SKINS.length)]!.toArray(skin, j * 3);
         HAIRS[Math.floor(hash01(i * 8.3 + 4) * HAIRS.length)]!.toArray(hair, j * 3);
-        look[j * 2] = hash01(i * 3.7 + 31);
+        look[j * 4] = hash01(i * 3.7 + 31);
         const pose = hash01(i * 5.3 + 41);
-        look[j * 2 + 1] = pose > 0.93 ? 1.1 + pose * 0.4 : pose * 0.35; // a few hold a drink or a phone up
+        look[j * 4 + 1] = pose > 0.93 ? 1.1 + pose * 0.4 : pose > 0.8 ? 0.75 : pose * 0.35; // a few hold a drink or a phone up
+        look[j * 4 + 2] = hasHat(i) ? 1 : hash01(i * 12.7 + 8) < 0.3 ? 2 : 0;
+        look[j * 4 + 3] = (hash01(i * 6.7 + 15) - 0.5) * (hash01(i * 9.7 + 21) > 0.8 ? 1.9 : 0.6); // most watch the play, some talk to a neighbour
         const child = hash01(i * 7.7 + 9) > 0.93 ? 0.8 : 1, wide = 0.9 + hash01(i * 5.7 + 13) * 0.2;
         sc.set(wide, child * (0.93 + hash01(i * 3.1 + 7) * 0.13), wide);
         m.compose(at, q.setFromAxisAngle(upAxis, seats[o + 3]! + (hash01(i * 2.3 + 3) - 0.5) * 0.7), sc);
@@ -193,16 +208,21 @@ export function Crowd({ count, fill, nearFt, light }: { count: number; fill: num
     const kits = resolveCrowdKits(teamColors);
     const set = [kits.awayBase, kits.awayTrim, kits.homeBase, kits.homeTrim].map((c) => vivid(new THREE.Color(c)));
     const pale = (c: THREE.Color) => c.r + c.g + c.b > 2.3;
-    const white = new THREE.Color('#dfe5ec'), col = new THREE.Color(), hat = new THREE.Color();
+    // Faded by the wash and the dim light. Bright trim colours fade most: nothing up here may glow.
+    for (const c of set) { const grey = (c.r + c.g + c.b) / 3, f = Math.min(0.7, C.fade + Math.max(0, Math.max(c.r, c.g, c.b) - 0.5) * 0.6); c.lerp(new THREE.Color(grey, grey, grey), f).multiplyScalar(1 - f * 0.4); }
+    const white = new THREE.Color('#b9c0c8'), col = new THREE.Color(), hat = new THREE.Color();
     for (const { mesh, ids, cheer, trim, hairAttr, hairs } of crowd.sectors) {
       ids.forEach((i, j) => {
         const k = cheer[j * 4 + 3]! * 2, base = set[k]!, second = set[k + 1]!;
         const r = hash01(i * 4.17 + 53), swap = r > 0.86 && !pale(second);
-        col.copy(swap ? second : base).multiplyScalar(0.72 + hash01(i * 9.13 + 17) * 0.4);
+        // About half wear team shirts; the rest wear coats.
+        const fan = hash01(i * 15.1 + 27) < C.shirts;
+        col.copy(fan ? (swap ? second : base) : COATS[Math.floor(hash01(i * 16.3 + 2) * COATS.length)]!);
+        col.multiplyScalar(0.62 + hash01(i * 9.13 + 17) * 0.45);
         mesh.setColorAt(j, col);
-        const t = r < 0.45 ? white : swap ? base : second;
+        const t = !fan ? col : r < 0.45 ? white : swap ? base : second;
         trim.setXYZ(j, t.r, t.g, t.b);
-        if (hash01(i * 11.9 + 6) > 0.66) { hat.copy(r < 0.6 ? base : second).multiplyScalar(0.8); hairAttr.setXYZ(j, hat.r, hat.g, hat.b); }
+        if (hasHat(i)) { hat.copy(r < 0.4 ? base : COATS[Math.floor(hash01(i * 7.9 + 3) * COATS.length)]!).multiplyScalar(0.7); hairAttr.setXYZ(j, hat.r, hat.g, hat.b); }
         else hairAttr.setXYZ(j, hairs[j * 3]!, hairs[j * 3 + 1]!, hairs[j * 3 + 2]!);
       });
       mesh.instanceColor!.needsUpdate = true;

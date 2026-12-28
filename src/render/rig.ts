@@ -2,8 +2,9 @@ import * as THREE from 'three';
 import type { Pose, LegPose } from './skate';
 import {
   footGeometry, forearmGeometry, helmetGeometry, helmetShellGeometry, numberGeometry, shinGeometry,
-  steelRunnerGeometry, thighGeometry, torsoGeometry, upperArmGeometry, visorGlassGeometry,
+  steelRunnerGeometry, thighGeometry, TONES, torsoGeometry, upperArmGeometry, visorGlassGeometry,
 } from './figure';
+import { LOOK } from './look';
 import { HELMET_SHELL_MAT, LOW_MAT, LOW_NUMBER_MAT, LOW_VISOR_MAT, NUMBER_MAT, STEEL_RUNNER_MAT, VISOR_GLASS_MAT } from './materials';
 
 // Jointed skater: pelvis at hip height carries the torso, two 2-bone legs (hip, knee, ankle, blade)
@@ -87,7 +88,7 @@ export function makeRig(jersey: string, material: THREE.Material, kind: 'shooter
   torsoMesh.rotation.z = shooter ? -0.2 : -0.14;
   const numberMesh = new THREE.Mesh(numberGeometry(num, jersey, trim, accent), shaped ? NUMBER_MAT : LOW_NUMBER_MAT);
   torsoMesh.add(numberMesh);
-  const helmet = part(helmetGeometry(), hx, 4.85, 0);
+  const helmet = part(helmetGeometry(num % TONES.length), hx, 4.85, 0);
   // Glossy helmet shell and see-through visor on the head.
   const shell = new THREE.Mesh(helmetShellGeometry(jersey), shaped ? HELMET_SHELL_MAT : LOW_MAT);
   shell.castShadow = true;
@@ -102,6 +103,11 @@ export function makeRig(jersey: string, material: THREE.Material, kind: 'shooter
     legL: makeLeg(pelvis, jersey, material, -1, trim, accent), legR: makeLeg(pelvis, jersey, material, 1, trim, accent),
     meshes: [],
   };
+  // Nobody is quite the same size: a little taller or shorter above the waist, a little broader or slimmer. Skates, stride and stick stay put.
+  const { height, build } = LOOK.figureVary, tall = ((num * 37) % 11) / 5 - 1, broad = ((num * 53) % 13) / 6 - 1;
+  torso.scale.setScalar(1 + height * tall);
+  torsoMesh.scale.set(1 + build * broad, 1, 1 + build * broad);
+  for (const m of [armL.upperMesh, armR.upperMesh, rig.legL.thighMesh, rig.legR.thighMesh]) m.scale.set(1 + build * broad, 1, 1 + build * broad);
   root.traverse((o) => { if ((o as THREE.Mesh).isMesh) rig.meshes.push(o as THREE.Mesh); });
   return rig;
 }

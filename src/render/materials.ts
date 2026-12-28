@@ -216,7 +216,7 @@ export const HELMET_SHELL_MAT = new THREE.MeshPhysicalMaterial({
 
 /** Clear/tinted reflective polycarbonate half-shield visor with realistic Fresnel sheen. */
 export const VISOR_GLASS_MAT = new THREE.MeshPhysicalMaterial({
-  color: '#b4dcff',
+  color: '#8ea3b6',
   roughness: 0.05,
   metalness: 0.15,
   clearcoat: 1.0,
@@ -224,7 +224,7 @@ export const VISOR_GLASS_MAT = new THREE.MeshPhysicalMaterial({
   ior: 1.52,
   reflectivity: 0.92,
   transparent: true,
-  opacity: 0.18,
+  opacity: 0.2,
   depthWrite: false,
 });
 

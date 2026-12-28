@@ -9,6 +9,7 @@ const BASE = {
     attack: '#8f2430', defend: '#e9edf2', pants: '#23262b', helmet: '#15171a',
     visor: '#c9d0d8', glove: '#1d2025', skate: '#d8dde3', steel: '#8a9099',
   },
+  figureVary: { height: 0.035, build: 0.05 }, // most a skater differs from the average: height above the waist, and width
   dpr: { low: 1, mediumMax: 1.25, highMax: 1.3 }, // pixel ratio per quality tier
   arena: {
     boards: '#d9dfe5', kick: '#c4981c', cap: '#a01824', stanchion: '#5d6976',
@@ -27,14 +28,15 @@ const BASE = {
   },
   // Spectators: realistic NHL arena crowd palette (muted jackets/hoodies with scattered team jerseys).
   crowd: {
-    seats: 5000, packed: 0.96, // seats in the bowl; share taken on a full night
+    seats: 5000, packed: 0.92, // seats in the bowl; share taken on a full night
+    shirts: 0.5, fade: 0.3, // share in team shirts, and how far those fade towards grey
     home: '#1d4b9e', // default home shirts
-    lightLow: 0.5, lightHigh: 0.24, // arena light on the front and back rows (1 = as lit as the ice)
+    lightLow: 0.46, lightHigh: 0.22, // arena light on the front and back rows (1 = as lit as the ice)
     nearFt: { medium: [8, 45], high: [22, 80] }, // close-up, middle and distant people: where each gives way to the next
     palette: [
       '#1e2938', '#263344', '#1b222c', '#2c3848', '#333b46', '#212c38',
       '#7d222e', '#8e2835', '#cfd8e3', '#233856', '#38323c', '#2a3632',
-      '#1f2630', '#424b57',
+      '#1f2630', '#424b57', '#5a4a3a', '#3d4a3f', '#6d7078', '#4b3a4d', '#7c6a52', '#2d4a55',
     ],
   },
   ice: {
