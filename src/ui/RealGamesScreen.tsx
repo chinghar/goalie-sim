@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { clockLeft, collection, dateText, difficultyOf, filterSegments, latestTitle, periodLabel, type CollectionId, type Filters } from '../realgames/browse';
+import { clockLeft, collection, dateText, difficultyOf, filterSegments, inGameOrder, latestTitle, periodLabel, segStory, type CollectionId, type Filters } from '../realgames/browse';
 import { realXg } from '../realgames/scenario';
 import { turnClock } from '../realgames/scorebug';
 import { gauntlet, objectiveMet, objectivesFor, realScore, runScore, turns, type Mode, type Objective } from '../realgames/segment';
@@ -213,6 +213,8 @@ export function RealGamesScreen() {
       .flatMap((g) => g.goalies.filter((x) => filters.goalieId === null || x.id === filters.goalieId).map((x) => ({ g, x })))
     : [];
   const total = tab === 'gauntlet' ? rows.length : hits.length;
+  const top = hits.slice(0, LIMIT);
+  const shown = tab === 'latest' ? inGameOrder(top) : top;
   return (
     <Shell title="Real games" testId="realgames">
       <p className={css.note}>Face the real shots from NHL games, in your own net.</p>
@@ -238,11 +240,12 @@ export function RealGamesScreen() {
               <b>{x.name}</b><span>{g.away.abbrev} at {g.home.abbrev} · {dateText(g.date)}</span><span>{shotsText(x.shots)}</span>
             </button>
           ))
-          : hits.slice(0, LIMIT).map(({ game, seg }) => (
+          : shown.map(({ game, seg }) => (
             <button key={seg.id} type="button" className={css.rgRow} data-testid="realgame-row"
               onClick={() => openBriefing(game, seg.id)}>
               <b>{game.away.abbrev} at {game.home.abbrev}</b><span>{dateText(game.date)} · {when(game, seg.start, seg.period)} left</span>
               <span>{shotsText(seg.shots.length)} · {SITUATION[seg.situation]} · {cap(difficultyOf(seg, data.index))}</span>
+              <small>{segStory(game, seg)}</small>
             </button>
           ))}
         {tab !== 'gauntlet' && hits.length === 0 && <p className={css.note}>No matching segments.</p>}

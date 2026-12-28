@@ -11,7 +11,7 @@ import {
   gauntlet, objectiveMet, objectivesFor, realScore, runScore, toOutcome, turns, verifySegment, type Outcome,
 } from '../../src/realgames/segment';
 import { scorebugText, turnClock } from '../../src/realgames/scorebug';
-import { clockLeft, collection, dateText, difficultyOf, filterSegments, latestTitle, periodLabel } from '../../src/realgames/browse';
+import { clockLeft, collection, dateText, difficultyOf, filterSegments, inGameOrder, latestTitle, periodLabel, segStory } from '../../src/realgames/browse';
 
 const shot = (o: Partial<RealShot> = {}) => ({
   x: 80, y: 5, type: 'wrist' as const, rawType: null, result: 'save' as const, missReason: null, tag: 'rush' as const, ...o,
@@ -250,6 +250,22 @@ describe('browse', () => {
     const goalOnly = ig(3, 1, [sum('g', { shots: [[80, 0, 0, 0, 0]], goals: 1 })]);
     expect(collection([goalOnly], 'famousSaves')).toHaveLength(0);
     expect(collection(Array.from({ length: 60 }, (_, i) => ig(i, 1, [sum(`s${i}`)])), 'famousSaves')).toHaveLength(50);
+  });
+
+  it('inGameOrder keeps games together and plays each from its start', () => {
+    const idx = [ig(1, 1, [sum('a2', { start: 90 }), sum('a1', { start: 5 })]), ig(2, 5, [sum('b2', { start: 70 }), sum('b1', { start: 10 })]), ig(3, 5, [sum('c1', { start: 20 })])];
+    const hits = filterSegments(idx, { team: null, season: null, goalieId: null, situation: null, difficulty: null });
+    const before = hits.map((h) => h.seg.id);
+    expect(inGameOrder(hits).map((h) => h.seg.id)).toEqual(['b1', 'b2', 'c1', 'a1', 'a2']);
+    expect(hits.map((h) => h.seg.id)).toEqual(before);
+  });
+
+  it('segStory names the best chance and what the real goalie allowed', () => {
+    const g = ig(1, 1, [], { goalies: [{ id: 9, name: 'Pat Doe', team: 'home', shots: 5 }] });
+    // The far slap shot comes first; the close rebound is the better chance.
+    expect(segStory(g, sum('a', { shots: [[40, 15, 2, 1, 1], [81, 6, 0, 3, 0]], goals: 1 }))).toBe('Toughest: 10 ft wrist shot off a rebound · Pat Doe allowed 1 goal');
+    expect(segStory(g, sum('b', { shots: [[79, 0, 3, 0, 1]] }))).toBe('10 ft backhand off the rush · Pat Doe allowed no goals');
+    expect(segStory(g, sum('c', { shots: [[79, 0, 1, 2, 0], [79, 0, 1, 2, 0]], goals: 2 }))).toBe('Toughest: 10 ft snap shot off a faceoff · Pat Doe allowed 2 goals');
   });
 
   it('latestTitle', () => {

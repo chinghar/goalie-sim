@@ -1,5 +1,5 @@
 // Browsing the game index: filters, difficulty, collections and labels. No browser APIs.
-import { SHOT_TYPES } from '../sim/config';
+import { RINK, SHOT_TYPES } from '../sim/config';
 import { realXg } from './scenario';
 import { RESULTS, TAGS, type IndexGame, type SegSummary, type Situation } from './types';
 
@@ -43,6 +43,25 @@ export function filterSegments(index: readonly IndexGame[], f: Filters): Hit[] {
     }
   }
   return ranked(out);
+}
+
+/** The same rows in the order they were played, one game after another. */
+export const inGameOrder = (hits: readonly Hit[]): Hit[] =>
+  [...hits].sort((a, b) => b.game.drama - a.game.drama || a.game.id - b.game.id || a.seg.start - b.seg.start);
+
+const TAG_TEXT = { rush: ' off the rush', cycle: '', faceoff: ' off a faceoff', rebound: ' off a rebound' } as const;
+/** What sets a segment apart: its best chance (highest xG) and what the real goalie allowed. */
+export function segStory(game: IndexGame, seg: SegSummary): string {
+  let best = -1, shot = '';
+  for (const [x, y, t, g] of seg.shots) {
+    const type = SHOT_TYPES[t]!, tag = TAGS[g]!, v = realXg({ x, y, type, tag });
+    if (v <= best) continue;
+    best = v;
+    const dx = RINK.goalLineX - x;
+    shot = `${Math.round(Math.sqrt(dx * dx + y * y))} ft ${type}${type === 'backhand' ? '' : ' shot'}${TAG_TEXT[tag]}`;
+  }
+  const name = game.goalies.find((g) => g.id === seg.goalieId)?.name ?? 'The real goalie';
+  return `${seg.shots.length > 1 ? 'Toughest: ' : ''}${shot} · ${name} allowed ${seg.goals === 0 ? 'no goals' : seg.goals === 1 ? '1 goal' : `${seg.goals} goals`}`;
 }
 
 export type CollectionId = 'otWinners' | 'game7s' | 'penaltyKills' | 'famousSaves';

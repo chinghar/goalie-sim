@@ -4,7 +4,7 @@ First-person hockey goalie simulator in the browser. See `docs/FEATURES.md` (all
 
 ## Current milestone
 
-Milestone 6 part 41: Stats for your level (approved 2026-12-27): the Stats screen can show one difficulty at a time (everything on it; exports and Clear history keep covering all shots); a friend challenge names its level on the menu, during the shots and on the final card. No change to the simulation, saved history or challenge links, no new packages. Milestones 1-5 and Milestone 6 parts 1-40 are built. Do not start any later part of Milestone 6 without the owner's approval.
+Milestone 6 part 42: Rows that tell the story (approved 2026-12-27): each Real games segment row also shows its best chance and what the real goalie allowed, and the latest games list runs in playing order. No change to the simulation, saved records or game data, no new packages. Milestones 1-5 and Milestone 6 parts 1-41 are built. Do not start any later part of Milestone 6 without the owner's approval.
 
 ## Critical rules
 

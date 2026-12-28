@@ -61,7 +61,8 @@
   background: #0f1823; color: #dbe6f2; cursor: pointer; font-size: 13px; }
 .rgRow b { min-width: 104px; font-size: 14px; color: #fff; }
 .rgRow span { color: #b9c8da; }
-.rgRow span:last-child { margin-left: auto; }
+.rgRow span:last-of-type { margin-left: auto; }
+.rgRow small { flex-basis: 100%; font-size: 12px; color: #dbe6f2; }
 .rgRow:hover { border-color: var(--accent-bright); }
 .badge { padding: 2px 7px; border-radius: 4px; background: rgba(37, 137, 232, 0.88); color: #fff; font-family: var(--font-mono); font-size: 10px; font-weight: 700; letter-spacing: 0.06em; }
 .replayBar { position: absolute; left: 16px; top: 46px; display: flex; gap: 6px; align-items: center; padding: 4px 6px;
@@ -371,7 +372,7 @@ label.small:focus-within { outline: 2px solid #3a9bf0; }
 }
 /* Too narrow for the map beside its settings: one column that scrolls. */
 @media (max-width: 719px) {
-  .rgRow span:last-child { flex-basis: 100%; margin-left: 0; }
+  .rgRow span:last-of-type { flex-basis: 100%; margin-left: 0; }
   .editor { display: block; overflow: auto; }
   .editMain, .editSide { overflow: visible; }
 }

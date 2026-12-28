@@ -67,6 +67,21 @@ test('real games: browse, brief, play a segment, result, leave mid-shot', async 
   expect(errors).toEqual([]);
 });
 
+test('real games: the latest game reads in order, and rows say what sets them apart', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 664 });
+  await page.goto('/');
+  await openMode(page, 'Real games');
+  const rows = page.getByTestId('realgame-row');
+  await expect(rows.first()).toContainText(/\d+ ft (wrist shot|snap shot|slap shot|backhand).* · .+ allowed (no goals|\d+ goals?)$/);
+  const texts = await rows.allTextContents();
+  // Period, then time left counting down.
+  const at = texts.map((t) => { const m = /· (1st|2nd|3rd) (\d+):(\d+) left/.exec(t)!; return ['1st', '2nd', '3rd'].indexOf(m[1]!) * 1200 + 1200 - Number(m[2]) * 60 - Number(m[3]); });
+  expect(at.length).toBeGreaterThan(10);
+  expect(at).toEqual([...at].sort((a, b) => a - b));
+  expect(new Set(texts).size).toBe(texts.length);
+  expect(await page.getByTestId('realgames').evaluate((e) => e.scrollWidth - e.clientWidth)).toBe(0);
+});
+
 test('real games: a whole game starts on beating the real goalie', async ({ page }) => {
   await page.goto('/');
   await openMode(page, 'Real games');
