@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import {
-  compareWithReal, dailyFor, gameLabel, guessOptions, msToReset, ROUNDS, scout, shareText, standing, turnAt, utcDay,
+  compareWithReal, dailyFor, gameLabel, guessOptions, msToReset, roundLabel, scout, shareText, standing, turnAt, utcDay,
   type Outcome,
 } from '../shootout/daily';
 import { toMenu } from './actions';
@@ -61,7 +61,6 @@ export function ShootoutScreen() {
   const share = st.done ? shareText(number, st, s, days) : '';
   const guesses = st.done ? guessOptions(s, data.shootouts, day) : [];
   const facedTurns = st.results.map((_, k) => turnAt(s, k)).filter((t) => t.faces);
-  const label = (round: number) => (round < ROUNDS ? `Round ${round + 1}` : `SD ${round - ROUNDS + 1}`);
 
   return (
     <div className={css.stats} data-testid="shootout">
@@ -80,7 +79,7 @@ export function ShootoutScreen() {
         <tbody>
           {rounds.map((r) => (
             <tr key={r.round}>
-              <td>{label(r.round)}</td>
+              <td>{roundLabel(r.round)}</td>
               <td>{r.you ? `${MARK[r.you]} ${WORD[r.you]}` : ''}</td>
               <td>{r.them ? `${MARK[r.them]} ${WORD[r.them]}` : ''}</td>
             </tr>
@@ -129,7 +128,7 @@ export function ShootoutScreen() {
           <div className={css.btnRow}>
             {facedTurns.map((t) => (
               <button key={t.k} type="button" className={css.small} onClick={() => faceTurn(s, day, t.k, true, onDay)}>
-                {label(t.round)}: {t.attempt.shooter.name}
+                {roundLabel(t.round)}: {t.attempt.shooter.name}
               </button>
             ))}
           </div>

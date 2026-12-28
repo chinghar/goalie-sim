@@ -3,6 +3,7 @@ import { replay, nextShot } from './actions';
 import css from './app.module.css';
 import { describeSpot, NetDiagram } from './NetDiagram';
 import { DrillResult } from './DrillUI';
+import { isRoutine } from './drills';
 import { isLastTurn } from './realgames';
 import { keyHint } from './bindings';
 import { useStore } from './store';
@@ -55,6 +56,7 @@ export function ResultPanel() {
   const choice = useStore((s) => s.choice);
   const keys = useStore((s) => s.settings.a11y.keys);
   const touch = useTouchActive();
+  const routineDone = useStore((s) => s.drill.finished && isRoutine(s.settings.mode)) && !shootout && !realGame && !game && !challenge && !embed;
   const compact = useMedia(PHONE) && touch;
   if (!result || tutorial !== null || game?.card || challenge?.card) return null;
   let reaction = 'No reaction';
@@ -69,7 +71,7 @@ export function ResultPanel() {
   const shotHeadline = [
     result.oneTimer ? 'One-timer' : TYPE[result.shotType],
     result.scenario ? SCENARIO_LABEL[result.scenario] : '',
-    realGame?.shooter ?? (result.shooterId && (SHOOTER[result.shooterId] ?? result.shooterId)),
+    realGame?.shooter ?? shootout?.shooter ?? (result.shooterId && (SHOOTER[result.shooterId] ?? result.shooterId)),
   ].filter(Boolean).join(' — ');
   const shotMods = [
     `${result.handedness === 'L' ? 'Left' : 'Right'}-handed`,
@@ -95,6 +97,7 @@ export function ResultPanel() {
       <p className={css.meta}>
         {shotHeadline}
         {shotMods && <><br /><span className={css.note}>{shotMods}</span></>}
+        {shootout?.note && <><br /> <b data-testid="shootout-note">{shootout.note}</b></>}
       </p>
       <NetDiagram y={result.netY} z={result.netZ} width={compact ? 132 : 238} guess={guess} />
       {!embed && <DrillResult />}
@@ -137,7 +140,8 @@ export function ResultPanel() {
             <button type="button" className={css.secondary} onClick={() => void clipModule().then((m) => m.downloadClip())}>Download clip</button>
           </>
         )}
-        <button type="button" className={css.primary} onClick={() => nextShot()}>{(embed ? 'Try again' : game || challenge ? 'Next shot' : shootout ? 'Back to shootout' : realGame ? (isLastTurn(result) ? 'See result' : 'Next shot') : 'Next') + (touch ? '' : keyHint(keys, 'next'))}</button>
+        {/* After a routine's last shot, its summary has the buttons. */}
+        {!routineDone && <button type="button" className={css.primary} onClick={() => nextShot()}>{(embed ? 'Try again' : game || challenge ? 'Next shot' : shootout ? 'Back to shootout' : realGame ? (isLastTurn(result) ? 'See result' : 'Next shot') : 'Next') + (touch ? '' : keyHint(keys, 'next'))}</button>}
       </div>
     </div>
   );

@@ -16,15 +16,24 @@ test('daily shootout: face every shot, share, guess, practice, archive', async (
   await expect(page.getByTestId('scouting')).toBeVisible();
   await page.screenshot({ path: dir + 'shootout-start.png' });
 
+  let note = '';
   for (let i = 0; i < 14 && (await page.getByRole('button', { name: 'Face the shot' }).isVisible()); i++) {
+    const shooter = (await page.getByTestId('scouting').locator('b').first().innerText()).replace(/^#\d+ /, '');
     await page.getByRole('button', { name: 'Face the shot' }).click();
     await expect(page.getByText(/Daily Shootout \/ One attempt/)).toBeVisible();
+    // The round, the shooter named on the scouting card and the score are on screen while you face the shot.
+    await expect(page.getByTestId('shootout-turn')).toHaveText(new RegExp(`^(Round|SD) \\d · ${shooter} · You \\d+–\\d+$`));
     if (i === 0) await page.screenshot({ path: dir + 'shootout-shot.png' });
     await expect(page.getByTestId('outcome')).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByTestId('result')).toContainText(shooter);
+    note = (await page.getByTestId('shootout-note').allInnerTexts()).join('');
+    const score = (await page.getByTestId('shootout-turn').innerText()).match(/You (\d+)–(\d+)$/)!;
     await page.getByRole('button', { name: /Back to shootout/ }).click();
     await expect(page.getByTestId('rounds')).toBeVisible();
+    await expect(page.getByText(`Score: your team ${score[1]}, them ${score[2]}.`)).toBeVisible();
   }
   await expect(page.getByTestId('final')).toBeVisible();
+  expect(note).toMatch(/(You win|You lose|Tied) \d+–\d+\.$/); // the last shot's result says how it ended
   const share = await page.getByTestId('share').innerText();
   expect(share).toMatch(/Daily Shootout #2/);
   expect(share).toMatch(/[🧤🚨⬜]/u);

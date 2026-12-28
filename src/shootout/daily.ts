@@ -86,6 +86,9 @@ export function turnAt(s: Shootout, k: number): Turn {
   return { k, round, team, attempt, extra, faces: team === 'away' && attempt.result !== 'failed' };
 }
 
+/** 'Round 2', or 'SD 1' in sudden death. */
+export const roundLabel = (round: number): string => (round < ROUNDS ? `Round ${round + 1}` : `SD ${round - ROUNDS + 1}`);
+
 export type Outcome = 'goal' | 'save' | 'miss' | 'failed';
 
 export interface Standing {

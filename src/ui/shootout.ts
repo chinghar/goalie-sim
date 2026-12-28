@@ -1,7 +1,7 @@
 import { unlockAudio } from '../audio/sfx';
 import type { InputFrame } from '../sim/input';
 import type { ShotResult } from '../sim/sim';
-import { attemptScenario, standing, toOutcome, turnAt, turnSeed, type Outcome, type Schedule, type Shootout } from '../shootout/daily';
+import { attemptScenario, roundLabel, standing, toOutcome, turnAt, turnSeed, type Outcome, type Schedule, type Shootout, type Standing } from '../shootout/daily';
 import { session } from './session';
 import { useStore } from './store';
 
@@ -77,6 +77,15 @@ export function loadShootoutData(): Promise<ShootoutData> {
   return data;
 }
 
+/** Your team's next attempt, if it came right after turn k, then the end of the shootout. */
+function noteAfter(s: Shootout, k: number, st: Standing): string | null {
+  const reply = st.results.length > k + 1 && turnAt(s, k + 1).team === 'home' ? st.results[k + 1] : null;
+  return [
+    reply && `Your shooter ${reply === 'goal' ? 'scores' : "doesn't score"}.`,
+    st.done && `${st.winner === 'home' ? 'You win' : st.winner === 'away' ? 'You lose' : 'Tied'} ${st.home}–${st.away}.`,
+  ].filter(Boolean).join(' ') || null;
+}
+
 /** Face turn k of a day's shootout. Practice shots replay a turn already faced and are not recorded. */
 export function faceTurn(s: Shootout, day: string, k: number, practice: boolean, onDay: boolean): void {
   unlockAudio();
@@ -95,9 +104,13 @@ export function faceTurn(s: Shootout, day: string, k: number, practice: boolean,
     const r = loadRecord(day);
     if (!r || r.started !== k) return;
     const mine = [...r.mine, toOutcome(result.outcome)];
+    const after = standing(s, day, mine);
     const logs = [...r.logs, [...(session.lastReplay?.inputs ?? [])]];
-    saveRecord(day, { ...r, mine, logs, started: null, done: standing(s, day, mine).done });
+    saveRecord(day, { ...r, mine, logs, started: null, done: after.done });
+    const cur = useStore.getState();
+    if (cur.shootout) cur.set({ shootout: { ...cur.shootout, score: [after.home, after.away], note: noteAfter(s, k, after) } });
   };
-  session.startShot(attemptScenario(turnAt(s, k), day, heightFt), turnSeed(day, k), null);
-  st.set({ screen: 'play', panel: null, shootout: { day, k, practice }, prompt: null, guess: null, choice: null, blackout: false, trackPct: null, tutorialStep: null });
+  const turn = turnAt(s, k), before = standing(s, day, loadRecord(day)?.mine ?? []);
+  session.startShot(attemptScenario(turn, day, heightFt), turnSeed(day, k), null);
+  st.set({ screen: 'play', panel: null, shootout: { day, k, practice, shooter: turn.attempt.shooter.name, round: roundLabel(turn.round), score: [before.home, before.away], note: null }, prompt: null, guess: null, choice: null, blackout: false, trackPct: null, tutorialStep: null });
 }

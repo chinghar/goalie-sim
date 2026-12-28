@@ -76,10 +76,10 @@ export function ChallengeCard() {
           {table.map(({ row, index, place }) => (
             <tr key={index} style={index === you ? { fontWeight: 700 } : undefined}>
               <td>{place}</td>
-              <td>{row.name}</td>
+              <td>{row.name}{index === you ? ' (you)' : ''}</td>
               <td className={css.scorebug}>{marks(row.r)}</td>
               <td>{stopped(row.r)}/{CHALLENGE.shots}</td>
-              <td>{row.ms} ms</td>
+              <td>{row.ms === 0 || row.ms === CHALLENGE.noReactionMs ? 'None' : `${row.ms} ms`}</td>
             </tr>
           ))}
         </tbody>

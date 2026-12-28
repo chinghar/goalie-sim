@@ -156,7 +156,7 @@ export function Stats() {
                   <td>{s.shots}</td>
                   <td>{pct(s.svPct)}</td>
                   <td>{signed(s.gsax)}</td>
-                  <td>{num(s.reactionMs)} ms</td>
+                  <td>{num(s.reactionMs)}{s.reactionMs !== null && ' ms'}</td>
                 </tr>
               ))}
             </tbody>

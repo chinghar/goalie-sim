@@ -101,7 +101,11 @@ export function Hud() {
           ) : realGame && run ? (
             <span className={css.scorebug} data-testid="scorebug">{scorebugText(run.game, run.seg, run.mode, realGame.k, (loadSeg(recordKey(run.seg, run.mode)).current ?? lastRun())?.mine ?? [])}</span>
           ) : shootout ? (
-            <>Daily Shootout <span className={css.hudSep}>/</span> <span className={css.hudMeta}>{shootout.practice ? 'Practice' : 'One attempt'}</span></>
+            <>
+              {/* A phone keeps the round, shooter and score. */}
+              <span className={css.otExtra}>Daily Shootout <span className={css.hudSep}>/</span> <span className={css.hudMeta}>{shootout.practice ? 'Practice' : 'One attempt'}</span> <span className={css.hudSep}>/</span> </span>
+              <span data-testid="shootout-turn">{shootout.round} · {shootout.shooter}{!shootout.practice && ` · You ${shootout.score[0]}–${shootout.score[1]}`}</span>
+            </>
           ) : (
             <>
               <span>{mode}</span>

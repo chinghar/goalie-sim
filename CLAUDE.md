@@ -4,7 +4,7 @@ First-person hockey goalie simulator in the browser. See `docs/FEATURES.md` (all
 
 ## Current milestone
 
-Milestone 6 part 34: Full game score cards (approved 2026-12-27): between periods and at the end of a full game the score reads on one line, the strip at the top agrees with the card, a shootout keeps its own score, and no touch control covers the card's buttons. Shot reading and Pick the save show no reaction time. No change to `src/sim`, saved games or default settings, no new packages. Milestones 1-5 and Milestone 6 parts 1-33 are built. Do not start any later part of Milestone 6 without the owner's approval.
+Milestone 6 part 35: Daily Shootout you can follow (approved 2026-12-27): while you face a shot, and on its result, the screen names the shooter, the round and the score, and the last shot says who won. A finished routine ends when you leave it and its result has no second Next button; the challenge table marks your row and shows no made-up reaction time. No change to `src/sim`, the day's shots, saved results or default settings, no new packages. Milestones 1-5 and Milestone 6 parts 1-34 are built. Do not start any later part of Milestone 6 without the owner's approval.
 
 ## Critical rules
 

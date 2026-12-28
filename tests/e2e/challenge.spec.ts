@@ -64,6 +64,8 @@ test('challenge: full link', async ({ page }) => {
   await page.getByRole('button', { name: 'Start' }).click();
   await playAllTen(page);
   const card = page.getByTestId('challenge-card');
+  await expect(card.getByRole('row', { name: /\(you\)/ })).toHaveCount(1);
+  await expect(card.getByRole('row', { name: /\(you\)/ })).not.toContainText('1000 ms'); // no reaction is not a time
   await expect(card).toContainText('This challenge is full (8 players).');
   await expect(page.getByRole('button', { name: 'Send it on' })).toHaveCount(0);
 });

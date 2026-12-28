@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { openQuickSetup } from './menu';
+import { openMode, openQuickSetup } from './menu';
 
 function collectErrors(page: Page): string[] {
   const errors: string[] = [];
@@ -76,7 +76,25 @@ test('warm-up routine runs 10 shots, then a summary', async ({ page }) => {
   }
   await expect(page.getByTestId('drill-summary')).toBeVisible();
   await expect(page.getByTestId('drill-summary')).toContainText('(10 shots)');
+  await expect(page.getByTestId('result').getByRole('button', { name: /^Next/ })).toHaveCount(0); // the summary's buttons lead on
   await page.getByRole('button', { name: 'Run it again' }).click();
   await expect(page.getByText(/Warm-up routine 1\/10/)).toBeVisible();
   expect(errors).toEqual([]);
+});
+
+test('a finished routine does not follow you into another mode', async ({ page }) => {
+  test.setTimeout(150_000);
+  await start(page, 'warmup');
+  for (let i = 1; i <= 10; i++) {
+    await expect(page.getByText(new RegExp(`Warm-up routine ${i}/10`))).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByTestId('outcome')).toBeVisible({ timeout: 20_000 });
+    if (i < 10) {
+      await page.waitForTimeout(1300);
+      await page.keyboard.press('n');
+    }
+  }
+  await page.getByTestId('drill-summary').getByRole('button', { name: 'Main menu' }).click();
+  await openMode(page, 'Challenge a friend');
+  await expect(page.getByTestId('outcome')).toBeVisible({ timeout: 25_000 });
+  await expect(page.getByTestId('drill-summary')).toHaveCount(0);
 });
