@@ -173,6 +173,7 @@
 .tutorial { position: absolute; left: 16px; bottom: 44px; width: 360px; padding: 14px 16px; border-radius: 10px;
   background: rgba(10, 16, 24, 0.88); border: 1px solid #3a9bf0; }
 .tutorial p { margin: 6px 0 10px; font-size: 15px; }
+.tutorialDone { float: right; font-size: 13px; font-weight: 700; color: var(--save); }
 .progress { height: 3px; background: #24425f; border-radius: 2px; overflow: hidden; }
 .progress div { height: 100%; background: #3a9bf0; }
 

@@ -92,7 +92,31 @@ test('with the hands on the glove button, the tutorial teaches and waits for it'
   await expect(tut).toContainText('Press G as a shot comes');
   await page.mouse.move(100, 200);
   await page.waitForTimeout(1500);
-  await expect(tut).toContainText('Controls 1 / 6');
+  await expect(tut).toContainText('Controls 1 / 7');
   await page.keyboard.press('g', { delay: 250 });
-  await expect(tut).toContainText('Controls 2 / 6', { timeout: 3000 });
+  await expect(tut).toContainText('Controls 2 / 7', { timeout: 3000 });
+});
+
+test('the tutorial catches quick taps, says "Got it", waits while paused and teaches the poke check', async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.goto('/');
+  await openMode(page, 'Controls tutorial');
+  const tut = page.getByTestId('tutorial');
+  await expect(tut).toContainText('Controls 1 / 7');
+  await expect(tut).not.toContainText('Got it');
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(10_000); // longer than a whole step
+  await expect(tut).toContainText('Controls 1 / 7');
+  await page.getByRole('button', { name: 'Resume' }).click();
+  // A tap that is over well before the next check of the held keys.
+  for (const [i, key] of ['g', 'a', 'w', 'Space', 'q', 'x'].entries()) {
+    await expect(tut).toContainText(`Controls ${i + 1} / 7`);
+    await expect(tut).not.toContainText('Got it');
+    if (key === 'x') await expect(tut).toContainText('Press X to poke the puck away');
+    await page.keyboard.press(key, { delay: 50 });
+    await expect(tut).toContainText('Got it', { timeout: 1500 });
+  }
+  await expect(tut).toContainText('Controls 7 / 7');
+  await expect(tut).toBeHidden({ timeout: 8000 });
+  await expect(page.getByTestId('outcome')).toBeVisible({ timeout: 20_000 });
 });

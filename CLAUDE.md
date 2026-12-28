@@ -4,7 +4,7 @@ First-person hockey goalie simulator in the browser. See `docs/FEATURES.md` (all
 
 ## Current milestone
 
-Milestone 6 part 42: Rows that tell the story (approved 2026-12-27): each Real games segment row also shows its best chance and what the real goalie allowed, and the latest games list runs in playing order. No change to the simulation, saved records or game data, no new packages. Milestones 1-5 and Milestone 6 parts 1-41 are built. Do not start any later part of Milestone 6 without the owner's approval.
+Milestone 6 part 43: A tutorial that answers (approved 2026-12-28): the Controls tutorial counts quick taps, says when a step is done, waits while paused and teaches the poke check, still under 60 seconds; a gamepad gets a poke button (R3) and its own button names in the hint. No change to the simulation or saved data, no new packages. Milestones 1-5 and Milestone 6 parts 1-42 are built. Do not start any later part of Milestone 6 without the owner's approval.
 
 ## Critical rules
 

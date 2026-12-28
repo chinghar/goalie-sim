@@ -80,6 +80,13 @@ describe('sanitizeA11y one key one action', () => {
     const all = Object.values(s.keys).flat();
     expect(new Set(all).size).toBe(all.length);
   });
+  it('pad: a saved layout from before the poke button gets it, unless R3 is taken', () => {
+    const { poke, ...old } = DEFAULT_PAD;
+    expect(sanitizeA11y({ pad: old }, false).pad.poke).toEqual(poke);
+    const taken = sanitizeA11y({ pad: { ...old, replay: [11] } }, false).pad;
+    expect(taken.replay).toEqual([11]);
+    expect(taken.poke).toEqual([]);
+  });
   it('pad: first action keeps a button a saved action also claims', () => {
     const s = sanitizeA11y({ pad: { replay: [7, 7] } }, false);
     expect(s.pad.butterfly).toEqual([7, 0]);

@@ -37,7 +37,7 @@ test('remap: a rebound key works and the hints follow', async ({ page }) => {
   await page.keyboard.press('KeyG', { delay: 250 });
   await expect(tut).toContainText(/J \/ D to shuffle/);
   await page.keyboard.down('KeyJ');
-  await expect(tut).toContainText('Controls 3 / 6', { timeout: 5000 });
+  await expect(tut).toContainText('Controls 3 / 7', { timeout: 5000 });
   await page.keyboard.up('KeyJ');
 });
 

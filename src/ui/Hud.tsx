@@ -6,7 +6,7 @@ import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { openEditor, openSettings } from './actions';
 import { useDrillStatus } from './DrillUI';
 import { isRoutine } from './drills';
-import { keyLabel, unboundKeys, unboundPad, ACTION_LABEL, type KeyAction } from './bindings';
+import { keyLabel, padLabel, unboundKeys, unboundPad, ACTION_LABEL, type KeyAction } from './bindings';
 import { useTouchActive } from './TouchControls';
 import { scorebugText } from '../realgames/scorebug';
 import { activeRun, lastRun, loadSeg, recordKey } from './realgames';
@@ -34,8 +34,9 @@ export function Hud() {
   useEffect(() => {
     if (touch || replayActive || panel) return;
     let raf = 0;
-    const coverKey = keys.cover.length ? keyLabel(keys.cover[0]!) : 'G';
-    const pokeKey = keys.poke.length ? keyLabel(keys.poke[0]!) : 'X';
+    const onPad = device === 'gamepad';
+    const coverKey = onPad ? (pad.cover.length ? padLabel(pad.cover[0]!) : 'No button:') : keys.cover.length ? keyLabel(keys.cover[0]!) : 'G';
+    const pokeKey = onPad ? (pad.poke.length ? padLabel(pad.poke[0]!) : 'No button:') : keys.poke.length ? keyLabel(keys.poke[0]!) : 'X';
     const tick = () => {
       if (handRef.current) {
         const sim = session.sim;
@@ -66,7 +67,7 @@ export function Hud() {
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [touch, replayActive, panel, settings.handControl, keys.cover, keys.poke]);
+  }, [touch, replayActive, panel, settings.handControl, keys.cover, keys.poke, device, pad.cover, pad.poke]);
   const [replaySpeed, setReplaySpeed] = useState(session.replaySpeed);
   const mode = useDrillStatus();
   const shootout = useStore((s) => s.shootout);

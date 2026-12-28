@@ -1,6 +1,6 @@
 // Accessibility settings and rebindable controls. No browser APIs.
 export type KeyAction = 'left' | 'right' | 'out' | 'in' | 'tpush' | 'butterfly' | 'postL' | 'postR' | 'lookDown' | 'stand' | 'cover' | 'poke' | 'replay' | 'next' | 'cam1' | 'cam2' | 'cam3' | 'cam4';
-export type PadAction = 'butterfly' | 'tpush' | 'postL' | 'postR' | 'lookDown' | 'stand' | 'cover' | 'replay' | 'next';
+export type PadAction = 'butterfly' | 'tpush' | 'postL' | 'postR' | 'lookDown' | 'stand' | 'cover' | 'replay' | 'next' | 'poke';
 /** KeyboardEvent.code values. */
 export type KeyBindings = Record<KeyAction, string[]>;
 /** Standard-mapping gamepad button indices. */
@@ -24,6 +24,7 @@ export const DEFAULT_KEYS: KeyBindings = {
 };
 export const DEFAULT_PAD: PadBindings = {
   butterfly: [7, 0], tpush: [6], postL: [4], postR: [5], lookDown: [10, 13], stand: [3], cover: [12], replay: [2], next: [1],
+  poke: [11], // last, so a saved layout that already uses R3 keeps it
 };
 export const RESERVED_KEYS = ['Escape', 'Tab'];
 export const RESERVED_PAD = [9];
