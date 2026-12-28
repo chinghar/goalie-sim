@@ -44,9 +44,12 @@ const BASE = {
     reflectorSize: 512, mirror: 1.1, glint: 0.05, // High: mirror texture size and strength; how much of the key light glints on the ice
   },
   light: { hemisphere: 0.3, key: 2.4, environment: 0.62, exposure: 0.8 },
+  // Low graphics: painted light. Ice and paint colours, light on the front and back rows, stands and roof brightness, and the lamps on players.
+  low: { ice: '#dfe9f3', red: '#c1182a', blue: '#17479a', crease: '#8cc4ea', crowdNear: 0.55, crowdFar: 0.24, stands: '#8d95a0', roof: '#6b7480', fill: 1.5, key: 2, rim: 0.9 },
   // Key light shadow (High; smaller map on Medium): half width of the lit square (ft), map size, softness.
   shadow: { halfFt: 34, high: 2048, medium: 1024, radius: 2.2 },
-  detail: { cell: 0.05, farFt: 34 }, // skaters farther than this use shapes simplified to `cell` (ft): under a pixel at that range
+  // Skaters farther than `farFt` use shapes simplified to `cell` (ft): under a pixel at that range. Low sculpts everything on a grid `low` times coarser, thin parts `lowFine` times.
+  detail: { cell: 0.05, farFt: 34, low: 2.3, lowFine: 1.5 },
   sculptThreads: 3, // background threads that sculpt players and gear while the page loads
   maxWait: { sculpt: 10, compile: 4 }, // seconds the first frame may wait for each before it goes ahead without
   msaa: 4, // samples on the scene target (Medium and High)
@@ -216,12 +219,6 @@ export function gearColors(s: GearSetting) {
     main: P[s.main], trim: P[s.trim], accent: P[s.accent], mask: P[s.mask], jersey: P[s.jersey],
     dark: BASE.gear.dark, stripes: s.padStyle === 'stripes', padStyle: s.padStyle, maskStyle: s.maskStyle,
   };
-}
-
-/** Low graphics box colours: Classic keeps the boxes' old mask and jersey shades. */
-export function lowColors(s: GearSetting) {
-  const c = gearColors(s);
-  return GEAR_SLOTS.every((k) => s[k] === GEAR_CLASSIC[k]) ? { ...c, mask: '#dfe3e8', jersey: '#2b3f5c' } : c;
 }
 
 /** A saved gear design, checked slot by slot: anything unknown takes Classic's value. */

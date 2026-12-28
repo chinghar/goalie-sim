@@ -3,18 +3,18 @@ import type { RawShape } from './gear';
 import { gearColors, LOOK } from './look';
 
 /**
- * Sculpts players and gear on background threads while the page loads, so the menu stays responsive (Medium and High).
+ * Sculpts players and gear on background threads while the page loads, so the menu stays responsive at every quality.
  * Shapes that do not arrive are sculpted on the main thread when first needed, with the same result.
  */
 function sculptAhead(): Promise<unknown> {
   const { quality, gear } = useStore.getState().settings;
-  if (quality === 'low' || typeof Worker === 'undefined') return Promise.resolve();
+  if (typeof Worker === 'undefined') return Promise.resolve();
   const near = gearColors(gear), far = { ...near, stripes: true, padStyle: undefined, maskStyle: undefined };
   const store = import('./gear');
   let job = 0;
   const run = () => new Promise<void>((done) => {
     const w = new Worker(new URL('./sculptWorker.ts', import.meta.url), { type: 'module' });
-    const next = () => w.postMessage({ job: job++, near, far });
+    const next = () => w.postMessage({ job: job++, near, far, low: quality === 'low' });
     const stop = () => { w.terminate(); done(); };
     w.onerror = stop;
     setTimeout(stop, LOOK.maxWait.sculpt * 1000);

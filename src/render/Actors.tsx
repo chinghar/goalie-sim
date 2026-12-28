@@ -11,37 +11,18 @@ import { goalPuck, inGoal } from './netGoal';
 import { NUMBERS, forearmGeometry, helmetShellGeometry, numberGeometry, shinGeometry, thighGeometry, torsoGeometry, upperArmGeometry } from './figure';
 import { gearShapes } from './gear';
 import { makeGoalieLinks } from './goalieLinks';
-import { gearColors, LOOK, lowColors } from './look';
-import { FABRIC_MAT, GOALIE_GEAR_MAT, GOALIE_MASK_MAT } from './materials';
-import { applyPose, HIP_Y, makeRig, poseBoxes, setDetail, solveArmIK } from './rig';
+import { gearColors, LOOK } from './look';
+import { FABRIC_MAT, GOALIE_GEAR_MAT, GOALIE_MASK_MAT, LOW_MAT } from './materials';
+import { applyPose, makeRig, setDetail, solveArmIK } from './rig';
 import { evaluateStatePose } from './skateController';
 import { skaterDebugRef } from './skaterDebugState';
 import { readShot, shooterBody, skating } from './skating';
 import { BLADE_MAT, bladeGeoL, bladeGeoR, makeHockeyStick, STICK_SPEC } from './stick';
 
-const unitBox = new THREE.BoxGeometry(1, 1, 1);
-const PAD = new THREE.MeshStandardMaterial({ color: '#f3f5f8', roughness: 0.55 });
-const TRIM = new THREE.MeshStandardMaterial({ color: '#c9d3df', roughness: 0.6 });
-const JERSEY = new THREE.MeshStandardMaterial({ color: '#2b3f5c', roughness: 0.8 });
-const MASK = new THREE.MeshStandardMaterial({ color: '#dfe3e8', roughness: 0.4, metalness: 0.2 });
-const STICK = new THREE.MeshStandardMaterial({ color: '#2a2d33', roughness: 0.6 });
-const NAVY = new THREE.MeshStandardMaterial({ color: '#2f4d78', roughness: 0.7 });
-/** Trim drawn inside each part's unit box (local X forward, Y up, Z to the goalie's right). */
-const TRIM_BOXES: Partial<Record<PartName, [number, number, number, number, number, number][]>> = {
-  glove: [[-0.52, 0.1, 0, 0.04, 0.6, 0.8], [0, -0.42, 0, 1.06, 0.18, 1.06]],
-  blocker: [[-0.52, 0, 0, 0.04, 0.75, 0.55], [0, -0.45, 0, 1.06, 0.12, 1.06]],
-  padL: [[0.51, 0.15, 0, 0.02, 0.06, 1.0], [0.51, -0.25, 0, 0.02, 0.06, 1.0], [0, 0.505, 0, 0.45, 0.02, 0.9]],
-  padR: [[0.51, 0.15, 0, 0.02, 0.06, 1.0], [0.51, -0.25, 0, 0.02, 0.06, 1.0], [0, 0.505, 0, 0.45, 0.02, 0.9]],
-  head: [[0.51, 0, 0, 0.02, 0.5, 0.8]],
-};
-/** Shaped goalie gear uses pebbled synthetic leather PBR material; always solid outside first-person POV. */
-const GEAR_MAT = GOALIE_GEAR_MAT;
-const gearMat = (n: PartName) => (n === 'head' ? GOALIE_MASK_MAT : GEAR_MAT);
-const PART_MAT: Record<PartName, THREE.Material> = {
-  padL: PAD, padR: PAD, torso: JERSEY, head: MASK, glove: TRIM, blocker: PAD, blade: STICK, paddle: STICK,
-};
+/** Low draws every player in one plain material. */
+const partMat = (shaped: boolean, n: PartName) => (!shaped ? LOW_MAT : n === 'head' ? GOALIE_MASK_MAT : GOALIE_GEAR_MAT);
 
-/** Goalie parts as boxes/sculpted gear, sized and placed from the sim snapshot. */
+/** The goalie's sculpted gear, sized and placed from the sim snapshot. */
 export function Goalie() {
   const shaped = useStore((s) => s.settings.quality) !== 'low';
   const gear = useStore((s) => s.settings.gear);
@@ -50,20 +31,14 @@ export function Goalie() {
     const base = gearColors(gear);
     return teamColors ? { ...base, jersey: teamColors.your.base, trim: teamColors.your.trim } : base;
   }, [gear, teamColors]);
-  // Medium and High: shapes rebuilt in the design's colours (the old design's are disposed). Low: recoloured boxes.
-  const shapes = useMemo(() => (shaped ? gearShapes(colors) : null), [shaped, colors]); // useFrame below always runs the latest closure
-  useEffect(() => {
-    const c = lowColors(gear);
-    PAD.color.set(c.main); TRIM.color.set(teamColors ? teamColors.your.trim : c.trim); NAVY.color.set(c.accent);
-    MASK.color.set(c.mask); JERSEY.color.set(teamColors ? teamColors.your.base : c.jersey);
-  }, [gear, teamColors]);
-  const links = useMemo(() => (shapes ? makeGoalieLinks(shapes.links, GEAR_MAT) : null), [shapes]);
+  // Shapes rebuilt in the design's colours (the old design's are disposed).
+  const shapes = useMemo(() => gearShapes(colors), [colors]); // useFrame below always runs the latest closure
+  const links = useMemo(() => makeGoalieLinks(shapes.links, partMat(shaped, 'torso')), [shapes, shaped]);
   const refs = useRef<(THREE.Mesh | null)[]>(Array.from({ length: PART_COUNT }, () => null));
   useFrame(() => {
     const v = session.view;
     const yaw = Math.PI + v[S_GOALIE + 2];
     const st = useStore.getState();
-    const shapedNow = shapes !== null;
     const creaseLive = !st.replayActive && st.settings.liveCamera === 'crease';
     const firstPerson = !onMenuCam(st) && ((!st.replayActive && !creaseLive) || (st.replayActive && st.camera === 'goalie'));
     for (let i = 0; i < PART_COUNT; i++) {
@@ -75,18 +50,16 @@ export function Goalie() {
       m.scale.set(2 * v[o + 3], 2 * v[o + 5], 2 * v[o + 4]);
       // Pads swap to the lying variant when the lateral half extent exceeds the vertical (butterfly).
       // One pad mesh serves both legs: the right one is mirrored.
-      if (shapes && i < 2) {
+      if (i < 2) {
         m.geometry = v[o + 4] > v[o + 5] ? shapes.lyingPad : shapes.parts.padL;
         if (i === 1) m.scale.z = -m.scale.z;
       }
       // First person hides head & torso; Crease POV and replays render the full solid goalie body.
       if (i === HEAD || i === TORSO) {
         m.visible = !firstPerson;
-        m.material = shapedNow ? gearMat(PART_NAMES[i]!) : PART_MAT[PART_NAMES[i]!];
         m.castShadow = !firstPerson;
       }
     }
-    if (!links) return;
     // Sleeves, pants and stick shaft join the parts, in the goalie's own frame.
     toThree(v[S_GOALIE], v[S_GOALIE + 1], 0, links.group.position);
     links.group.rotation.y = yaw;
@@ -104,14 +77,9 @@ export function Goalie() {
   return (
     <group>
       {PART_NAMES.map((n, i) => (
-        <mesh key={n} ref={(el) => { refs.current[i] = el; }} geometry={shapes ? shapes.parts[n] : unitBox}
-          material={shaped ? gearMat(n) : PART_MAT[n]} castShadow receiveShadow={shaped}>
-          {!shaped && TRIM_BOXES[n]?.map(([x, y, z, sx, sy, sz], k) => (
-            <mesh key={k} geometry={unitBox} material={NAVY} position={[x, y, z]} scale={[sx, sy, sz]} />
-          ))}
-        </mesh>
+        <mesh key={n} ref={(el) => { refs.current[i] = el; }} geometry={shapes.parts[n]} material={partMat(shaped, n)} castShadow receiveShadow />
       ))}
-      {links && <primitive object={links.group} />}
+      <primitive object={links.group} />
     </group>
   );
 }
@@ -327,45 +295,23 @@ export function Puck() {
   );
 }
 
+const SHAFT = new THREE.MeshStandardMaterial({ color: '#1b1f27', roughness: 0.38, metalness: 0.25 });
 // Shooter: built in its own frame (X forward, Y up, Z to its right).
-const SH = {
-  jersey: new THREE.MeshStandardMaterial({ color: '#8f2430', roughness: 0.8 }),
-  pants: new THREE.MeshStandardMaterial({ color: '#23262b', roughness: 0.8 }),
-  helmet: new THREE.MeshStandardMaterial({ color: '#15171a', roughness: 0.35 }),
-  skin: new THREE.MeshStandardMaterial({ color: '#c9d0d8', roughness: 0.7 }),
-  stick: new THREE.MeshStandardMaterial({ color: '#1b1f27', roughness: 0.38, metalness: 0.25 }),
-  tape: new THREE.MeshStandardMaterial({ color: '#edf1f5', roughness: 0.72 }),
-};
-const FIG_MAT = FABRIC_MAT;
-const HANDS_FWD = 0.72, HANDS_UP = 3.05, HANDS_LAT = 0.42;
 const { carryForward, carryLateral } = DEFAULT_CONFIG.shooter;
-
 const STICK_DOWN = new THREE.Vector3(0, -1, 0);
 
 export function Shooter() {
   const root = useRef<THREE.Group>(null);
-  const torso = useRef<THREE.Group>(null);
-  const swing = useRef<THREE.Group>(null);
-  const aim = useRef<THREE.Group>(null);
-  const shaft = useRef<THREE.Mesh>(null);
-  const blade = useRef<THREE.Mesh>(null);
-  const legL = useRef<THREE.Mesh>(null);
-  const legR = useRef<THREE.Mesh>(null);
-  const upper = useRef<THREE.Group>(null);
   const shaped = useStore((s) => s.settings.quality) !== 'low';
   const teamColors = useStore((s) => s.teamColors);
   const attackBase = teamColors?.opp.base ?? LOOK.figure.attack;
   const attackTrim = teamColors?.opp.trim;
   const attackAcc = teamColors?.opp.accent;
-  useEffect(() => {
-    SH.jersey.color.set(attackBase);
-  }, [attackBase]);
-  // The rig and curved flexing hockey stick are built on Medium and High; Low draws box players.
-  const skate = useMemo(() => (shaped ? {
-    rig: makeRig(attackBase, FIG_MAT, 'shooter', attackTrim, attackAcc),
+  const skate = useMemo(() => ({
+    rig: makeRig(attackBase, shaped ? FABRIC_MAT : LOW_MAT, 'shooter', attackTrim, attackAcc),
     stick: makeHockeyStick(),
     showcasePhase: 0,
-  } : null), [shaped, attackBase, attackTrim, attackAcc]);
+  }), [shaped, attackBase, attackTrim, attackAcc]);
   const tmp = useMemo(() => ({
     topHand: new THREE.Vector3(), botHand: new THREE.Vector3(),
     heel: new THREE.Vector3(), butt: new THREE.Vector3(), dir: new THREE.Vector3(), q: new THREE.Quaternion(),
@@ -373,7 +319,6 @@ export function Shooter() {
   }), []);
 
   useEffect(() => {
-    if (!skate) return;
     skaterDebugRef.rig = skate.rig;
     skaterDebugRef.stick = skate.stick;
     return () => {
@@ -383,21 +328,10 @@ export function Shooter() {
     };
   }, [skate]);
 
-  // Low-quality fallback stick rest pose.
-  const rest = useMemo(() => {
-    const out: { q: THREE.Quaternion; len: number }[] = [];
-    for (const hand of [-1, 1]) for (const ps of [-1, 1]) {
-      const d = new THREE.Vector3(carryForward - HANDS_FWD, 0.05 - HANDS_UP, ps * carryLateral - hand * HANDS_LAT);
-      const len = d.length();
-      out.push({ q: new THREE.Quaternion().setFromUnitVectors(STICK_DOWN, d.normalize()), len });
-    }
-    return out;
-  }, []);
-
   useFrame((state) => {
     const v = session.view;
     const g = root.current;
-    if (!g || !torso.current) return;
+    if (!g) return;
     if (session.otActive) { g.visible = false; return; }
     g.visible = true;
     const fc = v[S_SHOOTER + 2], fs = v[S_SHOOTER + 3];
@@ -408,7 +342,7 @@ export function Shooter() {
     const ps = backhand ? -hand : hand; // side the puck is carried on
     const bx = shooterBody(v, 0), by = shooterBody(v, 1);
     toThree(bx, by, 0, g.position);
-    if (skate?.rig) setDetail(skate.rig, state.camera.position.distanceTo(g.position) > LOOK.detail.farFt);
+    setDetail(skate.rig, state.camera.position.distanceTo(g.position) > LOOK.detail.farFt);
     g.rotation.y = Math.atan2(fs, fc);
 
     // 4-phase shot (load, drive, release, follow through) for the stick. The body's part is already in the skating pose.
@@ -417,21 +351,6 @@ export function Shooter() {
     const dragMax = type === 2 ? -0.18 : type === 1 ? -0.32 : -0.68;
     const { load, drive, follow, flex: bend } = readShot(v), flex = bend * maxFlex;
     let pose = skating[0]!.drawn;
-
-    if (!skate) {
-      // Low graphics fallback.
-      if (!swing.current || !aim.current || !shaft.current || !blade.current || !legL.current || !legR.current || !upper.current) return;
-      const r = rest[(hand > 0 ? 2 : 0) + (ps > 0 ? 1 : 0)];
-      aim.current.position.set(0, 0, hand * HANDS_LAT);
-      aim.current.quaternion.copy(r.q);
-      shaft.current.scale.set(1, r.len, 1);
-      shaft.current.position.set(0, -r.len / 2, 0);
-      blade.current.position.set(0.25, -r.len + 0.08, 0);
-      swing.current.rotation.set(0, ps * dragMax * load + ps * 0.6 * follow, liftMax * load + (type === 2 ? 1.1 : 0.85) * follow);
-      torso.current.rotation.y = -ps * 0.35 * load + ps * 0.32 * follow;
-      poseBoxes(legL.current, legR.current, upper.current, pose);
-      return;
-    }
 
     const { rig, stick } = skate, ctrl = skating[0]!.ctrl;
     // The puck replay camera sits on the blade, which would fill the view.
@@ -546,82 +465,21 @@ export function Shooter() {
     skaterDebugRef.skateState = sc ?? ctrl.state;
   });
 
-  const sticks = (
-    <group ref={swing} position={[HANDS_FWD, HANDS_UP, 0]}>
-      <group ref={aim}>
-        <mesh ref={shaft} castShadow>
-          <boxGeometry args={[0.1, 1, 0.07]} />
-          <primitive object={SH.stick} attach="material" />
-        </mesh>
-        <mesh ref={blade} castShadow>
-          <boxGeometry args={[0.95, 0.25, 0.06]} />
-          <primitive object={SH.tape} attach="material" />
-        </mesh>
-      </group>
-    </group>
-  );
-  if (shaped) {
-    return (
-      <group ref={root}>
-        {skate && <primitive object={skate.rig.root} />}
-        {skate && <primitive object={skate.stick.root} />}
-        <group ref={torso} />
-      </group>
-    );
-  }
   return (
     <group ref={root}>
-      <mesh ref={legL} castShadow>
-        <boxGeometry args={[0.45, 2.6, 0.4]} />
-        <primitive object={SH.pants} attach="material" />
-      </mesh>
-      <mesh ref={legR} castShadow>
-        <boxGeometry args={[0.45, 2.6, 0.4]} />
-        <primitive object={SH.pants} attach="material" />
-      </mesh>
-      <group ref={torso}>
-        <group ref={upper}>
-          <group position-y={-HIP_Y}>
-            <mesh position={[0.1, 3.55, 0]} rotation-z={-0.25} castShadow>
-              <boxGeometry args={[0.85, 1.9, 1.45]} />
-              <primitive object={SH.jersey} attach="material" />
-            </mesh>
-            <mesh position={[0.4, 4.85, 0]} castShadow>
-              <sphereGeometry args={[0.42, 16, 12]} />
-              <primitive object={SH.helmet} attach="material" />
-            </mesh>
-            <mesh position={[0.78, 4.75, 0]}>
-              <boxGeometry args={[0.08, 0.42, 0.5]} />
-              <primitive object={SH.skin} attach="material" />
-            </mesh>
-            <mesh position={[0.45, 3.6, -0.75]} rotation-z={0.6} castShadow>
-              <boxGeometry args={[0.3, 1.4, 0.3]} />
-              <primitive object={SH.jersey} attach="material" />
-            </mesh>
-            <mesh position={[0.45, 3.6, 0.75]} rotation-z={0.6} castShadow>
-              <boxGeometry args={[0.3, 1.4, 0.3]} />
-              <primitive object={SH.jersey} attach="material" />
-            </mesh>
-          </group>
-        </group>
-        {sticks}
-      </group>
+      <primitive object={skate.rig.root} />
+      <primitive object={skate.stick.root} />
     </group>
   );
 }
 
 // Other skaters (screen, tip, passer, defender): sticks reach to a blade point.
-const DEFENDER = new THREE.MeshStandardMaterial({ color: '#e9edf2', roughness: 0.8 });
 const UP = new THREE.Vector3(0, 1, 0);
 
 function Skater({ slot }: { slot: number }) {
   const root = useRef<THREE.Group>(null);
-  const jersey = useRef<THREE.Mesh>(null);
   const stick = useRef<THREE.Mesh>(null);
   const blade = useRef<THREE.Mesh>(null);
-  const legL = useRef<THREE.Mesh>(null);
-  const legR = useRef<THREE.Mesh>(null);
-  const upper = useRef<THREE.Group>(null);
   const shaped = useStore((s) => s.settings.quality) !== 'low';
   const teamColors = useStore((s) => s.teamColors);
   const oppBase = teamColors?.opp.base ?? LOOK.figure.attack;
@@ -630,22 +488,17 @@ function Skater({ slot }: { slot: number }) {
   const yourBase = teamColors?.your.base ?? LOOK.figure.defend;
   const yourTrim = teamColors?.your.trim;
   const yourAcc = teamColors?.your.accent;
-  useEffect(() => {
-    DEFENDER.color.set(yourBase);
-  }, [yourBase]);
-  // The rig is built only on Medium and High; Low draws box players.
   const walk = useMemo(() => ({
     role: 0,
-    rig: shaped ? makeRig(oppBase, FIG_MAT, 'skater', oppTrim, oppAcc, NUMBERS[slot % NUMBERS.length]) : null,
+    rig: makeRig(oppBase, shaped ? FABRIC_MAT : LOW_MAT, 'skater', oppTrim, oppAcc, NUMBERS[slot % NUMBERS.length]),
   }), [shaped, slot, oppBase, oppTrim, oppAcc]);
   const figs = useMemo(() => {
-    if (!shaped) return null;
     const kit = (base: string, trim?: string, acc?: string) => ({
       torso: torsoGeometry(base, trim, acc), number: numberGeometry(NUMBERS[slot % NUMBERS.length]!, base, trim, acc), shell: helmetShellGeometry(base),
       upper: upperArmGeometry(base, trim), fore: forearmGeometry(base, acc), thigh: thighGeometry(base), shin: shinGeometry(base, trim, acc),
     });
     return { attack: kit(oppBase, oppTrim, oppAcc), defend: kit(yourBase, yourTrim, yourAcc) };
-  }, [shaped, slot, oppBase, oppTrim, oppAcc, yourBase, yourTrim, yourAcc]);
+  }, [slot, oppBase, oppTrim, oppAcc, yourBase, yourTrim, yourAcc]);
   // Reset cached role whenever team jersey kits change so skaters immediately re-apply updated geometries.
   useEffect(() => {
     walk.role = 0;
@@ -657,34 +510,28 @@ function Skater({ slot }: { slot: number }) {
     const v = session.view;
     const o = S_SKATERS + slot * SKATER_FIELDS;
     const role = v[o + 4];
-    const g = root.current, st = stick.current, bl = blade.current, j = walk.rig ? walk.rig.torsoMesh : jersey.current;
-    if (!g || !st || !bl || !j) return;
+    const g = root.current, st = stick.current, bl = blade.current, rig = walk.rig, j = rig.torsoMesh;
+    if (!g || !st || !bl) return;
     const on = role !== 0;
     g.visible = on; st.visible = on; bl.visible = on;
     if (!on) return;
     const pose = skating[slot + 1]!.drawn;
     const fc = v[o + 2], fs = v[o + 3];
     toThree(v[o], v[o + 1], 0, g.position);
-    if (walk.rig) setDetail(walk.rig, state.camera.position.distanceTo(g.position) > LOOK.detail.farFt);
+    setDetail(rig, state.camera.position.distanceTo(g.position) > LOOK.detail.farFt);
     g.rotation.y = Math.atan2(fs, fc);
-    const rig = walk.rig;
-    if (rig) {
-      if (figs && walk.role !== role) { // swap geometry only when the role changes
-        walk.role = role;
-        const set = role === 4 ? figs.defend : figs.attack;
-        j.geometry = set.torso;
-        rig.armL.upperMesh.geometry = rig.armR.upperMesh.geometry = set.upper;
-        rig.armL.forearmMesh.geometry = rig.armR.forearmMesh.geometry = set.fore;
-        rig.numberMesh.geometry = set.number;
-        rig.shellMesh.geometry = set.shell;
-        rig.legL.thighMesh.geometry = rig.legR.thighMesh.geometry = set.thigh;
-        rig.legL.shinMesh.geometry = rig.legR.shinMesh.geometry = set.shin;
-      }
-      applyPose(rig, pose);
-    } else {
-      j.material = role === 4 ? DEFENDER : SH.jersey;
-      if (legL.current && legR.current && upper.current) poseBoxes(legL.current, legR.current, upper.current, pose);
+    if (walk.role !== role) { // swap geometry only when the role changes
+      walk.role = role;
+      const set = role === 4 ? figs.defend : figs.attack;
+      j.geometry = set.torso;
+      rig.armL.upperMesh.geometry = rig.armR.upperMesh.geometry = set.upper;
+      rig.armL.forearmMesh.geometry = rig.armR.forearmMesh.geometry = set.fore;
+      rig.numberMesh.geometry = set.number;
+      rig.shellMesh.geometry = set.shell;
+      rig.legL.thighMesh.geometry = rig.legR.thighMesh.geometry = set.thigh;
+      rig.legL.shinMesh.geometry = rig.legR.shinMesh.geometry = set.shin;
     }
+    applyPose(rig, pose);
     // Stick: from the top hand (in front of the chest) to the blade heel, offset so the mid-blade pocket
     // sits directly on the target puck/blade point (v[o+6..o+8]) with zero visual gap.
     const anim = v[o + 5]!;
@@ -698,14 +545,12 @@ function Skater({ slot }: { slot: number }) {
     tmp.tip.z += Math.sin(bladeRotY) * pocketOff;
     tmp.dir.subVectors(tmp.tip, tmp.hands);
     const len = tmp.dir.length();
-    if (rig) {
-      // Top hand at butt end, bottom hand ~35% down the shaft solved via 2-bone arm IK.
-      rig.torso.worldToLocal(tmp.local.copy(tmp.hands));
-      solveArmIK(rig, 0, tmp.local);
-      tmp.botHand.copy(tmp.hands).lerp(tmp.tip, 0.35);
-      rig.torso.worldToLocal(tmp.local.copy(tmp.botHand));
-      solveArmIK(rig, 1, tmp.local);
-    }
+    // Top hand at butt end, bottom hand ~35% down the shaft solved via 2-bone arm IK.
+    rig.torso.worldToLocal(tmp.local.copy(tmp.hands));
+    solveArmIK(rig, 0, tmp.local);
+    tmp.botHand.copy(tmp.hands).lerp(tmp.tip, 0.35);
+    rig.torso.worldToLocal(tmp.local.copy(tmp.botHand));
+    solveArmIK(rig, 1, tmp.local);
     st.position.addVectors(tmp.hands, tmp.tip).multiplyScalar(0.5);
     st.scale.set(1, len, 1);
     st.quaternion.setFromUnitVectors(UP, tmp.dir.normalize());
@@ -714,34 +559,10 @@ function Skater({ slot }: { slot: number }) {
   });
   return (
     <>
-      {shaped ? (
-        <group ref={root}>
-          {walk.rig && <primitive object={walk.rig.root} />}
-        </group>
-      ) : (
-        <group ref={root}>
-          <mesh ref={legL} castShadow>
-            <boxGeometry args={[0.45, 2.6, 0.4]} />
-            <primitive object={SH.pants} attach="material" />
-          </mesh>
-          <mesh ref={legR} castShadow>
-            <boxGeometry args={[0.45, 2.6, 0.4]} />
-            <primitive object={SH.pants} attach="material" />
-          </mesh>
-          <group ref={upper}>
-            <mesh ref={jersey} position={[0.05, 3.55 - HIP_Y, 0]} rotation-z={-0.15} castShadow material={SH.jersey}>
-              <boxGeometry args={[0.85, 1.9, 1.45]} />
-            </mesh>
-            <mesh position={[0.2, 4.85 - HIP_Y, 0]} castShadow>
-              <sphereGeometry args={[0.42, 16, 12]} />
-              <primitive object={SH.helmet} attach="material" />
-            </mesh>
-          </group>
-        </group>
-      )}
+      <group ref={root}><primitive object={walk.rig.root} /></group>
       <mesh ref={stick} castShadow>
         <boxGeometry args={[0.09, 1, 0.062]} />
-        <primitive object={SH.stick} attach="material" />
+        <primitive object={SHAFT} attach="material" />
       </mesh>
       <mesh ref={blade} geometry={slot % 2 === 0 ? bladeGeoR : bladeGeoL} material={BLADE_MAT} castShadow />
     </>

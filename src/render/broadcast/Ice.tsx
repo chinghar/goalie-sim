@@ -8,6 +8,7 @@ import { session } from '../../ui/session';
 import { LOOK } from '../look';
 import { roundedRect } from '../Rink';
 import { skateSprayBuffer, SPRAY_FIELDS, SPRAY_SLOTS } from '../skateController';
+import { ICE_LINES } from '../iceLines';
 import { wearStrokes } from './iceWear';
 
 const SCRATCH = '#ff0000', SNOW = '#00ff00';
@@ -46,9 +47,7 @@ const FRAGMENT = `
   float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
   // Smooth noise 0..1 with features one unit across, read from a tile: far cheaper than computing it, and it fades out with distance.
   float soft(vec2 p, float seed) { return texture2D(uNoise, p / 64.0 + vec2(seed * 0.37, seed * 0.73)).r; }
-  // Exact box-filtered line: stays smooth when thinner than a pixel. a = signed distance to the line's centre, h = half width.
-  float line(float a, float h) { float w = max(fwidth(a) * 1.2, 1e-4); return clamp((a + h) / w + 0.5, 0.0, 1.0) - clamp((a - h) / w + 0.5, 0.0, 1.0); }
-  float fill(float d) { return clamp(0.5 - d / max(fwidth(d) * 1.2, 1e-4), 0.0, 1.0); }
+  ${ICE_LINES}
   float streaks(vec2 p, float a, float seed) {
     vec2 q = mat2(cos(a), sin(a), -sin(a), cos(a)) * p;
     q.y += 0.35 * sin(q.x * 0.13 + seed);
@@ -61,14 +60,8 @@ const FRAGMENT = `
     // Paint sits under about half an inch of clear ice.
     vec2 Q = P - vec2(V.x, -V.z) / (V.y + 0.35) * 0.04, B = abs(Q);
     float px = length(fwidth(P));
-    float red = line(Q.x, 0.5) + line(B.x - ${RINK.goalLineX.toFixed(1)}, ${RINK.goalLineHalfWidth.toFixed(4)});
-    vec2 c = vec2(B.x - 69.0, B.y - 22.0);
-    red += line(length(c) - 14.915, 0.085) + fill(length(c) - 1.0) + fill(length(vec2(B.x - 20.0, c.y)) - 1.0);
-    red += line(abs(c.x) - 2.8, 0.09) * line(abs(c.y) - 16.0, 1.0);
-    red += line(B.y - 11.0 - (B.x - 89.0) * 3.0 / 11.0, 0.09) * step(89.0, B.x);
-    float cr = max(max(length(vec2(B.x - 89.0, Q.y)) - 6.0, B.y - 4.0), B.x - 89.0);
-    red += line(cr - 0.085, 0.085) * step(B.x, 89.0);
-    float blue = line(B.x - ${RINK.blueLineX.toFixed(1)}, 0.5) + line(length(Q) - 14.915, 0.085) + line(length(Q) - 11.0, 0.4) + fill(length(Q) - 0.5);
+    float red, blue, cr;
+    icePaint(Q, red, blue, cr);
 
     vec2 wear = texture2D(uWear, P / vec2(${(2 * RINK.halfLength).toFixed(1)}, ${(2 * RINK.halfWidth).toFixed(1)}) + 0.5).rg;
     float broad = soft(P * 0.09, 1.0) * 0.6 + soft(P * 0.31, 5.0) * 0.4;

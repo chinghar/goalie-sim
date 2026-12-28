@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { expect, test, vi } from 'vitest';
 import { gearShapes } from '../../src/render/gear';
-import { gearColors, lowColors, sanitizeGear } from '../../src/render/look';
+import { gearColors, sanitizeGear } from '../../src/render/look';
 import { GEAR_PRESETS } from '../../src/ui/gearPresets';
 
 const hasColor = (g: THREE.BufferGeometry, hex: string) => {
@@ -19,11 +19,6 @@ test('Classic is today\'s look', () => {
   expect(hasColor(shapes.parts.torso, '#f3f5f8')).toBe(true);
   expect(hasColor(shapes.parts.head, '#f3f5f8')).toBe(true);
   expect(hasColor(shapes.parts.torso, '#2f4d78')).toBe(true); // the accent band stays
-});
-
-test('Low keeps its old mask and jersey shades under Classic only', () => {
-  expect(lowColors(GEAR_PRESETS.classic)).toMatchObject({ main: '#f3f5f8', trim: '#c9d3df', accent: '#2f4d78', mask: '#dfe3e8', jersey: '#2b3f5c' });
-  expect(lowColors({ ...GEAR_PRESETS.classic, main: 'red' })).toMatchObject({ main: '#c23a3a', mask: '#f3f5f8', jersey: '#f3f5f8' });
 });
 
 test('saved gear is checked per slot', () => {

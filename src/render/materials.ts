@@ -234,3 +234,21 @@ export const STEEL_RUNNER_MAT = new THREE.MeshStandardMaterial({
   roughness: 0.14,
   metalness: 0.92,
 });
+
+/** Low graphics: one plain lit material for players and gear, with the baked creases and a soft cool edge. No maps. */
+const plain = () => {
+  const m = new THREE.MeshLambertMaterial({ vertexColors: true });
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = `attribute vec4 aSurf; varying float vCrease;\n${sh.vertexShader}`.replace('#include <begin_vertex>', '#include <begin_vertex>\n vCrease = aSurf.x;');
+    sh.fragmentShader = `varying float vCrease;\n${sh.fragmentShader}`
+      .replace('#include <color_fragment>', '#include <color_fragment>\n diffuseColor.rgb *= mix(vec3(0.3, 0.34, 0.42), vec3(1.0), vCrease);')
+      .replace('#include <opaque_fragment>', 'outgoingLight += vec3(0.05, 0.065, 0.085) * pow(1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0), 2.5);\n #include <opaque_fragment>');
+  };
+  m.customProgramCacheKey = () => 'plain';
+  return m;
+};
+export const LOW_MAT = plain();
+export const LOW_NUMBER_MAT = plain();
+LOW_NUMBER_MAT.polygonOffset = true;
+LOW_NUMBER_MAT.polygonOffsetFactor = LOW_NUMBER_MAT.polygonOffsetUnits = -2;
+export const LOW_VISOR_MAT = new THREE.MeshBasicMaterial({ color: '#cfe4f5', transparent: true, opacity: 0.16, depthWrite: false });

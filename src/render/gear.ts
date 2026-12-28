@@ -169,6 +169,12 @@ export const rows = (gap: number, f: Sdf): Sdf => (x, y, z) => { const t = f(x, 
 /** Paint on layer `on`: earlier paints win where they overlap. */
 export type Print = [on: number, region: Sdf, color: string, rough?: number];
 const sculpted = new Map<string, THREE.BufferGeometry[]>();
+/** Low graphics sculpts the same shapes on a coarser grid: quicker to make and far fewer triangles. */
+let coarse = false;
+export const setCoarse = (on: boolean) => { coarse = on; };
+/** Cache key and grid size at the current detail. Fine wires and laces keep enough cells to stay whole. */
+export const detailKey = (key: string) => (coarse ? `${key}~` : key);
+export const detailCell = (cell: number) => (coarse ? cell * (cell < 0.016 ? LOOK.detail.lowFine : LOOK.detail.low) : cell);
 export const toGeometry = (m: Mesh) => {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(m.pos, 3));
@@ -178,7 +184,8 @@ export const toGeometry = (m: Mesh) => {
   return g;
 };
 /** The raw meshes of one shape, sculpted once per `key`: colours change without sculpting again. */
-export const shape = (key: string, make: () => Mesh[]): THREE.BufferGeometry[] => {
+export const shape = (name: string, make: () => Mesh[]): THREE.BufferGeometry[] => {
+  const key = detailKey(name);
   let geos = sculpted.get(key);
   if (!geos) { geos = make().map(toGeometry); sculpted.set(key, geos); }
   return geos;
@@ -208,8 +215,8 @@ export const addShape = ({ key, meshes }: RawShape): void => {
 export const layers = (key: string, h: readonly [number, number, number], cell: number, list: Layer[], prints: Print[] = [], finest = 0.022): Piece[] => {
   const geos = shape(key, () => {
     const solid = join(...list.map((l) => l[0]));
-    const base = list.map(([sdf, , , c]) => sculpt(sdf, [-h[0], -h[1], -h[2]], h, c ?? cell, solid));
-    const cut = prints.map(([on, region]) => { const [inside, rest] = paint(base[on]!, region, finest); base[on] = rest; return inside; });
+    const base = list.map(([sdf, , , c]) => sculpt(sdf, [-h[0], -h[1], -h[2]], h, detailCell(c ?? cell), solid));
+    const cut = prints.map(([on, region]) => { const [inside, rest] = paint(base[on]!, region, detailCell(finest)); base[on] = rest; return inside; });
     return [...base, ...cut];
   });
   const looks = [...list.map((l) => [l[1], l[2]] as const), ...prints.map((q) => [q[2], q[3] ?? list[q[0]]![2]] as const)];
@@ -461,7 +468,7 @@ const neck = (c: GearColors): Piece[] => layers('neck', [0.46, 0.72, 0.46], 0.03
   [clip(cone([-0.02, -0.34, 0], [-0.02, 0.02, 0], 0.34, 0.245), (_x, y) => y - 0.04, 0.03), c.accent, 0.86, 0.035], // jersey rising to the collar
   [slab([0.18, 0.03, 0], [0.05, 0.17, 0.19], 0.045), tint(c.main, 0.9), 0.4, undefined, { at: seams((_x, y) => y + 0.02, (_x, _y, z) => z) }],
 ]);
-const shaft = (c: GearColors): Piece[] => layers('shaft', [0.08, 0.6, 0.08], 0.022, [[slab([0, 0, 0], [0.042, 0.5, 0.05], 0.022), LOOK.gear.white, 0.4]], [[0, band(0.36, 0.52), c.dark, 0.85]]);
+const shaft = (c: GearColors): Piece[] => layers('shaft', [0.08, 0.6, 0.08], 0.0155, [[slab([0, 0, 0], [0.042, 0.5, 0.05], 0.022), LOOK.gear.white, 0.4]], [[0, band(0.36, 0.52), c.dark, 0.85]]);
 
 export const BUILDERS: Record<PartName, (c: GearColors) => Piece[]> = {
   padL: pad, padR: pad, torso, head, glove, blocker, blade, paddle,
@@ -477,7 +484,7 @@ type Cached = { key: string; shapes: GearShapes };
 const cached: { near?: Cached; far?: Cached } = {};
 /** Goalie part geometries in one design's colours, fitted to the unit box. One design is kept per goalie: a new one disposes the old. */
 export function gearShapes(c: GearColors, who: 'near' | 'far' = 'near'): GearShapes {
-  const key = JSON.stringify(c), old = cached[who];
+  const key = detailKey(JSON.stringify(c)), old = cached[who];
   if (old?.key === key) return old.shapes;
   if (old) {
     for (const g of new Set(Object.values(old.shapes.parts))) g.dispose();

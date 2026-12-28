@@ -1,4 +1,4 @@
-import { Canvas, useFrame } from '@react-three/fiber';
+import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { lazy, startTransition, Suspense, useEffect, useRef, useState } from 'react';
 import { session } from '../ui/session';
 import { currentArena } from '../ui/arena';
@@ -8,10 +8,11 @@ import { LOOK, type ArenaId } from './look';
 import { sculpting } from './sculptAhead';
 
 // The scene's code. Players and arena are built from sculpted shapes, so they wait for those too.
-const loadPlayers = () => Promise.all([import('./Actors'), import('./FarGoalie'), import('./CameraRig'), sculpting]);
-const loadLow = () => Promise.all([import('./Rink'), import('./KeyLight')]).then(([{ Rink }, { KeyLight }]) => ({ low: { Rink, KeyLight }, Broadcast: null }));
-const loadBroadcast = () => import('./broadcast/BroadcastStage').then((m) => ({ low: null, Broadcast: m.default }));
-type Parts = { players: Awaited<ReturnType<typeof loadPlayers>>; stage: Awaited<ReturnType<typeof loadLow>> | Awaited<ReturnType<typeof loadBroadcast>> };
+const loadPlayers = () => Promise.all([import('./Actors'), import('./FarGoalie'), import('./CameraRig'), import('./gear'), sculpting]);
+const loadLow = () => import('./LowStage').then((m) => ({ Low: m.default, Broadcast: null }));
+const loadBroadcast = () => import('./broadcast/BroadcastStage').then((m) => ({ Low: null, Broadcast: m.default }));
+type PlayerParts = Awaited<ReturnType<typeof loadPlayers>>;
+type Arena = Awaited<ReturnType<typeof loadLow>> | Awaited<ReturnType<typeof loadBroadcast>>;
 
 const AnalysisOverlay = lazy(() => import('./AnalysisOverlay').then((m) => ({ default: m.AnalysisOverlay })));
 const ClipTap = lazy(() => import('./ClipTap').then((m) => ({ default: m.ClipTap })));
@@ -27,7 +28,9 @@ function Driver() {
 }
 
 /** Draws nothing while the scene loads. On a fast screen, frames of an empty scene pile up and the first real one waits for them. */
-function Hold() {
+function Hold({ compile = false }: { compile?: boolean }) {
+  const { gl, scene, camera } = useThree();
+  useEffect(() => { if (compile) gl.compile(scene, camera); }, [compile, gl, scene, camera]); // the arena's shaders get ready while the players are still being made
   useFrame(() => {}, 1); // taking over at priority 1 stops the automatic draw
   return null;
 }
@@ -42,40 +45,43 @@ function Ready() {
   return null;
 }
 
-function LowStage({ Rink, KeyLight }: NonNullable<Parts['stage']['low']>) {
+function Players({ parts: [{ Goalie, Shooter, Skaters, Puck }, { FarGoalie }, { CameraRig }] }: { parts: PlayerParts }) {
   return (
     <>
-      <fog attach="fog" args={['#0a0f15', 140, 360]} />
-      <hemisphereLight args={['#e3f1ff', '#4d5d6e', 1.1]} />
-      <KeyLight />
-      <directionalLight position={[-40, 60, 30]} intensity={0.7} color="#cfe3ff" />
-      {/* Fill from behind the goalie so the equipment seen in first person isn't in shadow. */}
-      <directionalLight position={[130, 25, 0]} intensity={0.8} color="#dbe9f7" />
-      <Rink quality="low" />
+      <Goalie /><Shooter /><Skaters /><Puck />
+      <FarGoalie />
+      <CameraRig />
+      <Ready />
     </>
   );
 }
 
 /**
- * Arena, players and camera, mounted together in one frame. Plain state, not Suspense: React holds back a replaced
- * placeholder for 300 ms, once per part. If the broadcast code fails to load, the Low stage stands in.
+ * Arena, players and camera. The arena is built while the players are still being sculpted; nothing is drawn until both are in.
+ * Plain state, not Suspense: React holds back a replaced placeholder for 300 ms, once per part. If the broadcast code fails to
+ * load, the Low stage stands in.
  */
 function Stage({ quality, arena }: { quality: Quality; arena: ArenaId }) {
-  const [parts, setParts] = useState<Parts | null>(null);
+  const [stage, setStage] = useState<Arena | null>(null);
+  const [players, setPlayers] = useState<PlayerParts | null>(null);
   useEffect(() => {
     let live = true;
-    void Promise.all([loadPlayers(), quality === 'low' ? loadLow() : loadBroadcast().catch(loadLow)]).then(([players, stage]) => { if (live) startTransition(() => setParts({ players, stage })); }); // built in slices, so clicks get through
+    // Built in slices, so clicks get through.
+    const arenaIn = quality === 'low' ? loadLow() : loadBroadcast().catch(loadLow);
+    void arenaIn.then((v) => { if (live) startTransition(() => setStage(v)); });
+    void Promise.all([loadPlayers(), arenaIn]).then(([p]) => {
+      if (!live) return;
+      p[3].setCoarse(quality === 'low');
+      startTransition(() => setPlayers(p));
+    });
     return () => { live = false; };
   }, [quality]);
-  if (!parts) return <Hold />;
-  const { players: [{ Goalie, Shooter, Skaters, Puck }, { FarGoalie }, { CameraRig }], stage: { low, Broadcast } } = parts;
+  if (!stage) return <Hold />;
+  const { Low, Broadcast } = stage;
   return (
     <>
-      {low ? <LowStage {...low} /> : Broadcast && <Broadcast key={arena} quality={quality === 'high' ? 'high' : 'medium'} arena={arena} />}
-      <Goalie /><Shooter /><Skaters /><Puck />
-      <FarGoalie />
-      <CameraRig />
-      <Ready />
+      {Low ? <Low /> : Broadcast && <Broadcast key={arena} quality={quality === 'high' ? 'high' : 'medium'} arena={arena} ready={!!players} />}
+      {players ? <Players parts={players} /> : <Hold compile={!!Low} />}
     </>
   );
 }

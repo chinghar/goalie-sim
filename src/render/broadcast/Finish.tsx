@@ -123,7 +123,7 @@ const TONE_FN = { aces: 'ACESFilmicToneMapping', agx: 'AgXToneMapping', neutral:
 const LEVELS = 5;
 
 /** Takes over rendering: MSAA half-float scene, then occlusion (High), bloom and the final pass. */
-export function Finish({ quality, grade = LOOK.grade }: { quality: 'medium' | 'high'; grade?: ArenaPreset['grade'] }) {
+export function Finish({ quality, grade = LOOK.grade, ready }: { quality: 'medium' | 'high'; grade?: ArenaPreset['grade']; ready: boolean }) {
   const gl = useThree((s) => s.gl);
   const scene = useThree((s) => s.scene);
   const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera;
@@ -176,18 +176,19 @@ export function Finish({ quality, grade = LOOK.grade }: { quality: 'medium' | 'h
   }, [fx, size, dpr]);
 
   // Compile every shader before the first frame, off the main thread where the browser can: drawing would wait for each in turn.
-  const compile = useRef<unknown>(null);
+  // The arena's first, then again once the players are in.
+  const compile = useRef<{ fx: unknown; ready: boolean } | null>(null);
   useFrame(() => {
-    if (compile.current !== fx && scene.environment) { // the arena's light is in place, and so is everything it falls on
-      compile.current = fx;
+    if ((compile.current?.fx !== fx || compile.current.ready !== ready) && scene.environment) { // the arena's light is in place, and so is everything it falls on
+      const now = compile.current = { fx, ready };
       scene.userData.compiling = true;
-      const done = () => { scene.userData.compiling = false; };
+      const done = () => { if (ready && compile.current === now) scene.userData.compiling = false; };
       gl.setRenderTarget(fx.main); // shaders depend on where they draw
       void gl.compileAsync(scene, camera).then(done, done);
       setTimeout(done, LOOK.maxWait.compile * 1000);
       gl.setRenderTarget(null);
     }
-    if (scene.userData.compiling) return;
+    if (scene.userData.compiling || !ready) return;
     if (gl.xr.isPresenting) {
       gl.render(scene, camera);
       return;

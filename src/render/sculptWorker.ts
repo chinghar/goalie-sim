@@ -1,5 +1,5 @@
 import { FIGURE_SHAPES } from './figure';
-import { BUILDERS, buildLinks, takeShapes, type GearColors } from './gear';
+import { BUILDERS, buildLinks, setCoarse, takeShapes, type GearColors } from './gear';
 
 // Background thread: sculpts one group of shapes per message and sends the raw meshes back (see sculptAhead.ts).
 
@@ -9,7 +9,8 @@ export const JOBS: ((near: GearColors, far: GearColors) => unknown)[] = [
   ...FIGURE_SHAPES, (c) => BUILDERS.blocker(c), (c) => { BUILDERS.blade(c); BUILDERS.paddle(c); buildLinks(c); },
 ];
 const sent = new Set<string>();
-onmessage = ({ data }: MessageEvent<{ job: number; near: GearColors; far: GearColors }>) => {
+onmessage = ({ data }: MessageEvent<{ job: number; near: GearColors; far: GearColors; low: boolean }>) => {
+  setCoarse(data.low);
   JOBS[data.job]?.(data.near, data.far);
   // Copied, not transferred: a later job may use the same shape again.
   postMessage({ shapes: takeShapes(sent), more: data.job < JOBS.length });

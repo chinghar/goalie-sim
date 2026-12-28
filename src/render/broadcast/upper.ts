@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { ArenaPreset } from '../look';
 import { NOISE_GLSL } from '../materials';
-import { bowlGlsl } from './Crowd';
+import { bowlGlsl } from './bowl';
 
 // The upper arena: stands shading, suites and concourse glow, LED boards and light shafts.
 

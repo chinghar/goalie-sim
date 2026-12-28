@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { band, coarsen, digit, folds, layers, merge, shape, SKIN, tint, visorArc, type Piece, type Print } from './gear';
+import { band, coarsen, detailCell, detailKey, digit, folds, layers, merge, shape, SKIN, tint, visorArc, type Piece, type Print } from './gear';
 import { LOOK } from './look';
 import { blend, carve, clip, cone, ellipsoid, inflate, join, mirror, paint, sculpt, slab, trunk, type Mesh, type Sdf } from './sdf';
 
@@ -49,14 +49,14 @@ const torso = (jersey: string, trim = trimFor(jersey), accent = accentFor(jersey
 };
 
 /** Back number: cut from the jersey's own surface, so it follows every fold. */
-let back: Mesh | undefined; // the same cloth under every number
+const back: Record<string, Mesh> = {}; // the same cloth under every number
 const numberPieces = (num: number, fill: string, edge: string): Piece[] => {
   const s = String(num), two = s.length > 1;
   const at = two ? [-0.165, 0.165] : [0];
   const digits = join(...at.map((z, i) => digit(s[i]!, z, 0.14, 0.125, 0.2, 0.038)));
   const [inner, outer] = shape(`number-${num}`, () => {
-    back ??= sculpt(inflate(jerseySdf, 0.004), [-0.5, -0.16, -0.42], [-0.06, 0.46, 0.42], 0.045);
-    const [number, rest] = paint(back, digits, 0.018);
+    const cloth = back[detailKey('')] ??= sculpt(inflate(jerseySdf, 0.004), [-0.5, -0.16, -0.42], [-0.06, 0.46, 0.42], detailCell(0.045));
+    const [number, rest] = paint(cloth, digits, 0.018);
     return [number, paint(rest, inflate(digits, 0.022), 0.018)[0]];
   });
   return [{ g: inner!.clone(), color: fill, rough: 0.7 }, { g: outer!.clone(), color: edge, rough: 0.7 }];
@@ -173,12 +173,13 @@ export const FIGURE_SHAPES: (() => unknown)[] = [
 
 const cache = new Map<string, THREE.BufferGeometry>();
 const KEEP = 90; // two teams with every number use about 40; the oldest kits beyond this are freed
-const once = (key: string, f: () => Piece[]) => {
+const once = (name: string, f: () => Piece[]) => {
+  const key = detailKey(name);
   let g = cache.get(key);
   if (!g) {
     g = merge(f());
     // Each shape carries its distant version, and points back from it (see setDetail in rig.ts).
-    if (g.index) { const far = coarsen(g, LOOK.detail.cell); g.userData.far = far; far.userData.near = g; }
+    if (g.index && key === name) { const far = coarsen(g, LOOK.detail.cell); g.userData.far = far; far.userData.near = g; }
     cache.set(key, g);
     if (cache.size > KEEP) { const old = cache.keys().next().value!; const o = cache.get(old)!; (o.userData.far as THREE.BufferGeometry | undefined)?.dispose(); o.dispose(); cache.delete(old); }
   }

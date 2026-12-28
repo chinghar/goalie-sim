@@ -1,11 +1,10 @@
 import * as THREE from 'three';
-import { LOOK } from './look';
 import type { Pose, LegPose } from './skate';
 import {
   footGeometry, forearmGeometry, helmetGeometry, helmetShellGeometry, numberGeometry, shinGeometry,
   steelRunnerGeometry, thighGeometry, torsoGeometry, upperArmGeometry, visorGlassGeometry,
 } from './figure';
-import { HELMET_SHELL_MAT, NUMBER_MAT, STEEL_RUNNER_MAT, VISOR_GLASS_MAT } from './materials';
+import { HELMET_SHELL_MAT, LOW_MAT, LOW_NUMBER_MAT, LOW_VISOR_MAT, NUMBER_MAT, STEEL_RUNNER_MAT, VISOR_GLASS_MAT } from './materials';
 
 // Jointed skater: pelvis at hip height carries the torso, two 2-bone legs (hip, knee, ankle, blade)
 // and two 2-bone arms (shoulder, elbow, hand) solved via analytical 2-bone IK.
@@ -28,7 +27,7 @@ export type Rig = {
   meshes: THREE.Mesh[];
 };
 
-export const HIP_Y = 2.6; // also the length of a box player's leg mesh
+export const HIP_Y = 2.6;
 const HIP_Z = 0.35, THIGH = 1.25, SHIN = 0.95, BLADE_Y = -0.4, BLADE_X = 0.1;
 export const UPPER_ARM_LEN = 0.78;
 export const FOREARM_LEN = 0.76;
@@ -47,7 +46,7 @@ function makeLeg(pelvis: THREE.Object3D, jersey: string, material: THREE.Materia
   const thighMesh = mesh(thighGeometry(jersey), hip);
   const shinMesh = mesh(shinGeometry(jersey, trim, accent), knee);
   mesh(footGeometry(), ankle);
-  const steel = new THREE.Mesh(steelRunnerGeometry(), STEEL_RUNNER_MAT);
+  const steel = new THREE.Mesh(steelRunnerGeometry(), material === LOW_MAT ? LOW_MAT : STEEL_RUNNER_MAT);
   steel.castShadow = true;
   ankle.add(steel);
   return { hip, knee, thighMesh, shinMesh, ankle, blade };
@@ -72,8 +71,9 @@ function makeArm(torso: THREE.Object3D, jersey: string, material: THREE.Material
   return { shoulder, upperMesh, elbow, forearmMesh, hand };
 }
 
+/** With LOW_MAT the whole figure is drawn in that one plain material. */
 export function makeRig(jersey: string, material: THREE.Material, kind: 'shooter' | 'skater', trim?: string, accent?: string, num = 9): Rig {
-  const shooter = kind === 'shooter';
+  const shooter = kind === 'shooter', shaped = material !== LOW_MAT;
   const tx = shooter ? 0.1 : 0.05, hx = shooter ? 0.4 : 0.2, sx = shooter ? 0.3 : 0.17, sy = shooter ? 4.25 : 4.3;
   const root = new THREE.Group();
   const pelvis = new THREE.Group(); pelvis.position.y = HIP_Y; root.add(pelvis);
@@ -85,14 +85,14 @@ export function makeRig(jersey: string, material: THREE.Material, kind: 'shooter
   };
   const torsoMesh = part(torsoGeometry(jersey, trim, accent), tx, 3.55, 0);
   torsoMesh.rotation.z = shooter ? -0.2 : -0.14;
-  const numberMesh = new THREE.Mesh(numberGeometry(num, jersey, trim, accent), NUMBER_MAT);
+  const numberMesh = new THREE.Mesh(numberGeometry(num, jersey, trim, accent), shaped ? NUMBER_MAT : LOW_NUMBER_MAT);
   torsoMesh.add(numberMesh);
   const helmet = part(helmetGeometry(), hx, 4.85, 0);
   // Glossy helmet shell and see-through visor on the head.
-  const shell = new THREE.Mesh(helmetShellGeometry(jersey), HELMET_SHELL_MAT);
+  const shell = new THREE.Mesh(helmetShellGeometry(jersey), shaped ? HELMET_SHELL_MAT : LOW_MAT);
   shell.castShadow = true;
   helmet.add(shell);
-  const visor = new THREE.Mesh(visorGlassGeometry(), VISOR_GLASS_MAT);
+  const visor = new THREE.Mesh(visorGlassGeometry(), shaped ? VISOR_GLASS_MAT : LOW_VISOR_MAT);
   helmet.add(visor);
   const armL = makeArm(torso, jersey, material, sx, sy, -0.62, trim, accent);
   const armR = makeArm(torso, jersey, material, sx, sy, 0.62, trim, accent);
@@ -144,26 +144,6 @@ export function applyPose(rig: Rig, pose: Pose): void {
   // Anchor lowest skate blade flush to the ice (y = 0) so skates never float or penetrate the ice.
   rig.pelvis.position.y = -Math.min(bladeY(rig.legL), bladeY(rig.legR));
   rig.pelvis.updateMatrixWorld(true);
-}
-
-// Low draws box players. Their straight legs reach from the hip to where the jointed player's skate is, so the stride,
-// its timing and the lean are the same; the knees and ankles are not drawn.
-export function poseBoxes(legL: THREE.Mesh, legR: THREE.Mesh, upper: THREE.Object3D, pose: Pose): void {
-  const yaw = pose.lowerYaw ?? 0, cy = Math.cos(yaw), sy = Math.sin(yaw);
-  let hipY = 0;
-  for (let k = 0; k < 2; k++) {
-    const o = k ? pose.legR : pose.legL, m = k ? legR : legL, side = k ? 1 : -1;
-    const fwd = THIGH * Math.sin(o.flex) + SHIN * Math.sin(o.flex - o.knee), down = THIGH * Math.cos(o.flex) + SHIN * Math.cos(o.flex - o.knee);
-    const len = Math.hypot(fwd, down) - BLADE_Y, swing = Math.atan2(fwd, down), reach = len * Math.cos(swing);
-    const x = (len / 2) * Math.sin(swing), z = side * (HIP_Z + (reach / 2) * Math.sin(o.abduct)); // the leg's middle, from the pelvis
-    m.rotation.set(side * -o.abduct, yaw, swing, 'YXZ');
-    m.scale.y = len / HIP_Y;
-    m.position.set(x * cy + z * sy, (-reach / 2) * Math.cos(o.abduct), z * cy - x * sy + pose.shift);
-    hipY = Math.max(hipY, reach * Math.cos(o.abduct));
-  }
-  legL.position.y += hipY; legR.position.y += hipY; // the longer leg stands on the ice
-  upper.position.set(0, hipY, pose.shift);
-  upper.rotation.set(pose.roll, 0, LOOK.skate.leanStand - pose.lean);
 }
 
 // Pre-allocated scratch vectors for zero-allocation 2-bone analytical arm IK.

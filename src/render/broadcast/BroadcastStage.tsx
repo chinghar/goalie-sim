@@ -7,6 +7,7 @@ import { useStore } from '../../ui/store';
 import { prefersReducedMotion } from '../feedbackConfig';
 import { feedbackState } from '../feedbackState';
 import { KeyLight } from '../KeyLight';
+import { FABRIC_MAT, GOALIE_GEAR_MAT, GOALIE_MASK_MAT, HELMET_SHELL_MAT, NUMBER_MAT, STEEL_RUNNER_MAT, VISOR_GLASS_MAT } from '../materials';
 import { LOOK, type ArenaId } from '../look';
 import { Rink } from '../Rink';
 import { adsGeometry, beamGeometry, boardsGeometry, glassGeometry, lampGeometry, nettingGeometry, ribbonGeometry, roofGeometry, standsGeometry, upperWallGeometry } from './arena';
@@ -82,8 +83,11 @@ function DynamicGoalLights() {
   );
 }
 
-/** The broadcast arena path (Medium and High): arena, environment lighting, filmic tone mapping. */
-export default function BroadcastStage({ quality, arena }: { quality: 'medium' | 'high'; arena: ArenaId }) {
+/** Never seen: gets the players' shaders compiled with the arena's, while the players are still being sculpted. */
+const PLAYER_MATS = [FABRIC_MAT, GOALIE_GEAR_MAT, GOALIE_MASK_MAT, HELMET_SHELL_MAT, NUMBER_MAT, STEEL_RUNNER_MAT, VISOR_GLASS_MAT];
+
+/** The broadcast arena path (Medium and High): arena, environment lighting, filmic tone mapping. Nothing is drawn until the players are in (`ready`). */
+export default function BroadcastStage({ quality, arena, ready }: { quality: 'medium' | 'high'; arena: ArenaId; ready: boolean }) {
   const gl = useThree((s) => s.gl);
   const scene = useThree((s) => s.scene);
   const p = LOOK.arenas[arena];
@@ -149,9 +153,9 @@ export default function BroadcastStage({ quality, arena }: { quality: 'medium' |
       {p.glow.beams > 0 && <mesh ref={hideFromIce} geometry={show.beams} material={show.beam} renderOrder={3} />}
       {p.crowdFill > 0 && <Crowd count={LOOK.crowd.seats} fill={p.crowdFill} nearFt={LOOK.crowd.nearFt[quality]} light={p.glow.bowl} />}
       <Seats count={LOOK.crowd.seats} colors={seatColors} light={p.glow.bowl} />
-      <TeamBenches />
+      {ready ? <TeamBenches /> : PLAYER_MATS.map((m) => <mesh key={m.uuid} geometry={parts.lamps.g} material={m} visible={false} />)}
       <ImpactParticles />
-      <Rink quality={quality} arena />
+      <Rink />
       {(['boards', 'ads', 'stands', 'roof', 'lamps', 'upper', 'ribbon', 'glass', 'net'] as const).map((k) => (
         <mesh key={k} ref={k === 'glass' || k === 'net' ? hideFromIce : undefined} geometry={parts[k].g} material={parts[k].m} renderOrder={k === 'glass' || k === 'net' ? 2 : 0} receiveShadow={k === 'boards' || k === 'ads'} />
       ))}
@@ -162,7 +166,7 @@ export default function BroadcastStage({ quality, arena }: { quality: 'medium' |
           </mesh>
         ))}
       </group>
-      <Finish quality={quality} grade={p.grade} />
+      <Finish quality={quality} grade={p.grade} ready={ready} />
     </>
   );
 }

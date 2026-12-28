@@ -9,46 +9,14 @@ import { FEEDBACK, prefersReducedMotion } from '../feedbackConfig';
 import { feedbackState } from '../feedbackState';
 import { box, merge } from '../gear';
 import { LOOK } from '../look';
+import { bowlGlsl, resolveCrowdKits } from './bowl';
 import { notReflected } from './Ice';
 import { SHOULDER_Y, spectator } from './people';
 import { SEAT_STRIDE, seatLayout } from './seats';
 
 const C = LOOK.crowd;
 
-export interface CrowdKits {
-  homeBase: string;
-  homeTrim: string;
-  awayBase: string;
-  awayTrim: string;
-}
-
-export type TeamColorsInput = {
-  your: { base: string; trim: string; accent: string; isWhite?: boolean };
-  opp: { base: string; trim: string; accent: string; isWhite?: boolean };
-} | null;
-
-/**
- * Resolve crowd jersey colors so the home crowd ALWAYS wears the home team's non-white jersey
- * and the ~10% away fans wear the away team's jersey, matching the active NHL matchup.
- */
-export function resolveCrowdKits(teamColors: TeamColorsInput): CrowdKits {
-  if (!teamColors) {
-    return {
-      homeBase: C.home,
-      homeTrim: '#38bdf8',
-      awayBase: LOOK.figure.attack,
-      awayTrim: '#e5a93b',
-    };
-  }
-  const home = teamColors.your.isWhite ? teamColors.opp : teamColors.your;
-  const away = teamColors.your.isWhite ? teamColors.your : teamColors.opp;
-  return {
-    homeBase: home.isWhite ? home.trim : home.base,
-    homeTrim: home.accent,
-    awayBase: away.isWhite ? away.trim : away.base,
-    awayTrim: away.accent,
-  };
-}
+export { resolveCrowdKits, type CrowdKits, type TeamColorsInput } from './bowl';
 
 /** Deterministic ~90% home / ~10% away fan allegiance with realistic small away-fan pockets. */
 export function isHomeFan(index: number, section: number, tier: number): boolean {
@@ -64,11 +32,6 @@ function hash01(n: number): number {
   const s = Math.sin(n * 127.1 + 311.7) * 43758.5453;
   return s - Math.floor(s);
 }
-
-/** Arena light falls off up the bowl, so the play stays the brightest thing in view. Shared by people, seats and stands. `k`: arena level. */
-export const bowlGlsl = (k: number) => `
-  float bowlLight(float y) { return ${k.toFixed(2)} * mix(${C.lightLow.toFixed(2)}, ${C.lightHigh.toFixed(2)}, smoothstep(2.0, 27.0, y)); }
-`;
 
 /** Very dark team colours (navy, black) would vanish in the dim stands: lift them, keeping the hue. */
 const vivid = (c: THREE.Color) => {

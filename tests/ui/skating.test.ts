@@ -3,9 +3,9 @@ import * as THREE from 'three';
 import { planChallenge } from '../../src/challenge/challenge';
 import { planGame } from '../../src/fullgame/plan';
 import { LOOK } from '../../src/render/look';
-import { applyPose, HIP_Y, makeRig, poseBoxes } from '../../src/render/rig';
-import { newPose, type Pose } from '../../src/render/skate';
-import { createSkateController, evaluateStatePose, resetSkateController, stepSkateController, type SkateState } from '../../src/render/skateController';
+import { applyPose, makeRig } from '../../src/render/rig';
+import { type Pose } from '../../src/render/skate';
+import { createSkateController, resetSkateController, stepSkateController } from '../../src/render/skateController';
 import { attemptScenario, dailyFor, standing, turnSeed, type Schedule, type Shootout } from '../../src/shootout/daily';
 import schedule from '../../src/shootout/data/schedule.json';
 import shootouts from '../../src/shootout/data/shootouts.json';
@@ -112,25 +112,6 @@ describe('the same movement gives the same pose', () => {
     expect(worst).toBeLessThan(1e-9);
     expect(strides / (6 * 20 * 240)).toBeGreaterThan(0.4); // their legs once never moved at all
     ot.stopOvertime();
-  });
-
-  it('box players on Low put their feet where the jointed players do', () => {
-    const rig = makeRig('#8f2430', new THREE.MeshStandardMaterial(), 'skater');
-    const [l, r, upper] = [new THREE.Mesh(), new THREE.Mesh(), new THREE.Group()];
-    const a = new THREE.Vector3(), b = new THREE.Vector3(), pose = newPose();
-    for (const [state, speed, travel] of [['stride', 14, 0], ['fast', 24, 0], ['backward', 10, Math.PI], ['shuffle', 6, 1.4], ['glide', 9, 0], ['idle', 0, 0]] as [SkateState, number, number][]) {
-      for (let k = 0; k < 12; k++) {
-        evaluateStatePose(state, (k / 12) * Math.PI * 2, { speed, travel, turn: 0 }, pose);
-        applyPose(rig, pose);
-        poseBoxes(l, r, upper, pose);
-        for (const [leg, box] of [[rig.legL, l], [rig.legR, r]] as const) {
-          leg.blade.getWorldPosition(a);
-          box.updateMatrixWorld(true);
-          b.set(0, -HIP_Y / 2, 0).applyMatrix4(box.matrixWorld);
-          expect(Math.hypot(a.x - b.x, a.z - b.z), `${state} ${k}`).toBeLessThan(0.45);
-        }
-      }
-    }
   });
 });
 

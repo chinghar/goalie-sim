@@ -1,12 +1,13 @@
 import { expect, it } from 'vitest';
 import * as figure from '../../src/render/figure';
-import { addShape, gearShapes, takeShapes } from '../../src/render/gear';
+import { addShape, gearShapes, setCoarse, takeShapes } from '../../src/render/gear';
 import { gearColors } from '../../src/render/look';
 import { makeRig } from '../../src/render/rig';
 import { GEAR_PRESETS } from '../../src/ui/gearPresets';
 import * as THREE from 'three';
 
-it('the background jobs cover every shape the players and goalies need, so none is sculpted while the page waits', async () => {
+it.each([['Medium and High', false], ['Low', true]])('%s: the background jobs cover every shape the players and goalies need, so none is sculpted while the page waits', async (_, low) => {
+  setCoarse(low);
   const g = globalThis as unknown as { onmessage: unknown };
   g.onmessage = null;
   const { JOBS } = await import('../../src/render/sculptWorker');
@@ -21,6 +22,6 @@ it('the background jobs cover every shape the players and goalies need, so none 
   expect(takeShapes(sent).map((s) => s.key)).toEqual([]);
 
   // A shape keeps its meshes when it comes back from another thread.
-  addShape({ ...shapes[0]!, key: 'copy' });
+  addShape({ ...shapes[0]!, key: `copy${low}` });
   expect(takeShapes(sent)[0]!.meshes).toEqual(shapes[0]!.meshes);
 });
