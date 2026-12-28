@@ -100,7 +100,8 @@ export function TouchControls() {
   const prompt = useStore((s) => s.prompt);
   const embed = useStore((s) => s.embed);
   const ot = useStore((s) => s.ot);
-  if (ot?.winner || !active || panel || prompt || (upright && resultShown)) return null;
+  const card = useStore((s) => !!s.challenge?.card); // its own buttons are all that work
+  if (card || ot?.winner || !active || panel || prompt || (upright && resultShown)) return null;
   // Watching overtime a computer plays the goalie, and the result on a sideways phone needs the room: only Pause is left.
   if (ot?.cam === 'broadcast' || (phone && resultShown)) return <div className={css.touch} data-testid="touch-controls"><div className={css.touchRight}><div className={css.touchRow}><Tap label="Pause" onTap={togglePause} /></div></div></div>;
   const stand = <Tap label="Stand" onTap={() => { session.stand = !session.stand; }} />;

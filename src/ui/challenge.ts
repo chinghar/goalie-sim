@@ -1,4 +1,5 @@
 import { avgMs, challengeJson, cleanName, markOf, parseChallenge, planChallenge, type Challenge, type ChallengeScenario, type Row } from '../challenge/challenge';
+import { LOOK } from '../render/look';
 import { TICK_HZ } from '../sim/config';
 import { unlockAudio } from '../audio/sfx';
 import { randomSeed, toMenu } from './actions';
@@ -44,14 +45,16 @@ function face(k: number): void {
   });
 }
 
-export function startChallenge(): void {
-  const { settings } = useStore.getState();
-  challenge = { seed: randomSeed(), level: settings.level, difficulty: settings.difficulty, rows: [] };
+/** Ten new shots at the player's own level, or at the level of the challenge just played. */
+export function startChallenge(like: Pick<Challenge, 'level' | 'difficulty'> = useStore.getState().settings): void {
+  const inPlay = useStore.getState().screen === 'play';
+  challenge = { seed: randomSeed(), level: like.level, difficulty: like.difficulty, rows: [] };
   shots = planChallenge(challenge.seed, challenge.level, challenge.difficulty);
   mine = '';
   reactions = [];
   run++;
   face(0);
+  if (inPlay) session.setStart(LOOK.start.settleS + LOOK.start.countS); // coming from the menu counts by itself
 }
 
 export function openChallengeLink(hash: string): void {

@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import type { Outcome } from '../../src/sim/sim';
 import {
-  CHALLENGE_VERSION, avgMs, challengeJson, cleanName, markOf, parseChallenge, planChallenge, ranked, resultLine, stopped,
+  CHALLENGE_VERSION, avgMs, challengeJson, cleanName, markOf, parseChallenge, planChallenge, ranked, resultLine, shownName, stopped,
 } from '../../src/challenge/challenge';
 
 // Friend challenges: a seed plans 10 shots; results travel in the link.
@@ -104,6 +104,9 @@ test('ranked and resultLine', () => {
   expect(resultLine([sam, { ...sam, name: 'Me', ms: 300 }], 1)).toBe('You 7 – 7 Sam · You win');
   expect(resultLine([sam, { ...sam, name: 'Me' }], 1)).toBe('You 7 – 7 Sam · Tie');
   expect(resultLine([sam], 0)).toBe('You stopped 7 of 10');
+  // A blank name is saved as "Player": the other one reads as your friend.
+  expect(resultLine([{ ...sam, name: cleanName(' ') }, me], 1)).toBe('You 8 – 7 Friend · You win');
+  expect(shownName('Sam')).toBe('Sam');
   const four = [sam, me, { name: 'C', r: 'SSSSSSSSSS', ms: 1 }, { name: 'D', r: 'GGGGGGGGGG', ms: 0 }];
   expect(resultLine(four, 1)).toBe("You're 2nd of 4");
   expect(ranked(four).map((x) => [x.index, x.place])).toEqual([[2, 1], [1, 2], [0, 3], [3, 4]]);

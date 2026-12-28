@@ -42,7 +42,7 @@ test('challenge: open a link, intro, compare', async ({ page }) => {
   const url = linkFor({ seed: 42, level: 'pro', difficulty: 'college', rows: [{ name: 'Ann', r: 'SSSSSSSSSS', ms: 300 }] });
   await page.goto(url);
   const card = page.getByTestId('challenge-card');
-  await expect(card).toContainText('Ann challenges you: 10 shots, Pro, College. Ann stopped 10.');
+  await expect(card).toContainText('Ann challenges you: 10 shots at College. Ann stopped 10.');
   await expect(card).toContainText('Played at full speed.');
   expect(new URL(page.url()).hash).toBe('');
   await page.getByRole('button', { name: 'Start' }).click();
@@ -58,6 +58,46 @@ test('challenge: open a link, intro, compare', async ({ page }) => {
   }
   await expect(card.getByTestId('challenge-result')).toHaveText(/^You \d+ – 10 Ann · (You win|You lose|Tie)$/);
   await expect(page.getByRole('button', { name: 'Send it on' })).toBeVisible();
+});
+
+test('challenge: a friend on a phone gets a clear invite and can challenge back', async ({ browser }) => {
+  test.setTimeout(150_000);
+  const context = await browser.newContext({ viewport: { width: 390, height: 664 }, hasTouch: true, isMobile: true });
+  const page = await context.newPage();
+  await page.addInitScript(() => {
+    (navigator as unknown as { share: (d: ShareData) => Promise<void> }).share = async (d) => { (window as unknown as { __shared: ShareData }).__shared = d; };
+  });
+  await page.goto(linkFor({ seed: 42, level: 'pro', difficulty: 'college', rows: [{ name: 'Player', r: 'SSSSSSSSSS', ms: 300 }] }));
+  const card = page.getByTestId('challenge-card');
+  await expect(card).toContainText('A friend challenges you: 10 shots at College. They stopped 10.');
+  // Nothing to press but the card, and no shot counted yet.
+  await expect(page.getByTestId('touch-controls')).toHaveCount(0);
+  await expect(page.getByText('Press Glove / Cover as the shot comes')).toHaveCount(0);
+  await expect(page.getByText(/Shot 1\/10/)).toHaveCount(0);
+  await page.getByRole('button', { name: 'Start' }).tap();
+  await expect(page.getByTestId('touch-stick')).toBeVisible();
+  for (let i = 1; i <= 10; i++) {
+    await outcome(page);
+    await page.getByRole('button', { name: /^Next/ }).tap();
+    await expect(page.getByTestId('outcome')).toBeHidden(); // a tap lands a moment later than a click
+  }
+  await expect(card.getByTestId('challenge-result')).toContainText('10 Friend ·');
+  const copy = (await page.getByRole('button', { name: 'Send it on' }).boundingBox())!;
+  expect(copy.height).toBeLessThan(70); // one line
+  await page.getByRole('button', { name: 'Share challenge' }).tap();
+  const shared = await page.evaluate(() => (window as unknown as { __shared: ShareData }).__shared);
+  const mine = /^You (\d+)/i.exec((await card.getByTestId('challenge-result').textContent())!)![1];
+  expect(shared.text).toBe(`I stopped ${mine} of 10 in Goalie Sim. Can you beat it?`);
+  expect(shared.url).toContain('#c=');
+  // Ten new shots at the same level, with the usual count first; the player's own level stays Junior.
+  await page.getByRole('button', { name: 'Challenge back' }).tap();
+  await expect(card).toHaveCount(0);
+  await expect(page.getByTestId('start-count')).toBeVisible();
+  await expect(page.getByText('Challenge / Shot 1/10 / College')).toBeVisible();
+  await outcome(page);
+  await expect(page.getByTestId('challenge-strip')).not.toContainText('Friend');
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('goalie-sim')!).state.settings.difficulty)).toBe('junior');
+  await context.close();
 });
 
 test('challenge: full link', async ({ page }) => {

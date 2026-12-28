@@ -73,6 +73,9 @@ export function cleanName(s: string): string {
   return name === '' ? 'Player' : name;
 }
 
+/** Another player's name on screen: one who left the box empty was saved as "Player", which is what you may be too. */
+export const shownName = (name: string): string => (name === 'Player' ? 'Friend' : name);
+
 export function challengeJson(c: Challenge): string {
   return JSON.stringify({ v: CHALLENGE_VERSION, seed: c.seed, level: c.level, difficulty: c.difficulty, rows: c.rows.map((w) => ({ name: w.name, r: w.r, ms: w.ms })) });
 }
@@ -120,7 +123,7 @@ export function resultLine(rows: Row[], you: number): string {
   if (rows.length === 1) return `You stopped ${stopped(me.r)} of ${C.shots}`;
   if (rows.length === 2) {
     const them = rows[1 - you]!, d = better(me, them);
-    return `You ${stopped(me.r)} – ${stopped(them.r)} ${them.name} · ${d < 0 ? 'You win' : d > 0 ? 'You lose' : 'Tie'}`;
+    return `You ${stopped(me.r)} – ${stopped(them.r)} ${shownName(them.name)} · ${d < 0 ? 'You win' : d > 0 ? 'You lose' : 'Tie'}`;
   }
   const place = ranked(rows).find((x) => x.index === you)!.place;
   return `You're ${ordinal(place)} of ${rows.length}`;

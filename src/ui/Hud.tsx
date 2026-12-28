@@ -100,7 +100,7 @@ export function Hud() {
               <a className={css.link} href={embed.openUrl} target="_blank" rel="noopener" style={{ pointerEvents: 'auto' }}>Open in Goalie Sim</a>
             </>
           ) : game ? <Suspense fallback={null}><Scoreboard /></Suspense> : challenge ? (
-            <>Challenge <span className={css.hudSep}>/</span> <span className={css.hudMeta}>Shot {Math.min(10, challenge.mine.length + (result ? 0 : 1))}/10</span>{challenge.card !== 'intro' && <> <span className={css.hudSep}>/</span> <span className={css.hudMeta}>{difficulty[0].toUpperCase() + difficulty.slice(1)}</span></>}</>
+            <>Challenge {challenge.card !== 'intro' && <><span className={css.hudSep}>/</span> <span className={css.hudMeta}>Shot {Math.min(10, challenge.mine.length + (result ? 0 : 1))}/10</span> <span className={css.hudSep}>/</span> <span className={css.hudMeta}>{difficulty[0].toUpperCase() + difficulty.slice(1)}</span></>}</>
           ) : realGame && run ? (
             <span className={css.scorebug} data-testid="scorebug">{scorebugText(run.game, run.seg, run.mode, realGame.k, (loadSeg(recordKey(run.seg, run.mode)).current ?? lastRun())?.mine ?? [])}</span>
           ) : shootout ? (
@@ -143,7 +143,7 @@ export function Hud() {
             onClick={() => setSettings({ showAnalysis: !settings.showAnalysis })}>Angle lines</button>
         </div>
       )}
-      {touch && !dragged && !result && !replayActive && tutorial === null && <div className={css.touchHint}>{settings.handControl === 'manual' ? 'Drag on the view to move the glove and blocker' : 'Press Glove / Cover as the shot comes'}</div>}
+      {touch && !dragged && !result && !replayActive && !challenge?.card && tutorial === null && <div className={css.touchHint}>{settings.handControl === 'manual' ? 'Drag on the view to move the glove and blocker' : 'Press Glove / Cover as the shot comes'}</div>}
       <div className={css.hintStack}>
         {!embed && !panel && !touch && (
           <div className={css.hudBottomRow}>
