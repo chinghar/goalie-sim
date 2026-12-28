@@ -126,30 +126,50 @@ const fabricMaps = makePbrMaps(96, 5, 2.2, 0.72, 0.90, (u, v, x, y) => {
   return Math.max(0, Math.min(1, knit * 0.65 + fold));
 });
 
-const leatherMaps = makePbrMaps(96, 4, 2.8, 0.32, 0.58, (u, v, x, y) => {
-  // Pebbled synthetic goalie-pad leather grain + recessed stitched panel border.
-  const pebble = fbmTile(u, v, 12, 37) * 0.75 + tileNoise(u * 24, v * 24, 24, 53) * 0.25;
-  const seam = (x <= 1 || y <= 1 || x >= 94 || y >= 94) ? 0.15 : 1.0;
-  return Math.max(0, Math.min(1, pebble * seam));
-});
+// Pebbled synthetic goalie-pad leather grain. It tiles, so no line may show where the tiles meet.
+const leatherMaps = makePbrMaps(96, 7, 2.2, 0.32, 0.58, (u, v) => fbmTile(u, v, 12, 37) * 0.75 + tileNoise(u * 24, v * 24, 24, 53) * 0.25);
 
-/** Per-vertex occlusion and roughness (`aSurf`, see gear.ts). `scuffs`: faint puck marks on smooth leather. */
-function withSurface<T extends THREE.MeshStandardMaterial>(mat: T, scuffs: boolean): T {
+/** Seams (`aSurf.zw`): a pressed groove with a row of stitches on each side. Thins out before it could flicker. */
+const SEAM_GLSL = `
+        float sd = abs(vSurf.z), sw = fwidth(vSurf.z) + 1e-5, near = 1.0 - smoothstep(0.004, 0.018, sw);
+        float groove = (1.0 - smoothstep(0.0035, 0.0035 + sw * 1.3, sd)) * min(1.0, 0.007 / sw + 0.15) * step(sw, 0.05);
+        float dash = abs(fract(vSurf.w * 24.0) - 0.5) * 2.0;
+        float thread = (1.0 - smoothstep(0.0022, 0.0022 + sw, abs(sd - 0.015))) * smoothstep(0.28, 0.42, dash) * near * step(-50.0, vSurf.w);
+        diffuseColor.rgb *= 1.0 - (vSurf.w < -50.0 ? 0.3 : 0.55) * groove;
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.45 + 0.06, 0.55 * thread);`;
+
+/** Per-vertex occlusion, roughness and seams (`aSurf`, see gear.ts). `gear`: goalie leather, cloth and metal, with faint puck marks. */
+function withSurface<T extends THREE.MeshStandardMaterial>(mat: T, gear: boolean): T {
   mat.onBeforeCompile = (sh) => {
-    sh.vertexShader = `attribute vec2 aSurf; varying vec2 vSurf; varying vec3 vGearPos;\n${sh.vertexShader}`
+    sh.uniforms.uCloth = { value: fabricMaps.normalMap ?? null };
+    sh.vertexShader = `attribute vec4 aSurf; varying vec4 vSurf; varying vec3 vGearPos;\n${sh.vertexShader}`
       .replace('#include <begin_vertex>', '#include <begin_vertex>\n vSurf = aSurf; vGearPos = position;');
-    sh.fragmentShader = `varying vec2 vSurf; varying vec3 vGearPos;\n${NOISE_GLSL}\n${sh.fragmentShader}`
+    sh.fragmentShader = `varying vec4 vSurf; varying vec3 vGearPos; uniform sampler2D uCloth;\n${NOISE_GLSL}\n${sh.fragmentShader}`
       .replace('#include <color_fragment>', `#include <color_fragment>
+        float metal = step(1.0, vSurf.y), rough = vSurf.y - metal, cloth = smoothstep(0.7, 0.8, rough);
         diffuseColor.rgb *= mix(vec3(0.24, 0.27, 0.34), vec3(1.0), vSurf.x);
+        ${SEAM_GLSL}
         float scuff = 0.0;
-        ${scuffs ? `float leather = step(0.3, vSurf.y) * step(vSurf.y, 0.5);
-        scuff = leather * smoothstep(0.66, 0.8, noise3(vGearPos * vec3(9.0, 34.0, 9.0))) * smoothstep(0.45, 0.7, noise3(vGearPos * 5.0 + 7.0));
-        diffuseColor.rgb *= 1.0 - 0.30 * scuff - leather * 0.07 * noise3(vGearPos * 3.0);` : ''}`)
+        ${gear ? `// Pucks leave thin dark smears, a few to a panel.
+        float leather = step(0.3, rough) * step(rough, 0.5) * (1.0 - metal);
+        scuff = leather * smoothstep(0.74, 0.86, noise3(vGearPos * vec3(7.0, 46.0, 9.0) + 3.0)) * smoothstep(0.52, 0.72, noise3(vGearPos * 4.0 + 7.0));
+        diffuseColor.rgb *= 1.0 - 0.42 * scuff - leather * 0.05 * noise3(vGearPos * 3.0);` : ''}`)
       // Weave shows on cloth only: skin, gloves and boots stay smooth.
-      .replace('#include <normal_fragment_maps>', THREE.ShaderChunk.normal_fragment_maps.replace('mapN.xy *= normalScale;', `mapN.xy *= normalScale${scuffs ? '' : ' * smoothstep(0.7, 0.8, vSurf.y)'};`))
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(vSurf.y + 0.25 * scuff, 0.05, 1.0);');
+      .replace('#include <normal_fragment_maps>', THREE.ShaderChunk.normal_fragment_maps
+        .replace('mapN.xy *= normalScale;', gear
+          ? 'mapN = mix(mapN, texture2D(uCloth, vNormalMapUv * 0.45).xyz * 2.0 - 1.0, cloth); mapN.xy *= normalScale * (1.0 + 0.5 * cloth) * (1.0 - metal);'
+          : 'mapN.xy *= normalScale * cloth;'))
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(rough + 0.25 * scuff + 0.2 * groove, 0.05, 1.0);')
+      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = metal;')
+      .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
+        #ifdef USE_CLEARCOAT
+          material.clearcoat *= step(rough, 0.24) * (1.0 - metal); // lacquer on the painted shell only
+        #endif`)
+      // Cloth catches light at its edges, where the nap shows.
+      .replace('#include <opaque_fragment>', `${gear ? 'outgoingLight += diffuseColor.rgb * cloth * 0.22 * pow(1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0), 3.0);' : ''}
+        #include <opaque_fragment>`);
   };
-  mat.customProgramCacheKey = () => `surface${scuffs}`;
+  mat.customProgramCacheKey = () => `surface${gear}`;
   return mat;
 }
 
@@ -169,13 +189,11 @@ export const NUMBER_MAT = fabric();
 NUMBER_MAT.polygonOffset = true;
 NUMBER_MAT.polygonOffsetFactor = NUMBER_MAT.polygonOffsetUnits = -2;
 
-/** Goalie gear: leather grain and puck marks. */
-export const GOALIE_GEAR_MAT = withSurface(new THREE.MeshStandardMaterial({
-  vertexColors: true,
-  metalness: 0.02,
-  normalMap: leatherMaps.normalMap,
-  normalScale: new THREE.Vector2(0.14, 0.14),
-}), true);
+/** Goalie gear: leather grain, jersey knit, bare steel, stitching and puck marks. */
+const GRAIN = { vertexColors: true, normalMap: leatherMaps.normalMap, normalScale: new THREE.Vector2(0.1, 0.1) };
+export const GOALIE_GEAR_MAT = withSurface(new THREE.MeshStandardMaterial(GRAIN), true);
+/** The mask: the same, with lacquer over the painted shell. */
+export const GOALIE_MASK_MAT = withSurface(new THREE.MeshPhysicalMaterial({ ...GRAIN, clearcoat: 0.9, clearcoatRoughness: 0.08 }), true);
 
 /** Translucent ghosted goalie head/torso in Goalie POV. */
 export const GOALIE_GHOST_MAT = new THREE.MeshStandardMaterial({

@@ -15,7 +15,7 @@ export type GoalieLinks = {
   /** Part centres (x, y, z) and half sizes (forward, up, lateral) in the goalie's frame, six numbers per part. */
   parts: Float64Array;
   arms: THREE.Mesh[]; // upper, fore (left), upper, fore (right)
-  body: THREE.Mesh[]; // pants, neck
+  body: THREE.Mesh[]; // legs, neck, hips
   place: () => void;
 };
 
@@ -32,7 +32,7 @@ export function makeGoalieLinks(shapes: LinkShapes, material: THREE.Material): G
   const group = new THREE.Group();
   const add = (g: THREE.BufferGeometry) => { const m = new THREE.Mesh(g, material); m.castShadow = true; m.receiveShadow = true; group.add(m); return m; };
   const arms = [add(shapes.upperArm), add(shapes.forearm), add(shapes.upperArm), add(shapes.forearm)];
-  const body = [add(shapes.thigh), add(shapes.thigh), add(shapes.neck)];
+  const body = [add(shapes.thigh), add(shapes.thigh), add(shapes.neck), add(shapes.hips)];
   const stick = add(shapes.shaft);
   const parts = new Float64Array(PART_COUNT * 6);
   const place = () => {
@@ -47,7 +47,7 @@ export function makeGoalieLinks(shapes: LinkShapes, material: THREE.Material): G
         parts[t + 1]! + parts[t + 4]! * 0.44 + Math.max(-0.22, Math.min(0.22, reachY * 0.22)),
         parts[t + 2]! + s * parts[t + 5]! * 0.8 + Math.max(-0.35, Math.min(0.35, reachZ * 0.26)),
       );
-      b.set(parts[h]! - 0.16, parts[h + 1]! - parts[h + 4]! * 0.22, parts[h + 2]!);
+      b.set(parts[h]! - 0.24, parts[h + 1]! - parts[h + 4]! * 0.68, parts[h + 2]!); // into the cuff: higher up, the sleeve would show in the pocket
       dir.subVectors(b, a);
       const d = dir.length() || 1e-4;
       dir.divideScalar(d);
@@ -59,16 +59,21 @@ export function makeGoalieLinks(shapes: LinkShapes, material: THREE.Material): G
       // Hip to knee. Standing: the knee is behind the top of the pad. Butterfly: at the pad's inner end.
       const p = k * 6, up = parts[p + 4]!, lat = parts[p + 5]!;
       const lie = Math.max(0, Math.min(1, (lat - up) / 0.5 + 0.5));
-      a.set(parts[t]! - 0.05, parts[t + 1]! - parts[t + 4]! * 0.88, parts[t + 2]! + s * 0.34);
+      a.set(parts[t]! - 0.03, parts[t + 1]! - parts[t + 4]! - 0.38, parts[t + 2]! + s * 0.37);
       b.set(parts[p]! - 0.14, parts[p + 1]! + up * (0.62 - 0.3 * lie), parts[p + 2]! - s * lat * 0.62 * lie);
       span(body[k]!, a, b, 1);
     }
+    // Hips: the jersey's tail and the seat of the pants, as wide as the torso drawn above them.
+    body[3]!.position.set(parts[t]!, parts[t + 1]! - parts[t + 4]!, parts[t + 2]!);
+    body[3]!.scale.set(parts[t + 3]! / 0.5, 1, parts[t + 5]! / 0.9);
     // Neck: halfway between the collar and the mask, leaning with them.
     const n = HEAD * 6;
     a.set(parts[t]!, parts[t + 1]! + parts[t + 4]! * 0.92, parts[t + 2]!);
     b.set(parts[n]! - 0.04, parts[n + 1]! - parts[n + 4]! * 0.55, parts[n + 2]!);
     body[2]!.position.addVectors(a, b).multiplyScalar(0.5);
-    dir.subVectors(a, b).normalize();
+    dir.subVectors(a, b);
+    dir.x *= 0.5; dir.z *= 0.5; // half the lean: the collar stays on the shoulders
+    dir.normalize();
     body[2]!.quaternion.setFromUnitVectors(DOWN, dir);
     // Shaft: from the top of the paddle through the blocker hand and a little past it.
     const q = PADDLE * 6, h = BLOCKER * 6;

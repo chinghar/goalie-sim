@@ -4,7 +4,7 @@ First-person hockey goalie simulator in the browser. See `docs/FEATURES.md` (all
 
 ## Current milestone
 
-Milestone 6 part 51 (approved 2026-12-28): a scenario creator you can rely on (undo, number boxes, touch, messages, moving preview). No change to `src/sim`, share links or saved plays, no new packages. Milestones 1-5 and Milestone 6 parts 1-50 are built. Do not start any later part of Milestone 6 without the owner's approval.
+Milestone 6 parts 52-58 (approved 2026-12-28): the visual upgrade, one commit each: goalie and gear, Low quality, skaters and crowd, ice and light, one visual style, menus and full screens, in-game graphics and motion. Looks only: no change to `src/sim`, features, controls, share links or saved plays, no new packages, fonts or image files. Milestones 1-5 and Milestone 6 parts 1-51 are built. Do not start any later part of Milestone 6 without the owner's approval.
 
 ## Critical rules
 

@@ -5,7 +5,7 @@ import { PART_NAMES, STANCES, type PartName } from '../sim/config';
 import { useStore } from '../ui/store';
 import { gearShapes } from './gear';
 import { makeGoalieLinks } from './goalieLinks';
-import { GOALIE_GEAR_MAT } from './materials';
+import { GOALIE_GEAR_MAT, GOALIE_MASK_MAT } from './materials';
 import { farGoalie } from './skating';
 
 const unitBox = new THREE.BoxGeometry(1, 1, 1);
@@ -70,7 +70,7 @@ export function FarGoalie() {
           key={n}
           ref={(el) => { parts.current[i] = el; }}
           geometry={shapes ? shapes.parts[n] : unitBox}
-          material={shaped ? GOALIE_GEAR_MAT : FAR_MAT[n]}
+          material={shaped ? (n === 'head' ? GOALIE_MASK_MAT : GOALIE_GEAR_MAT) : FAR_MAT[n]}
           castShadow
         />
       ))}

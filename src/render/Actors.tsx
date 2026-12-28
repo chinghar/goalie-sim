@@ -12,7 +12,7 @@ import { NUMBERS, forearmGeometry, helmetShellGeometry, numberGeometry, shinGeom
 import { gearShapes } from './gear';
 import { makeGoalieLinks } from './goalieLinks';
 import { gearColors, LOOK, lowColors } from './look';
-import { FABRIC_MAT, GOALIE_GEAR_MAT } from './materials';
+import { FABRIC_MAT, GOALIE_GEAR_MAT, GOALIE_MASK_MAT } from './materials';
 import { applyPose, HIP_Y, makeRig, poseBoxes, setDetail, solveArmIK } from './rig';
 import { evaluateStatePose } from './skateController';
 import { skaterDebugRef } from './skaterDebugState';
@@ -36,6 +36,7 @@ const TRIM_BOXES: Partial<Record<PartName, [number, number, number, number, numb
 };
 /** Shaped goalie gear uses pebbled synthetic leather PBR material; always solid outside first-person POV. */
 const GEAR_MAT = GOALIE_GEAR_MAT;
+const gearMat = (n: PartName) => (n === 'head' ? GOALIE_MASK_MAT : GEAR_MAT);
 const PART_MAT: Record<PartName, THREE.Material> = {
   padL: PAD, padR: PAD, torso: JERSEY, head: MASK, glove: TRIM, blocker: PAD, blade: STICK, paddle: STICK,
 };
@@ -81,7 +82,7 @@ export function Goalie() {
       // First person hides head & torso; Crease POV and replays render the full solid goalie body.
       if (i === HEAD || i === TORSO) {
         m.visible = !firstPerson;
-        m.material = shapedNow ? GEAR_MAT : PART_MAT[PART_NAMES[i]!];
+        m.material = shapedNow ? gearMat(PART_NAMES[i]!) : PART_MAT[PART_NAMES[i]!];
         m.castShadow = !firstPerson;
       }
     }
@@ -104,7 +105,7 @@ export function Goalie() {
     <group>
       {PART_NAMES.map((n, i) => (
         <mesh key={n} ref={(el) => { refs.current[i] = el; }} geometry={shapes ? shapes.parts[n] : unitBox}
-          material={shaped ? GEAR_MAT : PART_MAT[n]} castShadow receiveShadow={shaped}>
+          material={shaped ? gearMat(n) : PART_MAT[n]} castShadow receiveShadow={shaped}>
           {!shaped && TRIM_BOXES[n]?.map(([x, y, z, sx, sy, sz], k) => (
             <mesh key={k} geometry={unitBox} material={NAVY} position={[x, y, z]} scale={[sx, sy, sz]} />
           ))}
