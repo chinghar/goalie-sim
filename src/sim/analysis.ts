@@ -8,8 +8,11 @@ import { sweep, type Box } from './shapes';
 import { getResult, type ShotResult, type Sim } from './sim';
 
 export type Read = 'correct' | 'wrong' | 'none';
-/** Why a goal went in: positioning, a wrong first read, a late first move, or a shot good enough to beat a good play. */
-export type Reason = 'position' | 'read' | 'late' | 'shot';
+/**
+ * Why a goal went in: off a rebound, tipped on the way, off the goalie and in, positioning, a drop under a shot that went
+ * over the pads, a first move the wrong way, a late first move, or a shot good enough to beat a good play.
+ */
+export type Reason = 'rebound' | 'tipped' | 'through' | 'position' | 'dropped' | 'read' | 'late' | 'shot';
 
 export interface Positioning {
   /** Suggested goalie position at release (world x, y). */
@@ -73,7 +76,7 @@ export function suggestPosition(sim: Sim, gx: number, gy: number): Positioning {
   return { x: RINK.goalLineX + ux * depth, y: uy * depth, angleErr: perp, depthErr: along - depth };
 }
 
-/** Was the first move after release toward where the puck went? */
+/** Was the first move after release toward where the puck went? Letting go of a key or stepping out or in is no read. */
 function firstRead(sim: Sim, r: ShotResult): Read {
   if (sim.reactionTick < 0 || r.netY === null || r.netZ === null || !sim.atRelease) return 'none';
   const A = sim.cfg.analysis;
@@ -85,8 +88,10 @@ function firstRead(sim: Sim, r: ShotResult): Read {
     (side < 0 && ((added & KEY.LEFT) !== 0 || dLat < -0.15)) || (side > 0 && ((added & KEY.RIGHT) !== 0 || dLat > 0.15));
   const side = lat < -A.centerBand ? -1 : lat > A.centerBand ? 1 : 0;
   if (r.netZ < A.lowZ && (added & KEY.BUTTERFLY) !== 0) return side === 0 || !toward(-side) ? 'correct' : 'wrong';
+  if ((added & KEY.COVER) !== 0) return 'correct'; // the glove and blocker reach for the puck by themselves
   if (side === 0) return Math.abs(dLat) < A.centerBand ? 'correct' : 'wrong';
-  return toward(side) ? 'correct' : 'wrong';
+  if (toward(side)) return 'correct';
+  return toward(-side) || (added & KEY.BUTTERFLY) !== 0 ? 'wrong' : 'none';
 }
 
 export function analyzeShot(sim: Sim): Analysis | null {
@@ -106,8 +111,11 @@ export function analyzeShot(sim: Sim): Analysis | null {
   const offDepth = Math.abs(positioning.depthErr) > A.depthTolerance;
   let reason: Reason | null = null;
   if (r.outcome === 'goal') {
-    if (spotCovered === false && (offAngle || offDepth)) reason = 'position';
-    else if (read === 'wrong') reason = 'read';
+    if (r.reboundShots > 0) reason = 'rebound';
+    else if (r.redirected || r.blockedByDefender) reason = 'tipped';
+    else if (r.contactPart !== null) reason = 'through';
+    else if (spotCovered === false && (offAngle || offDepth)) reason = 'position';
+    else if (read === 'wrong') reason = (sim.reactionInput.keys & ~sim.releaseInput.keys & (KEY.BUTTERFLY | KEY.LEFT | KEY.RIGHT)) === KEY.BUTTERFLY ? 'dropped' : 'read';
     else if (late) reason = 'late';
     else reason = 'shot';
   }

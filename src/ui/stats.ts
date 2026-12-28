@@ -38,6 +38,8 @@ export interface ShotRecord {
   read: Read;
   late: boolean;
   reason: Reason | null;
+  /** 2: `reason` tells rebounds, tips and the glove key apart. Older records blamed those on the goalie's move. */
+  reasonV?: 2;
   rebound: boolean;
 }
 
@@ -51,7 +53,7 @@ export function makeRecord(o: {
     outcome: r.outcome, shotType: r.shotType, traffic: r.traffic, puckMotion: r.puckMotion, oneTimer: r.oneTimer,
     speedMph: r.speedMph, distanceFt: r.distanceFt, angleDeg: r.angleDeg, netY: r.netY, netZ: r.netZ, xg: r.xg,
     reactionMs, timeScale: o.timeScale, coverage: a.coverage, angleErr: a.positioning.angleErr, depthErr: a.positioning.depthErr,
-    anticipation: a.anticipation, read: a.read, late: a.late, reason: a.reason, rebound: r.rebound,
+    anticipation: a.anticipation, read: a.read, late: a.late, reason: a.reason, reasonV: 2, rebound: r.rebound,
   };
 }
 
@@ -131,6 +133,13 @@ export function groupBy<K extends string | number>(rs: readonly ShotRecord[], ke
   const out = new Map<K, Summary>();
   for (const [k, g] of groups) out.set(k, summarize(g));
   return out;
+}
+
+/** Why the latest goals went in, most common first. Older records, with less exact reasons, are left out. */
+export function goalReasons(rs: readonly ShotRecord[], latest = 50): [Reason, number][] {
+  const by = new Map<Reason, number>();
+  for (const r of rs.filter((x) => x.reason !== null && x.reasonV === 2).slice(-latest)) by.set(r.reason!, (by.get(r.reason!) ?? 0) + 1);
+  return [...by].sort((a, b) => b[1] - a[1]);
 }
 
 export interface SessionSummary extends Summary {

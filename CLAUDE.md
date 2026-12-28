@@ -4,7 +4,7 @@ First-person hockey goalie simulator in the browser. See `docs/FEATURES.md` (all
 
 ## Current milestone
 
-Milestone 6 part 35: Daily Shootout you can follow (approved 2026-12-27): while you face a shot, and on its result, the screen names the shooter, the round and the score, and the last shot says who won. A finished routine ends when you leave it and its result has no second Next button; the challenge table marks your row and shows no made-up reaction time. No change to `src/sim`, the day's shots, saved results or default settings, no new packages. Milestones 1-5 and Milestone 6 parts 1-34 are built. Do not start any later part of Milestone 6 without the owner's approval.
+Milestone 6 part 36: Know why it went in (approved 2026-12-27): every goal's result says in one line why it went in, Stats lists the reasons for the latest goals with the drill that practices the most common one, and a shot a defender stopped says BLOCKED. The reasons in `src/sim/analysis.ts` tell rebounds, tips and the glove key apart. No change to shots, saves, difficulty, saved results or default settings, no new packages. Milestones 1-5 and Milestone 6 parts 1-35 are built. Do not start any later part of Milestone 6 without the owner's approval.
 
 ## Critical rules
 

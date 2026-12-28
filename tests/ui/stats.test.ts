@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { analyzeShot } from '../../src/sim/analysis';
+import { analyzeShot, type Analysis } from '../../src/sim/analysis';
 import { runReplay } from '../../src/sim/replay';
-import { distanceBand, groupBy, makeRecord, sessions, sideOf, summarize, toCSV, zoneOf, type ShotRecord } from '../../src/ui/stats';
+import { distanceBand, goalReasons, groupBy, makeRecord, sessions, sideOf, summarize, toCSV, zoneOf, type ShotRecord } from '../../src/ui/stats';
+import { whyText } from '../../src/ui/Feedback';
 import { scenario } from '../sim/helpers';
 
 function rec(over: Partial<ShotRecord>): ShotRecord {
@@ -24,6 +25,26 @@ describe('stats', () => {
     expect(distanceBand(10)).toBe('close');
     expect(distanceBand(25)).toBe('mid');
     expect(distanceBand(45)).toBe('far');
+  });
+
+  it('goal reasons: most common first, latest only, records from before the exact reasons left out', () => {
+    const rs = [
+      rec({ outcome: 'goal', reason: 'read', reasonV: undefined }), rec({ outcome: 'goal', reason: 'shot' }), rec({ outcome: 'goal', reason: 'late' }),
+      rec({ outcome: 'goal', reason: 'position' }), rec({ outcome: 'save', reason: null }), rec({ outcome: 'goal', reason: 'position' }),
+    ];
+    expect(goalReasons(rs)).toEqual([['position', 2], ['shot', 1], ['late', 1]]);
+    expect(goalReasons(rs, 2)).toEqual([['position', 2]]);
+  });
+
+  it('a goal is explained in one line that names the bigger position error', () => {
+    const at = (reason: Analysis['reason'], angleErr = 0, depthErr = 0) => ({ reason, positioning: { x: 0, y: 0, angleErr, depthErr } }) as Analysis;
+    const r = { reactionTicks: null };
+    expect(whyText(at(null), r)).toBeNull();
+    expect(whyText(at('position', 2.1, 1), r)).toBe('Out of position: 2.1 ft too far to your right.');
+    expect(whyText(at('position', -0.8, 0), r)).toBe('Out of position: 0.8 ft too far to your left.');
+    expect(whyText(at('position', 0.3, -2.5), r)).toBe('Out of position: 2.5 ft too deep in the net.');
+    expect(whyText(at('late'), r)).toBe('You made no move after the shot.');
+    expect(whyText(at('late'), { reactionTicks: 90 })).toBe('Your first move came too late.');
   });
 
   it('save % counts shots on net only; GSAx is expected goals minus goals', () => {

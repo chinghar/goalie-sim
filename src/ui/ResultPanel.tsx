@@ -9,6 +9,8 @@ import { keyHint } from './bindings';
 import { useStore } from './store';
 import { PHONE, useMedia } from './screen';
 import { useTouchActive } from './TouchControls';
+import { whyText } from './Feedback';
+import type { ShotResult } from '../sim/sim';
 
 // Clip export needs the browser's recorder and canvas capture; the recorder code loads on first use.
 const CAN_CLIP = 'MediaRecorder' in window && 'captureStream' in HTMLCanvasElement.prototype;
@@ -16,6 +18,9 @@ const clipModule = () => import('./clipRecorder');
 const ChallengeStrip = lazy(() => import('./ChallengeUI').then((m) => ({ default: m.ChallengeStrip })));
 
 const LABEL = { save: 'SAVE', goal: 'GOAL', post: 'POST', crossbar: 'CROSSBAR', miss: 'MISS' } as const;
+/** A shot a defender stopped is no miss. */
+const isBlocked = (r: ShotResult) => r.outcome === 'miss' && r.blockedByDefender;
+const labelOf = (r: ShotResult) => (isBlocked(r) ? 'BLOCKED' : LABEL[r.outcome]);
 const TYPE = { wrist: 'Wrist shot', snap: 'Snap shot', slap: 'Slap shot', backhand: 'Backhand' } as const;
 const TRAFFIC = { none: '', screen: 'screened', tip: 'tipped', deflection: 'deflected' } as const;
 const MOTION = { clean: '', wobble: 'wobbling', knuckle: 'knuckling' } as const;
@@ -54,6 +59,7 @@ export function ResultPanel() {
   const tutorial = useStore((s) => s.tutorialStep);
   const guess = useStore((s) => s.guess);
   const choice = useStore((s) => s.choice);
+  const analysis = useStore((s) => s.analysis);
   const keys = useStore((s) => s.settings.a11y.keys);
   const touch = useTouchActive();
   const routineDone = useStore((s) => s.drill.finished && isRoutine(s.settings.mode)) && !shootout && !realGame && !game && !challenge && !embed;
@@ -64,6 +70,7 @@ export function ResultPanel() {
     const ms = (result.reactionTicks / 240) * 1000 - lagMs * scale;
     reaction = `${Math.max(0, Math.round(ms))} ms${scale !== 1 ? ` (sim time, ${scale}x)` : ''}`;
   }
+  const why = analysis && guess === null && choice === null ? whyText(analysis, result) : null;
   const accentClass = result.outcome === 'save' ? css.resultSave
     : result.outcome === 'goal' ? css.resultGoal
     : result.outcome === 'post' || result.outcome === 'crossbar' ? css.resultPost
@@ -76,7 +83,7 @@ export function ResultPanel() {
   const shotMods = [
     `${result.handedness === 'L' ? 'Left' : 'Right'}-handed`,
     result.screened ? 'screened' : (result.traffic !== 'none' && result.redirected ? TRAFFIC[result.traffic] : ''),
-    result.blockedByDefender ? 'blocked by D' : '',
+    result.blockedByDefender && result.outcome !== 'miss' ? 'off a defender' : '',
     MOTION[result.puckMotion],
   ].filter(Boolean).join(', ');
   const contactSummary = result.poked
@@ -91,18 +98,20 @@ export function ResultPanel() {
   return (
     <div className={`${touch ? css.resultTop : css.result} ${accentClass}`} data-testid="result">
       <div className={css.resultHead}>
-        <p className={`${css.outcome} ${css[result.outcome]}`} data-testid="outcome">{LABEL[result.outcome]}</p>
+        <p className={`${css.outcome} ${css[result.outcome]}`} data-testid="outcome">{labelOf(result)}</p>
         <span className={css.resultSpeed}>{Math.round(result.speedMph)} mph</span>
       </div>
       <p className={css.meta}>
         {shotHeadline}
-        {shotMods && <><br /><span className={css.note}>{shotMods}</span></>}
+        {/* On a phone the reason takes this line's room. */}
+        {shotMods && <span hidden={compact && why !== null}><br /><span className={css.note}>{shotMods}</span></span>}
+        {why && <><br /> <b data-testid="why">{why}</b></>}
         {shootout?.note && <><br /> <b data-testid="shootout-note">{shootout.note}</b></>}
       </p>
       <NetDiagram y={result.netY} z={result.netZ} width={compact ? 132 : 238} guess={guess} />
       {!embed && <DrillResult />}
       <div className={css.statList}>
-        <span className={css.statKey}>Spot</span>
+        <span className={css.statKey}>{isBlocked(result) ? 'Headed' : 'Spot'}</span>
         <span className={css.statVal}>{result.netY !== null && result.netZ !== null ? describeSpot(result.netY, result.netZ) : 'Short of net'}</span>
         <span className={css.statKey}>Range</span>
         <span className={css.statVal}>{Math.round(result.distanceFt)} ft, {Math.round(result.angleDeg)}°</span>
@@ -127,7 +136,7 @@ export function ResultPanel() {
       {challenge && <Suspense fallback={null}><ChallengeStrip /></Suspense>}
       {replayActive && (
         <p className={css.meta} data-testid="replay-outcome">
-          Replay: {replayResult ? LABEL[replayResult.outcome] : '…'}
+          Replay: {replayResult ? labelOf(replayResult) : '…'}
         </p>
       )}
       <div className={css.btns}>

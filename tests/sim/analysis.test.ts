@@ -41,6 +41,36 @@ describe('shot analysis', () => {
     expect(none.late).toBe(true);
   });
 
+  it('first read: the glove key reaches for the puck, dropping under a high shot is wrong, letting go of a key is no read', () => {
+    const sc = scenario({ release: { x: 60, y: 0 }, target: { y: -2.3, z: 3.3 } }); // glove side, high
+    const rt = runReplay({ version: 1, seed: 1, scenario: sc, inputs: [] }).sim.shot.releaseTick;
+    const first = (before: number, after: number) => analyzeShot(runReplay({ version: 1, seed: 1, scenario: sc,
+      inputs: [{ tick: rt - 5, keys: before, aimLat: 0, aimH: 0 }, { tick: rt + 30, keys: after, aimLat: 0, aimH: 0 }] }).sim)!;
+    expect(first(0, KEY.COVER).read).toBe('correct');
+    expect(first(0, KEY.LEFT).read).toBe('correct');
+    expect(first(0, KEY.RIGHT).read).toBe('wrong');
+    expect(first(0, KEY.BUTTERFLY).read).toBe('wrong');
+    expect(first(KEY.OUT, 0).read).toBe('none');
+  });
+
+  it('a goal is put down to what beat the goalie', () => {
+    const seen = new Set<string>();
+    for (let seed = 1; seed <= 60; seed++) for (const keys of [0, KEY.BUTTERFLY]) {
+      const sc = scenario({ preset: 'slot', difficulty: 'pro', traffic: null, puckMotion: null });
+      const rt = runReplay({ version: 1, seed, scenario: sc, inputs: [] }).sim.shot.releaseTick;
+      const { sim, result: r } = runReplay({ version: 1, seed, scenario: sc, inputs: [{ tick: rt + 20, keys, aimLat: 0, aimH: 0 }] });
+      const a = analyzeShot(sim)!;
+      if (r!.outcome !== 'goal') { expect(a.reason).toBeNull(); continue; }
+      seen.add(a.reason!);
+      if (r!.reboundShots > 0) expect(a.reason).toBe('rebound');
+      else if (r!.redirected || r!.blockedByDefender) expect(a.reason).toBe('tipped');
+      else if (r!.contactPart) expect(a.reason).toBe('through');
+      else expect(['position', 'dropped', 'read', 'late', 'shot']).toContain(a.reason);
+      if (a.reason === 'dropped') expect(keys).toBe(KEY.BUTTERFLY);
+    }
+    expect(seen.size).toBeGreaterThan(2);
+  });
+
   it('is deterministic', () => {
     const sc = scenario({ preset: 'point', difficulty: 'pro', traffic: null, puckMotion: null });
     const a = analyzeShot(runReplay({ version: 1, seed: 9, scenario: sc, inputs: [] }).sim);

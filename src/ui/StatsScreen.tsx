@@ -5,10 +5,12 @@ import { nextShot } from './actions';
 import css from './app.module.css';
 import { clearHistory, download, loadHistory } from './history';
 import {
-  DISTANCE_LABEL, distanceBand, groupBy, sessions, sideOf, summarize, toCSV, ZONE_COLS, ZONE_ROWS, zoneOf,
+  DISTANCE_LABEL, distanceBand, goalReasons, groupBy, sessions, sideOf, summarize, toCSV, ZONE_COLS, ZONE_ROWS, zoneOf,
   type ShotRecord, type Summary,
 } from './stats';
+import { MODE_INFO } from './drills';
 import { useStore } from './store';
+import { WHY } from './Feedback';
 
 const pct = (v: number | null) => (v === null ? '–' : v.toFixed(3).replace(/^0/, ''));
 const num = (v: number | null, d = 0) => (v === null ? '–' : v.toFixed(d));
@@ -56,7 +58,7 @@ function ZoneMap({ rs }: { rs: readonly ShotRecord[] }) {
   return (
     <div className={css.statBlock}>
       <h3>Save % by net zone</h3>
-      <svg width={W} height={H} role="img" aria-label="Save percentage by net zone" data-testid="zone-map">
+      <svg viewBox={`0 0 ${W} ${H}`} style={{ width: W, maxWidth: '100%' }} role="img" aria-label="Save percentage by net zone" data-testid="zone-map">
         {[0, 1, 2].map((row) => [0, 1, 2].map((col) => {
           const s = z.get(row * 3 + col);
           const sv = s?.svPct ?? null;
@@ -99,6 +101,29 @@ function Spark({ title, values, fmt, testId }: { title: string; values: (number 
   );
 }
 
+/** Why the latest goals went in, and the drill for the most common reason that has one. */
+function WhyGoals({ rs }: { rs: readonly ShotRecord[] }) {
+  const reasons = goalReasons(rs);
+  if (reasons.length === 0) return null;
+  const total = reasons.reduce((n, [, k]) => n + k, 0);
+  const drill = reasons.map(([r]) => WHY[r].drill).find((d) => d !== null);
+  const start = () => {
+    const s = useStore.getState();
+    s.setSettings({ mode: drill! });
+    s.set({ activePlay: null, possessionLock: null });
+    nextShot(true);
+  };
+  return (
+    <div className={css.statBlock} data-testid="why-goals">
+      <h3>Why goals went in{total > 1 && ` (last ${total})`}</h3>
+      <table className={css.table}>
+        <tbody>{reasons.map(([r, n]) => <tr key={r}><td>{WHY[r].label}</td><td>{n}</td><td>{Math.round((100 * n) / total)}%</td></tr>)}</tbody>
+      </table>
+      {drill && <button type="button" className={css.primary} onClick={start}>Practice: {MODE_INFO[drill].label}</button>}
+    </div>
+  );
+}
+
 export function Stats() {
   const set = useStore((s) => s.set);
   const [rs, setRs] = useState<readonly ShotRecord[]>(() => [...loadHistory()]);
@@ -133,6 +158,7 @@ export function Stats() {
             when the shot was released.
           </p>
           <div className={css.statGrid}>
+            <WhyGoals rs={rs} />
             <ZoneMap rs={rs} />
             <Table title="By shot type" groups={groupBy(rs, (r) => r.shotType)} label={(k) => TYPE_LABEL[k]} />
             <Table title="By distance" groups={groupBy(rs, (r) => distanceBand(r.distanceFt))} label={(k) => DISTANCE_LABEL[k]} />
@@ -152,7 +178,7 @@ export function Stats() {
             <tbody>
               {[...sess].reverse().map((s) => (
                 <tr key={s.id}>
-                  <td>{new Date(s.start).toLocaleString()}</td>
+                  <td>{new Date(s.start).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}</td>
                   <td>{s.shots}</td>
                   <td>{pct(s.svPct)}</td>
                   <td>{signed(s.gsax)}</td>

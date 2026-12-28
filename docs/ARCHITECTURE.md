@@ -17,7 +17,7 @@
 
 Zustand holds UI state only (screen, settings, last result). Per-frame state lives in the session object, never in React state.
 
-Shot history: each live shot's result and analysis (`src/sim/analysis.ts`: net coverage at release, suggested position, first read, late flag, goal reason) becomes a `ShotRecord` saved in localStorage (`src/ui/history.ts`, at most 5,000). `src/ui/stats.ts` builds save percentages, expected goals and session trends from them; export is a JSON or CSV download.
+Shot history: each live shot's result and analysis (`src/sim/analysis.ts`: net coverage at release, suggested position, first read, late flag, goal reason; `src/ui/Feedback.tsx` puts the reason in words) becomes a `ShotRecord` saved in localStorage (`src/ui/history.ts`, at most 5,000). `src/ui/stats.ts` builds save percentages, expected goals and session trends from them; export is a JSON or CSV download.
 
 ## Coordinate system
 

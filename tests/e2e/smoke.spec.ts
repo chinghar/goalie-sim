@@ -22,7 +22,7 @@ test('loads with no console errors, one click to a shot, replay shows the same o
   await expect(outcome).toBeVisible({ timeout: 20_000 });
   await page.keyboard.up('Space');
   const live = (await outcome.textContent())!.trim();
-  expect(['SAVE', 'GOAL', 'POST', 'CROSSBAR', 'MISS']).toContain(live);
+  expect(['SAVE', 'GOAL', 'POST', 'CROSSBAR', 'MISS', 'BLOCKED']).toContain(live);
   await expect(page.getByTestId('reaction')).not.toHaveText('');
 
   // Replay re-simulates from seed + scenario + input log.
@@ -128,4 +128,32 @@ test('shots are saved to history; stats show them and export CSV', async ({ page
   await page.getByRole('button', { name: /Delete all 2 shots/ }).click();
   await expect(page.getByText(/No shots yet/)).toBeVisible();
   expect(errors).toEqual([]);
+});
+
+test('a goal says why it went in, and Stats offers the drill for it', async ({ page }) => {
+  test.setTimeout(150_000);
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Face a shot' }).click();
+  // Nobody moves, so more than half of the shots go in, most of them for a reason that has a drill.
+  const label = page.getByTestId('outcome');
+  let reasons = '';
+  for (let i = 0; i < 14 && !/position|no move/.test(reasons); i++) {
+    await expect(label).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByTestId('why')).toHaveCount((await label.innerText()) === 'GOAL' ? 1 : 0);
+    reasons += (await page.getByTestId('why').allInnerTexts()).join('');
+    await page.waitForTimeout(1300);
+    await page.keyboard.press('n');
+    await expect(label).toHaveCount(0);
+  }
+  expect(reasons).toMatch(/position|no move/);
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Main menu' }).click();
+  await page.getByRole('button', { name: 'Stats and history' }).click();
+  await expect(page.getByTestId('why-goals')).toContainText(/Out of position|Moved too late/);
+  // The whole page fits the smallest phone.
+  await page.setViewportSize({ width: 320, height: 568 });
+  expect(await page.getByTestId('stats').evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.getByTestId('why-goals').getByRole('button', { name: /^Practice: / }).click();
+  await expect(page.getByText(/^(Angle and depth|Repeat drill)/).first()).toBeVisible();
 });
