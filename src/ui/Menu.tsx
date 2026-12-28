@@ -125,11 +125,11 @@ export function Menu() {
                 <ModeSelect />
                 {!own && <div>
                   <div className={css.label}>Shot</div>
-                  <div className={css.seg}><Segmented value={settings.preset} options={PRESETS} onChange={(preset) => change({ preset })} /></div>
+                  <Segmented value={settings.preset} options={PRESETS} onChange={(preset) => change({ preset })} />
                 </div>}
                 {own !== 'both' && <div>
                   <div className={css.label}>Difficulty</div>
-                  <div className={css.seg}><Segmented value={settings.difficulty} options={DIFFS} onChange={(difficulty) => change({ difficulty })} /></div>
+                  <Segmented value={settings.difficulty} options={DIFFS} onChange={(difficulty) => change({ difficulty })} />
                 </div>}
                 {/* Phones only: the tray covers the deck's own button. It closes first, so a notice (no imported shots) is not behind it. */}
                 <button type="button" className={`${css.face} ${css.trayFace}`} onClick={() => { openTray(null); face(); }}>Face a shot</button>

@@ -1,20 +1,34 @@
+/* The whole site's look: one ice accent on dark broadcast panels. Every screen takes its colours, sizes and timings from here. */
+/* Until the condensed web font arrives, or offline without it: Arial squeezed to the same width, so nothing overflows. */
+@font-face { font-family: "Display Fallback"; src: local("Arial Bold"), local("Arial-BoldMT"), local("Liberation Sans Bold"), local("Arial"); font-weight: 100 900; size-adjust: 70%; }
 :root {
   --bg: #060a10;
-  --surface: rgba(8, 13, 21, 0.90);
-  --surface-solid: #09101a;
-  --surface-elevated: #0f1724;
-  --border: rgba(176, 208, 240, 0.16);
-  --border-strong: rgba(176, 208, 240, 0.28);
+  --panel: #0a121d; /* solid panels */
+  --deck: rgba(6, 12, 20, 0.92); /* panels over the arena */
+  --field: #0d1825; /* boxes to type or pick in, and charts */
+  --fill: rgba(223, 242, 255, 0.08);
+  --fill-hover: rgba(223, 242, 255, 0.17);
+  --line: rgba(176, 208, 240, 0.18);
+  --line-strong: rgba(176, 208, 240, 0.38);
   --text: #f1f5f9;
-  --text-muted: #94a3b8;
-  --accent: #2589e8;
-  --accent-bright: #38bdf8;
-  --accent-hover: #3b9ef8;
-  --accent-soft: rgba(56, 189, 248, 0.16);
+  --soft: #b9c8da;
+  --ice: #dff2ff; /* the one accent: main buttons, the choice made, headline marks */
+  --ink: #06121f; /* text on ice */
   --focus: #7dd3fc;
-  --font-display: "Barlow Condensed", "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
-  --font-ui: "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
+  --save: #6fe0a0; /* save and goal follow the colour mode (App.tsx) */
+  --goal: #ff6b6b;
+  --warn: #ffb454;
+  --danger: #c62f3b;
+  --font-display: "Barlow Condensed", "Display Fallback", system-ui, sans-serif; /* titles and scores */
+  --font-ui: "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", sans-serif; /* everything else */
+  --t-xs: 12px; --t-sm: 14px; --t-md: 16px; --t-lg: 20px; --t-xl: 26px; --t-2xl: 36px; --t-3xl: 48px;
+  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 32px;
+  --radius: 4px;
+  --radius-panel: 6px;
+  --shadow: 0 16px 48px rgba(0, 0, 0, 0.5);
+  --ease: cubic-bezier(0.2, 0.9, 0.3, 1);
+  --fast: 140ms;
+  --move: 220ms;
 }
 
 * { box-sizing: border-box; }
@@ -27,21 +41,38 @@ html, body, #root {
   overflow: hidden;
   font: 14px/1.45 var(--font-ui);
   -webkit-font-smoothing: antialiased;
-  accent-color: var(--accent);
+  accent-color: var(--ice);
+  color-scheme: dark;
   scrollbar-width: thin;
   scrollbar-color: rgba(157, 178, 200, 0.35) transparent;
 }
 
-button, select, input { font: inherit; }
+button, select, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+button:disabled { opacity: 0.45; cursor: default; }
 
-::selection { background: rgba(46, 140, 230, 0.38); color: #fff; }
-
-:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 2px;
+select, input:not([type]), input[type='text'], input[type='number'] {
+  min-width: 0; min-height: 40px; padding: 0 var(--s3); border: 1px solid var(--line-strong); border-radius: var(--radius); background-color: var(--field);
+  color: var(--text); transition: border-color var(--fast);
 }
+select { width: 100%; padding-right: 34px; appearance: none; cursor: pointer; text-overflow: ellipsis;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%23b9c8da' stroke-width='2'%3E%3Cpath d='M1 1.5l5 5 5-5'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 12px center; }
+select:hover, input:not([type]):hover, input[type='text']:hover, input[type='number']:hover { border-color: var(--ice); }
+input::placeholder { color: #8fa3ba; }
+input[type='range'] { width: 100%; height: 32px; margin: 0; cursor: pointer; }
+input[type='checkbox'] { flex: none; width: 20px; height: 20px; margin: 0; cursor: pointer; }
+/* Keys drawn as key caps. */
+kbd { display: inline-block; min-width: 28px; padding: 5px 9px; border-radius: var(--radius); background: #e8f1fa; border-bottom: 3px solid #9fb6cc; color: #0b1622; font: 700 14px/1.1 var(--font-ui); text-align: center; }
+
+::selection { background: rgba(125, 211, 252, 0.4); color: #fff; }
+
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 
 /* Gamepad moves count as pointer-less focus: always show the ring. */
 [data-pad] :focus { outline: 3px solid #fff; outline-offset: 2px; }
 
-a { text-underline-offset: 3px; }
+a { color: var(--ice); text-underline-offset: 3px; }
+
+@media (pointer: coarse) {
+  select, input:not([type]), input[type='text'], input[type='number'] { min-height: 44px; }
+}

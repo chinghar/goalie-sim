@@ -24,10 +24,10 @@ export function NetDiagram({ y, z, width = 200, onPick, guess }: {
   };
   return (
     <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} onClick={click} style={{ display: 'block', margin: '0 auto', cursor: onPick ? 'crosshair' : 'default' }} role="img" aria-label="Net, seen from behind the goalie">
-      <rect x={0} y={0} width={width} height={height} fill="#0f1823" />
-      <rect x={X(-NET.halfWidth)} y={Y(NET.height)} width={NET.halfWidth * 2 * sx} height={NET.height * sx} fill="#1c2a3a" stroke="#d3202d" strokeWidth={3} />
-      <text x={X(-NET.halfWidth)} y={height - 3} fontSize={10} fill="#8aa0b8">glove</text>
-      <text x={X(NET.halfWidth)} y={height - 3} fontSize={10} fill="#8aa0b8" textAnchor="end">blocker</text>
+      <rect x={0} y={0} width={width} height={height} fill="var(--field)" />
+      <rect x={X(-NET.halfWidth)} y={Y(NET.height)} width={NET.halfWidth * 2 * sx} height={NET.height * sx} fill="#1b2938" stroke="#d3202d" strokeWidth={3} />
+      <text x={X(-NET.halfWidth)} y={height - 3} fontSize={10} fill="var(--soft)">glove</text>
+      <text x={X(NET.halfWidth)} y={height - 3} fontSize={10} fill="var(--soft)" textAnchor="end">blocker</text>
       {guess && <circle cx={X(guess.y)} cy={Y(Math.min(guess.z, h))} r={7} fill="none" stroke={pal.guess} strokeWidth={2.5} data-testid="guess-marker" />}
       {y !== null && z !== null && <circle cx={X(y)} cy={Y(Math.min(z, h))} r={5} fill={pal.puck} stroke="#050505" strokeWidth={2} />}
     </svg>

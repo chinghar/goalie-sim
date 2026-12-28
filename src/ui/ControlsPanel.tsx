@@ -53,7 +53,7 @@ export function ControlsPanel() {
   const reset = () => { const d = defaultA11y(false); setA11y({ keys: d.keys, pad: d.pad }); set({ rebinding: false }); setTarget(null); setMsg(''); };
   const on = (k: Target['kind'], a: string) => target?.kind === k && target.action === a;
   const cell = (texts: string[], none: string) => (texts.length ? [...new Set(texts)].join(' / ') : <span className={css.warn}>{none}</span>);
-  const sel = (k: Target['kind'], a: string) => (on(k, a) ? { borderColor: '#3a9bf0', background: '#24425f' } : undefined);
+  const sel = (k: Target['kind'], a: string) => (on(k, a) ? { borderColor: 'var(--ice)', background: 'var(--fill-hover)' } : undefined);
 
   return (
     <div className={css.sheet} data-testid="controls">

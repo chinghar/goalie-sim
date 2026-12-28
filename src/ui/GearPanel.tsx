@@ -45,7 +45,7 @@ function Preview({ gear }: { gear: GearSetting }) {
   );
   return (
     <svg data-testid="gear-preview" viewBox="0 0 160 140" width="100%" height={150} role="img" aria-label="Gear preview"
-      style={{ display: 'block', margin: '6px 0', background: '#0f1823', borderRadius: 8 }}>
+      style={{ display: 'block', margin: '6px 0', background: 'var(--field)', borderRadius: 'var(--radius)' }}>
       <rect x={48} y={30} width={64} height={46} rx={12} fill={c.jersey} />
       <rect x={48} y={66} width={64} height={8} rx={3} fill={c.accent} />
       <ellipse cx={80} cy={18} rx={14} ry={15} fill={c.mask} />
@@ -76,7 +76,7 @@ export function GearPanel() {
       <h2>Gear</h2>
       <p className={css.note}>Colour your pads, glove, blocker, mask and chest. Original designs only.</p>
       <Preview gear={gear} />
-      <div className={css.row}>
+      <div className={css.segs}>
         {(Object.keys(GEAR_PRESETS) as GearPresetId[]).map((id) => (
           <button key={id} type="button" className={css.seg} aria-pressed={same(gear, GEAR_PRESETS[id])}
             onClick={() => setSettings({ gear: { ...GEAR_PRESETS[id] } })}>{PRESET_NAMES[id]}</button>
@@ -90,7 +90,7 @@ export function GearPanel() {
               <button key={k} type="button" aria-label={title(k)} title={title(k)} aria-pressed={gear[slot] === k}
                 onClick={() => put({ [slot]: k })}
                 style={{ width: 26, height: 26, padding: 0, borderRadius: 6, background: GEAR_PALETTE[k], cursor: 'pointer',
-                  border: gear[slot] === k ? '2px solid #3a9bf0' : '1px solid #33465a' }} />
+                  border: gear[slot] === k ? '3px solid #fff' : '1px solid var(--line-strong)', boxShadow: gear[slot] === k ? '0 0 0 2px var(--ink) inset' : undefined }} />
             ))}
           </div>
         </div>

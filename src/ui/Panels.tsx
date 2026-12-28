@@ -117,13 +117,13 @@ function SettingsPanel() {
         <Segmented value={s.touchControls} options={[['auto', 'Auto'], ['on', 'On'], ['off', 'Off']] as const} onChange={(touchControls) => setSettings({ touchControls })} />
       </div>
       <p className={css.note}>Gamepads work when connected (press any button). Left stick moves, {s.handControl === 'manual' && 'right stick aims, '}{s.a11y.pad.butterfly.length ? s.a11y.pad.butterfly.map(padLabel).join(' or ') : 'no button'} drops to the butterfly.</p>
-      <h3 className={css.label} style={{ marginTop: 14 }}>Sound</h3>
+      <h3>Sound</h3>
       <div className={css.field}>
         <span className={css.label}>Volume: {Math.round(s.volume * 100)}%</span>
         <input type="range" min={0} max={100} step={5} value={Math.round(s.volume * 100)}
           onChange={(e) => setSettings({ volume: Number(e.target.value) / 100 })} aria-label="Volume" />
       </div>
-      <h3 className={css.label} style={{ marginTop: 14 }}>Accessibility</h3>
+      <h3>Accessibility</h3>
       <button type="button" className={css.secondary} onClick={() => set({ panel: 'controls' })}>Controls…</button>
       <button type="button" className={css.secondary} onClick={() => set({ panel: 'gear' })}>Gear…</button>
       <div className={css.row}>
@@ -212,8 +212,8 @@ function SettingsPanel() {
       </div>
       <div className={css.row}>
         <span className={css.label}>Input lag offset: {s.lagMs} ms</span>
-        <button type="button" className={css.seg} onClick={() => set({ screen: 'calibrate', panel: null })}>Calibrate</button>
-        <button type="button" className={css.seg} onClick={() => setSettings({ lagMs: 0 })}>Reset</button>
+        <button type="button" className={css.small} onClick={() => set({ screen: 'calibrate', panel: null })}>Calibrate</button>
+        <button type="button" className={css.small} onClick={() => setSettings({ lagMs: 0 })}>Reset</button>
       </div>
       <p className={css.note}>Height, difficulty and mode apply from the next shot.</p>
       <div className={css.sheetBack}><button type="button" className={css.secondary} data-back onClick={back}>Back</button></div>

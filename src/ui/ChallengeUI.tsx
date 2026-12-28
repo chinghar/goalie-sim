@@ -97,7 +97,6 @@ export function ChallengeCard() {
               value={name}
               placeholder="Player"
               onChange={(e) => { setSettings({ challengeName: e.target.value }); setCopyMsg(null); setFallbackLink(null); }}
-              style={{ width: '100%', padding: '6px 8px', marginTop: 4, background: '#0f1823', color: '#e8eef5', border: '1px solid #33465a', borderRadius: 6 }}
             />
           </div>
           <div className={css.btns} style={{ flexDirection: 'column' }}>
@@ -133,11 +132,11 @@ export function ChallengeCard() {
           {fallbackLink && (
             <input
               type="text"
+              style={{ width: '100%' }}
               readOnly
               value={fallbackLink}
               aria-label="Challenge link"
               onFocus={(e) => e.currentTarget.select()}
-              style={{ width: '100%', padding: '6px 8px', marginTop: 4, background: '#0f1823', color: '#e8eef5', border: '1px solid #33465a', borderRadius: 6 }}
             />
           )}
         </>

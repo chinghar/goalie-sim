@@ -141,7 +141,7 @@ export function ShootoutScreen() {
           <h3>Archive</h3>
           <div className={css.btnRow}>
             {day !== today && <button type="button" className={css.small} onClick={() => setDay(today)}>Today</button>}
-            {archive.slice(0, 30).map((d) => <button key={d} type="button" className={d === day ? css.smallOn : css.small} onClick={() => setDay(d)}>{d}</button>)}
+            {archive.slice(0, 30).map((d) => <button key={d} type="button" className={css.small} aria-pressed={d === day} onClick={() => setDay(d)}>{d}</button>)}
           </div>
         </>
       )}

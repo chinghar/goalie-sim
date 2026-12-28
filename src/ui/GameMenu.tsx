@@ -2,6 +2,7 @@ import { useEffect, useRef, type ReactNode } from 'react';
 import { getNhlTeam } from '../fullgame/nhlTeams';
 import { continueLabel, type SavedGame } from './gameSave';
 import { MatchupPicker } from './MatchupPicker';
+import ui from './app.module.css';
 import css from './menu.module.css';
 
 // The full game and 3-on-3 overtime on the main menu: the saved game's card, and the dialogs that start one.
@@ -51,8 +52,8 @@ export function GameDialogs({ open, setOpen }: { open: GameDialog | null; setOpe
         <h2>Start a new game?</h2>
         <p>Abandon the game in progress? It counts as a loss.</p>
         <div className={css.dialogBtns}>
-          <button type="button" className={css.quiet} data-back onClick={close}>Keep my game</button>
-          <button type="button" className={css.danger} onClick={() => setOpen('over')}>Abandon game</button>
+          <button type="button" className={ui.secondary} data-back onClick={close}>Keep my game</button>
+          <button type="button" className={ui.danger} onClick={() => setOpen('over')}>Abandon game</button>
         </div>
       </Modal>
     );

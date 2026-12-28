@@ -459,7 +459,7 @@ export function Editor() {
         <h3>Skaters</h3>
         <div className={css.btnRow}>
           {play.skaters.map((s) => (
-            <button key={s.id} type="button" className={s.id === sel ? css.chipOn : css.chip} onClick={() => setSel(s.id)}>
+            <button key={s.id} type="button" className={css.chip} aria-pressed={s.id === sel} onClick={() => setSel(s.id)}>
               {s.id}{s.id === play.carrier ? ' ●' : ''}
             </button>
           ))}

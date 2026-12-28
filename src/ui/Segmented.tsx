@@ -7,19 +7,19 @@ export function Segmented<T extends string | number>({ value, options, onChange,
   small?: boolean;
 }) {
   return (
-    <>
+    <div className={small ? css.segsSmall : css.segs}>
       {options.map(([v, label]) => (
         <button
           key={String(v)}
           type="button"
-          className={small ? (v === value ? css.smallOn : css.small) : v === value ? css.segOn : css.seg}
+          className={css.seg}
           aria-pressed={v === value}
           onClick={() => onChange(v)}
         >
           {label}
         </button>
       ))}
-    </>
+    </div>
   );
 }
 

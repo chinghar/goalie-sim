@@ -1,9 +1,9 @@
 /* dvh: on iPhones 100vh runs under the browser's own toolbar. */
 .app { position: relative; width: 100vw; height: 100vh; height: 100dvh; }
-.canvas, .canvasPlay { position: absolute; inset: 0; }
+.canvas, .canvasPlay { position: absolute; inset: 0; touch-action: none; }
 .canvasPlay { cursor: crosshair; }
+.srOnly { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
-/* Menu: broadcast program column, leaves the shooter and net in clear view. */
 /* Hides the scene until it has loaded whole, then fades: same backdrop as the boot screen in index.html. */
 .cover, .coverGone { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse at 68% 60%, #17324a 0%, #0a1420 48%, #060a10 100%); }
 .coverGone { opacity: 0; transition: opacity 380ms ease-out; }
@@ -12,320 +12,249 @@
 .leaving * { animation: none !important; transition: none !important; }
 @keyframes leave { to { opacity: 0; visibility: hidden; } }
 
-/* Getting ready: over the crowd, above the shooter and the puck. */
-.start { position: absolute; left: 50%; top: 9%; transform: translateX(-50%); min-width: 176px; padding: 10px 22px 11px; text-align: center; border-radius: 6px;
-  background: rgba(7, 11, 18, 0.86); border: 1px solid var(--border-strong); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 12px 32px rgba(0, 0, 0, 0.4);
-  backdrop-filter: blur(8px); pointer-events: none; animation: arrive 200ms ease-out; }
-@keyframes arrive { from { opacity: 0; } }
-.startTitle { font-family: var(--font-display); font-size: 21px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: var(--text); }
-.startNum { height: 58px; font-family: var(--font-display); font-size: 62px; line-height: 58px; font-weight: 700; color: var(--accent-bright); font-variant-numeric: tabular-nums; }
-.startMoves { margin-top: 3px; font-size: 13px; font-weight: 600; color: var(--text); white-space: nowrap; }
-.startHint { margin-top: 3px; font-size: 12px; color: var(--text-muted); white-space: nowrap; }
-.srOnly { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.sub { margin: 0 0 16px; color: var(--text-muted); font-size: 14px; line-height: 1.4; }
-.primary { width: 100%; padding: 11px 16px; border: 1px solid rgba(125, 211, 252, 0.3); border-radius: 5px;
-  background: linear-gradient(180deg, #2b8ee8 0%, #1c6ec4 100%); color: #fff;
-  font-family: var(--font-display); font-size: 17px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; cursor: pointer;
-  transition: filter 150ms cubic-bezier(0.22, 1, 0.36, 1), transform 100ms ease-out; }
-.primary:hover { filter: brightness(1.08); }
-.primary:active { transform: scale(0.985); }
-.secondary { width: 100%; margin-top: 8px; padding: 8px 12px; border-radius: 5px; border: 1px solid var(--border);
-  background: rgba(255, 255, 255, 0.025); color: var(--text); font-size: 13px; font-weight: 500; cursor: pointer;
-  transition: background-color 150ms cubic-bezier(0.22, 1, 0.36, 1), border-color 150ms cubic-bezier(0.22, 1, 0.36, 1), transform 100ms ease-out; }
-.secondary:hover { background: rgba(56, 189, 248, 0.08); border-color: var(--border-strong); }
-.secondary:active { transform: scale(0.985); }
-.row { display: flex; gap: 6px; margin-top: 10px; align-items: center; flex-wrap: wrap; }
-.label { width: 100%; font-size: 12px; font-weight: 500; color: var(--text-muted); }
-.seg { flex: 1; padding: 6px 6px; border-radius: 4px; border: 1px solid var(--border); background: rgba(255, 255, 255, 0.02);
-  color: #cbd5e1; cursor: pointer; font-size: 12px; font-weight: 500; white-space: nowrap;
-  transition: background-color 150ms cubic-bezier(0.22, 1, 0.36, 1), border-color 150ms cubic-bezier(0.22, 1, 0.36, 1), color 150ms ease; }
-.seg:hover { background: rgba(255, 255, 255, 0.06); border-color: var(--border-strong); }
-.segOn { composes: seg; background: var(--accent-soft); border-color: var(--accent-bright); color: #fff; font-weight: 600; }
-.link { padding: 2px 0; border: 0; background: transparent;
-  color: var(--text-muted); font-size: 12.5px; font-weight: 500; cursor: pointer; text-decoration: none;
-  transition: color 140ms ease; }
-.link:hover { color: #f1f5f9; text-decoration: underline; text-underline-offset: 3px; }
+/* ---- Controls: one design each, used on every screen ---- */
 
-/* HUD: broadcast scorebug corners, never over the shooter or net. */
-.hudTop { position: absolute; left: 16px; top: 12px; display: flex; gap: 10px; align-items: center; padding: 6px 12px;
-  border-radius: 5px; background: rgba(7, 11, 18, 0.86); border: 1px solid rgba(148, 184, 224, 0.16);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
-  font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.02em; color: var(--text);
-  font-variant-numeric: tabular-nums; pointer-events: none; backdrop-filter: blur(8px); }
-.hudMeta { color: var(--text-muted); font-weight: 500; }
-.hudSep { color: rgba(148, 184, 224, 0.3); margin: 0 5px; }
+.primary { width: 100%; min-height: 48px; padding: 6px var(--s4); border: 0; border-radius: var(--radius); background: var(--ice); color: var(--ink);
+  font-family: var(--font-display); font-size: 22px; font-weight: 800; line-height: 1.05; letter-spacing: 0.01em; text-transform: uppercase; transition: background-color var(--fast), transform var(--fast); }
+.primary:hover:enabled { background: #fff; }
+.secondary, .danger { width: 100%; min-height: 44px; margin-top: var(--s2); padding: 6px var(--s4); border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--fill);
+  font-size: 15px; font-weight: 600; line-height: 1.2; transition: background-color var(--fast), transform var(--fast); }
+.secondary:hover:enabled { background: var(--fill-hover); }
+.danger { border-color: transparent; background: var(--danger); }
+.danger:hover:enabled { background: #d93c49; }
+.small { min-height: 34px; padding: 3px 12px; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--fill); font-size: 13px; font-weight: 600; transition: background-color var(--fast), transform var(--fast); }
+.small:hover:enabled { background: var(--fill-hover); }
+.small[aria-pressed='true'] { border-color: var(--ice); background: var(--ice); color: var(--ink); }
+.primary:active:enabled, .secondary:active:enabled, .danger:active:enabled, .small:active:enabled { transform: scale(0.98); }
+/* One choice of a few: a track with the choice filled in. */
+.segs, .segsSmall { display: flex; flex-wrap: wrap; width: 100%; padding: 3px; border-radius: var(--radius); background: var(--fill); }
+.seg { flex: 1 0 auto; min-height: 40px; padding: 0 var(--s2); border: 0; border-radius: 2px; background: none; color: #dbe6f2; font-size: 14px; font-weight: 600; white-space: nowrap; transition: background-color var(--fast), color var(--fast); }
+.seg:hover { background: var(--fill-hover); }
+.seg[aria-pressed='true'] { background: var(--ice); color: var(--ink); }
+.segsSmall { width: auto; padding: 2px; }
+.segsSmall .seg { min-height: 30px; padding: 0 10px; font-size: 13px; }
+.link { color: var(--soft); font-weight: 600; }
+.link:hover { color: #fff; }
+
+.label { display: block; width: 100%; font-size: 14px; font-weight: 600; color: var(--soft); }
+.note { margin: 6px 0 0; font-size: 13px; color: var(--soft); }
+.sub { margin: 0 0 var(--s4); color: var(--soft); font-size: var(--t-md); }
+.row { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: center; margin-top: 20px; }
+.field { display: block; margin-top: 20px; }
+.field select, .field input[type='text'], .field input[type='range'] { width: 100%; margin-top: 6px; }
+.check { display: flex; gap: 10px; align-items: center; min-height: 40px; font-size: 14px; cursor: pointer; }
+.btnRow { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: var(--s2); }
+.btns { display: flex; gap: var(--s2); margin-top: var(--s3); }
+.btns button { flex: 1; min-height: 40px; margin-top: 0; padding: 4px 8px; }
+.btns .secondary { font-size: 13px; }
+.btns .primary { font-size: 19px; }
+.badge { padding: 2px 7px; border-radius: 3px; background: var(--ice); color: var(--ink); font-size: 11px; font-weight: 700; letter-spacing: 0.04em; }
+.table { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+.table th { padding: 6px; border-bottom: 1px solid var(--line-strong); color: var(--soft); font-size: 12px; font-weight: 600; text-align: left; }
+.table td { padding: 7px 6px; border-bottom: 1px solid var(--line); }
+.notice { margin: var(--s3) 0 0; padding: var(--s2) var(--s3); border-left: 4px solid var(--goal); background: var(--fill); font-size: 14px; }
+.warn { color: var(--warn); font-size: 13px; }
+
+/* Pop-up panels */
+.panel { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 440px; max-height: 86vh; overflow: auto; padding: 28px var(--s6);
+  border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--panel); box-shadow: var(--shadow); }
+.panel:focus { outline: none; }
+.panel h2, .stats h2, .calib h2, .summary h2 { margin: 0 0 var(--s4); font-family: var(--font-display); font-size: var(--t-2xl); font-weight: 800; line-height: 1; text-transform: uppercase; }
+/* Settings, shot setup, controls and gear: a sheet at the side, so the scene they change stays in view. */
+.sheet { composes: panel; left: 0; top: 0; transform: none; width: 480px; height: 100dvh; max-height: none; border-width: 0 1px 0 0; border-radius: 0; }
+.panel h3 { margin: var(--s6) 0 0; padding-top: var(--s5); border-top: 1px solid var(--line); font-family: var(--font-display); font-size: 24px; font-weight: 700; line-height: 1.1; }
+/* Back stays in reach on a long sheet. */
+.sheetBack { position: sticky; bottom: -28px; margin: var(--s5) -32px -28px; padding: var(--s3) var(--s6) var(--s4); background: var(--panel); border-top: 1px solid var(--line); }
+.sheetBack .secondary { margin-top: 0; }
+
+/* ---- In play: broadcast corners, never over the shooter or net ---- */
+
+/* Getting ready: over the crowd, above the shooter and the puck. */
+.start { position: absolute; left: 50%; top: 9%; transform: translateX(-50%); min-width: 176px; padding: 10px 22px 11px; text-align: center; border: 1px solid var(--line); border-radius: var(--radius-panel);
+  background: var(--deck); pointer-events: none; animation: arrive 200ms ease-out; }
+@keyframes arrive { from { opacity: 0; } }
+.startTitle { font-family: var(--font-display); font-size: 21px; font-weight: 700; letter-spacing: 0.03em; text-transform: uppercase; }
+.startNum { height: 58px; font-family: var(--font-display); font-size: 62px; line-height: 58px; font-weight: 800; color: var(--ice); font-variant-numeric: tabular-nums; }
+.startMoves { margin-top: 3px; font-size: 13px; font-weight: 600; white-space: nowrap; }
+.startHint { margin-top: 3px; font-size: 12px; color: var(--soft); white-space: nowrap; }
+
+.hudTop { position: absolute; left: 16px; top: 12px; display: flex; gap: 10px; align-items: center; min-height: 34px; padding: 5px 12px; border: 1px solid var(--line); border-radius: var(--radius);
+  background: var(--deck); font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; pointer-events: none; }
+.hudTop[hidden] { display: none; }
+.hudMeta { color: var(--soft); }
+.hudSep { margin: 0 4px; color: var(--line-strong); }
 .otBar { pointer-events: auto; }
-.otBug { display: inline-flex; align-items: center; gap: 5px; font-weight: 700; letter-spacing: 0.03em; white-space: nowrap; }
-.scorebug { white-space: nowrap; font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: 12px; color: var(--text); }
-.rgRow { display: flex; flex-wrap: wrap; gap: 2px 14px; align-items: baseline; width: 100%; text-align: left; margin-top: 4px; padding: 9px 12px; border-radius: 6px; border: 1px solid #22344a;
-  background: #0f1823; color: #dbe6f2; cursor: pointer; font-size: 13px; }
-.rgRow b { min-width: 104px; font-size: 14px; color: #fff; }
-.rgRow span { color: #b9c8da; }
-.rgRow span:last-of-type { margin-left: auto; }
-.rgRow small { flex-basis: 100%; font-size: 12px; color: #dbe6f2; }
-.rgRow:hover { border-color: var(--accent-bright); }
-.badge { padding: 2px 7px; border-radius: 4px; background: rgba(37, 137, 232, 0.88); color: #fff; font-family: var(--font-mono); font-size: 10px; font-weight: 700; letter-spacing: 0.06em; }
-.replayBar { position: absolute; left: 16px; top: 46px; display: flex; gap: 6px; align-items: center; padding: 4px 6px;
-  border-radius: 6px; background: rgba(7, 11, 18, 0.84); border: 1px solid var(--border); backdrop-filter: blur(8px); }
-.replayGap { width: 8px; }
-.small { padding: 3px 8px; border-radius: 4px; border: 1px solid var(--border-strong); background: rgba(7, 11, 18, 0.82);
-  color: #dbe6f2; cursor: pointer; font-size: 12px; }
-.smallOn { composes: small; border-color: var(--accent-bright); background: rgba(56, 189, 248, 0.2); color: #fff; }
+.otBug, .scorebug { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.replayBar { position: absolute; left: 16px; top: 52px; display: flex; gap: 6px; align-items: center; padding: 4px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--deck); }
+.replayBar .segsSmall { background: none; padding: 0; }
+.replayGap { width: 1px; height: 22px; background: var(--line); }
 /* Hints and the unbound notice stack, so they never overlap whatever the width. */
 .hintStack { position: absolute; left: 16px; bottom: 12px; max-width: 46vw; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; pointer-events: none; }
-.hudBottomRow { display: flex; align-items: center; gap: 8px; }
-.handPill { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 5px;
-  border: 1px solid rgba(148, 184, 224, 0.16); background: rgba(7, 11, 18, 0.82);
-  font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.02em; color: #cbd5e1; backdrop-filter: blur(8px); pointer-events: none; }
-.keycap { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 4px;
-  border-radius: 3px; background: rgba(255, 255, 255, 0.09); border: 1px solid rgba(255, 255, 255, 0.2);
-  color: #f8fafc; font-weight: 700; font-size: 10px; line-height: 1; }
-.hudSettingsBtn { width: 34px; height: 34px; display: inline-flex; align-items: center; justify-content: center; padding: 0;
-  border-radius: 6px; border: 1px solid var(--border); background: rgba(7, 11, 18, 0.82); color: #cbd5e1;
-  cursor: pointer; pointer-events: auto; backdrop-filter: blur(8px); transition: background 150ms, border-color 150ms, color 150ms; }
-.hudSettingsBtn:hover { background: rgba(20, 31, 46, 0.92); border-color: var(--accent-bright); color: #fff; }
-.keys { padding: 4px 8px; border-radius: 6px; background: rgba(10, 16, 24, 0.6);
-  font-size: 12px; color: #9fb3c8; pointer-events: none; }
-.keys b { color: #e8eef5; font-weight: 600; }
-.captions { position: absolute; left: 50%; bottom: 190px; transform: translateX(-50%); padding: 4px 12px; border-radius: 6px;
-  background: rgba(0, 0, 0, 0.75); color: #fff; font-size: 16px; font-weight: 600; pointer-events: none; white-space: nowrap; }
-.touchHint { position: absolute; left: 16px; top: 52px; padding: 3px 8px; border-radius: 6px;
-  background: rgba(10, 16, 24, 0.6); font-size: 12px; color: #9fb3c8; pointer-events: none; }
+.hudBottomRow { display: flex; align-items: center; gap: var(--s2); }
+.handPill, .keys, .touchHint { padding: 6px 10px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--deck); font-size: 13px; color: #dbe6f2; pointer-events: none; }
+.handPill { font-weight: 600; font-variant-numeric: tabular-nums; }
+.keys { order: -1; color: var(--warn); }
+.touchHint { position: absolute; left: 16px; top: 54px; padding: 4px 8px; }
+.hudSettingsBtn { width: 34px; height: 34px; display: grid; place-items: center; padding: 0; border: 1px solid var(--line); border-radius: var(--radius); background: var(--deck); color: #dbe6f2; pointer-events: auto; transition: background-color var(--fast); }
+.hudSettingsBtn:hover { background: #22303f; color: #fff; }
+.captions { position: absolute; left: 50%; bottom: 190px; transform: translateX(-50%); padding: 4px 12px; border-radius: var(--radius); background: rgba(0, 0, 0, 0.8); color: #fff; font-size: 16px; font-weight: 600; pointer-events: none; white-space: nowrap; }
 
-@keyframes riseIn {
-  from { opacity: 0; transform: translateY(6px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-
-@keyframes edgeFlash {
-  0% { opacity: 0.75; }
-  100% { opacity: 0; }
-}
-
+@keyframes riseIn { from { opacity: 0; transform: translateY(6px); } }
+@keyframes edgeFlash { from { opacity: 0.75; } to { opacity: 0; } }
 .flashBase { position: fixed; inset: 0; pointer-events: none; z-index: 4; opacity: 0; animation: edgeFlash 280ms ease-out forwards; }
 .flashSave { composes: flashBase; box-shadow: inset 0 0 64px rgba(52, 211, 153, 0.34); }
 .flashGoal { composes: flashBase; box-shadow: inset 0 0 84px rgba(239, 68, 68, 0.44); }
 .flashPost { composes: flashBase; box-shadow: inset 0 0 64px rgba(245, 158, 11, 0.34); }
-@media (prefers-reduced-motion: reduce) {
-  .flashBase { animation: none; opacity: 0; }
-}
 
-.result { position: absolute; right: 16px; bottom: 16px; width: 280px; padding: 14px 16px; border-radius: 6px;
-  background: linear-gradient(180deg, rgba(9, 15, 24, 0.95) 0%, rgba(6, 10, 16, 0.94) 100%);
-  border: 1px solid rgba(148, 184, 224, 0.18); backdrop-filter: blur(12px);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 12px 32px rgba(0, 0, 0, 0.48);
-  animation: riseIn 180ms cubic-bezier(0.22, 1, 0.36, 1) both; }
-.resultSave { border-color: rgba(111, 184, 255, 0.32); }
-.resultGoal { border-color: rgba(255, 166, 61, 0.34); }
-.resultPost { border-color: rgba(245, 158, 11, 0.34); }
+.result { position: absolute; right: 16px; bottom: 16px; width: 280px; padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--deck); box-shadow: var(--shadow);
+  animation: riseIn 180ms var(--ease) both; }
+.resultSave { border-top: 4px solid var(--save); }
+.resultGoal { border-top: 4px solid var(--goal); }
+.resultPost { border-top: 4px solid var(--warn); }
 .resultTop { composes: result; top: 16px; bottom: auto; max-height: calc(100vh - 220px); overflow: auto; }
 .resultHead { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
-.resultSpeed { font-family: var(--font-mono); font-size: 12px; font-weight: 600; color: #cbd5e1; font-variant-numeric: tabular-nums; }
-.outcome { margin: 0; font-family: var(--font-display); font-size: 34px; font-weight: 800; letter-spacing: 0.03em; text-transform: uppercase; line-height: 0.98; }
-.save { color: var(--save, #34d399); }
-.goal { color: var(--goal, #ef4444); }
-.post, .crossbar { color: #f59e0b; }
-.miss { color: var(--text-muted); }
-.meta { margin: 4px 0 8px; color: #cbd5e1; font-size: 12.5px; font-variant-numeric: tabular-nums; line-height: 1.4; }
-.statList { display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; margin: 6px 0 8px; font-size: 12px; font-variant-numeric: tabular-nums; }
-.statKey { color: var(--text-muted); }
-.statVal { color: #e2ecf7; text-align: right; }
-.netBox { display: block; margin: 6px 0; border-radius: 4px; overflow: hidden; }
-.btns { display: flex; gap: 7px; margin-top: 10px; }
+.resultSpeed { font-size: 14px; font-weight: 600; color: #dbe6f2; font-variant-numeric: tabular-nums; }
+.outcome { margin: 0; font-family: var(--font-display); font-size: 36px; font-weight: 800; letter-spacing: 0.01em; text-transform: uppercase; line-height: 0.98; }
+.save { color: var(--save); }
+.goal { color: var(--goal); }
+.post, .crossbar { color: var(--warn); }
+.miss { color: var(--soft); }
+.meta { margin: 4px 0 8px; color: #dbe6f2; font-size: 13px; font-variant-numeric: tabular-nums; line-height: 1.4; }
+.meta .note { margin: 0; }
+.panel .meta, .stats .meta { font-size: 15px; }
+.statList { display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; margin: 6px 0 8px; font-size: 13px; font-variant-numeric: tabular-nums; }
+.statKey { color: var(--soft); }
+.statVal { text-align: right; }
 .btns:has(.offer) { flex-wrap: wrap; }
-.offer { flex: 0 0 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0; font-size: 13px; color: #f1f5f9; }
+.offer { flex: 0 0 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0; font-size: 13px; }
 .btns .offer button { flex: 0 0 auto; min-height: 36px; padding: 0 12px; white-space: nowrap; }
-.btns button { flex: 1; margin-top: 0; padding: 8px 8px; font-size: 13px; }
+.feedback { margin: 6px 0 8px; padding: 8px 10px; border-radius: var(--radius); background: var(--fill); font-size: 13px; }
+.cardScore { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 10px 0 4px; font-family: var(--font-display); font-size: 28px; font-weight: 700; line-height: 1; white-space: nowrap; }
 
-.panel { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 440px; max-height: 86vh;
-  overflow: auto; padding: 28px 32px; border-radius: 6px; background: rgba(8, 15, 25, 0.96);
-  border: 1px solid rgba(176, 208, 240, 0.18); box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55); accent-color: #8fcfff; }
-.panel:focus { outline: none; }
-.panel h2 { margin: 0 0 16px; font-family: var(--font-display); font-size: 36px; font-weight: 800; line-height: 1; text-transform: uppercase; }
-/* Settings, shot setup, controls and gear: a sheet at the side, so the scene they change stays in view. */
-.sheet { composes: panel; left: 0; top: 0; transform: none; width: 480px; height: 100dvh; max-height: none; border-width: 0 1px 0 0; border-radius: 0; }
-.panel .primary { min-height: 52px; border: 0; border-radius: 4px; background: #dff2ff; color: #06121f; font-size: 22px; font-weight: 800; }
-.panel .primary:hover { background: #fff; filter: none; }
-.panel .secondary { min-height: 44px; border-radius: 4px; border-color: rgba(176, 208, 240, 0.26); background: rgba(223, 242, 255, 0.06); font-size: 15px; font-weight: 600; }
-.panel .secondary:hover { background: rgba(223, 242, 255, 0.14); }
-.panel .label { font-size: 14px; font-weight: 600; color: #b9c8da; }
-.panel .note { font-size: 14px; color: #a9b9cc; }
-.panel .check { min-height: 44px; font-size: 15px; }
-.panel .seg, .panel .segOn { min-height: 44px; border-color: transparent; background: rgba(223, 242, 255, 0.1); font-size: 14px; font-weight: 600; }
-.panel .seg:hover { background: rgba(223, 242, 255, 0.18); }
-.panel .seg[aria-pressed='true'], .panel .segOn { background: #dff2ff; color: #06121f; }
-.panel .row { margin-top: 20px; gap: 4px; }
-.panel .row .label { margin-bottom: 4px; }
-.panel .field { margin-top: 20px; }
-.panel .field select { min-height: 44px; margin-top: 8px; padding: 0 12px; border-color: rgba(176, 208, 240, 0.36); border-radius: 4px; font-size: 15px; }
-.panel .field input[type='range'] { height: 32px; margin: 4px 0 0; }
-.panel h3.label { margin: 32px 0 0 !important; padding-top: 24px; border-top: 1px solid rgba(176, 208, 240, 0.18); font-family: var(--font-display); font-size: 24px; font-weight: 700; color: #fff; }
-/* Back stays in reach on a long sheet. */
-.sheetBack { position: sticky; bottom: -28px; margin: 24px -32px -28px; padding: 12px 32px 16px; background: #0a121d; border-top: 1px solid rgba(176, 208, 240, 0.18); }
-.sheetBack .secondary { margin-top: 0; }
-.field { margin-top: 14px; }
-.field input[type='range'] { width: 100%; }
-.field select { width: 100%; padding: 6px; background: #0f1823; color: #e8eef5; border: 1px solid #33465a; border-radius: 6px; }
-.note { font-size: 12px; color: #8aa0b8; margin-top: 6px; }
-.check { display: flex; gap: 6px; align-items: center; font-size: 13px; }
-.stats .check select { min-height: 36px; max-width: 100%; padding: 0 8px; background: #0f1823; color: #e8eef5; border: 1px solid #33465a; border-radius: 6px; }
-
-.tutorial { position: absolute; left: 16px; bottom: 56px; width: 380px; box-sizing: border-box; padding: 14px 16px 16px; border-radius: 10px;
-  background: rgba(10, 16, 24, 0.92); border: 1px solid #3a9bf0; }
+.tutorial { position: absolute; left: 16px; bottom: 56px; width: 380px; padding: 14px 16px 16px; border: 1px solid var(--line); border-top: 4px solid var(--ice); border-radius: var(--radius-panel); background: var(--deck); }
 .tutorialTouch { composes: tutorial; top: 12px; bottom: auto; } /* the stick has the bottom left */
-.hudTop[hidden] { display: none; }
-.tutCount { font-size: 13px; font-weight: 600; color: var(--text-muted); }
-.tutBody h2 { margin: 2px 0 8px; font-family: var(--font-display); font-size: 24px; font-weight: 800; line-height: 1.05; }
+.tutCount { font-size: 13px; font-weight: 600; color: var(--soft); }
+.tutBody h2 { margin: 2px 0 8px; font-family: var(--font-display); font-size: 26px; font-weight: 800; line-height: 1.05; }
 .tutBody p { margin: 0 0 8px; font-size: 16px; line-height: 1.4; }
-.tutBody .tutWhen { color: #b9c8da; font-size: 15px; }
-.tutBody .tutHint { color: #ffd38a; font-size: 15px; }
+.tutBody .tutWhen { color: var(--soft); font-size: 15px; }
+.tutBody .tutHint { color: var(--warn); font-size: 15px; }
 .tutKeys { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin-bottom: 8px; font-size: 14px; }
-.tutKeys kbd, .tutList kbd { display: inline-block; min-width: 28px; box-sizing: border-box; padding: 5px 9px; text-align: center; border-radius: 6px;
-  background: #e8f1fa; border-bottom: 3px solid #9fb6cc; color: #0b1622; font: 700 14px/1.1 var(--font-mono); }
-.tutPart { color: var(--text); }
 .tutPartDone { color: var(--save); }
 .tutPartDone kbd { background: var(--save); border-bottom-color: rgba(0, 0, 0, 0.35); }
 .tutorialDone { font-size: 16px; font-weight: 700; color: var(--save); }
 .tutNav { display: flex; gap: 6px; margin: 10px 0 12px; }
-.tutNav button { flex: 1 1 auto; margin: 0; padding: 6px 8px; min-height: 36px; white-space: nowrap; }
-.tutNav button:disabled { opacity: 0.4; cursor: default; }
+.tutNav button { flex: 1 1 auto; min-height: 36px; margin: 0; padding: 4px 8px; font-size: 13px; white-space: nowrap; }
 .tutEnd { composes: panel; }
 .tutEndBtns { display: flex; gap: 8px; }
 .tutEnd .primary, .tutEnd .secondary { flex: 1; min-height: 48px; margin: 0; }
 .tutList { display: grid; gap: 0; margin: 0 0 20px; font-size: 15px; }
-.tutList div { display: flex; justify-content: space-between; gap: 16px; padding: 6px 0; border-top: 1px solid rgba(176, 208, 240, 0.14); }
-.tutList dt { color: #b9c8da; }
+.tutList div { display: flex; justify-content: space-between; gap: 16px; padding: 6px 0; border-top: 1px solid var(--line); }
+.tutList dt { color: var(--soft); }
 .tutList dd { margin: 0; text-align: right; font-weight: 600; }
-.progress { height: 3px; background: #24425f; border-radius: 2px; overflow: hidden; }
-.progress div { height: 100%; background: #3a9bf0; }
+.progress { height: 4px; background: var(--fill-hover); border-radius: 2px; overflow: hidden; }
+.progress div { height: 100%; background: var(--ice); }
 
-.calib { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: safe center; padding: 16px; overflow: auto;
-  background: rgba(6, 10, 15, 0.94); text-align: center; }
-.calib h2 { margin: 0 0 10px; font-family: var(--font-display); font-size: 36px; font-weight: 800; line-height: 1; text-transform: uppercase; }
-.calibBack { composes: secondary; width: 160px; min-height: 44px; margin-top: 16px; }
-.pulse { flex: none; width: 120px; height: 120px; margin: 30px; border-radius: 50%; background: #1c2a3a; }
-.pulseOn { composes: pulse; background: #e8f4ff; }
-
-/* Stats screen: full panel over a dimmed scene. */
-.stats { position: absolute; inset: 24px; overflow: auto; padding: 22px 26px; border-radius: 10px;
-  background: rgba(8, 13, 20, 0.96); border: 1px solid rgba(160, 200, 240, 0.2); }
-.stats h2 { margin: 0; font-family: var(--font-display); font-size: 36px; font-weight: 800; line-height: 1; text-transform: uppercase; }
-.stats h3 { margin: 18px 0 8px; font-size: 14px; color: #cfdbe8; text-transform: uppercase; letter-spacing: 0.06em; }
-.statsHead { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
-.statsHead .seg, .statsHead .small { flex: 0 0 auto; min-height: 44px; padding: 0 18px; font-size: 14px; }
-/* The way into play stays in reach when the screen is longer than the window. */
-.faceTurn { composes: primary; position: sticky; bottom: -22px; z-index: 1; min-height: 52px; margin: 6px 0; }
-.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); margin-top: 14px;
-  border-top: 1px solid rgba(148, 184, 224, 0.16); border-bottom: 1px solid rgba(148, 184, 224, 0.16); }
-.cards div { padding: 12px 14px; border-right: 1px solid rgba(148, 184, 224, 0.1); }
-.cards div:last-child { border-right: 0; }
-.cards b { display: block; font-family: var(--font-display); font-size: 28px; line-height: 1.05; color: #fff; font-variant-numeric: tabular-nums; }
-.cards span { font-size: 12px; color: #8aa0b8; }
-.levels { display: flex; flex-wrap: wrap; gap: 6px; max-width: 560px; margin-top: 10px; }
-.levels button { flex: 1 0 auto; }
-.levels button[aria-pressed='true'] { background: #dff2ff; color: #06121f; }
-.statGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr)); gap: 6px 24px; }
-.statBlock { min-width: 0; }
-.table { width: 100%; border-collapse: collapse; font-size: 13px; }
-.table th { text-align: left; color: #8aa0b8; font-weight: 500; padding: 4px 6px; border-bottom: 1px solid #22344a; }
-.table td { padding: 4px 6px; border-bottom: 1px solid #16212e; color: #dbe6f2; }
-.simulated { display: block; color: #8aa0b8; font-size: 12px; }
-.cardScore { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 10px 0 4px; font-family: var(--font-display); font-size: 26px; font-weight: 700; line-height: 1; white-space: nowrap; color: #fff; }
-.clipLink { display: block; color: #8fcfff; }
-.zoneAxis { display: flex; justify-content: space-between; width: 300px; max-width: 100%; font-size: 11px; color: #8aa0b8; }
-.sparks { display: flex; flex-wrap: wrap; gap: 16px; }
-.spark { display: flex; flex-direction: column; gap: 4px; }
-.sparkValue { font-size: 12px; color: #b9c8d8; }
-.danger { width: 100%; margin-top: 8px; padding: 10px; border-radius: 8px; border: 1px solid #ff6b6b;
-  background: rgba(255, 107, 107, 0.15); color: #ffd6d6; cursor: pointer; }
-.feedback { margin: 6px 0 8px; padding: 8px 10px; border-radius: 4px; background: rgba(15, 23, 36, 0.78);
-  border: 1px solid var(--border);
-  font-size: 12.5px; color: #dbe6f2; }
-
-/* Drills */
+/* Drills. The prompt is bottom center: the frozen shooter and the net stay in view. */
 .blackout { position: absolute; inset: 0; background: #000; }
-/* Bottom center: the frozen shooter and the net stay in view. */
-.prompt { position: absolute; left: 50%; bottom: 56px; transform: translateX(-50%); padding: 14px 18px; border-radius: 10px;
-  background: rgba(10, 16, 24, 0.92); border: 1px solid #3a9bf0; }
-.prompt h3 { margin: 0 0 4px; font-size: 18px; }
+.prompt { position: absolute; left: 50%; bottom: 56px; transform: translateX(-50%); padding: 14px 18px; border: 1px solid var(--line); border-top: 4px solid var(--ice); border-radius: var(--radius-panel); background: var(--deck); }
+.prompt h3 { margin: 0 0 4px; font-family: var(--font-display); font-size: 24px; font-weight: 800; line-height: 1.1; }
 .choices { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0 8px; }
-.summary { position: absolute; left: 50%; top: 40%; transform: translate(-50%, -50%); width: 340px; padding: 20px; border-radius: 10px;
-  background: rgba(10, 16, 24, 0.95); border: 1px solid rgba(160, 200, 240, 0.25); }
-.summary h2 { margin: 0 0 6px; }
+.summary { position: absolute; left: 50%; top: 40%; transform: translate(-50%, -50%); width: 340px; padding: 20px; border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--panel); box-shadow: var(--shadow); }
+.summary h2 { margin-bottom: var(--s2); }
 
 /* Touch controls: thumbs at the bottom corners, the middle of the view stays clear. */
-.canvas, .canvasPlay { touch-action: none; }
 .touch { position: absolute; left: 0; right: 0; bottom: 0; height: 0; }
+.stick { position: absolute; left: 28px; bottom: 28px; width: 130px; height: 130px; border-radius: 50%; background: rgba(6, 12, 20, 0.5); border: 2px solid var(--line-strong); display: flex; align-items: center; justify-content: center; touch-action: none; }
+.knob { width: 56px; height: 56px; border-radius: 50%; background: rgba(223, 242, 255, 0.8); pointer-events: none; }
 /* Gaps between the buttons still take a drag that aims. */
-.touchRight { pointer-events: none; }
+.touchRight { position: absolute; right: 16px; bottom: 16px; display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
 .touchRight button { pointer-events: auto; }
-.stick { position: absolute; left: 28px; bottom: 28px; width: 130px; height: 130px; border-radius: 50%;
-  background: rgba(10, 16, 24, 0.45); border: 2px solid rgba(160, 200, 240, 0.35); display: flex; align-items: center;
-  justify-content: center; touch-action: none; }
-.knob { width: 56px; height: 56px; border-radius: 50%; background: rgba(232, 244, 255, 0.75); pointer-events: none; }
-.touchRight { position: absolute; right: 16px; bottom: 16px; display: flex; flex-direction: column; gap: 8px; }
 .touchRow { display: flex; gap: 8px; justify-content: flex-end; }
-.touchBtn { min-width: 76px; min-height: 48px; padding: 6px 10px; border-radius: 10px; border: 1px solid rgba(160, 200, 240, 0.4);
-  background: rgba(10, 16, 24, 0.6); color: #e8eef5; font-size: 14px; touch-action: none; user-select: none; }
-.touchBtn:active { background: rgba(58, 155, 240, 0.7); }
+.touchBtn { min-width: 76px; min-height: 48px; padding: 6px 10px; border-radius: var(--radius-panel); border: 1px solid var(--line-strong); background: rgba(6, 12, 20, 0.72); font-size: 14px; font-weight: 600; touch-action: none; user-select: none; }
+.touchBtn:active { background: var(--ice); color: var(--ink); }
 .touchBtnTaught { composes: touchBtn; }
 .stickTaught { composes: stick; }
-.touchBtnTaught, .stickTaught { border-color: #ffd38a; box-shadow: 0 0 0 3px #ffb02e; animation: taught 1s ease-in-out infinite alternate; }
-@keyframes taught { to { box-shadow: 0 0 0 3px #ffb02e, 0 0 18px 6px rgba(255, 176, 46, 0.65); } }
-
-/* Scenario creator: top-down map and timeline on the left, settings on the right. */
-.editor { position: absolute; inset: 0; display: grid; grid-template-columns: 1fr 380px; gap: 16px; padding: 16px;
-  background: #0b121b; overflow: hidden; }
-.editMain { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: auto; }
-.editTop { display: flex; gap: 8px; margin-bottom: 8px; }
-.editName { flex: 1; min-width: 0; padding: 6px 8px; font-size: 16px; background: #0f1823; color: #e8eef5; border: 1px solid #33465a; border-radius: 6px; }
-.editTop select, .editSide select, .evRow select { padding: 5px; background: #0f1823; color: #e8eef5; border: 1px solid #33465a; border-radius: 6px; }
-.editMap { flex: none; width: 100%; max-height: 62vh; background: #1a2532; border-radius: 8px; touch-action: none; user-select: none; }
-.editTop select { min-width: 0; max-width: 50%; }
-.timeline { margin-top: 10px; }
-.tlBar { position: relative; height: 34px; background: #16212d; border: 1px solid #33465a; border-radius: 6px; cursor: pointer; touch-action: none; }
-.tlScrub { position: absolute; top: 0; bottom: 0; width: 2px; background: #3a9bf0; pointer-events: none; }
-.tlEvent, .tlShot { position: absolute; top: 5px; width: 22px; height: 22px; margin-left: -11px; border-radius: 50%;
-  display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 600; cursor: ew-resize; }
-.tlEvent { background: #2c3e52; color: #e8eef5; border: 1px solid #5a7390; }
-.tlShot { background: #e0a400; color: #1b2633; }
-.tlScale { display: flex; justify-content: space-between; font-size: 11px; color: #8aa0b8; }
-.editScrub { flex: 1; min-width: 0; }
-.editError { color: #ff8a8a; }
-.editor .small:disabled { opacity: 0.4; cursor: default; }
-/* What just happened. It stays in view however far the page is scrolled. */
-.editMsg { position: sticky; bottom: 0; z-index: 2; display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; margin-top: 8px; padding: 8px 10px; font-size: 14px;
-  color: #e8eef5; background: #14212f; border: 1px solid #3a9bf0; border-radius: 6px; }
-.editMsg p { flex: 1 1 200px; margin: 0; }
-.editMsg button { min-width: 32px; }
-.editLink { flex: 1 1 200px; min-width: 0; padding: 6px; background: #0f1823; color: #cfdbe8; border: 1px solid #33465a; border-radius: 6px; font-size: 12px; }
-.editSide { overflow: auto; padding: 4px 6px 24px 0; }
-.editSide h3 { margin: 18px 0 6px; font-size: 13px; color: #cfdbe8; text-transform: uppercase; letter-spacing: 0.06em; }
-.editSection { margin-top: 8px; padding: 8px; border: 1px solid #26364a; border-radius: 8px; }
-.btnRow { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; align-items: center; }
-.chip, .chipOn { padding: 5px 10px; border-radius: 14px; border: 1px solid #3a4a5c; background: transparent; color: #e8eef5; cursor: pointer; }
-.chipOn { background: #3a9bf0; border-color: #3a9bf0; }
-.wpTable { width: 100%; margin-top: 6px; border-collapse: collapse; font-size: 12px; }
-.wpTable th { text-align: left; color: #8aa0b8; font-weight: 500; }
-.wpTable input, .evRow input { width: 64px; padding: 4px; background: #0f1823; color: #e8eef5; border: 1px solid #33465a; border-radius: 4px; }
-.evRow { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 6px; font-size: 13px; }
-.evKind { width: 40px; color: #cfdbe8; font-weight: 600; }
-.notice { margin-top: 12px; padding: 8px 10px; border-radius: 6px; background: rgba(255, 120, 120, 0.12); color: #ffb3b3; font-size: 13px; }
-.editText { flex: 1; min-width: 0; padding: 6px 8px; background: #0f1823; color: #e8eef5; border: 1px solid #33465a; border-radius: 6px; }
-.hiddenFile { position: absolute; width: 1px; height: 1px; opacity: 0; }
-label.small { position: relative; display: inline-flex; align-items: center; cursor: pointer; }
-label.small:focus-within { outline: 2px solid #3a9bf0; }
-.warn { color: #ffb454; font-size: 12px; }
+.touchBtnTaught, .stickTaught { border-color: #ffd38a; box-shadow: 0 0 0 3px var(--warn); animation: taught 1s ease-in-out infinite alternate; }
+@keyframes taught { to { box-shadow: 0 0 0 3px var(--warn), 0 0 18px 6px rgba(255, 176, 46, 0.65); } }
 
 /* Crease radar (top-right HUD) & subtle peripheral post-edge ticks. */
-.radar { position: absolute; right: 16px; top: 12px; padding: 4px; border-radius: 6px;
-  background: rgba(7, 11, 18, 0.84); border: 1px solid var(--border); backdrop-filter: blur(8px); pointer-events: none; }
+.radar { position: absolute; right: 16px; top: 12px; padding: 4px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--deck); pointer-events: none; }
 .radar svg { display: block; }
 .radarResult { }
-.postTickL, .postTickR { position: absolute; top: 50%; transform: translateY(-50%); width: 3px; height: 32px;
-  border-radius: 2px; background: #ff6b6b; opacity: 0; pointer-events: none; }
+.postTickL, .postTickR { position: absolute; top: 50%; transform: translateY(-50%); width: 3px; height: 32px; border-radius: 2px; background: #ff6b6b; opacity: 0; pointer-events: none; }
 .postTickL { left: 6px; }
 .postTickR { right: 6px; }
+/* Mask view: a static SVG over the goalie camera, under the HUD. */
+.mask { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+
+/* ---- Full screens ---- */
+
+.calib { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: safe center; padding: 16px; overflow: auto; background: rgba(6, 10, 16, 0.95); text-align: center; }
+.calib .primary { width: min(280px, 100%); }
+.calib .btns { width: min(360px, 100%); }
+.calibBack { composes: secondary; width: 160px; margin-top: 16px; }
+.pulse { flex: none; width: 120px; height: 120px; margin: 30px; border-radius: 50%; border: 3px solid var(--line-strong); background: var(--fill); }
+.pulseOn { composes: pulse; border-color: #fff; background: var(--ice); }
+
+/* Stats and the Daily Shootout: a full panel over a dimmed scene. */
+.stats { position: absolute; inset: 24px; overflow: auto; padding: 22px 26px; border: 1px solid var(--line); border-radius: var(--radius-panel); background: rgba(8, 14, 23, 0.97); }
+.stats h2 { margin: 0; }
+.stats h3 { margin: var(--s5) 0 var(--s2); font-family: var(--font-display); font-size: 24px; font-weight: 700; line-height: 1.1; }
+.statsHead { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.statsHead .small { flex: none; min-height: 44px; padding: 0 18px; font-size: 14px; }
+/* The way into play stays in reach when the screen is longer than the window. */
+.faceTurn { composes: primary; position: sticky; bottom: -22px; z-index: 1; min-height: 52px; margin: 6px 0; }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); margin-top: 14px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.cards div { padding: 12px 14px; border-right: 1px solid var(--line); }
+.cards div:last-child { border-right: 0; }
+.cards b { display: block; font-family: var(--font-display); font-size: 32px; line-height: 1.05; font-variant-numeric: tabular-nums; }
+.cards span { font-size: 13px; color: var(--soft); }
+.levels { max-width: 560px; margin-top: 12px; }
+.statGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr)); gap: 6px 24px; }
+.statBlock { min-width: 0; }
+.zoneAxis { display: flex; justify-content: space-between; width: 300px; max-width: 100%; font-size: 12px; color: var(--soft); }
+.sparks { display: flex; flex-wrap: wrap; gap: 16px; }
+.spark { display: flex; flex-direction: column; gap: 4px; }
+.sparkValue { font-size: 13px; color: var(--soft); }
+
+/* Scenario creator: top-down map and timeline on the left, settings on the right. */
+.editor { position: absolute; inset: 0; display: grid; grid-template-columns: 1fr 380px; gap: 16px; padding: 16px; background: var(--panel); overflow: hidden; }
+.editMain { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: auto; }
+.editTop { display: flex; gap: 8px; margin-bottom: 8px; }
+.editName { flex: 1; font-size: 16px; }
+.editTop select { width: auto; max-width: 50%; }
+.editMap { flex: none; width: 100%; max-height: 62vh; background: var(--field); border-radius: var(--radius-panel); touch-action: none; user-select: none; }
+.timeline { margin-top: 10px; }
+.tlBar { position: relative; height: 34px; background: var(--field); border: 1px solid var(--line-strong); border-radius: var(--radius); cursor: pointer; touch-action: none; }
+.tlScrub { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--ice); pointer-events: none; }
+.tlEvent, .tlShot { position: absolute; top: 5px; width: 22px; height: 22px; margin-left: -11px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; cursor: ew-resize; }
+.tlEvent { background: #34495f; border: 1px solid #7f9ab8; }
+.tlShot { background: var(--warn); color: var(--ink); }
+.tlScale { display: flex; justify-content: space-between; font-size: 12px; color: var(--soft); }
+.editScrub { flex: 1; min-width: 0; }
+.editError { color: var(--goal); }
+/* What just happened. It stays in view however far the page is scrolled. */
+.editMsg { position: sticky; bottom: 0; z-index: 2; display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; margin-top: 8px; padding: 8px 10px; border: 1px solid var(--line-strong); border-left: 4px solid var(--ice); border-radius: var(--radius); background: #14212f; }
+.editMsg p { flex: 1 1 200px; margin: 0; }
+.editMsg button { min-width: 34px; }
+.editLink { flex: 1 1 200px; }
+.editSide { overflow: auto; padding: 4px 6px 24px 0; }
+.editSide h3 { margin: var(--s5) 0 6px; font-family: var(--font-display); font-size: 22px; font-weight: 700; line-height: 1.1; }
+.editSide .field { margin-top: var(--s3); }
+.editSection { margin-top: 8px; padding: 10px; border-radius: var(--radius); background: var(--fill); }
+.editSection select, .evRow select { width: auto; min-height: 34px; }
+.chip { min-height: 34px; padding: 3px 14px; border-radius: 17px; border: 1px solid var(--line-strong); background: none; font-size: 14px; font-weight: 700; }
+.chip:hover { background: var(--fill-hover); }
+.chip[aria-pressed='true'] { border-color: var(--ice); background: var(--ice); color: var(--ink); }
+.wpTable { width: 100%; margin-top: 6px; border-collapse: collapse; font-size: 13px; }
+.wpTable th { color: var(--soft); font-weight: 600; text-align: left; }
+.editor .wpTable input, .editor .evRow input { width: 68px; min-height: 34px; padding: 0 6px; font-variant-numeric: tabular-nums; }
+.evRow { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 6px; font-size: 14px; }
+.evKind { width: 40px; font-weight: 700; }
+.editText { flex: 1; }
+.hiddenFile { position: absolute; width: 1px; height: 1px; opacity: 0; }
+label.small { position: relative; display: inline-flex; align-items: center; cursor: pointer; }
+label.small:focus-within { outline: 3px solid var(--focus); outline-offset: 2px; }
 
 /* Phone screens (narrow or short). Desktop and laptop sizes are untouched. */
 @media (max-width: 599px), (max-height: 499px) {
@@ -346,6 +275,7 @@ label.small:focus-within { outline: 2px solid #3a9bf0; }
   .tutEnd h2 { margin-bottom: 6px; font-size: 26px; }
   .tutList { margin-bottom: 10px; font-size: 14px; }
   .tutList div { padding: 3px 0; line-height: 1.25; }
+  .replayBar .segsSmall { flex: 1 0 auto; }
   .replayBar button { flex: 1 0 auto; min-height: 36px; padding: 3px 4px; }
   .replayGap { display: none; }
   .stats { inset: 0; padding: 16px; border: 0; border-radius: 0; }
@@ -358,7 +288,7 @@ label.small:focus-within { outline: 2px solid #3a9bf0; }
    stay in reach at the bottom, and the label at the top left stops short of it. */
 @media (max-height: 499px) {
   .resultTop { top: 8px; right: 8px; width: min(400px, calc(100vw - 292px)); max-height: calc(100dvh - 76px); padding: 8px 12px 0; box-sizing: border-box; }
-  .resultTop .btns { position: sticky; bottom: 0; margin: 6px -12px 0; padding: 6px 12px 8px; background: var(--surface-solid); }
+  .resultTop .btns { position: sticky; bottom: 0; margin: 6px -12px 0; padding: 6px 12px 8px; background: var(--panel); }
   .hudTop { max-width: calc(100vw - min(400px, 100vw - 292px) - 32px); box-sizing: border-box; }
   .resultTop .outcome { font-size: 24px; }
   /* Outcome over the net, words over the numbers: room for the longest shot description. */
@@ -371,6 +301,7 @@ label.small:focus-within { outline: 2px solid #3a9bf0; }
   .resultTop > .statList { grid-area: 3 / 2; align-self: start; gap: 0 10px; line-height: 1.25; }
   .summary { left: 8px; top: 50%; transform: translateY(-50%); width: min(340px, calc(100vw - min(400px, 100vw - 292px) - 32px)); } /* beside the result */
   .replayBar { top: auto; bottom: 14px; right: 100px; gap: 4px; } /* beside Pause, under the result */
+  .replayBar .segsSmall { display: contents; } /* one row, as the space allows */
   .touchHint { top: 62px; max-width: calc(50vw - 128px); }
   .start { top: 8px; padding: 6px 18px; }
   .pulse { width: 96px; height: 96px; margin: 12px; }
@@ -401,12 +332,12 @@ label.small:focus-within { outline: 2px solid #3a9bf0; }
 @media (max-width: 599px) and (orientation: portrait) {
   .touchHint { top: 62px; max-width: calc(100vw - 134px); }
   .replayBar { top: 62px; }
-  .replayGap:first-of-type { display: block; width: 100%; } /* cameras above, speed and lines below */
+  .replayBar .segsSmall:first-child { flex-basis: 100%; } /* cameras above, speed and lines below */
   .radar { top: 62px; right: 10px; padding: 3px; }
   .otBar { flex-wrap: wrap; max-width: calc(100vw - 116px); }
   .radar svg { width: 84px; height: 66px; }
   .resultTop { top: auto; left: 8px; right: 8px; bottom: 8px; width: auto; max-height: 46dvh; padding: 12px 14px 0; box-sizing: border-box; }
-  .resultTop .btns { position: sticky; bottom: 0; margin: 10px -14px 0; padding: 10px 14px 12px; background: var(--surface-solid); border-top: 1px solid var(--border); }
+  .resultTop .btns { position: sticky; bottom: 0; margin: 10px -14px 0; padding: 10px 14px 12px; background: var(--panel); border-top: 1px solid var(--line); }
   .outcome { font-size: 26px; }
   .captions { bottom: 210px; max-width: calc(100vw - 32px); white-space: normal; text-align: center; }
   .tutorial, .tutorialTouch { left: 8px; right: 8px; bottom: auto; top: 8px; width: auto; padding: 10px 12px; }
@@ -426,25 +357,21 @@ label.small:focus-within { outline: 2px solid #3a9bf0; }
 }
 /* Too narrow for the map beside its settings: one column that scrolls. */
 @media (max-width: 719px) {
-  .rgRow span:last-of-type { flex-basis: 100%; margin-left: 0; }
   .editor { display: block; overflow: auto; }
   .editMain, .editSide { overflow: visible; }
   .editSide { padding-bottom: 96px; }
   .editMsg { position: fixed; left: 12px; right: 12px; bottom: 12px; box-shadow: 0 6px 24px #000; }
 }
 @media (pointer: coarse) {
-  .stats .small, .stats .smallOn, .stats .seg, .stats .segOn, .rgRow, .editor .small, .chip, .chipOn { min-height: 44px; }
+  .stats .small, .editor .small, .editor .chip, .panel .seg, .panel .small, .stats .seg { min-height: 44px; }
   .editor .small { min-width: 44px; }
+  .editSection select, .evRow select, .editor .wpTable input, .editor .evRow input { min-height: 44px; }
   .tlBar { height: 46px; }
   .tlEvent, .tlShot { top: 11px; }
   .tlEvent::before, .tlShot::before { content: ''; position: absolute; inset: -11px; }
 }
 
+/* A plain cut, except the fade into play. */
 @media (prefers-reduced-motion: reduce) {
-  .coverGone { transition: none; }
-  .touchBtnTaught, .stickTaught { animation: none; }
-  .result, .resultTop, .primary, .secondary, .seg { animation: none !important; transition: none !important; }
+  .app *:not(.leaving) { animation: none !important; transition: none !important; }
 }
-
-/* Mask view: a static SVG over the goalie camera, under the HUD. */
-.mask { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }

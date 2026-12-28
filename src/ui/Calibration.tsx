@@ -67,11 +67,11 @@ export function Calibration() {
       <h2>Input-lag calibration</h2>
       <p className={css.sub}>{touch ? 'Tap the screen' : 'Press Space (or click)'} in rhythm with the flash, {BEATS} beats. Try to land exactly on it.</p>
       <div className={flash ? css.pulseOn : css.pulse} />
-      {!running && result === null && <button type="button" className={css.primary} style={{ width: 240 }} onClick={begin}>Start</button>}
+      {!running && result === null && <button type="button" className={css.primary} onClick={begin}>Start</button>}
       {!running && result !== null && (
         <>
           <p>{result < 0 ? 'Not enough taps. Try again.' : `Measured offset: ${result} ms`}</p>
-          <div className={css.btns} style={{ width: 'min(360px, 100%)' }}>
+          <div className={css.btns}>
             {result >= 0 && (
               <button type="button" className={css.primary} onClick={() => { setSettings({ lagMs: result }); toMenu(); }}>
                 Save

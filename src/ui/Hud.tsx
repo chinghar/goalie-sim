@@ -122,7 +122,7 @@ export function Hud() {
         </span>
         {speed !== 1 && !replayActive && <span className={css.badge}>{speed}x</span>}
         {replayActive && <span className={css.badge} data-testid="replay-badge">REPLAY</span>}
-        {clip === 'rec' && <span className={css.badge} data-testid="clip-rec" style={{ color: '#ff6b6b' }}>● REC</span>}
+        {clip === 'rec' && <span className={css.badge} data-testid="clip-rec">● REC</span>}
         {session.sim?.scenario.play && tutorial === null && !shootout && !game && !challenge && !embed && (
           <button type="button" className={css.small} onClick={openEditor} style={{ pointerEvents: 'auto', whiteSpace: 'nowrap' }}>{touch ? 'Edit play' : 'Edit play (Tab)'}</button>
         )}
@@ -133,7 +133,7 @@ export function Hud() {
           <span className={css.replayGap} />
           <Segmented small value={replaySpeed} options={SPEEDS} onChange={(v) => { session.replaySpeed = v; setReplaySpeed(v); }} />
           <span className={css.replayGap} />
-          <button type="button" className={settings.showAnalysis ? css.smallOn : css.small} aria-pressed={settings.showAnalysis}
+          <button type="button" className={css.small} aria-pressed={settings.showAnalysis}
             onClick={() => setSettings({ showAnalysis: !settings.showAnalysis })}>Angle lines</button>
         </div>
       )}
@@ -151,7 +151,7 @@ export function Hud() {
           </div>
         )}
         {unbound.length > 0 && !touch && (
-          <div className={css.keys} style={{ color: '#ffb454', order: -1 }} role="status" data-testid="unbound-notice">
+          <div className={css.keys} role="status" data-testid="unbound-notice">
             No {device === 'gamepad' ? 'button' : 'key'} for: {unbound.map((a) => ACTION_LABEL[a]).join(', ')}. Set one in Settings, Controls.
           </div>
         )}

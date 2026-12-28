@@ -64,7 +64,7 @@ function ZoneMap({ rs }: { rs: readonly ShotRecord[] }) {
           const s = z.get(row * 3 + col);
           const sv = s?.svPct ?? null;
           // Low to high stop of the color mode's palette; grey with no shots.
-          const fill = sv === null ? '#1c2a3a' : zoneColor(zc, sv);
+          const fill = sv === null ? '#1b2938' : zoneColor(zc, sv);
           const x = (col * W) / 3, y = H - ((row + 1) * H) / 3;
           return (
             <g key={row * 3 + col}>
@@ -93,9 +93,9 @@ function Spark({ title, values, fmt, testId }: { title: string; values: (number 
     <div className={css.spark} data-testid={testId}>
       <span className={css.label}>{title}</span>
       <svg width={W} height={H} role="img" aria-label={`${title} by session`}>
-        <rect width={W} height={H} fill="#0f1823" />
-        {pts.length > 1 && <polyline fill="none" stroke="#3a9bf0" strokeWidth={2} points={pts.map(([i, v]) => `${X(i)},${Y(v)}`).join(' ')} />}
-        {pts.map(([i, v]) => <circle key={i} cx={X(i)} cy={Y(v)} r={2.5} fill="#e8f4ff" />)}
+        <rect width={W} height={H} fill="var(--field)" />
+        {pts.length > 1 && <polyline fill="none" stroke="var(--ice)" strokeWidth={2} points={pts.map(([i, v]) => `${X(i)},${Y(v)}`).join(' ')} />}
+        {pts.map(([i, v]) => <circle key={i} cx={X(i)} cy={Y(v)} r={2.5} fill="#fff" />)}
       </svg>
       <span className={css.sparkValue}>{last === null ? 'no data' : `latest ${fmt(last)}`}</span>
     </div>
@@ -140,7 +140,7 @@ export function Stats() {
     <div className={css.stats} data-testid="stats">
       <div className={css.statsHead}>
         <h2>Stats and history</h2>
-        <button type="button" className={css.seg} onClick={() => set({ screen: 'menu' })}>Back</button>
+        <button type="button" className={css.small} onClick={() => set({ screen: 'menu' })}>Back</button>
       </div>
       {rs.length === 0 ? (
         <>
