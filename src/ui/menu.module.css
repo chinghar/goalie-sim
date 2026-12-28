@@ -105,7 +105,11 @@
 .sideHead b { color: #fff; }
 .sideTeam { display: flex; align-items: center; gap: 12px; }
 .sideTeam strong { flex: 1; font-family: var(--font-display); font-size: 48px; font-weight: 800; line-height: 1; }
-.matchTools { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+.matchRow { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin-top: 16px; }
+.matchLevel { flex: 1 1 340px; display: flex; align-items: center; gap: 12px; }
+.matchLevel .label { margin: 0; }
+.matchLevel .seg { flex: 1; }
+.matchTools { display: flex; flex-wrap: wrap; gap: 8px; }
 
 @keyframes enter { from { opacity: 0; transform: translateX(-24px); } }
 /* Grows up from the bottom edge without leaving the screen, which would make the menu scroll for a moment. */
@@ -156,7 +160,11 @@
   .status { margin: 0 20px 12px; max-width: calc(100% - 40px); }
   .dialog, .dialogWide { padding: 20px; }
   .dialogBtns .face { flex: 3; padding: 8px 12px; font-size: 26px !important; white-space: nowrap; }
-  .matchTools button { flex: 1 1 auto; }
+  .matchTools button { flex: 1 1 auto; padding: 0 8px; }
+  .matchRow { margin-top: 10px; }
+  .matchLevel, .matchTools { flex: 1 1 100%; }
+  .matchLevel .label { display: none; } /* the four levels need the width */
+  .dialogWide .dialogBtns { margin-top: 14px; }
   .sides { grid-template-columns: 1fr; gap: 8px; margin-top: 12px; }
   .side { gap: 8px; padding: 10px 14px 12px; }
   .sideTeam strong { font-size: 36px; }
@@ -191,7 +199,7 @@
   .sides, .dialogBtns { margin-top: 10px; }
   .side { gap: 6px; padding: 8px 12px; }
   .sideTeam strong { font-size: 28px; }
-  .matchTools { margin-top: 8px; }
+  .matchRow { gap: 8px 16px; margin-top: 8px; }
 }
 /* Small sideways screens, and a laptop zoomed to 200%: no room beside the title, so the tools go along the bottom. */
 @media (max-height: 499px) and (max-width: 799px) {

@@ -58,6 +58,17 @@ test('game: intermission card', async ({ page }) => {
   await expect(page.getByTestId('scoreboard')).toContainText('2nd');
 });
 
+test('game: the picked difficulty is used', async ({ page }) => {
+  await page.goto('/');
+  await openMode(page, 'Full game');
+  const level = page.getByRole('group', { name: 'Difficulty' });
+  await expect(level.getByRole('button', { name: 'Junior' })).toHaveAttribute('aria-pressed', 'true');
+  await level.getByRole('button', { name: 'Youth' }).click();
+  await playMatchup(page);
+  await expect(page.getByTestId('scoreboard')).toBeVisible();
+  expect(await page.evaluate((k) => JSON.parse(localStorage.getItem(k)!).current.difficulty, KEY)).toBe('youth');
+});
+
 test('game: final screen and record', async ({ page }) => {
   let seed = 1;
   while (planGame(seed, 'pro', 'college').goals.length < 2) seed++; // HOME wins even if the last shot goes in
@@ -68,6 +79,7 @@ test('game: final screen and record', async ({ page }) => {
   await outcome(page);
   await page.getByRole('button', { name: /^Next shot/ }).click();
   await expect(page.getByTestId('game-card')).toContainText('WIN');
+  await expect(page.getByTestId('game-card')).toContainText('College'); // the game's own level, not the Junior in the settings
   await page.getByRole('button', { name: 'Main menu' }).click();
   await expect(page.getByText('Games: 1–0')).toBeVisible();
   await expect(page.getByRole('button', { name: /^Continue game/ })).toHaveCount(0);

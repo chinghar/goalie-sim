@@ -3,6 +3,7 @@ import { TICK_HZ } from '../sim/config';
 import { gameState, savePct } from '../fullgame/plan';
 import css from './app.module.css';
 import { type GameCard as Card, clockText, currentGame, currentPlan, isLiveShotRecorded, leaveGame, nextGameStep, startGame, watchBestSave } from './fullgame';
+import { DIFFS } from './Segmented';
 import { session } from './session';
 import { useStore } from './store';
 import { TeamBadge } from './TeamBadge';
@@ -135,10 +136,10 @@ export function GameCard() {
         <>
           <p className={`${css.outcome} ${c.won ? css.save : css.goal}`}>{c.won ? 'WIN' : 'LOSS'}</p>
           <CardScore c={c} />
-          <p className={css.meta}>{c.so && 'Decided in a shootout · '}Shots {c.shots} · Saves {c.saves} · {savePct(c.saves, c.shots)}</p>
+          <p className={css.meta}>{DIFFS.find(([d]) => d === c.difficulty)![1]} · {c.so && 'Decided in a shootout · '}Shots {c.shots} · Saves {c.saves} · {savePct(c.saves, c.shots)}</p>
           <div className={css.btns}>
             {c.best && <button type="button" className={css.secondary} onClick={watchBestSave}>Watch best save</button>}
-            <button type="button" className={css.secondary} onClick={() => startGame(c.homeAbbr, c.awayAbbr)}>Rematch</button>
+            <button type="button" className={css.secondary} onClick={() => startGame(c.homeAbbr, c.awayAbbr, undefined, c.difficulty)}>Rematch</button>
             <button type="button" className={css.secondary} onClick={leaveGame}>Main menu</button>
           </div>
         </>

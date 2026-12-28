@@ -4,7 +4,7 @@ First-person hockey goalie simulator in the browser. See `docs/FEATURES.md` (all
 
 ## Current milestone
 
-Milestone 6 part 39: A level that fits you (approved 2026-12-27): a new player starts at Junior instead of College (saved settings stay); in free play the result offers an easier or harder difficulty after every 10 shots on net (`levelOffer` in `src/ui/stats.ts`), and never changes it by itself; the Daily challenge strip names no setup. No change to the simulation, the difficulty levels, the Daily challenge's shots or saved results, no new packages. Milestones 1-5 and Milestone 6 parts 1-38 are built. Do not start any later part of Milestone 6 without the owner's approval.
+Milestone 6 part 40: The game's level (approved 2026-12-27): the matchup dialog for a full game and 3-on-3 overtime has a difficulty choice (the same setting as free play; Cancel leaves it alone); the final card names the game's level and Rematch keeps it; the strip in routines and imported shots counts the shot on screen, once. No change to the simulation, the game plan or saved games, no new packages. Milestones 1-5 and Milestone 6 parts 1-39 are built. Do not start any later part of Milestone 6 without the owner's approval.
 
 ## Critical rules
 

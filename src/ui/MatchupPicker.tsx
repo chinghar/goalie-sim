@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { getNhlTeam, NHL_TEAMS, resolveMatchupJerseys, teamRating, type NhlDivision } from '../fullgame/nhlTeams';
 import css from './menu.module.css';
 import { loadLastMatchup, saveLastMatchup } from './gameSave';
+import { DIFFS, Segmented } from './Segmented';
+import { useStore } from './store';
 import { JerseyIcon, TeamBadge } from './TeamBadge';
 
 const DIVISIONS: readonly NhlDivision[] = ['Atlantic', 'Metropolitan', 'Central', 'Pacific'];
@@ -52,6 +54,8 @@ export function MatchupPicker({
   const [yourTeam, setYourTeam] = useState(initial.home);
   const [oppTeam, setOppTeam] = useState(initial.away);
   const [youAreHome, setYouAreHome] = useState(initial.youAreHome);
+  const setSettings = useStore((s) => s.setSettings);
+  const [difficulty, setDifficulty] = useState(useStore.getState().settings.difficulty);
   const jerseys = resolveMatchupJerseys(yourTeam, oppTeam, youAreHome);
 
   const swap = () => { setYourTeam(oppTeam); setOppTeam(yourTeam); };
@@ -64,6 +68,7 @@ export function MatchupPicker({
   };
   const go = () => {
     saveLastMatchup(yourTeam, oppTeam, youAreHome);
+    setSettings({ difficulty }); // the one setting free play uses too; Cancel leaves it alone
     onStart(yourTeam, oppTeam, youAreHome);
   };
 
@@ -88,12 +93,18 @@ export function MatchupPicker({
           onChange={setOppTeam}
         />
       </div>
-      <div className={css.matchTools}>
-        <button type="button" className={css.quiet} onClick={swap}>Swap</button>
-        <button type="button" className={css.quiet} onClick={randomize}>Random</button>
-        <button type="button" className={css.quiet} onClick={() => setYouAreHome((v) => !v)}>
-          {youAreHome ? 'Switch to Away (White)' : 'Switch to Home (Dark)'}
-        </button>
+      <div className={css.matchRow}>
+        <div className={css.matchLevel} role="group" aria-label="Difficulty">
+          <span className={css.label}>Difficulty</span>
+          <div className={css.seg}><Segmented value={difficulty} options={DIFFS} onChange={setDifficulty} /></div>
+        </div>
+        <div className={css.matchTools}>
+          <button type="button" className={css.quiet} onClick={swap}>Swap</button>
+          <button type="button" className={css.quiet} onClick={randomize}>Random</button>
+          <button type="button" className={css.quiet} onClick={() => setYouAreHome((v) => !v)}>
+            {youAreHome ? 'Switch to Away' : 'Switch to Home'}
+          </button>
+        </div>
       </div>
       <div className={css.dialogBtns}>
         <button type="button" className={css.quiet} data-back onClick={onCancel}>Cancel</button>

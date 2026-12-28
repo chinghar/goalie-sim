@@ -5,6 +5,7 @@ import { playSpeed, useStore, type CameraMode } from './store';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { openEditor, openSettings } from './actions';
 import { useDrillStatus } from './DrillUI';
+import { isRoutine } from './drills';
 import { keyLabel, unboundKeys, unboundPad, ACTION_LABEL, type KeyAction } from './bindings';
 import { useTouchActive } from './TouchControls';
 import { scorebugText } from '../realgames/scorebug';
@@ -115,7 +116,7 @@ export function Hud() {
               <span className={css.hudMeta}>{lock === 'powerPlay5v4' ? '5v4 Penalty kill' : lock === 'emptyNet6v5' ? '6v5 Empty net' : session.sim?.scenario.play?.name ?? PRESET_LABEL[session.sim?.scenario.preset ?? settings.preset]}</span></>}
               <span className={css.hudSep}>/</span>
               <span className={css.hudMeta}>{difficulty[0].toUpperCase() + difficulty.slice(1)}</span>
-              {tutorial === null && (
+              {tutorial === null && !isRoutine(settings.mode) && settings.mode !== 'imported' && (
                 <>
                   <span className={css.hudSep}>/</span>
                   <span>Shot {shotCount}</span>

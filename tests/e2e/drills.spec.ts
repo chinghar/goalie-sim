@@ -72,6 +72,8 @@ test('warm-up routine runs 10 shots, then a summary', async ({ page }) => {
     await expect(page.getByText(new RegExp(`Warm-up routine ${i}/10`))).toBeVisible({ timeout: 20_000 });
     await expect(page.getByTestId('hud-shot')).toContainText(shots[i - 1]); // the shot being faced, not the menu's setup
     await expect(page.getByTestId('outcome')).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByTestId('hud-shot')).toContainText(`Warm-up routine ${i}/10`); // the count moves on with the next shot, not the result
+    await expect(page.getByTestId('hud-shot')).not.toContainText('Shot'); // one count only
     if (i < 10) {
       await page.waitForTimeout(1300);
       await page.keyboard.press('n');

@@ -1,3 +1,4 @@
+import type { Difficulty } from '../sim/config';
 import type { ShotResult } from '../sim/sim';
 import type { Replay } from '../sim/replay';
 import { gameState, planGame, PLAN_VERSION, shootoutDone, shootoutShot, type GamePlan, type GameScenario, type ShotOutcome } from '../fullgame/plan';
@@ -14,7 +15,7 @@ import { useStore } from './store';
 export type GameCard =
   | { kind: 'intermission'; period: 1 | 2; home: number; away: number; shots: number; saves: number; homeAbbr: string; awayAbbr: string }
   | { kind: 'shootout'; home: number; away: number; homeAbbr: string; awayAbbr: string }
-  | { kind: 'final'; won: boolean; home: number; away: number; so: boolean; shots: number; saves: number; best: boolean; homeAbbr: string; awayAbbr: string };
+  | { kind: 'final'; won: boolean; home: number; away: number; so: boolean; shots: number; saves: number; best: boolean; difficulty: Difficulty; homeAbbr: string; awayAbbr: string };
 
 const homeAbbrOf = (g: SavedGame | null): string => g?.homeTeam ?? 'HOME';
 const awayAbbrOf = (g: SavedGame | null): string => g?.awayTeam ?? 'AWAY';
@@ -95,11 +96,11 @@ function faceShootout(): void {
 
 function finish(won: boolean, so: boolean): void {
   const st = gameState(plan!, game!.outcomes);
-  const homeAbbr = homeAbbrOf(game), awayAbbr = awayAbbrOf(game);
+  const homeAbbr = homeAbbrOf(game), awayAbbr = awayAbbrOf(game), difficulty = game!.difficulty;
   finishGame(won);
   game = null;
   session.onLiveResult = null;
-  show({ kind: 'final', won, home: st.home + (so && won ? 1 : 0), away: st.away + (so && !won ? 1 : 0), so, shots: st.shots, saves: st.saves, best: !!best, homeAbbr, awayAbbr });
+  show({ kind: 'final', won, home: st.home + (so && won ? 1 : 0), away: st.away + (so && !won ? 1 : 0), so, shots: st.shots, saves: st.saves, best: !!best, difficulty, homeAbbr, awayAbbr });
 }
 
 /** Move the game on: from a result (Next) or a card's button. */
@@ -144,14 +145,14 @@ function begin(g: SavedGame): void {
   } else nextGameStep();
 }
 
-export function startGame(homeTeam?: string, awayTeam?: string, youAreHome?: boolean): void {
+export function startGame(homeTeam?: string, awayTeam?: string, youAreHome?: boolean, difficulty?: Difficulty): void {
   const { settings } = useStore.getState();
   const def = loadLastMatchup();
   const home = homeTeam ?? def.home;
   const away = awayTeam ?? def.away;
   const isHome = youAreHome ?? def.youAreHome;
   const g: SavedGame = {
-    planVersion: PLAN_VERSION, seed: randomSeed(), level: settings.level, difficulty: settings.difficulty,
+    planVersion: PLAN_VERSION, seed: randomSeed(), level: settings.level, difficulty: difficulty ?? settings.difficulty,
     outcomes: [], shootout: null, summary: { home: 0, away: 0, period: 1 },
     homeTeam: home, awayTeam: away, youAreHome: isHome,
   };

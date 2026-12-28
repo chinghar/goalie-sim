@@ -35,15 +35,17 @@ const savesText = (n: number) => `${n} ${n === 1 ? 'save' : 'saves'}`;
 export function useDrillStatus(): string {
   const mode = useStore((s) => s.settings.mode);
   const d = useStore((s) => s.drill);
+  const shown = useStore((s) => s.result !== null); // the finished shot stays the current one until the next starts
   const label = MODE_INFO[mode].label;
+  const n = Math.max(1, d.i + (shown ? 0 : 1));
   const avg = mean(d.scores);
-  if (isRoutine(mode)) return `${label} ${Math.min(d.i + (d.finished ? 0 : 1), ROUTINE_LENGTH)}/${ROUTINE_LENGTH} · ${savesText(d.saves)}`;
+  if (isRoutine(mode)) return `${label} ${Math.min(n, ROUTINE_LENGTH)}/${ROUTINE_LENGTH} · ${savesText(d.saves)}`;
   if (mode === 'reading') return avg === null ? label : `${label} · avg miss ${avg.toFixed(1)} ft (${d.scores.length})`;
   if (mode === 'angle') return avg === null ? label : `${label} · avg ${Math.round(avg)}/100 (${d.scores.length})`;
   if (mode === 'tracking') return avg === null ? label : `${label} · avg ${Math.round(avg)}% on the puck (${d.scores.length})`;
   if (mode === 'imported') {
-    const n = useStore.getState().imported.length;
-    return n ? `${label} ${(d.i % n) + 1}/${n} · ${savesText(d.saves)}` : label;
+    const all = useStore.getState().imported.length;
+    return all ? `${label} ${((n - 1) % all) + 1}/${all} · ${savesText(d.saves)}` : label;
   }
   if (mode === 'pick') return d.scores.length === 0 ? label : `${label} · ${d.scores.filter((x) => x === 1).length}/${d.scores.length} best picks · ${savesText(d.saves)}`;
   return label;
