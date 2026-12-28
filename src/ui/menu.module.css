@@ -162,6 +162,10 @@
   .sideTeam strong { font-size: 36px; }
   .dialog .dialogBtns { flex-direction: column-reverse; }
 }
+/* The smallest phones: "Play EDM vs FLA" needs the whole width. */
+@media (max-width: 359px) {
+  .dialogWide .dialogBtns { flex-direction: column-reverse; }
+}
 /* Sideways phones */
 @media (max-height: 499px) {
   .wordmark { padding: 14px 24px 0; font-size: 44px; }

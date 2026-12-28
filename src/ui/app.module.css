@@ -66,6 +66,7 @@
 .badge { padding: 2px 7px; border-radius: 4px; background: rgba(37, 137, 232, 0.88); color: #fff; font-family: var(--font-mono); font-size: 10px; font-weight: 700; letter-spacing: 0.06em; }
 .replayBar { position: absolute; left: 16px; top: 46px; display: flex; gap: 6px; align-items: center; padding: 4px 6px;
   border-radius: 6px; background: rgba(7, 11, 18, 0.84); border: 1px solid var(--border); backdrop-filter: blur(8px); }
+.replayGap { width: 8px; }
 .small { padding: 3px 8px; border-radius: 4px; border: 1px solid var(--border-strong); background: rgba(7, 11, 18, 0.82);
   color: #dbe6f2; cursor: pointer; font-size: 12px; }
 .smallOn { composes: small; border-color: var(--accent-bright); background: rgba(56, 189, 248, 0.2); color: #fff; }
@@ -298,15 +299,21 @@ label.small:focus-within { outline: 2px solid #3a9bf0; }
   .resultTop > .meta:nth-child(2) { grid-row: 2; margin: 2px 0 4px; }
   .resultTop > svg { grid-area: 3 / 1; }
   .resultTop > .statList { grid-area: 3 / 2; align-self: center; margin: 0; }
+  .replayBar { right: 8px; left: 8px; flex-wrap: wrap; }
+  .replayBar button { flex: 1 0 auto; min-height: 36px; padding: 3px 4px; }
+  .replayGap { display: none; }
   .stats { inset: 0; padding: 16px; border: 0; border-radius: 0; }
   .stats h2 { font-size: 30px; }
   .faceTurn { bottom: -16px; }
   .cards { margin-top: 8px; }
   .summary, .prompt { max-width: calc(100vw - 24px); max-height: calc(100dvh - 24px); overflow: auto; box-sizing: border-box; }
 }
-/* Short sideways screens: the result stays top right, above the touch buttons (176 px tall), and scrolls inside. */
+/* Short sideways screens: the result stays top right, above Pause (the other touch buttons step aside for it). Its buttons
+   stay in reach at the bottom, and the label at the top left stops short of it. */
 @media (max-height: 499px) {
-  .resultTop { top: 8px; right: 8px; width: min(400px, calc(100vw - 292px)); max-height: calc(100dvh - 192px); padding: 8px 12px; box-sizing: border-box; }
+  .resultTop { top: 8px; right: 8px; width: min(400px, calc(100vw - 292px)); max-height: calc(100dvh - 76px); padding: 8px 12px 0; box-sizing: border-box; }
+  .resultTop .btns { position: sticky; bottom: 0; margin: 6px -12px 0; padding: 6px 12px 8px; background: var(--surface-solid); }
+  .hudTop { max-width: calc(100vw - min(400px, 100vw - 292px) - 32px); box-sizing: border-box; }
   .resultTop .outcome { font-size: 24px; }
   /* Outcome over the net, words over the numbers: room for the longest shot description. */
   .resultTop { grid-template-rows: auto auto 1fr; }
@@ -316,7 +323,8 @@ label.small:focus-within { outline: 2px solid #3a9bf0; }
   .resultTop > .meta:nth-child(2) br { display: none; }
   .resultTop > .meta:nth-child(2) .note { margin: 0 0 0 4px; }
   .resultTop > .statList { grid-area: 3 / 2; align-self: start; gap: 0 10px; line-height: 1.25; }
-  .touchHint { max-width: calc(50vw - 128px); }
+  .replayBar { top: auto; bottom: 14px; right: 100px; gap: 4px; } /* beside Pause, under the result */
+  .touchHint { top: 62px; max-width: calc(50vw - 128px); }
   .start { top: 8px; padding: 6px 18px; }
   .pulse { width: 96px; height: 96px; margin: 12px; }
   .tutorial { top: 50px; bottom: auto; width: min(360px, calc(50vw - 24px)); padding: 8px 12px; }
@@ -333,8 +341,10 @@ label.small:focus-within { outline: 2px solid #3a9bf0; }
 /* Upright phone: the result is a bottom sheet over the touch-control area (they hide while it shows), so the
    net and shooter in the top half stay clear. Its Replay and Next stay in reach at the bottom. */
 @media (max-width: 599px) and (orientation: portrait) {
-  .touchHint { max-width: calc(100vw - 134px); }
-  .radar { top: 52px; right: 10px; padding: 3px; }
+  .touchHint { top: 62px; max-width: calc(100vw - 134px); }
+  .replayBar { top: 62px; }
+  .replayGap:first-of-type { display: block; width: 100%; } /* cameras above, speed and lines below */
+  .radar { top: 62px; right: 10px; padding: 3px; }
   .otBar { flex-wrap: wrap; max-width: calc(100vw - 116px); }
   .radar svg { width: 84px; height: 66px; }
   .resultTop { top: auto; left: 8px; right: 8px; bottom: 8px; width: auto; max-height: 46dvh; padding: 12px 14px 0; box-sizing: border-box; }
@@ -342,7 +352,7 @@ label.small:focus-within { outline: 2px solid #3a9bf0; }
   .outcome { font-size: 26px; }
   .captions { bottom: 210px; max-width: calc(100vw - 32px); white-space: normal; text-align: center; }
   .tutorial { left: 8px; right: 8px; bottom: auto; top: 50px; width: auto; }
-  .start { top: 136px; } /* under the hint and the radar */
+  .start { top: 146px; } /* under the hint and the radar */
   /* The stick has the left; the six held buttons sit beside it and the rest above. */
   .touch { --stick: clamp(96px, 30vw, 116px); }
   .stick { left: 12px; bottom: 14px; width: var(--stick); height: var(--stick); }

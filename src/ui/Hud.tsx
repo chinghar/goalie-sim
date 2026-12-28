@@ -122,20 +122,20 @@ export function Hud() {
         {replayActive && <span className={css.badge} data-testid="replay-badge">REPLAY</span>}
         {clip === 'rec' && <span className={css.badge} data-testid="clip-rec" style={{ color: '#ff6b6b' }}>● REC</span>}
         {session.sim?.scenario.play && tutorial === null && !shootout && !realGame && !game && !challenge && !embed && (
-          <button type="button" className={css.small} onClick={openEditor} style={{ pointerEvents: 'auto' }}>Edit play (Tab)</button>
+          <button type="button" className={css.small} onClick={openEditor} style={{ pointerEvents: 'auto', whiteSpace: 'nowrap' }}>{touch ? 'Edit play' : 'Edit play (Tab)'}</button>
         )}
       </div>
       {replayActive && (
         <div className={css.replayBar}>
-          <Segmented small value={camera} options={CAMS.map(([c, a, l]) => [c, `${keys[a].length ? `${keyLabel(keys[a][0])} ` : ''}${l}`] as const)} onChange={(c) => set({ camera: c })} />
-          <span style={{ width: 8 }} />
+          <Segmented small value={camera} options={CAMS.map(([c, a, l]) => [c, `${keys[a].length && !touch ? `${keyLabel(keys[a][0])} ` : ''}${l}`] as const)} onChange={(c) => set({ camera: c })} />
+          <span className={css.replayGap} />
           <Segmented small value={replaySpeed} options={SPEEDS} onChange={(v) => { session.replaySpeed = v; setReplaySpeed(v); }} />
-          <span style={{ width: 8 }} />
+          <span className={css.replayGap} />
           <button type="button" className={settings.showAnalysis ? css.smallOn : css.small} aria-pressed={settings.showAnalysis}
             onClick={() => setSettings({ showAnalysis: !settings.showAnalysis })}>Angle lines</button>
         </div>
       )}
-      {touch && !dragged && !replayActive && tutorial === null && <div className={css.touchHint}>{settings.handControl === 'manual' ? 'Drag on the view to move the glove and blocker' : 'Press Glove / Cover as the shot comes'}</div>}
+      {touch && !dragged && !result && !replayActive && tutorial === null && <div className={css.touchHint}>{settings.handControl === 'manual' ? 'Drag on the view to move the glove and blocker' : 'Press Glove / Cover as the shot comes'}</div>}
       <div className={css.hintStack}>
         {!embed && !panel && !touch && (
           <div className={css.hudBottomRow}>

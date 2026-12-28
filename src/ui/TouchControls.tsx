@@ -4,7 +4,7 @@ import { nextShot, replay, togglePause } from './actions';
 import css from './app.module.css';
 import { session } from './session';
 import { useStore } from './store';
-import { PHONE_UPRIGHT, useMedia } from './screen';
+import { PHONE, PHONE_UPRIGHT, useMedia } from './screen';
 
 const STICK_R = 56; // px: full deflection
 const MOVE_ON = 0.45;
@@ -94,14 +94,15 @@ export function TouchControls() {
   const active = useTouchActive();
   const panel = useStore((s) => s.panel);
   const upright = useMedia(PHONE_UPRIGHT);
+  const phone = useMedia(PHONE);
   // The result sheet (upright phone) and drill prompts take the bottom of the screen; their own buttons cover what is needed then.
   const resultShown = useStore((s) => s.result !== null && s.tutorialStep === null);
   const prompt = useStore((s) => s.prompt);
   const embed = useStore((s) => s.embed);
   const ot = useStore((s) => s.ot);
   if (ot?.winner || !active || panel || prompt || (upright && resultShown)) return null;
-  // Watching overtime: a computer plays the goalie, so only Pause does anything.
-  if (ot?.cam === 'broadcast') return <div className={css.touch} data-testid="touch-controls"><div className={css.touchRight}><div className={css.touchRow}><Tap label="Pause" onTap={togglePause} /></div></div></div>;
+  // Watching overtime a computer plays the goalie, and the result on a sideways phone needs the room: only Pause is left.
+  if (ot?.cam === 'broadcast' || (phone && resultShown)) return <div className={css.touch} data-testid="touch-controls"><div className={css.touchRight}><div className={css.touchRow}><Tap label="Pause" onTap={togglePause} /></div></div></div>;
   const stand = <Tap label="Stand" onTap={() => { session.stand = !session.stand; }} />;
   const lookDown = <Hold bit={KEY.LOOK_DOWN} label="Look down" />;
   return (

@@ -120,3 +120,33 @@ test('calibration, the shootout and empty stats work on a phone', async ({ page 
     await expect(page.getByTestId('touch-stick')).toBeVisible();
   }
 });
+
+for (const [w, h] of [[320, 568], [390, 664], [568, 320], [667, 375], [844, 390]] as const) {
+  test(`${w}x${h}: every button of the result and the replay can be tapped`, async ({ page }) => {
+    await page.setViewportSize({ width: w, height: h });
+    await page.goto('/');
+    await openMode(page, 'Challenge a friend'); // the longest result: it adds the challenge strip
+    /** Buttons whose middle is off the screen or under something else. */
+    const blocked = (sel: string) => page.locator(sel).evaluateAll((els) => els.filter((b) => {
+      const r = b.getBoundingClientRect();
+      const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      return !hit || !b.contains(hit) || r.left < 0 || r.right > innerWidth || r.bottom > innerHeight;
+    }).map((b) => b.textContent));
+    await expect(page.getByTestId('outcome')).toBeVisible({ timeout: 40_000 });
+    await page.waitForTimeout(400); // the panel slides in
+    expect(await blocked('[data-testid="result"] button, [data-testid="touch-controls"] button')).toEqual([]);
+    await page.getByTestId('result').getByRole('button', { name: 'Replay' }).tap();
+    await expect(page.getByRole('button', { name: 'Angle lines' })).toBeVisible();
+    expect(await blocked('[class*="replayBar"] button, [data-testid="result"] button, [data-testid="touch-controls"] button')).toEqual([]);
+    await page.getByRole('button', { name: '0.25x', exact: true }).tap();
+    await expect(page.getByRole('button', { name: '0.25x', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  });
+}
+
+test('320x568: the start button of a full game fits its box', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto('/');
+  await openMode(page, 'Full game');
+  const over = await page.getByRole('button', { name: /^Play [A-Z]{3} vs/i }).evaluate((b) => b.getBoundingClientRect().right - b.closest('dialog')!.getBoundingClientRect().right);
+  expect(over).toBeLessThan(0);
+});
