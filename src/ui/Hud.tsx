@@ -110,8 +110,8 @@ export function Hud() {
           ) : (
             <span data-testid="hud-shot">
               <span>{mode}</span>
-              {/* The shot being faced: drills and routines pick their own setup and difficulty. Angle and depth has no one setup. */}
-              {(lock || settings.mode !== 'angle') && <><span className={css.hudSep}>/</span>
+              {/* The shot being faced: drills and routines pick their own setup and difficulty. Angle and depth and the daily challenge have no one setup. */}
+              {(lock || (settings.mode !== 'angle' && settings.mode !== 'daily')) && <><span className={css.hudSep}>/</span>
               <span className={css.hudMeta}>{lock === 'powerPlay5v4' ? '5v4 Penalty kill' : lock === 'emptyNet6v5' ? '6v5 Empty net' : session.sim?.scenario.play?.name ?? PRESET_LABEL[session.sim?.scenario.preset ?? settings.preset]}</span></>}
               <span className={css.hudSep}>/</span>
               <span className={css.hudMeta}>{difficulty[0].toUpperCase() + difficulty.slice(1)}</span>

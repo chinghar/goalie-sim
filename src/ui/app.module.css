@@ -131,6 +131,9 @@
 .statVal { color: #e2ecf7; text-align: right; }
 .netBox { display: block; margin: 6px 0; border-radius: 4px; overflow: hidden; }
 .btns { display: flex; gap: 7px; margin-top: 10px; }
+.btns:has(.offer) { flex-wrap: wrap; }
+.offer { flex: 0 0 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0; font-size: 13px; color: #f1f5f9; }
+.btns .offer button { flex: 0 0 auto; min-height: 36px; padding: 0 12px; white-space: nowrap; }
 .btns button { flex: 1; margin-top: 0; padding: 8px 8px; font-size: 13px; }
 
 .panel { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 440px; max-height: 86vh;

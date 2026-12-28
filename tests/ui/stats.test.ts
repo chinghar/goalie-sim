@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { analyzeShot, type Analysis } from '../../src/sim/analysis';
 import { runReplay } from '../../src/sim/replay';
-import { distanceBand, goalReasons, groupBy, makeRecord, sessions, sideOf, summarize, toCSV, zoneOf, type ShotRecord } from '../../src/ui/stats';
+import { distanceBand, goalReasons, groupBy, levelOffer, makeRecord, sessions, sideOf, summarize, toCSV, zoneOf, type ShotRecord } from '../../src/ui/stats';
 import { positionText, whyText } from '../../src/ui/Feedback';
 import { scenario } from '../sim/helpers';
 
@@ -25,6 +25,23 @@ describe('stats', () => {
     expect(distanceBand(10)).toBe('close');
     expect(distanceBand(25)).toBe('mid');
     expect(distanceBand(45)).toBe('far');
+  });
+
+  it('offers another difficulty once per 10 shots on net, from free play at this difficulty only', () => {
+    const shots = (saves: number, n = 10, over: Partial<ShotRecord> = {}) => Array.from({ length: n }, (_, i) => rec({ mode: 'free', difficulty: 'junior', outcome: i < saves ? 'save' : 'goal', ...over }));
+    const to = (rs: ShotRecord[]) => levelOffer(rs)?.to ?? null;
+    expect(levelOffer(shots(3))).toEqual({ from: 'junior', to: 'youth', saves: 3, harder: false });
+    expect(levelOffer(shots(9))).toEqual({ from: 'junior', to: 'college', saves: 9, harder: true });
+    expect(to(shots(4))).toBeNull();
+    expect(to(shots(8))).toBeNull();
+    expect(to(shots(0, 9))).toBeNull(); // not a full set yet
+    expect(to(shots(0, 11))).toBeNull(); // asked already
+    expect(to([...shots(10), ...shots(2)])).toBe('youth'); // the latest set counts
+    expect(to([...shots(0), rec({ mode: 'free', difficulty: 'junior', outcome: 'miss' })])).toBeNull(); // not again on a miss
+    expect(to([...shots(0, 5, { difficulty: 'college' }), ...shots(0, 5)])).toBeNull(); // the level changed on the way
+    expect(to(shots(0, 10, { mode: 'daily' }))).toBeNull();
+    expect(to(shots(0, 10, { difficulty: 'youth' }))).toBeNull(); // nothing easier
+    expect(to(shots(10, 10, { difficulty: 'pro' }))).toBeNull(); // nothing harder
   });
 
   it('goal reasons: most common first, latest only, records from before the exact reasons left out', () => {

@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react';
-import { replay, nextShot } from './actions';
+import { replay, nextShot, takeOffer } from './actions';
 import css from './app.module.css';
 import { describeSpot, NetDiagram } from './NetDiagram';
 import { DrillResult } from './DrillUI';
@@ -9,7 +9,9 @@ import { keyHint } from './bindings';
 import { useStore } from './store';
 import { PHONE, useMedia } from './screen';
 import { useTouchActive } from './TouchControls';
+import { DIFFS } from './Segmented';
 import { positionText, whyText } from './Feedback';
+import { DEFAULT_CONFIG, type Difficulty } from '../sim/config';
 import type { ShotResult } from '../sim/sim';
 
 // Clip export needs the browser's recorder and canvas capture; the recorder code loads on first use.
@@ -43,6 +45,8 @@ const SHOOTER: Record<string, string> = {
   PP_BUMP: 'from the slot', PP_NET: 'at the net', PP_EX: 'extra attacker',
 };
 
+const levelName = (d: Difficulty) => DIFFS.find(([id]) => id === d)![1];
+
 export function ResultPanel() {
   const result = useStore((s) => s.result);
   const scale = useStore((s) => s.resultScale);
@@ -61,6 +65,7 @@ export function ResultPanel() {
   const choice = useStore((s) => s.choice);
   const analysis = useStore((s) => s.analysis);
   const keys = useStore((s) => s.settings.a11y.keys);
+  const offer = useStore((s) => s.offer);
   const touch = useTouchActive();
   const drills = !shootout && !realGame && !game && !challenge && !embed; // the other modes keep the drill setting, but play their own shots
   const mode = useStore((s) => s.settings.mode);
@@ -143,6 +148,12 @@ export function ResultPanel() {
         </p>
       )}
       <div className={css.btns}>
+        {drills && offer && !replayActive && (
+          <p className={css.offer} data-testid="offer">
+            Last {DEFAULT_CONFIG.levelOffer.every} at {levelName(offer.from)}: {offer.saves} saved.{' '}
+            <button type="button" className={css.small} onClick={takeOffer}>Try {levelName(offer.to)}</button>
+          </p>
+        )}
         <button type="button" className={css.secondary} onClick={replay}>Replay{touch ? '' : keyHint(keys, 'replay')}</button>
         {CAN_CLIP && !embed && <button type="button" className={css.secondary} disabled={clip === 'rec'} onClick={() => void clipModule().then((m) => m.saveClip())}>Save clip</button>}
         {clip === 'ready' && clipFile && (

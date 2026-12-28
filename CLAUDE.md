@@ -4,7 +4,7 @@ First-person hockey goalie simulator in the browser. See `docs/FEATURES.md` (all
 
 ## Current milestone
 
-Milestone 6 part 38: Drills that teach the right thing (approved 2026-12-27): in Pick the save the goalie drops and reaches for the puck when the picked side and height are right, so the right pick is the one that pays; Shot reading and Pick the save have no screen or tip unless asked for; Angle and depth says how far off the position was on every shot; the top strip names the shot being faced. No change to the simulation, other modes, saved results or default settings, no new packages. Milestones 1-5 and Milestone 6 parts 1-37 are built. Do not start any later part of Milestone 6 without the owner's approval.
+Milestone 6 part 39: A level that fits you (approved 2026-12-27): a new player starts at Junior instead of College (saved settings stay); in free play the result offers an easier or harder difficulty after every 10 shots on net (`levelOffer` in `src/ui/stats.ts`), and never changes it by itself; the Daily challenge strip names no setup. No change to the simulation, the difficulty levels, the Daily challenge's shots or saved results, no new packages. Milestones 1-5 and Milestone 6 parts 1-38 are built. Do not start any later part of Milestone 6 without the owner's approval.
 
 ## Critical rules
 

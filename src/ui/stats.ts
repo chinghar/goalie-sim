@@ -1,7 +1,7 @@
 // Shot records and the numbers built from them. Pure functions: no storage, no React.
 
 import type { Analysis, Read, Reason } from '../sim/analysis';
-import { NET, type Difficulty, type PresetId, type PuckMotion, type ShotType, type Traffic } from '../sim/config';
+import { DEFAULT_CONFIG, DIFFICULTIES, NET, type Difficulty, type PresetId, type PuckMotion, type ShotType, type Traffic } from '../sim/config';
 import type { Scenario } from '../sim/scenario';
 import type { Outcome, ShotResult } from '../sim/sim';
 
@@ -140,6 +140,28 @@ export function goalReasons(rs: readonly ShotRecord[], latest = 50): [Reason, nu
   const by = new Map<Reason, number>();
   for (const r of rs.filter((x) => x.reason !== null && x.reasonV === 2).slice(-latest)) by.set(r.reason!, (by.get(r.reason!) ?? 0) + 1);
   return [...by].sort((a, b) => b[1] - a[1]);
+}
+
+export interface LevelOffer { from: Difficulty; to: Difficulty; saves: number; harder: boolean }
+
+/**
+ * Another difficulty to offer after the latest shot, or null. It looks at the free play shots since the difficulty last
+ * changed, and only when a full set of shots on net has just ended, so it asks once per set.
+ */
+export function levelOffer(rs: readonly ShotRecord[]): LevelOffer | null {
+  const last = rs[rs.length - 1], L = DEFAULT_CONFIG.levelOffer;
+  if (!last || last.mode !== 'free' || !onNet(last)) return null;
+  const run: ShotRecord[] = [];
+  for (let i = rs.length - 1; i >= 0; i--) {
+    if (rs[i].mode !== 'free') continue;
+    if (rs[i].difficulty !== last.difficulty) break;
+    if (onNet(rs[i])) run.push(rs[i]);
+  }
+  if (run.length % L.every !== 0) return null;
+  const saves = run.slice(0, L.every).filter((r) => r.outcome === 'save').length;
+  const step = saves <= L.easier ? -1 : saves >= L.harder ? 1 : 0;
+  const to = DIFFICULTIES[DIFFICULTIES.indexOf(last.difficulty) + step];
+  return step === 0 || !to ? null : { from: last.difficulty, to, saves, harder: step > 0 };
 }
 
 export interface SessionSummary extends Summary {

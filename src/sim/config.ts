@@ -410,6 +410,8 @@ export const DEFAULT_CONFIG = {
     approach: readonly [number, number]; approachJitterY: number; approachSpeed: number;
     types: readonly ShotType[];
   }>,
+  /** Free play offers another difficulty after every `every` shots on net: easier at `easier` saves or fewer, harder at `harder` or more. */
+  levelOffer: { every: 10, easier: 3, harder: 9 },
   /** Pick the save: how far to its side (ft from the goalie's middle) and how high (ft) a right pick may reach, and where a wrong one goes. */
   pickReach: {
     side: [0.4, 3.4] as readonly [number, number], high: [2, 4.2] as readonly [number, number], low: [0.2, 2.2] as readonly [number, number],

@@ -6,8 +6,10 @@ import { stopGoalHorn, unlockAudio } from '../audio/sfx';
 import { validatePlay } from '../sim/play';
 import type { PossessionScenario } from '../sim/possession';
 import { bestChoice, drawPossession, isRoutine, pickScript, planShot, RECORDED, ROUTINE_LENGTH, utcDay, type ModeId, type SaveChoice } from './drills';
+import { loadHistory } from './history';
 import type { Shared } from './playEdit';
 import { session } from './session';
+import { levelOffer } from './stats';
 import { freshDrill, useStore } from './store';
 
 let drillSeed: number | null = null;
@@ -81,7 +83,17 @@ function onResult(result: ShotResult, analysis: Analysis | null): void {
       d.best = dailyBest(day);
     }
   }
-  st.set({ drill: d, blackout: false, trackPct });
+  // The shot is in the history by now. A penalty kill or empty net says little about the level.
+  const offer = mode === 'free' && !st.possessionLock ? levelOffer(loadHistory()) : null;
+  st.set({ drill: d, blackout: false, trackPct, offer });
+}
+
+/** Take the offered difficulty and go on. */
+export function takeOffer(): void {
+  const st = useStore.getState();
+  if (!st.offer) return;
+  st.setSettings({ difficulty: st.offer.to });
+  nextShot();
 }
 
 /** Start the next shot of the current mode. `restart` begins a new run (from the menu); a finished routine also restarts. */
@@ -160,7 +172,7 @@ export function nextShot(restart = false): void {
   };
   session.onLiveResult = onResult;
   session.startShot(liveScenario, seed, RECORDED.has(mode) ? mode : null);
-  st.set({ screen: 'play', panel: null, shotCount: st.shotCount + 1, drill, prompt: null, guess: null, choice: null, blackout: false, trackPct: null, seedOnce: null });
+  st.set({ screen: 'play', panel: null, shotCount: st.shotCount + 1, drill, prompt: null, guess: null, choice: null, blackout: false, trackPct: null, seedOnce: null, offer: null });
 }
 
 /** Modes that use the play as it is; the others build their own shots. */
@@ -265,5 +277,5 @@ export function toMenu(): void {
   session.otFarGoalie.active = false;
   session.onLiveResult = null;
   if (useStore.getState().realGame) void import('./realgames').then((m) => m.clearActiveRun());
-  useStore.getState().set({ screen: 'menu', panel: null, activePlay: null, possessionLock: null, ot: null, teamColors: null, tutorialStep: null, prompt: null, blackout: false, shootout: null, shootoutDay: null, realGame: null, game: null, challenge: null, drill: freshDrill() });
+  useStore.getState().set({ screen: 'menu', panel: null, activePlay: null, possessionLock: null, ot: null, teamColors: null, tutorialStep: null, prompt: null, blackout: false, shootout: null, shootoutDay: null, realGame: null, game: null, challenge: null, offer: null, drill: freshDrill() });
 }

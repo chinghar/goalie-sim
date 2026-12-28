@@ -1,5 +1,6 @@
 import { ARENA_IDS, GEAR_CLASSIC, sanitizeGear, type ArenaId, type GearSetting } from '../render/look';
 import { create } from 'zustand';
+import type { LevelOffer } from './stats';
 import { persist } from 'zustand/middleware';
 import { DEFAULT_CONFIG, normalizeDifficulty, SHOT_TYPES, type Difficulty, type Level, type PresetId, type PuckMotion, type ShotType, type Traffic } from '../sim/config';
 import type { Analysis } from '../sim/analysis';
@@ -133,6 +134,8 @@ interface UIState {
   ot: { active: boolean; cam: 'broadcast' | 'goalie'; winner: 'home' | 'away' | null; scorer: string | null; elapsedS: number; phase: string; homeScore: number; awayScore: number; homeTeam?: string; awayTeam?: string } | null;
   /** Seed for the next shot only (from a share link), or null. */
   seedOnce: number | null;
+  /** Another difficulty offered on this free play result, or null. */
+  offer: LevelOffer | null;
   /** A one-line message for the player (e.g. a broken share link), or null. */
   notice: string | null;
   /** Shots from imported shot-location data (the Imported shots mode). */
@@ -180,7 +183,7 @@ export const useStore = create<UIState>()(
         heightFt: DEFAULT_CONFIG.goalie.heightFt,
         quality: 'medium',
         timeScale: 1,
-        difficulty: 'college',
+        difficulty: 'junior', // a beginner stops about 4 in 10 here, and 1 in 4 at College
         level: 'pro',
         preset: 'slot',
         mode: 'free',
@@ -233,6 +236,7 @@ export const useStore = create<UIState>()(
       possessionLock: null,
       ot: null,
       seedOnce: null,
+      offer: null,
       notice: null,
       imported: [],
       game: null,

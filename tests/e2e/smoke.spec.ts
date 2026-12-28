@@ -174,3 +174,32 @@ test('the One-timer setup gives one-timers', async ({ page }) => {
     await expect(label).toHaveCount(0);
   }
 });
+
+test('a new player starts at Junior and is offered an easier level after 10 shots with few saves', async ({ page }) => {
+  test.setTimeout(150_000);
+  await page.addInitScript(() => {
+    if (localStorage.getItem('goalie-sim-history')) return;
+    const goal = { t: Date.now(), session: 'a', mode: 'free', preset: 'slot', difficulty: 'junior', outcome: 'goal', scenario: {}, xg: 0.1, reactionMs: null, timeScale: 1, anticipation: 0, read: 'none', reason: null };
+    localStorage.setItem('goalie-sim-history', JSON.stringify(Array.from({ length: 9 }, () => goal)));
+  });
+  await page.setViewportSize({ width: 390, height: 664 });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Face a shot' }).click();
+  await expect(page.getByTestId('hud-shot')).toContainText('Junior');
+  // The 10th shot on net brings the offer; a miss does not count.
+  const label = page.getByTestId('outcome');
+  for (let i = 0; i < 10; i++) {
+    await expect(label).toBeVisible({ timeout: 20_000 });
+    const onNet = ['SAVE', 'GOAL'].includes(await label.innerText());
+    await expect(page.getByTestId('offer')).toHaveCount(onNet ? 1 : 0);
+    if (onNet) break;
+    await page.waitForTimeout(1300);
+    await page.keyboard.press('n');
+    await expect(label).toHaveCount(0);
+  }
+  await expect(page.getByTestId('offer')).toContainText(/^Last 10 at Junior: [01] saved\./);
+  await page.waitForTimeout(1300);
+  await page.getByRole('button', { name: 'Try Youth' }).click();
+  await expect(page.getByTestId('hud-shot')).toContainText('Youth');
+  await expect(page.getByTestId('offer')).toHaveCount(0);
+});
