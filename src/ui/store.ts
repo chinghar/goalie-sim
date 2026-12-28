@@ -153,6 +153,8 @@ interface UIState {
   vrSupported: boolean;
   vrActive: boolean;
   vrError: string | null;
+  /** The day the shootout screen opens on after a shot, or null for today. */
+  shootoutDay: string | null;
   /** The Daily Shootout shot being faced (practice shots are not recorded), or null outside the shootout. */
   shootout: {
     day: string; k: number; practice: boolean; shooter: string; round: string;
@@ -243,6 +245,7 @@ export const useStore = create<UIState>()(
       vrActive: false,
       vrError: null,
       shootout: null,
+      shootoutDay: null,
       realGame: null,
       setSettings: (p) => set((s) => ({ settings: { ...s.settings, ...p } })),
       setA11y: (p) => set((s) => ({ settings: { ...s.settings, a11y: { ...s.settings.a11y, ...p } } })),

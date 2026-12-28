@@ -6,6 +6,7 @@ import {
 import { toMenu } from './actions';
 import css from './app.module.css';
 import { faceTurn, loadRecord, loadShootoutData, saveRecord, settleAbandoned, streak, type DayRecord, type ShootoutData } from './shootout';
+import { useStore } from './store';
 
 const MARK: Record<Outcome, string> = { save: '🧤', goal: '🚨', miss: '⬜', failed: '➖' };
 const WORD: Record<Outcome, string> = { save: 'Save', goal: 'Goal', miss: 'Miss', failed: 'No shot' };
@@ -21,7 +22,7 @@ export function ShootoutScreen() {
   const [failed, setFailed] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const today = utcDay(now);
-  const [day, setDay] = useState(today);
+  const [day, setDay] = useState(() => useStore.getState().shootoutDay ?? today); // back from an archive shot: stay on its day
   const [, redraw] = useState(0);
   const [copied, setCopied] = useState(false);
   useEffect(() => { loadShootoutData().then(setData, () => setFailed(true)); }, []);

@@ -110,7 +110,7 @@ export function nextShot(restart = false): void {
     // Daily Shootout: back to the shootout screen (a shot left mid-way is settled there as a goal).
     session.paused = true;
     session.onLiveResult = null;
-    st.set({ screen: 'shootout', shootout: null, panel: null });
+    st.set({ screen: 'shootout', shootout: null, shootoutDay: st.shootout.day, panel: null });
     return;
   }
   if (st.realGame) {
@@ -266,5 +266,5 @@ export function toMenu(): void {
   session.otFarGoalie.active = false;
   session.onLiveResult = null;
   if (useStore.getState().realGame) void import('./realgames').then((m) => m.clearActiveRun());
-  useStore.getState().set({ screen: 'menu', panel: null, activePlay: null, possessionLock: null, ot: null, teamColors: null, tutorialStep: null, prompt: null, blackout: false, shootout: null, realGame: null, game: null, challenge: null, drill: freshDrill() });
+  useStore.getState().set({ screen: 'menu', panel: null, activePlay: null, possessionLock: null, ot: null, teamColors: null, tutorialStep: null, prompt: null, blackout: false, shootout: null, shootoutDay: null, realGame: null, game: null, challenge: null, drill: freshDrill() });
 }

@@ -69,3 +69,21 @@ test('daily shootout: reloading mid-shot counts as a goal', async ({ page }) => 
   await openMode(page, 'Daily Shootout');
   await expect(page.getByTestId('rounds')).toContainText('🚨 Goal');
 });
+
+test('daily shootout: an archive shot comes back to its own day', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-18T12:00:00Z'));
+  await page.goto('/');
+  await openMode(page, 'Daily Shootout');
+  await page.getByRole('button', { name: '2026-12-17' }).click();
+  await page.getByRole('button', { name: 'Face the shot' }).click();
+  await expect(page.getByTestId('outcome')).toBeVisible({ timeout: 25_000 });
+  await page.getByRole('button', { name: /Back to shootout/ }).click();
+  await expect(page.getByText(/Archive: 2026-12-17/)).toBeVisible();
+
+  // Today is untouched, and the menu opens on today again.
+  await page.getByTestId('shootout').getByRole('button', { name: 'Menu' }).click();
+  await openMode(page, 'Daily Shootout');
+  await expect(page.getByText(/Daily Shootout #2/)).toBeVisible();
+  const days = await page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('goalie-sim-shootout') ?? '{}') as object));
+  expect(days).toEqual(['2026-12-17']);
+});
