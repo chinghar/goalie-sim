@@ -4,7 +4,7 @@ First-person hockey goalie simulator in the browser. See `docs/FEATURES.md` (all
 
 ## Current milestone
 
-Milestone 6 part 45: A challenge worth answering (approved 2026-12-28): a clear invite, nothing but the card to press, the score in the shared message, and Challenge back for 10 new shots at the same level. No change to the simulation, challenge shots, scoring or links, no new packages. Milestones 1-5 and Milestone 6 parts 1-44 are built. Do not start any later part of Milestone 6 without the owner's approval.
+Milestone 6 part 46: Say the shot you faced (approved 2026-12-28): the result describes the shot that was taken, in plain words, not the play it was planned as. No change to shots, scoring or links, no new packages. Milestones 1-5 and Milestone 6 parts 1-45 are built. Do not start any later part of Milestone 6 without the owner's approval.
 
 ## Critical rules
 

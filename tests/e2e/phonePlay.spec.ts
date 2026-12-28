@@ -67,7 +67,7 @@ for (const [w, h] of [[390, 664], [750, 342]] as const) {
     await page.waitForTimeout(400); // the panel slides in
     const hidden = await page.getByTestId('result').evaluate((el) => {
       // The longest words a shot can have, whatever this one was.
-      el.children[1]!.childNodes[0]!.textContent = 'One-timer — Rebound scramble — RW';
+      el.children[1]!.childNodes[0]!.textContent = 'One-timer from a sharp angle, off a cross-ice pass';
       el.children[1]!.querySelector('span')!.textContent = 'Right-handed, deflected, blocked by D, wobbling';
       const list = el.querySelector('[class*="statList"]')!;
       if (list.children.length < 8) for (let i = 0; i < 2; i++) list.append(list.children[i]!.cloneNode(true));

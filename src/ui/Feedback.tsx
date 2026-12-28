@@ -15,6 +15,30 @@ export const WHY: Record<Reason, { label: string; drill: ModeId | null }> = {
   shot: { label: 'Good shot', drill: null },
 };
 
+const TYPE = { wrist: 'Wrist shot', snap: 'Snap shot', slap: 'Slap shot', backhand: 'Backhand' } as const;
+
+/** The shot in plain words, from where and how it was taken. The play it was planned as is named only when the shot really was one. */
+export function shotLine(r: Pick<ShotResult, 'shotType' | 'oneTimer' | 'distanceFt' | 'angleDeg' | 'shotStyle' | 'scenario'>): string {
+  const W = DEFAULT_CONFIG.shotWords, F = DEFAULT_CONFIG.setupFit;
+  if (r.shotStyle === 'wraparound') return 'Wraparound';
+  const type = r.oneTimer ? 'One-timer' : TYPE[r.shotType];
+  if (r.scenario === 'breakaway') return `${type} on a breakaway`;
+  const place = r.distanceFt >= F.pointMinFt ? 'from the point'
+    : r.angleDeg > W.sharpDeg ? 'from a sharp angle'
+    : r.distanceFt < W.tightFt ? 'from in tight'
+    : r.angleDeg > F.slotMaxDeg ? 'from the circle'
+    : r.distanceFt <= F.slotMaxFt ? 'from the slot'
+    : 'from the high slot';
+  const play = r.scenario === 'twoOnOne' ? ', on a 2-on-1'
+    : r.scenario === 'threeOnTwo' ? ', on a 3-on-2'
+    : r.scenario === 'crossCrease' && r.oneTimer ? ', off a cross-ice pass'
+    : r.scenario === 'reboundScramble' && r.distanceFt < W.scrambleFt ? ', in a scramble'
+    : r.scenario === 'powerPlay5v4' ? ', on the power play'
+    : r.scenario === 'emptyNet6v5' ? ', 6 on 5'
+    : '';
+  return `${type} ${place}${play}`;
+}
+
 const ft = (v: number) => `${Math.abs(v).toFixed(1)} ft`;
 
 const sideText = (v: number) => `${ft(v)} too far to your ${v > 0 ? 'right' : 'left'}`;

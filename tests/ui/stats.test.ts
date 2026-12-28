@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { analyzeShot, type Analysis } from '../../src/sim/analysis';
 import { runReplay } from '../../src/sim/replay';
 import { distanceBand, goalReasons, groupBy, levelOffer, makeRecord, sessions, sideOf, summarize, toCSV, zoneOf, type ShotRecord } from '../../src/ui/stats';
-import { positionText, whyText } from '../../src/ui/Feedback';
+import { positionText, shotLine, whyText } from '../../src/ui/Feedback';
 import { scenario } from '../sim/helpers';
 
 function rec(over: Partial<ShotRecord>): ShotRecord {
@@ -99,5 +99,27 @@ describe('stats', () => {
     expect(lines).toHaveLength(3);
     expect(lines[0].startsWith('t,session,mode')).toBe(true);
     expect(lines[1]).toContain('"a,b"');
+  });
+});
+
+describe('the shot in words', () => {
+  const shot = { shotType: 'backhand', oneTimer: false, distanceFt: 27, angleDeg: 26, shotStyle: 'highSlot', scenario: 'wraparound' } as const;
+  it('says what was shot, not what was planned', () => {
+    expect(shotLine(shot)).toBe('Backhand from the slot');
+    expect(shotLine({ ...shot, distanceFt: 5, angleDeg: 70, shotStyle: 'wraparound' })).toBe('Wraparound');
+    expect(shotLine({ ...shot, scenario: 'reboundScramble', shotType: 'wrist', distanceFt: 41 })).toBe('Wrist shot from the point');
+    expect(shotLine({ ...shot, scenario: 'reboundScramble', shotType: 'snap', distanceFt: 13 })).toBe('Snap shot from the slot, in a scramble');
+    expect(shotLine({ ...shot, scenario: 'crossCrease', shotType: 'slap', distanceFt: 38 })).toBe('Slap shot from the point');
+    expect(shotLine({ ...shot, scenario: 'crossCrease', oneTimer: true, distanceFt: 38 })).toBe('One-timer from the point, off a cross-ice pass');
+  });
+  it('names each place and rush', () => {
+    const at = (distanceFt: number, angleDeg: number) => shotLine({ ...shot, scenario: null, distanceFt, angleDeg });
+    expect(at(8, 20)).toBe('Backhand from in tight');
+    expect(at(8, 60)).toBe('Backhand from a sharp angle');
+    expect(at(30, 48)).toBe('Backhand from the circle');
+    expect(at(32, 10)).toBe('Backhand from the high slot');
+    expect(shotLine({ ...shot, scenario: 'twoOnOne' })).toBe('Backhand from the slot, on a 2-on-1');
+    expect(shotLine({ ...shot, scenario: 'breakaway' })).toBe('Backhand on a breakaway');
+    expect(shotLine({ ...shot, scenario: 'powerPlay5v4' })).toBe('Backhand from the slot, on the power play');
   });
 });

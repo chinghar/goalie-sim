@@ -419,6 +419,8 @@ export const DEFAULT_CONFIG = {
   },
   /** What each shot setup promises. The menu side redraws a shot's seed, up to `tries` times, until the shot fits. */
   setupFit: { slotMaxFt: 30, slotMaxDeg: 45, pointMinFt: 34, tries: 60 },
+  /** How the result names a shot: closer than tightFt is "in tight", wider than sharpDeg is a sharp angle, and a scramble is within scrambleFt. */
+  shotWords: { tightFt: 10, sharpDeg: 52, scrambleFt: 20 },
   timing: {
     timeoutSeconds: 3, // after release with no result: miss
     framePendingSeconds: 0.4, // after a goalie, post or crossbar touch, time allowed for it to still go in

@@ -10,7 +10,7 @@ import { useStore } from './store';
 import { PHONE, useMedia } from './screen';
 import { useTouchActive } from './TouchControls';
 import { DIFFS } from './Segmented';
-import { positionText, whyText } from './Feedback';
+import { positionText, shotLine, whyText } from './Feedback';
 import { DEFAULT_CONFIG, type Difficulty } from '../sim/config';
 import type { ShotResult } from '../sim/sim';
 
@@ -23,7 +23,6 @@ const LABEL = { save: 'SAVE', goal: 'GOAL', post: 'POST', crossbar: 'CROSSBAR', 
 /** A shot a defender stopped is no miss. */
 const isBlocked = (r: ShotResult) => r.outcome === 'miss' && r.blockedByDefender;
 const labelOf = (r: ShotResult) => (isBlocked(r) ? 'BLOCKED' : LABEL[r.outcome]);
-const TYPE = { wrist: 'Wrist shot', snap: 'Snap shot', slap: 'Slap shot', backhand: 'Backhand' } as const;
 const TRAFFIC = { none: '', screen: 'screened', tip: 'tipped', deflection: 'deflected' } as const;
 const MOTION = { clean: '', wobble: 'wobbling', knuckle: 'knuckling' } as const;
 const PART = { padL: 'left pad', padR: 'right pad', torso: 'body', head: 'mask', glove: 'glove', blocker: 'blocker', blade: 'stick', paddle: 'stick' } as const;
@@ -31,18 +30,6 @@ const SAVE_LABEL: Record<string, string> = {
   glove: 'Glove save', blocker: 'Blocker save', pad: 'Pad save', butterfly: 'Butterfly save',
   lateralPad: 'Lateral pad save', desperation: 'Desperation split save', chest: 'Chest save',
   stick: 'Stick save', standing: 'Standing save', recovery: 'Recovery save',
-};
-const SCENARIO_LABEL: Record<string, string> = {
-  standardZone: 'Zone attack', twoOnOne: '2-on-1 rush', threeOnTwo: '3-on-2 rush', breakaway: 'Breakaway',
-  crossCrease: 'Cross-crease', pointShot: 'Point shot', reboundScramble: 'Rebound scramble',
-  deflectedShot: 'Deflection play', wraparound: 'Wraparound', sustainedPressure: 'Sustained cycle',
-  powerPlay5v4: '5v4 Power play', emptyNet6v5: '6v5 Empty net',
-};
-
-/** Plain words for the power-play spots (S is the only shooter in the play, so it needs none); the other shooters use hockey's own short names (LW, RD). */
-const SHOOTER: Record<string, string> = {
-  S: '', PP_QB: 'from the point', PP_L: 'from the left side', PP_R: 'from the right side',
-  PP_BUMP: 'from the slot', PP_NET: 'at the net', PP_EX: 'extra attacker',
 };
 
 const levelName = (d: Difficulty) => DIFFS.find(([id]) => id === d)![1];
@@ -83,11 +70,8 @@ export function ResultPanel() {
     : result.outcome === 'goal' ? css.resultGoal
     : result.outcome === 'post' || result.outcome === 'crossbar' ? css.resultPost
     : '';
-  const shotHeadline = [
-    result.oneTimer ? 'One-timer' : TYPE[result.shotType],
-    result.scenario ? SCENARIO_LABEL[result.scenario] : '',
-    realGame?.shooter ?? shootout?.shooter ?? (result.shooterId && (SHOOTER[result.shooterId] ?? result.shooterId)),
-  ].filter(Boolean).join(' — ');
+  const shooter = realGame?.shooter ?? shootout?.shooter;
+  const shotHeadline = shotLine(result) + (shooter ? ` — ${shooter}` : '');
   const shotMods = [
     `${result.handedness === 'L' ? 'Left' : 'Right'}-handed`,
     result.screened ? 'screened' : (result.traffic !== 'none' && result.redirected ? TRAFFIC[result.traffic] : ''),

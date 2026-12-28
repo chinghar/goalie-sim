@@ -29,7 +29,8 @@ test('real games: browse, brief, play a segment, result, leave mid-shot', async 
     if (i === 0) await page.screenshot({ path: dir + 'realgames-scorebug.png' });
     await expect(page.getByTestId('outcome')).toBeVisible({ timeout: 20_000 });
     // The result names the real shooter, not the play's own "S".
-    await expect(page.getByTestId('result')).not.toContainText(/— S(Left|Right)-handed/);
+    await expect(page.getByTestId('result')).toContainText(/(from|on) .+ — \S+/);
+    await expect(page.getByTestId('result')).not.toContainText(/— (S|C|LW|RW|LD|RD)(Left|Right)-handed/);
     await page.getByRole('button', { name: /Next shot|See result/ }).click();
     await expect(page.getByTestId('outcome')).toBeHidden();
     await expect(page.getByTestId('scorebug').or(page.getByTestId('realgame-result'))).toBeVisible();

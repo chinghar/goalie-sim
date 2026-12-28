@@ -81,7 +81,7 @@ test('situations: the score strip names the one you picked, and results use plai
   await openMode(page, '5v4 Penalty kill');
   await expect(page.getByText(/^Free play\/5v4 Penalty kill\//)).toBeVisible();
   await expect(page.getByTestId('result')).toBeVisible({ timeout: 25_000 });
-  await expect(page.getByTestId('result')).toContainText('5v4 Power play');
+  await expect(page.getByTestId('result')).toContainText(/ from .+, on the power play/);
   await expect(page.getByTestId('result')).not.toContainText('PP_');
 });
 
