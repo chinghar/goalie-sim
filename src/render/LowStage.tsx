@@ -7,6 +7,7 @@ import { adsTexture } from './broadcast/boards';
 import { resolveCrowdKits } from './broadcast/bowl';
 import { SkaterShadows } from './broadcast/SkaterShadows';
 import { ribbonTexture, scoreboardTexture, upperWallMaterial } from './broadcast/upper';
+import { IceReflections } from './IceReflections';
 import { ICE_LINES } from './iceLines';
 import { KeyLight } from './KeyLight';
 import { LOOK } from './look';
@@ -141,6 +142,7 @@ export default function LowStage() {
       <KeyLight intensity={L.key} />
       <directionalLight position={[-70, 38, 30]} intensity={L.rim} color="#c4ddff" />
       <SkaterShadows />
+      <IceReflections strength={LOOK.ice.softMirror.low} />
       <Rink lamp />
       {/* Never seen: gets the players' shaders compiled with the arena's, while the players are still being sculpted. */}
       {[LOW_MAT, LOW_NUMBER_MAT].map((m) => <mesh key={m.uuid} geometry={parts.lamps.g} material={m} visible={false} />)}

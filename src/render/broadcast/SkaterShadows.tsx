@@ -16,8 +16,9 @@ function makeBlobTexture(): THREE.CanvasTexture | null {
   const ctx = c.getContext('2d');
   if (!ctx) return null;
   const g = ctx.createRadialGradient(32, 32, 4, 32, 32, 30);
-  g.addColorStop(0, 'rgba(6, 14, 26, 0.56)');
-  g.addColorStop(0.55, 'rgba(8, 18, 32, 0.24)');
+  g.addColorStop(0, 'rgba(6, 14, 26, 0.7)');
+  g.addColorStop(0.3, 'rgba(6, 14, 26, 0.44)');
+  g.addColorStop(0.62, 'rgba(8, 18, 32, 0.17)');
   g.addColorStop(1, 'rgba(8, 18, 32, 0)');
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, 64, 64);

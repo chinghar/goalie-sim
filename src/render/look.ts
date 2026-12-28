@@ -31,7 +31,7 @@ const BASE = {
     seats: 5000, packed: 0.92, // seats in the bowl; share taken on a full night
     shirts: 0.5, fade: 0.3, // share in team shirts, and how far those fade towards grey
     home: '#1d4b9e', // default home shirts
-    lightLow: 0.46, lightHigh: 0.22, // arena light on the front and back rows (1 = as lit as the ice)
+    lightLow: 0.48, lightHigh: 0.32, // arena light on the front and back rows (1 = as lit as the ice)
     nearFt: { medium: [8, 45], high: [22, 80] }, // close-up, middle and distant people: where each gives way to the next
     palette: [
       '#1e2938', '#263344', '#1b222c', '#2c3848', '#333b46', '#212c38',
@@ -42,14 +42,16 @@ const BASE = {
   ice: {
     roughness: 0.11, wearAlpha: 0.11, wearColor: '#90a2b4', wearPxPerFt: 8, // clean resurfaced ice with restrained blade wear
     creaseStrokes: 190, slotStrokes: 165, rinkStrokes: 110, // subtle multi-scale wear, never dirty or washed out
-    color: '#a9b6c3', red: '#a00514', blue: '#0a2f80', crease: '#3f93cf',
+    color: '#bac5ce', red: '#a80314', blue: '#0a2f86', crease: '#4a9bd2',
+    softMirror: { low: 0.2, medium: 0.55 }, // strength of the players' blurred reflections (Low blends after tone mapping, so it needs less)
     reflectorSize: 512, mirror: 1.1, glint: 0.05, // High: mirror texture size and strength; how much of the key light glints on the ice
   },
-  light: { hemisphere: 0.3, key: 2.4, environment: 0.62, exposure: 0.8 },
+  light: { hemisphere: 0.38, key: 2.3, environment: 0.66, exposure: 0.8 },
+  rim: 1.35, // cool light from behind the play, which lifts players off the background
   // Low graphics: painted light. Ice and paint colours, light on the front and back rows, stands and roof brightness, and the lamps on players.
   low: { ice: '#dfe9f3', red: '#c1182a', blue: '#17479a', crease: '#8cc4ea', crowdNear: 0.55, crowdFar: 0.24, stands: '#8d95a0', roof: '#6b7480', fill: 1.5, key: 2, rim: 0.9 },
   // Key light shadow (High; smaller map on Medium): half width of the lit square (ft), map size, softness.
-  shadow: { halfFt: 34, high: 2048, medium: 1024, radius: 2.2 },
+  shadow: { halfFt: 34, high: 2048, medium: 1024, radius: 3 },
   // Skaters farther than `farFt` use shapes simplified to `cell` (ft): under a pixel at that range. Low sculpts everything on a grid `low` times coarser, thin parts `lowFine` times.
   detail: { cell: 0.05, farFt: 34, low: 2.3, lowFine: 1.5 },
   sculptThreads: 3, // background threads that sculpt players and gear while the page loads
@@ -58,7 +60,7 @@ const BASE = {
   // Finish passes: occlusion reach (ft), strength and samples (High), bloom threshold (linear light) and strength, replay focus.
   finish: { aoRadius: 1.5, aoStrength: 2.1, aoTaps: 12, bloomThreshold: 1.35, bloom: 0.16, focusPastNetFt: 14 },
   // Colour grade in linear light before tone mapping: crisp night-game broadcast whites, punchy contrast, framing vignette.
-  grade: { whites: [0.96, 0.99, 1.04], contrast: 1.1, saturation: 1.06, vignette: 0.26 },
+  grade: { whites: [0.98, 0.995, 1.02], contrast: 1.06, saturation: 1.08, vignette: 0.18 },
   toneMapping: 'aces' as 'aces' | 'agx' | 'neutral',
   // Mask view (src/ui/MaskView.tsx): out-of-focus cage bars and mask rim over the goalie camera. Screen coords 0..1.
   // No bar and no rim inside the clear oval (centre 0.5, 0.5; radii as fractions of width and height).
@@ -157,7 +159,7 @@ const ARENAS: Record<ArenaId, ArenaPreset> = {
     light: { hemisphere: 0.18, key: 2.9, environment: 0.5, exposure: 0.8 }, // dark bowl, strong light on the ice
     glow: { suite: '#6f9be0', suites: 0.6, led: 1.2, beams: 1.5, haze: '#05070d', bowl: 0.85 },
     crowdFill: 1, crowdNoise: 1, wearScale: 1.2,
-    grade: { whites: [0.96, 0.99, 1.05], contrast: 1.12, saturation: 1.1, vignette: 0.32 },
+    grade: { whites: [0.96, 0.99, 1.05], contrast: 1.08, saturation: 1.1, vignette: 0.26 },
   },
 };
 

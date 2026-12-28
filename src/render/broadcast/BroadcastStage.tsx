@@ -8,6 +8,7 @@ import { prefersReducedMotion } from '../feedbackConfig';
 import { feedbackState } from '../feedbackState';
 import { KeyLight } from '../KeyLight';
 import { FABRIC_MAT, GOALIE_GEAR_MAT, GOALIE_MASK_MAT, HELMET_SHELL_MAT, NUMBER_MAT, STEEL_RUNNER_MAT, VISOR_GLASS_MAT } from '../materials';
+import { IceReflections } from '../IceReflections';
 import { LOOK, type ArenaId } from '../look';
 import { Rink } from '../Rink';
 import { adsGeometry, beamGeometry, boardsGeometry, glassGeometry, lampGeometry, nettingGeometry, ribbonGeometry, roofGeometry, standsGeometry, upperWallGeometry } from './arena';
@@ -145,10 +146,11 @@ export default function BroadcastStage({ quality, arena, ready }: { quality: 'me
       <hemisphereLight args={['#e6f2ff', '#455c75', p.light.hemisphere]} />
       <KeyLight mapSize={LOOK.shadow[quality]} intensity={p.light.key} />
       {/* Cool rim light from the far zone: separates players from the ice and the crowd. */}
-      <directionalLight position={[-70, 38, 30]} intensity={0.85} color="#b4d6ff" />
-      <Ice quality={quality} wearScale={p.wearScale} />
+      <directionalLight position={[-70, 38, 30]} intensity={LOOK.rim} color="#b4d6ff" />
+      <Ice quality={quality} wearScale={p.wearScale} boards={a} />
       <DynamicGoalLights />
       <SkaterShadows />
+      {quality === 'medium' && <IceReflections strength={LOOK.ice.softMirror.medium} />}
       <SkateSpray />
       {p.glow.beams > 0 && <mesh ref={hideFromIce} geometry={show.beams} material={show.beam} renderOrder={3} />}
       {p.crowdFill > 0 && <Crowd count={LOOK.crowd.seats} fill={p.crowdFill} nearFt={LOOK.crowd.nearFt[quality]} light={p.glow.bowl} />}

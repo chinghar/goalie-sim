@@ -42,7 +42,9 @@ const VERTEX = `
 `;
 const FRAGMENT = `
   varying vec2 vIce; varying vec3 vIceWorld; varying vec4 vMirror;
-  uniform sampler2D uWear, uMirror; uniform float uMirrorOn; uniform vec3 uRed, uBlue, uCrease;
+  uniform sampler2D uWear, uMirror; uniform float uMirrorOn; uniform vec3 uRed, uBlue, uCrease, uBoard, uKick;
+  #define HALF_X ${RINK.halfLength.toFixed(1)}
+  #define HALF_Z ${RINK.halfWidth.toFixed(1)}
   uniform sampler2D uNoise;
   float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
   // Smooth noise 0..1 with features one unit across, read from a tile: far cheaper than computing it, and it fades out with distance.
@@ -68,17 +70,20 @@ const FRAGMENT = `
     // Fine blade scratches, faded out before they can shimmer.
     float near = 1.0 - smoothstep(0.05, 0.22, px);
     float fine = near > 0.0 ? near * (streaks(P, 0.35, 1.0) + streaks(P, 1.9, 7.0) + streaks(P, 2.7, 13.0)) * (0.35 + 0.65 * broad) : 0.0;
-    float scratch = clamp(wear.r + 0.32 * fine, 0.0, 1.0);
+    float scratch = clamp(wear.r + 0.42 * fine, 0.0, 1.0);
     // Snow pushed against the boards.
     vec2 q = A - vec2(${(RINK.halfLength - RINK.cornerRadius).toFixed(1)}, ${(RINK.halfWidth - RINK.cornerRadius).toFixed(1)});
     float edge = ${RINK.cornerRadius.toFixed(1)} - length(max(q, 0.0)) - min(max(q.x, q.y), 0.0);
     float drift = soft(P * 1.7, 3.0) * 0.6 + soft(P * 6.0, 9.0) * 0.4 * near + 0.2 * (1.0 - near);
-    iceSnow = clamp(wear.g + smoothstep(1.0, 0.05, edge + drift * 0.8) * 0.75, 0.0, 1.0);
+    iceSnow = wear.g + smoothstep(1.3, 0.05, edge + drift * 0.8) * 0.8;
+    // Shaved snow the goalie and skaters leave around the crease, and against the posts.
+    float rim = (1.0 - smoothstep(0.0, 1.5, abs(cr - 0.35))) * step(B.x, 89.4), posts = 1.0 - smoothstep(0.1, 0.75, length(vec2(B.x - 89.0, B.y - 3.1)));
+    iceSnow = clamp(iceSnow + 0.6 * rim * smoothstep(0.5, 0.78, drift) + 0.55 * posts * smoothstep(0.35, 0.6, drift), 0.0, 1.0);
 
     albedo *= 0.95 + 0.09 * broad;
-    albedo = mix(albedo, uCrease, 0.82 * fill(cr));
-    albedo = mix(albedo, uBlue, 0.86 * clamp(blue, 0.0, 1.0));
-    albedo = mix(albedo, uRed, 0.88 * clamp(red, 0.0, 1.0));
+    albedo = mix(albedo, uCrease, 0.92 * fill(cr));
+    albedo = mix(albedo, uBlue, 0.94 * clamp(blue, 0.0, 1.0));
+    albedo = mix(albedo, uRed, 0.95 * clamp(red, 0.0, 1.0));
     albedo = mix(albedo, vec3(0.80, 0.85, 0.90), 0.42 * scratch);
     albedo = mix(albedo, vec3(0.83, 0.87, 0.91), 0.85 * iceSnow);
     albedo *= mix(0.62, 1.0, smoothstep(-0.1, 1.1, edge)); // boards shade the ice beside them
@@ -96,7 +101,7 @@ const FRAGMENT = `
  * The ice: one opaque surface. Paint lines are drawn in the shader (smooth at any distance), the wear texture collects
  * blade marks (red) and snow (green) as players skate, and High adds a blurred mirror image weighted by viewing angle.
  */
-export function Ice({ quality, wearScale = 1 }: { quality: 'medium' | 'high'; wearScale?: number }) {
+export function Ice({ quality, wearScale = 1, boards }: { quality: 'medium' | 'high'; wearScale?: number; boards: { boards: string; kick: string } }) {
   const L = LOOK.ice;
   const parts = useMemo(() => {
     const { halfLength: hl, halfWidth: hw, cornerRadius: cr } = RINK;
@@ -137,6 +142,7 @@ export function Ice({ quality, wearScale = 1 }: { quality: 'medium' | 'high'; we
       uNoise: { value: noise }, uWear: { value: wear }, uMirror: { value: texture }, uMirrorOn: { value: 0 },
       uMirrorMatrix: { value: mirror ? (mirror.material as THREE.ShaderMaterial).uniforms.textureMatrix!.value : new THREE.Matrix4() },
       uRed: { value: new THREE.Color(L.red) }, uBlue: { value: new THREE.Color(L.blue) }, uCrease: { value: new THREE.Color(L.crease) },
+      uBoard: { value: new THREE.Color(boards.boards) }, uKick: { value: new THREE.Color(boards.kick) },
     };
     const material = new THREE.MeshStandardMaterial({ color: L.color, roughness: 0.1 });
     material.onBeforeCompile = (sh) => {
@@ -161,6 +167,15 @@ export function Ice({ quality, wearScale = 1 }: { quality: 'medium' | 'high'; we
             reflectedLight.indirectSpecular = reflectedLight.indirectSpecular * 0.3 + min(image, vec3(4.0)) * fresnel * ${L.mirror.toFixed(2)};
             reflectedLight.directDiffuse *= 1.0 - 0.85 * fresnel; // light that bounces off never reaches the paint
             reflectedLight.indirectDiffuse *= 1.0 - 0.85 * fresnel;
+          } else {
+            // No mirror image: follow the line of sight to the boards, blurred more the further they are.
+            vec3 toEye = normalize(cameraPosition - vIceWorld), d = vec3(-toEye.x + iceNormal.x * 2.0, max(toEye.y, 0.01), -toEye.z + iceNormal.z * 2.0);
+            float t = min((sign(d.x) * HALF_X - vIceWorld.x) / d.x, (sign(d.z) * HALF_Z - vIceWorld.z) / d.z), h = d.y * t, blur = 0.35 + 0.05 * t;
+            float fresnel = (0.04 + 0.62 * pow(1.0 - toEye.y, 4.0)) * (1.0 - 0.75 * iceSnow) * (1.0 - 0.6 * iceRough);
+            vec3 board = mix(uBoard, uKick, smoothstep(0.9 + blur * 0.5, 0.9 - blur * 0.5, h)) * smoothstep(3.6 + blur, 3.6 - blur, h);
+            reflectedLight.indirectSpecular += board * fresnel;
+            reflectedLight.directDiffuse *= 1.0 - 0.8 * fresnel;
+            reflectedLight.indirectDiffuse *= 1.0 - 0.8 * fresnel;
           }`);
     };
     material.customProgramCacheKey = () => 'ice';
@@ -174,7 +189,7 @@ export function Ice({ quality, wearScale = 1 }: { quality: 'medium' | 'high'; we
     const prevPos = new Float32Array((MAX_SKATERS + 2) * 2);
     prevPos.fill(1e9);
     return { geometry, wear, noise, material, mirror, uniforms, mesh, ctx: c, k, hl, hw, prevPos, frame: 0 };
-  }, [quality, L, wearScale]);
+  }, [quality, L, wearScale, boards]);
 
   useEffect(() => () => {
     parts.geometry.dispose();
