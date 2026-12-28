@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { planChallenge } from '../../src/challenge/challenge';
 import { planGame } from '../../src/fullgame/plan';
-import { shotScenario } from '../../src/realgames/scenario';
 import { DEFAULT_CONFIG } from '../../src/sim/config';
 import { createGoalieAI, stepGoalieAI } from '../../src/sim/goalieAI';
 import type { InputState } from '../../src/sim/input';
@@ -76,18 +75,5 @@ describe('cross-mode offensive & defensive AI consistency', () => {
       while (sim.phase !== 'done' && safety++ < 3200) step(sim, stepGoalieAI(sim, ai, inp));
       expect(getResult(sim)).not.toBeNull();
     }
-  });
-
-  it('Real Games scenarios include coordinated teammates and defenders around the real NHL shooter', () => {
-    const sc = shotScenario(
-      { x: 74, y: 10, type: 'wrist', rawType: null, result: 'save', missReason: null, tag: 'cycle' },
-      'R', 'real-test-1', DEFAULT_CONFIG.goalie.heightFt,
-    );
-    expect(sc.play).not.toBeNull();
-    expect(sc.play!.skaters.length).toBeGreaterThanOrEqual(6);
-    const att = sc.play!.skaters.filter((k) => k.team === 'att').length;
-    const def = sc.play!.skaters.filter((k) => k.team === 'def').length;
-    expect(att).toBeGreaterThanOrEqual(3);
-    expect(def).toBeGreaterThanOrEqual(3);
   });
 });

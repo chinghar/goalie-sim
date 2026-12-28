@@ -8,7 +8,6 @@ import { validatePlay, type Play } from '../sim/play';
 import type { ImportedShot } from './importShots';
 import type { PossessionScenario } from '../sim/possession';
 import type { ShotResult } from '../sim/sim';
-import type { Mode, Objective } from '../realgames/segment';
 import type { ModeId, SaveChoice } from './drills';
 import type { GameCard } from './fullgame';
 import { defaultA11y, sanitizeA11y, type A11y } from './bindings';
@@ -87,7 +86,7 @@ export const freshDrill = (): DrillState => ({ i: 0, saves: 0, onNet: 0, scores:
 interface UIState {
   settings: Settings;
   setup: ShotSetup;
-  screen: 'menu' | 'play' | 'calibrate' | 'stats' | 'editor' | 'shootout' | 'realgames';
+  screen: 'menu' | 'play' | 'calibrate' | 'stats' | 'editor' | 'shootout';
   panel: Panel;
   /** Quick setup is open on the menu: the camera shows the shooter. Not persisted. */
   menuSetup: boolean;
@@ -166,8 +165,6 @@ interface UIState {
     /** What the shot led to, for the result panel (null until then, and in practice). */
     note: string | null;
   } | null;
-  /** The Real Game Scenarios shot being faced (or the run just finished), or null outside it. */
-  realGame: { segmentId: string; mode: Mode; k: number; objective: Objective; shooter: string | null } | null;
   setSettings: (p: Partial<Settings>) => void;
   setA11y: (p: Partial<A11y>) => void;
   setSetup: (p: Partial<ShotSetup>) => void;
@@ -250,7 +247,6 @@ export const useStore = create<UIState>()(
       vrError: null,
       shootout: null,
       shootoutDay: null,
-      realGame: null,
       setSettings: (p) => set((s) => ({ settings: { ...s.settings, ...p } })),
       setA11y: (p) => set((s) => ({ settings: { ...s.settings, a11y: { ...s.settings.a11y, ...p } } })),
       setSetup: (p) => set((s) => ({ setup: { ...s.setup, ...p } })),

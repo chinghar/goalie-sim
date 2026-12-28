@@ -4,7 +4,7 @@ First-person hockey goalie simulator in the browser. See `docs/FEATURES.md` (all
 
 ## Current milestone
 
-Milestone 6 part 47: Pick a drill and start it (approved 2026-12-28): Face a shot inside the phone Quick setup, only the choices a mode uses, and a menu line that matches. No change to the simulation, drills or scoring, no new packages. Milestones 1-5 and Milestone 6 parts 1-46 are built. Do not start any later part of Milestone 6 without the owner's approval.
+Milestone 6 parts 48-50 (approved 2026-12-28): 48, remove Real games and keep the Daily Shootout; 49, skating that looks the same everywhere; 50, a longer controls tutorial that is easier to follow. No change to shots, scoring, difficulty, player paths or existing links, no new packages. Milestones 1-5 and Milestone 6 parts 1-47 are built. Do not start any later part of Milestone 6 without the owner's approval.
 
 ## Critical rules
 
@@ -31,7 +31,6 @@ npm test           # Vitest: tests/sim and tests/ui
 npm run e2e        # Playwright smoke tests (builds and serves dist/)
 node scripts/perf.mjs      # Measures the built game on the real GPU (local only; needs `npx vite preview`)
 node scripts/shootouts.mjs fetch|review|reprocess|schedule   # Daily Shootout data (local only)
-node scripts/games.mjs fetch|review|reprocess   # Real game data (local only)
 ```
 
 ## Layout
@@ -42,7 +41,6 @@ src/render/  Three.js scene (react-three-fiber), coords.ts holds the only sim->T
 src/render/broadcast/ Medium and High look: arena, environment map, ice wear, crowd, finish (lazy chunk)
 src/ui/      React app, menus, HUD, input, session runner, Zustand store, CSS modules
 src/shootout/ Daily Shootout rules and processed real shootout data (no browser APIs)
-src/realgames/ Real game scenarios, segments, browse logic and processed real game data (no browser APIs)
 src/challenge/ Friend challenges: 10-shot planner, link codec and scoring (no browser APIs)
 src/audio/   Web Audio synthesized sounds
 tests/sim/   Vitest (simulation)

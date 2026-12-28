@@ -4,7 +4,6 @@ import css from './app.module.css';
 import { describeSpot, NetDiagram } from './NetDiagram';
 import { DrillResult } from './DrillUI';
 import { isRoutine } from './drills';
-import { isLastTurn } from './realgames';
 import { keyHint } from './bindings';
 import { useStore } from './store';
 import { PHONE, useMedia } from './screen';
@@ -43,7 +42,6 @@ export function ResultPanel() {
   const clip = useStore((s) => s.clip);
   const clipFile = useStore((s) => s.clipFile);
   const shootout = useStore((s) => s.shootout);
-  const realGame = useStore((s) => s.realGame);
   const game = useStore((s) => s.game);
   const challenge = useStore((s) => s.challenge);
   const embed = useStore((s) => s.embed);
@@ -54,7 +52,7 @@ export function ResultPanel() {
   const keys = useStore((s) => s.settings.a11y.keys);
   const offer = useStore((s) => s.offer);
   const touch = useTouchActive();
-  const drills = !shootout && !realGame && !game && !challenge && !embed; // the other modes keep the drill setting, but play their own shots
+  const drills = !shootout && !game && !challenge && !embed; // the other modes keep the drill setting, but play their own shots
   const mode = useStore((s) => s.settings.mode);
   const routineDone = useStore((s) => s.drill.finished) && isRoutine(mode) && drills;
   const compact = useMedia(PHONE) && touch;
@@ -70,7 +68,7 @@ export function ResultPanel() {
     : result.outcome === 'goal' ? css.resultGoal
     : result.outcome === 'post' || result.outcome === 'crossbar' ? css.resultPost
     : '';
-  const shooter = realGame?.shooter ?? shootout?.shooter;
+  const shooter = shootout?.shooter;
   const shotHeadline = shotLine(result) + (shooter ? ` — ${shooter}` : '');
   const shotMods = [
     `${result.handedness === 'L' ? 'Left' : 'Right'}-handed`,
@@ -148,7 +146,7 @@ export function ResultPanel() {
           </>
         )}
         {/* After a routine's last shot, its summary has the buttons. */}
-        {!routineDone && <button type="button" className={css.primary} onClick={() => nextShot()}>{(embed ? 'Try again' : game || challenge ? 'Next shot' : shootout ? 'Back to shootout' : realGame ? (isLastTurn(result) ? 'See result' : 'Next shot') : 'Next') + (touch ? '' : keyHint(keys, 'next'))}</button>}
+        {!routineDone && <button type="button" className={css.primary} onClick={() => nextShot()}>{(embed ? 'Try again' : game || challenge ? 'Next shot' : shootout ? 'Back to shootout' : 'Next') + (touch ? '' : keyHint(keys, 'next'))}</button>}
       </div>
     </div>
   );

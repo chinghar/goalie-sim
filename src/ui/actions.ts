@@ -124,21 +124,6 @@ export function nextShot(restart = false): void {
     st.set({ screen: 'shootout', shootout: null, shootoutDay: st.shootout.day, panel: null });
     return;
   }
-  if (st.realGame) {
-    // Real Game Scenarios: the segment flows shot to shot; a finished run goes back to the screen.
-    void import('./realgames').then(({ activeRun, faceRealShot, loadSeg, recordKey }) => {
-      const run = activeRun();
-      const rec = run && loadSeg(recordKey(run.seg, run.mode));
-      if (run && rec?.current) {
-        faceRealShot(run.game, run.seg, run.mode, rec.current.mine.length, run.objective);
-      } else {
-        session.paused = true;
-        session.onLiveResult = null;
-        useStore.getState().set({ screen: 'realgames', panel: null });
-      }
-    });
-    return;
-  }
   const mode = st.settings.mode;
   let drill = st.drill;
   if (restart || drill.finished) drill = freshDrill();
@@ -181,7 +166,7 @@ const PLAY_MODES = new Set<ModeId>(['free', 'repeat', 'reading', 'pick']);
 /** Open the scenario creator (pauses any shot in progress). Starts from the 2-on-1 if there is no play yet. */
 export function openEditor(): void {
   const st = useStore.getState();
-  if (st.shootout || st.realGame || st.game || st.challenge || st.embed || st.ot) return;
+  if (st.shootout || st.game || st.challenge || st.embed || st.ot) return;
   session.paused = true;
   const openWith = (play: typeof st.play) =>
     useStore.getState().set({ screen: 'editor', panel: null, prompt: null, blackout: false, tutorialStep: null, play });
@@ -276,6 +261,5 @@ export function toMenu(): void {
   session.otTick = null;
   session.otFarGoalie.active = false;
   session.onLiveResult = null;
-  if (useStore.getState().realGame) void import('./realgames').then((m) => m.clearActiveRun());
-  useStore.getState().set({ screen: 'menu', panel: null, activePlay: null, possessionLock: null, ot: null, teamColors: null, tutorialStep: null, prompt: null, blackout: false, shootout: null, shootoutDay: null, realGame: null, game: null, challenge: null, offer: null, drill: freshDrill() });
+  useStore.getState().set({ screen: 'menu', panel: null, activePlay: null, possessionLock: null, ot: null, teamColors: null, tutorialStep: null, prompt: null, blackout: false, shootout: null, shootoutDay: null, game: null, challenge: null, offer: null, drill: freshDrill() });
 }

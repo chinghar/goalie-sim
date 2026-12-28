@@ -21,7 +21,7 @@ function face(seed: number): void {
   session.onLiveResult = null;
   session.startShot(scenario, seed, null);
   st.set({
-    screen: 'play', panel: null, game: null, challenge: null, shootout: null, realGame: null,
+    screen: 'play', panel: null, game: null, challenge: null, shootout: null,
     prompt: null, guess: null, choice: null, blackout: false, trackPct: null, tutorialStep: null, shotCount: st.shotCount + 1,
   });
 }
@@ -34,7 +34,7 @@ export function openEmbed(hash: string): void {
     session.paused = true;
     session.onLiveResult = null;
     useStore.getState().set({
-      screen: 'play', panel: null, game: null, challenge: null, shootout: null, realGame: null, tutorialStep: null,
+      screen: 'play', panel: null, game: null, challenge: null, shootout: null, tutorialStep: null,
       embed: { title: 'Goalie Sim', openUrl: base, error: decoded || 'no scenario in the link' },
     });
     return;

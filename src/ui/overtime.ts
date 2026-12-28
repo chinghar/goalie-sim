@@ -145,7 +145,6 @@ export function startOvertime(
     game: null,
     teamColors: { your: jerseys.your, opp: jerseys.opp },
     shootout: null,
-    realGame: null,
     challenge: null,
     tutorialStep: null,
     activePlay: null,

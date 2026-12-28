@@ -196,3 +196,15 @@ test.describe('touch', () => {
     await expect(page.getByTestId('touch-controls').getByText('Pause', { exact: true })).toBeVisible(); // the layer itself is 0 px tall
   });
 });
+
+test('the Daily Shootout tile opens it directly and gets the focus back', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  await page.goto('/');
+  await openMode(page, 'Daily Shootout');
+  await expect(page.getByText(/Daily Shootout #/)).toBeVisible();
+  await page.getByRole('button', { name: /menu/i }).first().click();
+  await expect(page.getByRole('navigation', { name: 'Game modes' }).getByRole('button', { name: /^Daily Shootout/ })).toBeFocused();
+  expect(errors).toEqual([]);
+});

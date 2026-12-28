@@ -35,32 +35,16 @@ for (const quality of QUALITIES) {
     await page.keyboard.press('3');
     await page.waitForTimeout(1500);
     await page.screenshot({ path: dir + `look-${quality}-replay.png` });
-
-    await page.keyboard.press('Escape');
-    await page.getByRole('button', { name: 'Main menu' }).click();
-    await openMode(page, 'Real games');
-    await page.getByRole('button', { name: 'Collections' }).click();
-    await page.getByRole('button', { name: 'Penalty kills' }).click();
-    await page.getByTestId('realgame-row').first().click();
-    await page.getByRole('button', { name: 'Start', exact: true }).click();
-    await expect(page.getByTestId('scorebug')).toBeVisible();
-    await page.mouse.move(720, 450);
-    await page.waitForTimeout(1500);
-    await page.screenshot({ path: dir + `look-${quality}-scorebug.png` });
     expect(errors).toEqual([]);
   });
 }
 
-// Skating motion (stage 1): skaters mid-stride in a real game, first person then a replay camera.
+// Skating motion (stage 1): skaters mid-stride on a penalty kill, first person then a replay camera.
 test('skating screenshots: medium', async ({ page }) => {
   test.setTimeout(180_000);
   const errors = collectErrors(page);
   await setQuality(page, 'medium');
-  await openMode(page, 'Real games');
-  await page.getByRole('button', { name: 'Collections' }).click();
-  await page.getByRole('button', { name: 'Penalty kills' }).click();
-  await page.getByTestId('realgame-row').first().click();
-  await page.getByRole('button', { name: 'Start', exact: true }).click();
+  await openMode(page, '5v4 Penalty kill');
   await page.mouse.move(720, 450);
   let last = 0;
   for (const [i, at] of [500, 900, 1300].entries()) {

@@ -26,7 +26,6 @@ const ChallengeCard = lazy(() => import('./ChallengeUI').then((m) => ({ default:
 const Calibration = lazy(() => import('./Calibration').then((m) => ({ default: m.Calibration })));
 const Stats = lazy(() => import('./StatsScreen').then((m) => ({ default: m.Stats })));
 const Editor = lazy(() => import('./Editor').then((m) => ({ default: m.Editor })));
-const RealGamesScreen = lazy(() => import('./RealGamesScreen').then((m) => ({ default: m.RealGamesScreen })));
 const ShootoutScreen = lazy(() => import('./ShootoutScreen').then((m) => ({ default: m.ShootoutScreen })));
 const Tutorial = lazy(() => import('./Tutorial').then((m) => ({ default: m.Tutorial })));
 const SkaterDebugHud = lazy(() => import('../render/SkaterDebug').then((m) => ({ default: m.SkaterDebugHud })));
@@ -60,8 +59,8 @@ export function App() {
   }, []);
   // The boot screen (index.html) goes when the menu shows, or at once if this visit starts somewhere else.
   useEffect(() => { if (IS_EMBED || screen !== 'menu' || panel) document.getElementById('boot')?.remove(); }, [screen, panel]);
-  // Going into play, a still copy of the old screen fades out. The screen itself must go at once: the shootout and
-  // real games screens settle an unfinished shot as a goal whenever they draw.
+  // Going into play, a still copy of the old screen fades out. The screen itself must go at once: the shootout
+  // screen settles an unfinished shot as a goal whenever it draws.
   const leaving = useRef<HTMLDivElement>(null);
   useEffect(() => useStore.subscribe((s, was) => {
     const box = leaving.current;
@@ -143,7 +142,6 @@ export function App() {
       {screen === 'stats' && <Suspense fallback={null}><Stats /></Suspense>}
       {screen === 'editor' && <Suspense fallback={null}><Editor /></Suspense>}
       {screen === 'shootout' && <Suspense fallback={null}><ShootoutScreen /></Suspense>}
-      {screen === 'realgames' && <Suspense fallback={null}><RealGamesScreen /></Suspense>}
       {panel && <Suspense fallback={null}><Panels /></Suspense>}
     </div>
   );

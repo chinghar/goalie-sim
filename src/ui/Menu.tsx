@@ -14,7 +14,7 @@ import { useStore } from './store';
 const vr = () => import('./vr');
 const ch = () => import('./challenge');
 
-type Tray = 'setup' | 'play' | 'situations' | 'daily' | 'create';
+type Tray = 'setup' | 'play' | 'situations' | 'create';
 interface Mode { icon: ModeIcon; name: string; desc: string; go: () => void }
 
 const ARROWS: Record<string, readonly [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
@@ -66,7 +66,7 @@ export function Menu() {
 
   const level = DIFFS.find(([d]) => d === settings.difficulty)?.[1];
   const { wins, losses } = saved.record;
-  const groups: { id: Exclude<Tray, 'setup'>; title: string; line: ReactNode; modes: Mode[] }[] = [
+  const groups: ({ title: string; line: ReactNode } & ({ id: Exclude<Tray, 'setup'>; modes: Mode[] } | { id: 'daily'; go: () => void }))[] = [
     { id: 'play', title: 'Play', line: wins + losses > 0 ? `Games: ${wins}–${losses}` : 'Full game, overtime, friends', modes: [
       saved.current
         ? { icon: 'game', name: 'New game', desc: 'Pick two teams and start over.', go: () => setDialog('abandon') }
@@ -78,10 +78,7 @@ export function Menu() {
       { icon: 'penaltyKill', name: '5v4 Penalty kill', desc: 'Your team is one skater short.', go: () => face('powerPlay5v4') },
       { icon: 'emptyNet', name: '6v5 Empty net', desc: 'They pulled their goalie for a sixth attacker.', go: () => face('emptyNet6v5') },
     ] },
-    { id: 'daily', title: 'Daily and real', line: 'Shootout, NHL games', modes: [
-      { icon: 'shootout', name: 'Daily Shootout', desc: 'A new shootout each day. One attempt counts.', go: () => leave('daily', { screen: 'shootout', panel: null }) },
-      { icon: 'real', name: 'Real games', desc: 'Face shots taken from real NHL play-by-play.', go: () => leave('daily', { screen: 'realgames', panel: null }) },
-    ] },
+    { id: 'daily', title: 'Daily Shootout', line: 'New every day', go: () => leave('daily', { screen: 'shootout', panel: null }) },
     { id: 'create', title: 'Create and learn', line: 'Plays, controls', modes: [
       { icon: 'creator', name: 'Scenario creator', desc: 'Draw a play, then face it.', go: () => { returnTo = 'create'; openEditor(); } },
       { icon: 'tutorial', name: 'Controls tutorial', desc: 'Learn each move, one step at a time.', go: startTutorial },
@@ -114,7 +111,7 @@ export function Menu() {
               <h2>{group?.title ?? 'Quick setup'}</h2>
               <button type="button" className={css.close} data-back onClick={() => openTray(null)} aria-label="Close"><Icon name="close" /></button>
             </header>
-            {group ? (
+            {group && 'modes' in group ? (
               <div className={css.modes}>
                 {group.modes.map((m) => (
                   <button key={m.name} type="button" className={css.mode} onClick={m.go} aria-label={m.name}>
@@ -150,7 +147,7 @@ export function Menu() {
           </div>
           <nav className={css.groups} aria-label="Game modes">
             {groups.map((g) => (
-              <button key={g.id} type="button" className={css.group} data-id={g.id} aria-expanded={tray === g.id} onClick={() => openTray(tray === g.id ? null : g.id)}>
+              <button key={g.id} type="button" className={css.group} data-id={g.id} aria-expanded={'go' in g ? undefined : tray === g.id} onClick={'go' in g ? g.go : () => openTray(tray === g.id ? null : g.id)}>
                 <b>{g.title}</b><span className={css.desc}>{g.line}</span>
               </button>
             ))}

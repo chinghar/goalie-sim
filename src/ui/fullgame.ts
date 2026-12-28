@@ -63,7 +63,7 @@ function face(scenario: GameScenario, seed: number, onResult: (r: ShotResult) =>
   session.onLiveResult = onResult;
   session.startShot({ ...scenario, goalieHeightFt: st.settings.heightFt }, seed, 'Full game');
   card = null;
-  st.set({ screen: 'play', panel: null, game: { card: null, note: null }, shootout: null, realGame: null, prompt: null, guess: null, choice: null,
+  st.set({ screen: 'play', panel: null, game: { card: null, note: null }, shootout: null, prompt: null, guess: null, choice: null,
     blackout: false, trackPct: null, tutorialStep: null, shotCount: st.shotCount + 1 });
 }
 

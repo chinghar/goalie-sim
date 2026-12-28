@@ -3,8 +3,8 @@ import type { Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
 
 // Offline play: stamp each build's id into dist/sw.js so a new version gets a fresh cache, plus the files it precaches:
-// the page and every built file except the real-game and shootout data (cached once opened).
-const DATA = /\/src\/(realgames|shootout)\/data\//;
+// the page and every built file except the shootout data (cached once opened).
+const DATA = /\/src\/shootout\/data\//;
 const precache: string[] = [];
 let base = '/';
 const stampServiceWorker: Plugin = {

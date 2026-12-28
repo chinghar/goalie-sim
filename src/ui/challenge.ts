@@ -40,7 +40,7 @@ function face(k: number): void {
   };
   session.startShot({ ...shot.scenario, goalieHeightFt: st.settings.heightFt }, shot.seed, 'Challenge');
   st.set({
-    screen: 'play', panel: null, challenge: { card: null, mine }, game: null, shootout: null, realGame: null,
+    screen: 'play', panel: null, challenge: { card: null, mine }, game: null, shootout: null,
     prompt: null, guess: null, choice: null, blackout: false, trackPct: null, tutorialStep: null, shotCount: st.shotCount + 1,
   });
 }
@@ -75,7 +75,7 @@ export function openChallengeLink(hash: string): void {
   session.onLiveResult = null;
   useStore.getState().set({
     screen: 'play', panel: null, challenge: { card: 'intro', mine: '' },
-    game: null, shootout: null, realGame: null, tutorialStep: null, prompt: null, blackout: false, notice: null,
+    game: null, shootout: null, tutorialStep: null, prompt: null, blackout: false, notice: null,
   });
 }
 

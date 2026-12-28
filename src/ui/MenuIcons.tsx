@@ -19,9 +19,7 @@ const LARGE = {
   // A net with nobody in it.
   emptyNet: <><path d="M6 40V12h36v28" strokeWidth="4" /><path d="M14 12v26M24 12v26M34 12v26M6 21h36M6 30h36" strokeWidth="1.3" /></>,
   // A lone skater's path to the net.
-  shootout: <><path d="M24 43c-14-7 14-14 0-24" strokeDasharray="5 4" /><path d="M13 15V6h22v9" strokeWidth="4" /><circle cx="24" cy="43" r="2.5" fill="currentColor" /></>,
   // A game sheet.
-  real: <><path d="M9 6h30v36H9zM9 15h30M24 15v27" /><path d="M14 22h5M14 29h5M14 36h5M29 22h5M29 29h5M29 36h5" strokeWidth="1.8" /></>,
   // A coach's board.
   creator: <><path d="M9 10l7 7M16 10l-7 7" /><circle cx="35" cy="35" r="4.5" /><path d="M20 17c13 0 4 16 9 17M12 25v14h10" strokeDasharray="4 3" /></>,
   // Movement keys.

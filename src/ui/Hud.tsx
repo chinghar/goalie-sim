@@ -8,8 +8,6 @@ import { useDrillStatus } from './DrillUI';
 import { isRoutine } from './drills';
 import { keyLabel, padLabel, unboundKeys, unboundPad, ACTION_LABEL, type KeyAction } from './bindings';
 import { useTouchActive } from './TouchControls';
-import { scorebugText } from '../realgames/scorebug';
-import { activeRun, lastRun, loadSeg, recordKey } from './realgames';
 
 const Scoreboard = lazy(() => import('./GameUI').then((m) => ({ default: m.Scoreboard })));
 
@@ -71,7 +69,6 @@ export function Hud() {
   const [replaySpeed, setReplaySpeed] = useState(session.replaySpeed);
   const mode = useDrillStatus();
   const shootout = useStore((s) => s.shootout);
-  const realGame = useStore((s) => s.realGame);
   const game = useStore((s) => s.game);
   const challenge = useStore((s) => s.challenge);
   const embed = useStore((s) => s.embed);
@@ -81,7 +78,6 @@ export function Hud() {
   if (embed?.error || ot?.active) return null;
   const speed = playSpeed({ challenge, settings });
   const difficulty = session.sim?.scenario.difficulty ?? settings.difficulty;
-  const run = realGame ? activeRun() : null;
   const flashClass = !replayActive && result
     ? result.outcome === 'save' ? css.flashSave
       : result.outcome === 'goal' ? css.flashGoal
@@ -101,8 +97,6 @@ export function Hud() {
             </>
           ) : game ? <Suspense fallback={null}><Scoreboard /></Suspense> : challenge ? (
             <>Challenge {challenge.card !== 'intro' && <><span className={css.hudSep}>/</span> <span className={css.hudMeta}>Shot {Math.min(10, challenge.mine.length + (result ? 0 : 1))}/10</span> <span className={css.hudSep}>/</span> <span className={css.hudMeta}>{difficulty[0].toUpperCase() + difficulty.slice(1)}</span></>}</>
-          ) : realGame && run ? (
-            <span className={css.scorebug} data-testid="scorebug">{scorebugText(run.game, run.seg, run.mode, realGame.k, (loadSeg(recordKey(run.seg, run.mode)).current ?? lastRun())?.mine ?? [])}</span>
           ) : shootout ? (
             <>
               {/* A phone keeps the round, shooter and score. */}
@@ -129,7 +123,7 @@ export function Hud() {
         {speed !== 1 && !replayActive && <span className={css.badge}>{speed}x</span>}
         {replayActive && <span className={css.badge} data-testid="replay-badge">REPLAY</span>}
         {clip === 'rec' && <span className={css.badge} data-testid="clip-rec" style={{ color: '#ff6b6b' }}>● REC</span>}
-        {session.sim?.scenario.play && tutorial === null && !shootout && !realGame && !game && !challenge && !embed && (
+        {session.sim?.scenario.play && tutorial === null && !shootout && !game && !challenge && !embed && (
           <button type="button" className={css.small} onClick={openEditor} style={{ pointerEvents: 'auto', whiteSpace: 'nowrap' }}>{touch ? 'Edit play' : 'Edit play (Tab)'}</button>
         )}
       </div>

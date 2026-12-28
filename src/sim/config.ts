@@ -304,7 +304,7 @@ export const DEFAULT_CONFIG = {
     carryForward: 1.5, // puck ahead of the shooter's skates
     carryLateral: 0.95, // puck to the forehand side
   },
-  /** Shared skater locomotion & shot-animation parameters across all live modes (5v5, Drills, Real Games, 3v3 OT). */
+  /** Shared skater locomotion & shot-animation parameters across all live modes (5v5, Drills, 3v3 OT). */
   skating: {
     maxAccel: 39.0,           // ft/s^2 base skating acceleration
     carrierSpeedFactor: 0.96, // puck carrier top-speed multiplier
@@ -453,18 +453,6 @@ export const DEFAULT_CONFIG = {
     traffic: { none: 0, screen: 0.6, tip: 0.8, deflection: 0.5 } as Record<Traffic, number>,
     motion: { clean: 0, wobble: 0.1, knuckle: 0.35 } as Record<PuckMotion, number>,
     oneTimer: 0.5,
-  },
-  /** Real game scenarios (Milestone 5). */
-  realGames: {
-    speedMph: { wrist: 72, snap: 78, slap: 90, backhand: 55 } as Record<ShotType, number>, // typical speed for xg
-    reboundXg: 0.9, rushXg: 0.3, // logit bumps added to expectedGoal for real shots
-    pointX: 60, // sim ft: shots from x < pointX are point shots
-    screenChance: 0.35, tipChance: 0.15, // traffic on point shots
-    goalPenalty: 0.5, // score: minus this per goal allowed
-    liveWindowS: 60, liveMinGapS: 2, // live mode: the segment window runs to at least start + liveWindowS (capped at period end); min gap between generated shots
-    liveJitterFt: 3, // live-mode generated spot jitter
-    liveMinX: 40, liveMaxX: 86, liveMaxY: 20, // ft: live-mode generated spots are clamped here
-    minX: 30, maxX: 86, maxY: 38, // ft: release spots are clamped here (far-end shots become long point shots)
   },
 };
 
