@@ -290,9 +290,15 @@
 .tlEvent { background: #2c3e52; color: #e8eef5; border: 1px solid #5a7390; }
 .tlShot { background: #e0a400; color: #1b2633; }
 .tlScale { display: flex; justify-content: space-between; font-size: 11px; color: #8aa0b8; }
-.editScrub { width: 100%; margin-top: 4px; }
-.editError { color: #ff8a8a; font-size: 13px; margin: 6px 0 0; }
-.editLink { width: 100%; margin-top: 6px; padding: 6px; background: #0f1823; color: #cfdbe8; border: 1px solid #33465a; border-radius: 6px; font-size: 12px; }
+.editScrub { flex: 1; min-width: 0; }
+.editError { color: #ff8a8a; }
+.editor .small:disabled { opacity: 0.4; cursor: default; }
+/* What just happened. It stays in view however far the page is scrolled. */
+.editMsg { position: sticky; bottom: 0; z-index: 2; display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; margin-top: 8px; padding: 8px 10px; font-size: 14px;
+  color: #e8eef5; background: #14212f; border: 1px solid #3a9bf0; border-radius: 6px; }
+.editMsg p { flex: 1 1 200px; margin: 0; }
+.editMsg button { min-width: 32px; }
+.editLink { flex: 1 1 200px; min-width: 0; padding: 6px; background: #0f1823; color: #cfdbe8; border: 1px solid #33465a; border-radius: 6px; font-size: 12px; }
 .editSide { overflow: auto; padding: 4px 6px 24px 0; }
 .editSide h3 { margin: 18px 0 6px; font-size: 13px; color: #cfdbe8; text-transform: uppercase; letter-spacing: 0.06em; }
 .editSection { margin-top: 8px; padding: 8px; border: 1px solid #26364a; border-radius: 8px; }
@@ -307,7 +313,7 @@
 .notice { margin-top: 12px; padding: 8px 10px; border-radius: 6px; background: rgba(255, 120, 120, 0.12); color: #ffb3b3; font-size: 13px; }
 .editText { flex: 1; min-width: 0; padding: 6px 8px; background: #0f1823; color: #e8eef5; border: 1px solid #33465a; border-radius: 6px; }
 .hiddenFile { position: absolute; width: 1px; height: 1px; opacity: 0; }
-label.small { position: relative; display: inline-block; cursor: pointer; }
+label.small { position: relative; display: inline-flex; align-items: center; cursor: pointer; }
 label.small:focus-within { outline: 2px solid #3a9bf0; }
 .warn { color: #ffb454; font-size: 12px; }
 
@@ -423,9 +429,15 @@ label.small:focus-within { outline: 2px solid #3a9bf0; }
   .rgRow span:last-of-type { flex-basis: 100%; margin-left: 0; }
   .editor { display: block; overflow: auto; }
   .editMain, .editSide { overflow: visible; }
+  .editSide { padding-bottom: 96px; }
+  .editMsg { position: fixed; left: 12px; right: 12px; bottom: 12px; box-shadow: 0 6px 24px #000; }
 }
 @media (pointer: coarse) {
   .stats .small, .stats .smallOn, .stats .seg, .stats .segOn, .rgRow, .editor .small, .chip, .chipOn { min-height: 44px; }
+  .editor .small { min-width: 44px; }
+  .tlBar { height: 46px; }
+  .tlEvent, .tlShot { top: 11px; }
+  .tlEvent::before, .tlShot::before { content: ''; position: absolute; inset: -11px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

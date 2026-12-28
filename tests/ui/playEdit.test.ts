@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { validatePlay, type Play } from '../../src/sim/play';
 import { PLAY_PRESET_IDS, PLAY_PRESETS } from '../../src/sim/plays';
-import { addSkater, blankPlay, decodeShare, encodeShare, mirrorPlay, remixPlay, removeSkater } from '../../src/ui/playEdit';
+import { addSkater, blankPlay, decodeShare, encodeShare, mirrorPlay, nearestGrab, pushStep, remixPlay, removeSkater, type PlayHistory } from '../../src/ui/playEdit';
 
 const valid = (p: Play | null) => p !== null && typeof validatePlay(p) !== 'string';
 
@@ -21,6 +21,23 @@ describe('play editing', () => {
     // Out-of-range shot fields fall back to defaults instead of passing through.
     const raw = 's=' + btoa(JSON.stringify({ v: 1, play, shot: { shotType: 'laser', speedMph: 1e9, target: { y: 99, z: 1 } }, seed: -5 })).replace(/=+$/, '');
     expect(decodeShare(raw)).toMatchObject({ shot: { shotType: null, speedMph: null, target: null, puckMotion: null }, seed: null });
+  });
+
+  it('a finger takes the nearest dot in reach, and the selected skater wins a close call', () => {
+    const dots = [{ id: 'A1', k: 0, x: 40, y: 0 }, { id: 'A1', k: 1, x: 50, y: 0 }, { id: 'D1', k: 0, x: 47, y: 0 }];
+    expect(nearestGrab(dots, 41, 2, 6, 'A1')).toBe(dots[0]);
+    expect(nearestGrab(dots, 48.4, 0, 6, 'A1')).toBe(dots[1]);
+    expect(nearestGrab(dots, 48.4, 0, 6, 'D1')).toBe(dots[2]);
+    expect(nearestGrab(dots, 47, 0, 6, 'A1')).toBe(dots[2]); // right on it
+    expect(nearestGrab(dots, 60, 0, 6, 'A1')).toBeNull();
+  });
+
+  it('undo keeps the last 100 steps and a new edit clears redo', () => {
+    let h: PlayHistory = { past: [], future: [{ play: blankPlay() }] };
+    for (let i = 0; i < 130; i++) h = pushStep(h, { play: { ...blankPlay(), name: `${i}` } });
+    expect(h.future).toEqual([]);
+    expect(h.past.length).toBe(100);
+    expect([h.past[0]!.play.name, h.past[99]!.play.name]).toEqual(['30', '129']);
   });
 
   it('mirror flips across the ice and twice is the original', () => {

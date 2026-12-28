@@ -80,6 +80,8 @@ Keyboard and mouse, gamepad and touch all write to the same input word and aim. 
 
 `src/ui/Editor.tsx` edits the play in the store (`play`, saved in localStorage with the settings and validated when loaded). The map is an SVG in sim feet (svg y = -sim y, so the goalie's right is up). It shows each skater's authored waypoints and, from `compilePlay` with a preview seed, where every skater and the puck actually go, including defender jobs and the release point. Events sit on a timeline and can be dragged in time. "Play it" (Ctrl+Enter) starts shots from the play; Tab in the goalie view returns to the editor with the shot paused.
 
+Every edit goes through `update` (one undo step), `updateLive` (a drag, slide or typing: one step until the next press or change of focus) or `replace`. The steps are whole plays in `store.playHistory`, so they survive facing the play but not a reload; a step also holds the shot setup when the edit changed it. Touch does not rely on hitting a dot: `nearestGrab` picks the closest one within 24 px.
+
 `src/ui/playEdit.ts` holds the pure helpers: share links (`#s=` + base64url JSON of `{v: 1, play, shot, seed}`; the link is read once on load, validated like any other play data, then removed from the address bar), mirror, remix, adding and removing skaters, and plays saved on the device (`goalie-sim-plays`, at most 50).
 
 Text-to-scenario (`src/ui/textPlay.ts`) is a keyword parser: it picks a built-in play or a single shooter at a named place (left and right are the shooter's), then applies shot type, mph, target or tendency, puck motion, skill and modifiers (one-timer, deke, fake, screen, shot block, lane cover, more randomness). It reports what it understood and refuses text with nothing it knows.

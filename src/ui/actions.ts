@@ -200,6 +200,8 @@ export function applyShare(s: Shared): void {
     target: s.shot.target,
     puckMotion: s.shot.puckMotion ?? 'auto',
   });
+  // The draft it replaces is one Undo away.
+  if (st.play) st.set({ playHistory: { past: [...st.playHistory.past, { play: st.play, setup: st.setup }], future: [] } });
   st.set({ play: s.play, seedOnce: s.seed, notice: null });
   openEditor();
 }

@@ -1,6 +1,7 @@
 import { ARENA_IDS, GEAR_CLASSIC, sanitizeGear, type ArenaId, type GearSetting } from '../render/look';
 import { create } from 'zustand';
 import type { LevelOffer } from './stats';
+import type { PlayHistory } from './playEdit';
 import { persist } from 'zustand/middleware';
 import { DEFAULT_CONFIG, normalizeDifficulty, SHOT_TYPES, type Difficulty, type Level, type PresetId, type PuckMotion, type ShotType, type Traffic } from '../sim/config';
 import type { Analysis } from '../sim/analysis';
@@ -129,6 +130,8 @@ interface UIState {
   trackPct: number | null;
   /** Scenario creator draft (persisted). */
   play: Play | null;
+  /** Undo and redo steps for the draft (never persisted). */
+  playHistory: PlayHistory;
   /** Active custom play currently being faced from the Scenario creator (never persisted; cleared on menu / Free play). */
   activePlay: Play | null;
   /** Locked possession scenario (e.g. 5v4 Penalty Kill or 6v5 Empty-Net mode; never persisted, cleared on menu). */
@@ -235,6 +238,7 @@ export const useStore = create<UIState>()(
       blackout: false,
       trackPct: null,
       play: null,
+      playHistory: { past: [], future: [] },
       activePlay: null,
       possessionLock: null,
       ot: null,

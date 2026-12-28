@@ -1,5 +1,6 @@
 // Editing helpers for plays: share links, mirror, remix, adding and removing skaters, saved plays.
 import { SHOT_TYPES, PUCK_MOTIONS, type PuckMotion, type ShotType } from '../sim/config';
+import type { ShotSetup } from './store';
 import { PLAY_LIMITS, validatePlay, type Play, type PlayEvent, type Team } from '../sim/play';
 
 /** Shot fields that travel with a shared play (the rest of the shot setup stays the viewer's own). */
@@ -136,6 +137,29 @@ export function removeSkater(p: Play, id: string): Play | null {
     return e.by === id ? [] : [e];
   });
   return q;
+}
+
+export interface Grab { id: string; /** Waypoint, or -1 for the skater itself. */ k: number; x: number; y: number }
+
+/** What a finger at (x, y) is after: the nearest thing within `reach` ft. The selected skater wins a close call. */
+export function nearestGrab(grabs: readonly Grab[], x: number, y: number, reach: number, sel: string | null): Grab | null {
+  let best: Grab | null = null, bestD = reach;
+  for (const g of grabs) {
+    const d = Math.hypot(g.x - x, g.y - y);
+    if (d > reach) continue;
+    const score = g.id === sel ? d * 0.6 : d;
+    if (!best || score < bestD) { best = g; bestD = score; }
+  }
+  return best;
+}
+
+/** One step back: the play as it was, and the shot setup if the edit changed that too. */
+export interface PlayStep { play: Play; setup?: ShotSetup }
+export interface PlayHistory { past: PlayStep[]; future: PlayStep[] }
+const MAX_STEPS = 100;
+
+export function pushStep(h: PlayHistory, before: PlayStep): PlayHistory {
+  return { past: [...h.past.slice(1 - MAX_STEPS), before], future: [] };
 }
 
 /** An empty play: one attacker who skates in and shoots. */
