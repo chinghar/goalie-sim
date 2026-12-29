@@ -13,7 +13,7 @@ test('noise repeats exactly at its period, so tiled textures show no seam', () =
 
 test('a flat height field gives a flat surface, and a step tilts it', () => {
   const flat = surfaceMap(4, 2, new Float32Array(16).fill(0.5), new Float32Array(16));
-  expect([...flat.slice(0, 4)]).toEqual([128, 128, 128, 0]);
+  expect(Array.from(flat.subarray(0, 4))).toEqual([128, 128, 128, 0]);
   const rise = new Float32Array(16).map((_, i) => (i % 4 === 2 ? 1 : 0));
   expect(surfaceMap(4, 2, rise, new Float32Array(16))[4]).toBeLessThan(40); // left of the ridge, facing left
 });

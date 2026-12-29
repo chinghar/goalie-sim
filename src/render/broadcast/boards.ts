@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { NOISE_GLSL } from '../materials';
+import { goalGlow } from './particles';
 
 // Dasher boards: printed ads, scuffed plastic, and glass. Every brand here is invented.
 
@@ -71,8 +72,9 @@ export function glassMaterial(opacity: number): THREE.MeshStandardMaterial {
     vertexColors: true, transparent: true, opacity, roughness: 0.06, metalness: 0, envMapIntensity: 2.2, depthWrite: false, side: THREE.DoubleSide,
   });
   m.onBeforeCompile = (sh) => {
+    sh.uniforms.uGlow = goalGlow;
     sh.vertexShader = `varying vec3 vAt;\n${sh.vertexShader}`.replace('#include <begin_vertex>', '#include <begin_vertex>\n vAt = position;');
-    sh.fragmentShader = `varying vec3 vAt;\n${NOISE_GLSL}\n${sh.fragmentShader}`
+    sh.fragmentShader = `varying vec3 vAt; uniform float uGlow;\n${NOISE_GLSL}\n${sh.fragmentShader}`
       .replace('#include <opaque_fragment>', `
         float facing = abs(dot(normalize(vViewPosition), normal));
         float along = abs(vAt.x) < 72.0 ? vAt.x : vAt.z;
@@ -80,6 +82,10 @@ export function glassMaterial(opacity: number): THREE.MeshStandardMaterial {
           + smoothstep(0.70, 0.9, noise3(vec3(along * 3.0, vAt.y * 9.0, 6.0))) * (1.0 - smoothstep(4.0, 7.5, vAt.y));
         float edge = step(vColor.b, vColor.g - 0.02); // the polished edge strips are the only green faces
         diffuseColor.a = clamp(opacity + 0.05 * smudge + 0.42 * pow(1.0 - facing, 4.0) + 0.5 * edge, 0.0, 0.85);
+        // The goal lamp shines through the glass around it.
+        float lamp = uGlow * exp(-length(vAt - vec3(100.0, 11.0, 0.0)) / 6.5);
+        outgoingLight += vec3(1.0, 0.06, 0.09) * 2.6 * lamp;
+        diffuseColor.a = min(0.85, diffuseColor.a + 0.2 * lamp);
         #include <opaque_fragment>`);
   };
   return m;

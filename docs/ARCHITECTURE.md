@@ -116,7 +116,7 @@ Sculpted shapes: `sdf.ts` describes a shape as a signed distance function, meshe
 
 Surface maps: `noise.ts` holds repeating Perlin and cell noise (adapted from FastNoise Lite, MIT, notice in the file) and `surfaceMap`, which packs one height field into slope (red, green), height (blue) and a mask (alpha). `materials.ts` paints the jersey and leather maps the first time a Medium or High material compiles, so Low never pays for them; `Ice.tsx` paints the blade cuts the same way.
 
-Snow: `SkateSpray.tsx` and `ImpactParticles.tsx` share the soft puff in `snow.ts`, which fades out where it meets the ice.
+Particles: `particles.ts` holds one pool drawn in one call. A particle is written once, when it is born; the vertex shader works out its path, size and fade from its age, so nothing is updated per frame. `SkateSpray.tsx` starts the skates' snow and `ImpactParticles.tsx` the saves, posts and goals, from the settings in `LOOK.effects`. Particles fade where they meet the ice and around the puck, so the puck always shows through.
 
 Gear fit rule: `gear.ts` builds each goalie gear part as a shaped mesh scaled to fill its unit box, at least 90% of the box on every axis, so the shape matches the collision box the sim uses. A pad whose lateral half extent is larger than its vertical one (butterfly) uses a lying-pad variant.
 

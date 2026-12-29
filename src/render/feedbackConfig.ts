@@ -34,17 +34,6 @@ export const FEEDBACK = {
     postAmpFt: 0.08,
     postMs: 130,
   },
-  /** Particle burst counts, speeds, and lifetimes (ms). */
-  particles: {
-    saveCount: 16,
-    saveMs: 280,
-    saveSpeedFtS: 11,
-    saveColor: '#e6f4ff',
-    postCount: 14,
-    postMs: 220,
-    postSpeedFtS: 15,
-    postColor: '#ffd166',
-  },
   /** Goal light lamp & arena crowd flash (ms). */
   goalLight: {
     durationMs: 380,

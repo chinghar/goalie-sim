@@ -1,4 +1,5 @@
 import type { ColorMode } from '../ui/bindings';
+import type { Burst } from './broadcast/particles';
 
 const BASE = {
   gear: {
@@ -57,6 +58,24 @@ const BASE = {
   detail: { cell: 0.05, farFt: 34, low: 2.5, lowFine: 1.6, keep: 0.4 },
   // Surface maps on gear and jerseys: texture size, how many feet one covers, how deep it looks, and how dark creases, puck smears and worn cloth get.
   surface: { size: 256, clothFt: 1.7, leatherFt: 0.9, clothBump: 3.6, leatherBump: 1.4, dip: 0.3, scuff: 0.4, wear: 0.06 },
+  // Particles: `pool` is the most in the air at once. Rows are read by broadcast/particles.ts (sizes in ft, speeds in ft/s, life in seconds).
+  effects: {
+    pool: 900, snow: '#e2eeff', snowGlow: 1.4, shade: '#7c93ae', spark: '#ffc169', sparkGlow: 7, cloudAlpha: 0.75,
+    stopFlakes: { kind: 'flake', count: 18, life: [0.28, 0.7], size: [0.04, 0.12], speed: [2, 11], up: [1, 6.2], fan: 0.95, drag: 1.8, gravity: 14 },
+    stopCloud: { kind: 'cloud', count: 2, life: [0.5, 1], size: [0.7, 1.3], speed: [1.5, 6], up: [0.5, 1.8], fan: 0.7, drag: 2.6, gravity: 1.5 },
+    post: { kind: 'spark', count: 24, life: [0.1, 0.34], size: [0.025, 0.045], speed: [5, 20], up: [-3, 9], fan: 1.5, drag: 3, gravity: 20 },
+    pad: [
+      { kind: 'flake', count: 26, life: [0.25, 0.5], size: [0.04, 0.1], speed: [3, 10], up: [0.5, 5], fan: 1.2, drag: 3, gravity: 14 },
+      { kind: 'cloud', count: 5, life: [0.3, 0.55], size: [0.7, 1.1], speed: [2, 6], up: [0, 1.2], fan: 1.2, drag: 4, gravity: 1 },
+    ],
+    glove: [
+      { kind: 'cloud', count: 5, life: [0.2, 0.4], size: [0.4, 0.7], speed: [0.5, 3], up: [-0.5, 1.6], fan: 3, drag: 4, gravity: 0.5 },
+      { kind: 'flake', count: 8, life: [0.2, 0.4], size: [0.03, 0.06], speed: [1, 4], up: [0, 2.5], fan: 3, drag: 3, gravity: 10 },
+    ],
+    blocker: [{ kind: 'flake', count: 28, life: [0.18, 0.42], size: [0.035, 0.08], speed: [8, 18], up: [-1, 6], fan: 1, drag: 3.5, gravity: 14 }],
+    netFlakes: { kind: 'flake', count: 90, life: [0.5, 1.1], size: [0.04, 0.1], speed: [0, 3], up: [-0.5, 3.4], fan: 3.1, drag: 1.5, gravity: 9 },
+    netCloud: { kind: 'cloud', count: 8, life: [0.5, 0.9], size: [1, 1.6], speed: [0.2, 1.6], up: [-0.8, 0.4], fan: 3.1, drag: 2, gravity: 1 },
+  } satisfies { [k: string]: number | string | Burst | Burst[] },
   sculptThreads: 3, // background threads that sculpt players and gear while the page loads
   maxWait: { sculpt: 10, compile: 4 }, // seconds the first frame may wait for each before it goes ahead without
   msaa: 4, // samples on the scene target (Medium and High)

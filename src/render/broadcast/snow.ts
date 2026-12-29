@@ -16,14 +16,3 @@ export function snowTexture(): THREE.CanvasTexture | null {
   }
   return new THREE.CanvasTexture(c);
 }
-
-/** Unlit snow in the shade of the arena light; melts into the ice instead of cutting a hard line where it meets it. */
-export function snowMaterial(map: THREE.Texture | null): THREE.MeshBasicMaterial {
-  const m = new THREE.MeshBasicMaterial({ map, color: '#cfdae4', transparent: true, depthWrite: false, side: THREE.DoubleSide });
-  m.onBeforeCompile = (sh) => {
-    sh.vertexShader = `varying float vHigh;\n${sh.vertexShader}`.replace('#include <project_vertex>', '#include <project_vertex>\n vHigh = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).y;');
-    sh.fragmentShader = `varying float vHigh;\n${sh.fragmentShader}`.replace('#include <alphamap_fragment>', 'diffuseColor.a *= smoothstep(-0.01, 0.13, vHigh);');
-  };
-  m.customProgramCacheKey = () => 'snow';
-  return m;
-}

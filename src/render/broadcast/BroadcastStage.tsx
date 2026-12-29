@@ -19,6 +19,7 @@ import { Ice, notReflected } from './Ice';
 import { adsTexture, boardMaterial, glassMaterial } from './boards';
 import { beamMaterial, bowlMaterial, ledMaterial, ribbonTexture, scoreboardTexture, upperWallMaterial } from './upper';
 import { ImpactParticles } from './ImpactParticles';
+import { createParticles, goalGlow } from './particles';
 import { SkaterShadows } from './SkaterShadows';
 import { SkateSpray } from './SkateSpray';
 import { TeamBenches } from './TeamBenches';
@@ -46,6 +47,7 @@ function DynamicGoalLights() {
       gl.intensity = 0;
       ol.intensity = 0;
       lm.emissiveIntensity = 0.15;
+      goalGlow.value = 0;
       return;
     }
 
@@ -55,6 +57,7 @@ function DynamicGoalLights() {
     gl.intensity = (otWin ? 420 : 300) * pulse;
     gl.position.z = reduced ? 0 : Math.sin(t * 11.0) * 3.2;
     lm.emissiveIntensity = 2 + 10 * pulse;
+    goalGlow.value = pulse;
 
     if (otWin) {
       const sweep = reduced ? 0.7 : 0.5 + 0.5 * Math.cos(t * 7.5);
@@ -138,6 +141,8 @@ export default function BroadcastStage({ quality, arena, ready }: { quality: 'me
     beam: beamMaterial(p.glow.beams),
   }), [a, p]);
   useEffect(() => () => { show.screen.map?.dispose(); show.screen.dispose(); show.beams.dispose(); show.beam.dispose(); }, [show]);
+  const fx = useMemo(() => createParticles(), []);
+  useEffect(() => () => fx.dispose(), [fx]);
   useFrame((s) => { show.beam.uniforms.uTime!.value = s.clock.elapsedTime; });
 
   return (
@@ -151,12 +156,12 @@ export default function BroadcastStage({ quality, arena, ready }: { quality: 'me
       <DynamicGoalLights />
       <SkaterShadows />
       {quality === 'medium' && <IceReflections strength={LOOK.ice.softMirror.medium} />}
-      <SkateSpray />
       {p.glow.beams > 0 && <mesh ref={hideFromIce} geometry={show.beams} material={show.beam} renderOrder={3} />}
       {p.crowdFill > 0 && <Crowd count={LOOK.crowd.seats} fill={p.crowdFill} nearFt={LOOK.crowd.nearFt[quality]} light={p.glow.bowl} />}
       <Seats count={LOOK.crowd.seats} colors={seatColors} light={p.glow.bowl} />
       {ready ? <TeamBenches /> : PLAYER_MATS.map((m) => <mesh key={m.uuid} geometry={parts.lamps.g} material={m} visible={false} />)}
-      <ImpactParticles />
+      <SkateSpray fx={fx} />
+      <ImpactParticles fx={fx} />
       <Rink />
       {(['boards', 'ads', 'stands', 'roof', 'lamps', 'upper', 'ribbon', 'glass', 'net'] as const).map((k) => (
         <mesh key={k} ref={k === 'glass' || k === 'net' ? hideFromIce : undefined} geometry={parts[k].g} material={parts[k].m} renderOrder={k === 'glass' || k === 'net' ? 2 : 0} receiveShadow={k === 'boards' || k === 'ads'} />
