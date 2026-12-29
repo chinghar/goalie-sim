@@ -26,6 +26,9 @@
 .small:hover:enabled { background: var(--fill-hover); }
 .small[aria-pressed='true'] { border-color: var(--ice); background: var(--ice); color: var(--ink); }
 .primary:active:enabled, .secondary:active:enabled, .danger:active:enabled, .small:active:enabled { transform: scale(0.98); }
+/* A gear color. */
+.swatch { width: 26px; height: 26px; padding: 0; border: 1px solid var(--line-strong); border-radius: 6px; }
+.swatch[aria-pressed='true'] { border: 3px solid #fff; box-shadow: 0 0 0 2px var(--ink) inset; }
 /* One choice of a few: a track with the choice filled in. */
 .segs, .segsSmall { display: flex; flex-wrap: wrap; width: 100%; padding: 3px; border-radius: var(--radius); background: var(--fill); }
 .seg { flex: 1 0 auto; min-height: 40px; padding: 0 var(--s2); border: 0; border-radius: 2px; background: none; color: #dbe6f2; font-size: 14px; font-weight: 600; white-space: nowrap; transition: background-color var(--fast), color var(--fast); }
@@ -452,6 +455,8 @@ label.small:focus-within { outline: 3px solid var(--focus); outline-offset: 2px;
 @media (pointer: coarse) {
   .stats .small, .editor .small, .editor .chip, .panel .seg, .panel .small, .stats .seg { min-height: 44px; }
   .editor .small { min-width: 44px; }
+  .btns button, .segs .seg { min-height: 44px; }
+  .swatch { width: 44px; height: 44px; }
   .editSection select, .evRow select, .editor .wpTable input, .editor .evRow input { min-height: 44px; }
   .tlBar { height: 46px; }
   .tlEvent, .tlShot { top: 11px; }

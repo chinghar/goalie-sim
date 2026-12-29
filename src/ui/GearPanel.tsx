@@ -87,10 +87,9 @@ export function GearPanel() {
           <div className={css.label}>{SLOT_NAMES[slot]}</div>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginTop: 4 }}>
             {KEYS.map((k) => (
-              <button key={k} type="button" aria-label={title(k)} title={title(k)} aria-pressed={gear[slot] === k}
+              <button key={k} type="button" className={css.swatch} aria-label={title(k)} title={title(k)} aria-pressed={gear[slot] === k}
                 onClick={() => put({ [slot]: k })}
-                style={{ width: 26, height: 26, padding: 0, borderRadius: 6, background: GEAR_PALETTE[k], cursor: 'pointer',
-                  border: gear[slot] === k ? '3px solid #fff' : '1px solid var(--line-strong)', boxShadow: gear[slot] === k ? '0 0 0 2px var(--ink) inset' : undefined }} />
+                style={{ background: GEAR_PALETTE[k] }} />
             ))}
           </div>
         </div>
