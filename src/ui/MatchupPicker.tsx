@@ -24,7 +24,7 @@ function TeamSelect({
     <div className={css.side} style={{ borderColor: jersey.trim }}>
       <div className={css.sideHead}><span>{label}</span><b>{roleTag}</b></div>
       <div className={css.sideTeam}>
-        <TeamBadge abbr={value} size="md" />
+        <TeamBadge abbr={value} size="lg" />
         <strong>{value}</strong>
         <JerseyIcon base={jersey.base} trim={jersey.trim} accent={jersey.accent} />
       </div>
@@ -40,9 +40,12 @@ function TeamSelect({
         ))}
       </select>
       {team && (
-        <span className={css.desc}>
-          {jersey.isWhite ? 'Road White' : 'Home Dark'} · Attack {teamRating(team.offense)} · Team Goals {teamRating(team.scoring)}
-        </span>
+        <div className={css.ratings}>
+          <span>{jersey.isWhite ? 'Road White' : 'Home Dark'}</span>
+          {([['Attack', teamRating(team.offense)], ['Team Goals', teamRating(team.scoring)]] as const).map(([name, v]) => (
+            <span key={name}>{name} <b>{v}</b><i style={{ width: `${v}%` }} /></span>
+          ))}
+        </div>
       )}
     </div>
   );
@@ -93,6 +96,7 @@ export function MatchupPicker({
           jersey={jerseys.opp}
           onChange={setOppTeam}
         />
+        <span className={css.versus} aria-hidden="true">{youAreHome ? 'VS' : '@'}</span>
       </div>
       <div className={css.matchRow}>
         <div className={css.matchLevel} role="group" aria-label="Difficulty">

@@ -8,9 +8,23 @@ import css from './app.module.css';
 import { faceTurn, loadRecord, loadShootoutData, saveRecord, settleAbandoned, streak, type DayRecord, type ShootoutData } from './shootout';
 import { useStore } from './store';
 
-const MARK: Record<Outcome, string> = { save: '🧤', goal: '🚨', miss: '⬜', failed: '➖' };
 const WORD: Record<Outcome, string> = { save: 'Save', goal: 'Goal', miss: 'Miss', failed: 'No shot' };
 const SHOT: Record<string, string> = { wrist: 'wrist shot', snap: 'snap shot', slap: 'slap shot', backhand: 'backhand', 'wrap-around': 'wraparound', 'between-legs': 'between-the-legs', cradle: 'cradle', poke: 'poke', bat: 'bat', 'tip-in': 'tip-in', deflected: 'deflection' };
+
+/** One attempt: a drawn mark and its word. Shape and word say it without the color. */
+function Mark({ o }: { o: Outcome | null }) {
+  return (
+    <span className={css.attempt} data-o={o ?? 'none'}>
+      <svg width={26} height={26} viewBox="0 0 26 26" aria-hidden="true">
+        {o === 'goal' ? <circle cx={13} cy={13} r={11} fill="currentColor" /> : <circle cx={13} cy={13} r={10} fill="none" stroke="currentColor" strokeWidth={2} strokeDasharray={o ? undefined : '3 4'} />}
+        {o === 'save' && <path d="M7.5 13.5 L11.5 17.5 L18.5 9" fill="none" stroke="currentColor" strokeWidth={3} />}
+        {o === 'miss' && <path d="M9 9 L17 17 M17 9 L9 17" stroke="currentColor" strokeWidth={2.5} />}
+        {o === 'failed' && <path d="M8 13 H18" stroke="currentColor" strokeWidth={3} />}
+      </svg>
+      {o && WORD[o]}
+    </span>
+  );
+}
 
 function clock(ms: number): string {
   const s = Math.max(0, Math.floor(ms / 1000));
@@ -55,6 +69,9 @@ export function ShootoutScreen() {
     if (t.team === 'home') row.you = r; else row.them = r;
   });
 
+  // The board always has its three rounds, played or not.
+  const shown = [...rounds, ...[0, 1, 2].slice(rounds.length).map((round) => ({ round, you: null, them: null }))];
+
   const next = st.next;
   const card = next ? scout(next.attempt.shooter, data.shootouts, s.id) : null;
   const cmp = compareWithReal(s, mine);
@@ -74,25 +91,26 @@ export function ShootoutScreen() {
         {' '}You're in goal: face the real shooters, in the real order, with their real shot types. Your shooters take their real shots at the other end.
       </p>
 
-      <h3>Rounds</h3>
-      <table className={css.table} data-testid="rounds">
-        <thead><tr><th>Round</th><th>Your shooters</th><th>You in goal</th></tr></thead>
-        <tbody>
-          {rounds.map((r) => (
-            <tr key={r.round}>
-              <td>{roundLabel(r.round)}</td>
-              <td>{r.you ? `${MARK[r.you]} ${WORD[r.you]}` : ''}</td>
-              <td>{r.them ? `${MARK[r.them]} ${WORD[r.them]}` : ''}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      <div className={css.soBoard}>
+        <div className={css.soScore} aria-hidden="true">
+          <span>You</span><b>{st.home}</b><b>{st.away}</b><span>Them</span>
+        </div>
+        <div className={css.soRounds}>
+          <table data-testid="rounds">
+            <thead><tr><th>Round</th>{shown.map((r) => <th key={r.round}>{roundLabel(r.round)}</th>)}</tr></thead>
+            <tbody>
+              <tr><th>Your shooters</th>{shown.map((r) => <td key={r.round}><Mark o={r.you} /></td>)}</tr>
+              <tr><th>You in goal</th>{shown.map((r) => <td key={r.round}><Mark o={r.them} /></td>)}</tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
       <p className={css.note}>Score: your team {st.home}, them {st.away}. Three rounds, then sudden death.</p>
 
       {next && card && (
         <>
           <h3>Next shooter</h3>
-          <div className={css.cards} data-testid="scouting">
+          <div className={css.scout} data-testid="scouting">
             <div><b>{card.number !== null ? `#${card.number} ` : ''}{card.name}</b><span>Shoots {card.hand === 'L' ? 'left' : card.hand === 'R' ? 'right' : '(unknown)'}</span></div>
             {card.attempts > 0 && <div><b>{card.goals}/{card.attempts}</b><span>Goals in other shootouts in this data</span></div>}
             {card.attempts > 0 && <div><b>{card.favorite ? SHOT[card.favorite] ?? card.favorite : '–'}</b><span>Most used shot elsewhere{card.dekes ? ` · ${card.dekes} deke${card.dekes === 1 ? '' : 's'}` : ''}</span></div>}
@@ -105,8 +123,8 @@ export function ShootoutScreen() {
       {st.done && (
         <>
           <h3>Final</h3>
-          <p data-testid="final">
-            {st.winner === 'home' ? 'You won the shootout' : st.winner === 'away' ? 'You lost the shootout' : 'Shootout tied'} {st.home}–{st.away}.
+          <p className={css.finalText} data-testid="final">
+            <strong className={css.finalHead}>{st.winner === 'home' ? 'You won the shootout' : st.winner === 'away' ? 'You lost the shootout' : 'Shootout tied'} {st.home}–{st.away}.</strong>
             {cmp.shots > 0 && ` On the ${cmp.shots} real shot${cmp.shots === 1 ? '' : 's'} you faced, you allowed ${cmp.mineGoals}; ${realGoalie} allowed ${cmp.realGoals}.`}
           </p>
           {onDay && <p className={css.note}>Streak: {days} day{days === 1 ? '' : 's'}.</p>}

@@ -1,11 +1,15 @@
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { ACTION_LABEL, DEFAULT_PAD, defaultA11y, keyLabel, padLabel, rebindKey, rebindPad, type KeyAction, type PadAction } from './bindings';
 import css from './app.module.css';
 import { padCapture } from './gamepad';
 import { session } from './session';
 import { useStore } from './store';
 
-const KEY_ACTIONS = Object.keys(ACTION_LABEL) as KeyAction[];
+const GROUPS: readonly [string, readonly KeyAction[]][] = [
+  ['Moving', ['left', 'right', 'out', 'in', 'tpush', 'stand', 'lookDown']],
+  ['Saves', ['butterfly', 'postL', 'postR', 'cover', 'poke']],
+  ['Shots and replays', ['next', 'replay', 'cam1', 'cam2', 'cam3', 'cam4']],
+];
 const PAD_ACTIONS = Object.keys(DEFAULT_PAD) as PadAction[];
 type Target = { kind: 'key'; action: KeyAction } | { kind: 'pad'; action: PadAction };
 
@@ -52,29 +56,31 @@ export function ControlsPanel() {
   const back = () => { set({ rebinding: false, panel: 'settings' }); };
   const reset = () => { const d = defaultA11y(false); setA11y({ keys: d.keys, pad: d.pad }); set({ rebinding: false }); setTarget(null); setMsg(''); };
   const on = (k: Target['kind'], a: string) => target?.kind === k && target.action === a;
-  const cell = (texts: string[], none: string) => (texts.length ? [...new Set(texts)].join(' / ') : <span className={css.warn}>{none}</span>);
-  const sel = (k: Target['kind'], a: string) => (on(k, a) ? { borderColor: 'var(--ice)', background: 'var(--fill-hover)' } : undefined);
+  /** One action: its name, then its key or button drawn as a key cap. */
+  const row = (kind: Target['kind'], a: KeyAction, texts: string[]) => (
+    <button key={a} type="button" className={css.keyRow} data-on={on(kind, a) || undefined} onClick={() => start({ kind, action: a } as Target)}>
+      <span>{ACTION_LABEL[a]}<i>: </i></span>
+      {on(kind, a)
+        ? <span className={css.keyWait}>{kind === 'key' ? 'Press a key…' : 'Press a button…'}</span>
+        : texts.length ? <span>{[...new Set(texts)].map((t, i) => <Fragment key={t}>{i > 0 && ' / '}<kbd>{t}</kbd></Fragment>)}</span>
+          : <span className={css.warn}>{kind === 'key' ? 'No key' : 'No button'}</span>}
+    </button>
+  );
 
   return (
     <div className={css.sheet} data-testid="controls">
       <h2>Controls</h2>
       <p className={css.note}>Click an action, then press the key or button to use. Setting a key already in use takes it from the other action.</p>
-      <div className={css.label}>Keyboard</div>
       <div data-testid="controls-keys">
-        {KEY_ACTIONS.map((a) => (
-          <button key={a} type="button" className={css.secondary} style={sel('key', a)} onClick={() => start({ kind: 'key', action: a })}>
-            {ACTION_LABEL[a]}: {on('key', a) ? 'Press a key…' : cell(a11y.keys[a].map(keyLabel), 'No key')}
-          </button>
+        {GROUPS.map(([title, actions]) => (
+          <section key={title}>
+            <h3>{title}</h3>
+            {actions.map((a) => row('key', a, a11y.keys[a].map(keyLabel)))}
+          </section>
         ))}
       </div>
-      <div className={css.label} style={{ marginTop: 14 }}>Gamepad</div>
-      <div data-testid="controls-pad">
-        {PAD_ACTIONS.map((a) => (
-          <button key={a} type="button" className={css.secondary} style={sel('pad', a)} onClick={() => start({ kind: 'pad', action: a })}>
-            {ACTION_LABEL[a]}: {on('pad', a) ? 'Press a button…' : cell(a11y.pad[a].map(padLabel), 'No button')}
-          </button>
-        ))}
-      </div>
+      <h3>Gamepad</h3>
+      <div data-testid="controls-pad">{PAD_ACTIONS.map((a) => row('pad', a, a11y.pad[a].map(padLabel)))}</div>
       {msg && <p className={css.warn} role="alert" data-testid="controls-msg">{msg}</p>}
       <button type="button" className={css.secondary} onClick={reset}>Reset to defaults</button>
       <div className={css.sheetBack}><button type="button" className={css.secondary} data-back onClick={back}>Back</button></div>

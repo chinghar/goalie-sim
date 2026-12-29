@@ -20,12 +20,15 @@ const signed = (v: number) => (v >= 0 ? '+' : '') + v.toFixed(2);
 const TYPE_LABEL = { wrist: 'Wrist', snap: 'Snap', slap: 'Slap', backhand: 'Backhand' } as const;
 const SIDE_LABEL = { glove: 'Glove side', center: 'Center', blocker: 'Blocker side' } as const;
 
+/** A share from 0 to 1 as a thin bar. The number always stands next to it. */
+const Bar = ({ v }: { v: number | null }) => <span className={css.bar}><i style={{ width: `${(v ?? 0) * 100}%` }} /></span>;
+
 /** Save percentage (shots on net) next to its count, for one group of shots. */
 function Row({ label, s }: { label: string; s: Summary }) {
   return (
     <tr>
       <td>{label}</td>
-      <td>{pct(s.svPct)}</td>
+      <td><span className={css.barNum}>{pct(s.svPct)}</span><Bar v={s.svPct} /></td>
       <td>{s.saves}/{s.onNet}</td>
       <td>{signed(s.gsax)}</td>
     </tr>
@@ -59,7 +62,7 @@ function ZoneMap({ rs }: { rs: readonly ShotRecord[] }) {
   return (
     <div className={css.statBlock}>
       <h3>Save % by net zone</h3>
-      <svg viewBox={`0 0 ${W} ${H}`} style={{ width: W, maxWidth: '100%' }} role="img" aria-label="Save percentage by net zone" data-testid="zone-map">
+<svg className={css.zones} viewBox={`-4 -4 ${W + 8} ${H + 4}`} role="img" aria-label="Save percentage by net zone" data-testid="zone-map">
         {[0, 1, 2].map((row) => [0, 1, 2].map((col) => {
           const s = z.get(row * 3 + col);
           const sv = s?.svPct ?? null;
@@ -68,12 +71,14 @@ function ZoneMap({ rs }: { rs: readonly ShotRecord[] }) {
           const x = (col * W) / 3, y = H - ((row + 1) * H) / 3;
           return (
             <g key={row * 3 + col}>
-              <rect x={x} y={y} width={W / 3 - 2} height={H / 3 - 2} fill={fill} />
-              <text x={x + W / 6} y={y + H / 6} fill="#fff" fontSize={14} textAnchor="middle">{pct(sv)}</text>
-              <text x={x + W / 6} y={y + H / 6 + 15} fill="#b9c8d8" fontSize={11} textAnchor="middle">{s ? `${s.saves}/${s.onNet}` : '0'}</text>
+              <title>{`${ZONE_ROWS[row]}, ${ZONE_COLS[col].toLowerCase()}: ${s ? `${s.saves} saves on ${s.onNet} shots` : 'no shots'}`}</title>
+              <rect x={x + 1} y={y + 1} width={W / 3 - 2} height={H / 3 - 2} fill={fill} />
+              <text x={x + W / 6} y={y + H / 6 + 4} fill="#fff" fontSize={20} fontWeight={700} textAnchor="middle">{pct(sv)}</text>
+              <text x={x + W / 6} y={y + H / 6 + 20} fill="#fff" fontSize={11} textAnchor="middle">{s ? `${s.saves}/${s.onNet}` : '0'}</text>
             </g>
           );
         }))}
+        <path d={`M -2 ${H} V -2 H ${W + 2} V ${H}`} fill="none" stroke="#d3202d" strokeWidth={4} />
       </svg>
       <div className={css.zoneAxis}><span>{ZONE_COLS[0]}</span><span>{ZONE_COLS[2]}</span></div>
       <p className={css.note}>Rows: {ZONE_ROWS.join(', ')} (bottom to top).</p>
@@ -92,7 +97,7 @@ function Spark({ title, values, fmt, testId }: { title: string; values: (number 
   return (
     <div className={css.spark} data-testid={testId}>
       <span className={css.label}>{title}</span>
-      <svg width={W} height={H} role="img" aria-label={`${title} by session`}>
+      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${title} by session`}>
         <rect width={W} height={H} fill="var(--field)" />
         {pts.length > 1 && <polyline fill="none" stroke="var(--ice)" strokeWidth={2} points={pts.map(([i, v]) => `${X(i)},${Y(v)}`).join(' ')} />}
         {pts.map(([i, v]) => <circle key={i} cx={X(i)} cy={Y(v)} r={2.5} fill="#fff" />)}
@@ -118,7 +123,7 @@ function WhyGoals({ rs }: { rs: readonly ShotRecord[] }) {
     <div className={css.statBlock} data-testid="why-goals">
       <h3>Why goals went in{total > 1 && ` (last ${total})`}</h3>
       <table className={css.table}>
-        <tbody>{reasons.map(([r, n]) => <tr key={r}><td>{WHY[r].label}</td><td>{n}</td><td>{Math.round((100 * n) / total)}%</td></tr>)}</tbody>
+        <tbody>{reasons.map(([r, n]) => <tr key={r}><td>{WHY[r].label}<Bar v={n / total} /></td><td>{n}</td><td>{Math.round((100 * n) / total)}%</td></tr>)}</tbody>
       </table>
       {drill && <button type="button" className={css.primary} onClick={start}>Practice: {MODE_INFO[drill].label}</button>}
     </div>
@@ -143,10 +148,14 @@ export function Stats() {
         <button type="button" className={css.small} onClick={() => set({ screen: 'menu' })}>Back</button>
       </div>
       {rs.length === 0 ? (
-        <>
-          <p className={css.meta}>No shots yet. Face some shots and they show up here.</p>
-          <button type="button" className={css.faceTurn} onClick={() => { set({ activePlay: null, possessionLock: null }); nextShot(true); }}>Face a shot</button>
-        </>
+        <div className={css.emptyStats}>
+          <ZoneMap rs={rs} />
+          <div>
+            <p className={css.finalHead}>No shots yet</p>
+            <p className={css.sub}>Face some shots and they show up here: where you get beaten, why goals go in, and how each session went.</p>
+            <button type="button" className={css.primary} onClick={() => { set({ activePlay: null, possessionLock: null }); nextShot(true); }}>Face a shot</button>
+          </div>
+        </div>
       ) : (
         <>
           {played.length > 1 && (
@@ -154,27 +163,27 @@ export function Stats() {
               <Segmented value={level} options={[['all', 'All levels'], ...played]} onChange={setLevel} />
             </div>
           )}
-          <div className={css.cards}>
-            <div><b data-testid="stat-shots">{all.shots}</b><span>shots</span></div>
+          <div className={css.statLine}>
             <div><b data-testid="stat-svpct">{pct(all.svPct)}</b><span>save % ({all.saves}/{all.onNet} on net)</span></div>
+            <div><b data-testid="stat-shots">{all.shots}</b><span>shots</span></div>
             <div><b>{signed(all.gsax)}</b><span>goals saved above expected</span></div>
             <div><b>{num(all.reactionMs)}</b><span>ms avg first reaction</span></div>
             <div><b>{num(all.anticipation)}</b><span>avg anticipation (0–100)</span></div>
             <div><b>{all.readPct === null ? '–' : `${Math.round(all.readPct * 100)}%`}</b><span>first reads correct</span></div>
+          </div>
+          <div className={css.statGrid}>
+            <ZoneMap rs={rs} />
+            <WhyGoals rs={rs} />
+            <Table title="By shot type" groups={groupBy(rs, (r) => r.shotType)} label={(k) => TYPE_LABEL[k]} />
+            <Table title="By distance" groups={groupBy(rs, (r) => distanceBand(r.distanceFt))} label={(k) => DISTANCE_LABEL[k]} />
+            <Table title="Screened" groups={groupBy(rs, (r) => (r.traffic === 'screen' ? 'Screened' : 'Clear view'))} label={(k) => k} />
+            <Table title="By side" groups={groupBy(rs, (r) => sideOf(r.netY))} label={(k) => SIDE_LABEL[k]} />
           </div>
           <p className={css.note}>
             Expected goals come from this simulator's own model of distance, angle, shot type and traffic. They are an estimate for
             comparing your sessions here, not real-world data. Anticipation scores how close you were to the suggested angle and depth
             when the shot was released.
           </p>
-          <div className={css.statGrid}>
-            <WhyGoals rs={rs} />
-            <ZoneMap rs={rs} />
-            <Table title="By shot type" groups={groupBy(rs, (r) => r.shotType)} label={(k) => TYPE_LABEL[k]} />
-            <Table title="By distance" groups={groupBy(rs, (r) => distanceBand(r.distanceFt))} label={(k) => DISTANCE_LABEL[k]} />
-            <Table title="Screened" groups={groupBy(rs, (r) => (r.traffic === 'screen' ? 'Screened' : 'Clear view'))} label={(k) => k} />
-            <Table title="By side" groups={groupBy(rs, (r) => sideOf(r.netY))} label={(k) => SIDE_LABEL[k]} />
-          </div>
           <h3>Trends by session (last {sess.length})</h3>
           <div className={css.sparks}>
             <Spark title="Save %" values={sess.map((s) => s.svPct)} fmt={(v) => pct(v)} testId="trend-svpct" />

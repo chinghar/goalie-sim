@@ -52,11 +52,11 @@ export function Scoreboard() {
   if (card) {
     const over = card.kind === 'final' ? `Final${card.so ? ' (SO)' : ''}` : `End of ${card.kind === 'shootout' ? '3rd' : ORD[card.period]}`;
     return (
-      <span className={css.scorebug} data-testid="scoreboard" style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+      <span className={css.scorebug} data-testid="scoreboard">
         <TeamBadge abbr={card.homeAbbr} size="sm" />
-        <span>{`${card.homeAbbr} ${card.home} – ${card.away}`}</span>
+        <span>{card.homeAbbr} <b>{card.home}</b> – <b>{card.away}</b></span>
         <TeamBadge abbr={card.awayAbbr} size="sm" />
-        <span>{`${card.awayAbbr} · ${over}`}</span>
+        <span>{card.awayAbbr}<span className={css.bugWhen}> · {over}</span></span>
       </span>
     );
   }
@@ -80,19 +80,15 @@ export function Scoreboard() {
   const homeScored = st.newGoals.length > 0 && !g.shootout;
 
   return (
-    <span className={css.scorebug} data-testid="scoreboard" style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+    <span className={css.scorebug} data-testid="scoreboard">
       <TeamBadge abbr={home} size="sm" />
-      <span style={homeScored ? { color: '#4ade80', fontWeight: 800 } : undefined}>
-        {`${home} ${liveHome}`}
-      </span>
+      <span>{home} <b className={homeScored ? css.bugScored : undefined}>{liveHome}</b></span>
       <span>–</span>
-      <span style={awayScored ? { color: '#f87171', fontWeight: 800 } : undefined}>
-        {`${liveAway}`}
-      </span>
+      <b className={awayScored ? css.bugScored : undefined}>{liveAway}</b>
       <TeamBadge abbr={away} size="sm" />
       <span>{away}</span>
-      <span style={{ opacity: 0.7 }}>·</span>
-      <span style={{ fontVariantNumeric: 'tabular-nums', color: live.running ? '#f8fafc' : '#cbd5e1' }}>
+      <span className={css.hudMeta}>·</span>
+      <span className={live.running ? undefined : css.hudMeta}>
         {`${when}${st.pp && !g.shootout ? '  PK' : ''}${LEVEL[g.level]}`}
       </span>
     </span>

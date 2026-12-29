@@ -29,7 +29,7 @@ export function OvertimeUI() {
           <span>OT<span className={css.otExtra}> 3v3 · SUDDEN DEATH</span></span>
           <span className={css.hudSep}>/</span>
           <TeamBadge abbr={home} size="sm" />
-          <span>{home} {ot.homeScore} – {ot.awayScore}</span>
+          <span>{home} <b>{ot.homeScore}</b> – <b>{ot.awayScore}</b></span>
           <TeamBadge abbr={away} size="sm" />
           <span>{away}</span>
           <span className={css.hudSep}>/</span>
@@ -45,9 +45,9 @@ export function OvertimeUI() {
       </div>
 
       {ot.winner && (
-        <div className={css.panel} data-testid="ot-victory" style={{ pointerEvents: 'auto', maxWidth: 360 }}>
-          <h2 style={{ marginBottom: 4, display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-            <TeamBadge abbr={ot.winner === 'home' ? home : away} size="md" />
+        <div className={css.panel} data-testid="ot-victory">
+          <h2 className={css.winner}>
+            <TeamBadge abbr={ot.winner === 'home' ? home : away} size="lg" />
             {ot.winner === 'home' ? `${home} WINS IN OVERTIME!` : `${away} WINS IN OVERTIME!`}
           </h2>
           <p className={css.meta}>
@@ -57,7 +57,7 @@ export function OvertimeUI() {
             <strong>{ot.cam === 'goalie' ? 'You' : 'Your goalie'} stopped {stopped} of {faced} {faced === 1 ? 'shot' : 'shots'}.</strong>
           </p>
           {stats && (
-            <div className={css.statList} style={{ margin: '12px 0' }}>
+            <div className={css.statList}>
               <span className={css.statKey}>Passes</span>
               <span className={css.statVal}>{stats.passesCompleted}/{stats.passes} ({stats.passesIntercepted} int, {stats.passesSlipped} slipped)</span>
               <span className={css.statKey}>Odd-man rushes</span>

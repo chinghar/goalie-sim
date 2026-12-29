@@ -85,12 +85,18 @@
 .dialogBtns button, .matchTools button { width: auto; margin: 0; }
 .dialogBtns button { flex: 1; min-height: 52px; }
 .dialogBtns [data-primary] { flex: 2; font-size: 30px; }
-.sides { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 20px; }
+.sides { position: relative; display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 16px; }
+.versus { position: absolute; left: 50%; top: 92px; transform: translate(-50%, -50%); padding: 2px 10px 4px; background: var(--ice); color: var(--ink); font-family: var(--font-display); font-size: 26px; font-weight: 800; line-height: 1; }
 .side { display: grid; gap: 12px; min-width: 0; padding: 16px; border-top: 6px solid #55708c; border-radius: 2px; background: var(--fill); }
 .sideHead { display: flex; justify-content: space-between; color: var(--soft); font-size: 14px; }
 .sideHead b { color: #fff; }
 .sideTeam { display: flex; align-items: center; gap: 12px; }
-.sideTeam strong { flex: 1; font-family: var(--font-display); font-size: 48px; font-weight: 800; line-height: 1; }
+.sideTeam strong { flex: 1; font-family: var(--font-display); font-size: 64px; font-weight: 800; line-height: 1; }
+.ratings { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; align-items: end; color: var(--soft); font-size: 13px; }
+.ratings span { position: relative; padding-bottom: 8px; border-bottom: 3px solid var(--fill-hover); white-space: nowrap; }
+.ratings span:first-child { border: 0; padding-bottom: 11px; }
+.ratings b { color: #fff; font-variant-numeric: tabular-nums; }
+.ratings i { position: absolute; left: 0; bottom: -3px; height: 3px; background: var(--ice); }
 .matchRow { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin-top: 16px; }
 .matchLevel { flex: 1 1 340px; display: flex; align-items: center; gap: 12px; }
 .matchLevel .label { width: auto; margin: 0; }
@@ -152,7 +158,13 @@
   .dialogWide .dialogBtns { margin-top: 14px; }
   .sides { grid-template-columns: 1fr; gap: 8px; margin-top: 12px; }
   .side { gap: 8px; padding: 10px 14px 12px; }
+  .versus { display: none; }
+  .sideTeam svg:last-child { width: 48px; height: 45px; }
+  .sideTeam svg:first-child { width: 40px; height: 40px; }
   .sideTeam strong { font-size: 36px; }
+  .ratings { font-size: 12px; gap: 8px; }
+  .ratings span { padding-bottom: 4px; }
+  .ratings span:first-child { padding-bottom: 7px; }
   .dialog .dialogBtns { flex-direction: column-reverse; }
 }
 /* The smallest phones: "Play EDM vs FLA" needs the whole width. */
@@ -182,7 +194,12 @@
   .dialog, .dialogWide { padding: 16px 20px; }
   .sides, .dialogBtns { margin-top: 10px; }
   .side { gap: 6px; padding: 8px 12px; }
-  .sideTeam strong { font-size: 28px; }
+  .versus { top: 48px; font-size: 20px; }
+  .sideTeam svg { width: 32px; height: 32px; }
+  .sideTeam strong { font-size: 30px; }
+  .ratings { font-size: 12px; gap: 8px; }
+  .ratings span:first-child { display: none; }
+  .ratings { grid-template-columns: 1fr 1fr; }
   .matchRow { gap: 8px 16px; margin-top: 8px; }
 }
 /* Small sideways screens, and a laptop zoomed to 200%: no room beside the title, so the tools go along the bottom. */

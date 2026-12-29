@@ -67,7 +67,7 @@ test('daily shootout: reloading mid-shot counts as a goal', async ({ page }) => 
   await expect(page.getByText(/Daily Shootout \/ One attempt/)).toBeVisible();
   await page.reload();
   await openMode(page, 'Daily Shootout');
-  await expect(page.getByTestId('rounds')).toContainText('🚨 Goal');
+  await expect(page.getByTestId('rounds').getByRole('row', { name: /^You in goal/ })).toContainText(/goalGoal$/); // the first round, and nothing after it
 });
 
 test('daily shootout: an archive shot comes back to its own day', async ({ page }) => {

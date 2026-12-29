@@ -13,6 +13,7 @@ import { useTouchActive } from './TouchControls';
 
 const JOB_LABEL: Record<DefenderJob, string> = { path: 'Follow path', block: 'Block the shot', lane: 'Cover the passing lane', netFront: 'Stand in front of the net' };
 const TEND_LABEL: Record<Tendency, string> = { mixed: 'Anywhere', gloveHigh: 'Glove high', blockerHigh: 'Blocker high', low: 'Low corners', fiveHole: 'Five-hole', farSide: 'Far side' };
+const SELECTED = '#ffb02e'; // the selected skater's ring and path
 const SKATE_FPS = 20; // default skating speed for new waypoints
 const r1 = (v: number) => Math.round(v * 10) / 10;
 const r2 = (v: number) => Math.round(v * 20) / 20;
@@ -30,10 +31,18 @@ function Rink() {
   const gy = 14.5 + Math.sqrt(28 * 28 - (RINK.goalLineX - 72) ** 2);
   return (
     <g>
+      {/* The rest of the rink, dimmed: only this end takes a play. */}
+      <g opacity={0.28}>
+        <rect x={-120} y={-42.5} width={118} height={85} fill="#eef3f8" />
+        <circle cx={0} cy={0} r={15} fill="none" stroke="#2a62c9" strokeWidth={0.25} />
+        <line x1={-RINK.blueLineX} y1={-42.5} x2={-RINK.blueLineX} y2={42.5} stroke="#2a62c9" strokeWidth={1} />
+      </g>
       <path d="M -2 -42.5 L 72 -42.5 A 28 28 0 0 1 100 -14.5 L 100 14.5 A 28 28 0 0 1 72 42.5 L -2 42.5 Z" fill="#eef3f8" stroke="#4a5a6c" strokeWidth={0.6} />
       <line x1={0} y1={-42.5} x2={0} y2={42.5} stroke="#c8293e" strokeWidth={1} />
       <line x1={RINK.blueLineX} y1={-42.5} x2={RINK.blueLineX} y2={42.5} stroke="#2a62c9" strokeWidth={1} />
       <line x1={RINK.goalLineX} y1={-gy} x2={RINK.goalLineX} y2={gy} stroke="#c8293e" strokeWidth={0.25} />
+      <path d="M 0 -15 A 15 15 0 0 1 0 15" fill="none" stroke="#2a62c9" strokeWidth={0.25} />
+      {[-22, 22].map((y) => <circle key={y} cx={20} cy={y} r={0.9} fill="#c8293e" />)}
       {[-22, 22].map((y) => (
         <g key={y}>
           <circle cx={69} cy={y} r={15} fill="none" stroke="#c8293e" strokeWidth={0.25} />
@@ -102,6 +111,7 @@ function RinkMap({ play, cp, scrub, sel, adding, touch, onSelect, onMove, onAdd 
       ref={svg}
       className={css.editMap}
       viewBox="-3 -44 106 88"
+      preserveAspectRatio="xMaxYMid meet"
       data-testid="editor-map"
       onPointerMove={(e) => {
         const d = drag.current;
@@ -126,8 +136,9 @@ function RinkMap({ play, cp, scrub, sel, adding, touch, onSelect, onMove, onAdd 
         const color = att ? '#b3263a' : '#5b6b7c';
         const on = s.id === sel;
         return (
-          <g key={s.id} opacity={sel && !on ? 0.55 : 1}>
-            {cp && <polyline points={trackLine(i)} fill="none" stroke={color} strokeWidth={0.35} />}
+          <g key={s.id} opacity={sel && !on ? 0.45 : 1}>
+            {on && cp && <polyline points={trackLine(i)} fill="none" stroke={SELECTED} strokeWidth={1.5} strokeLinecap="round" />}
+            {cp && <polyline points={trackLine(i)} fill="none" stroke={color} strokeWidth={0.4} />}
             {s.path.length > 1 && <polyline points={s.path.map((w) => `${w.x},${-w.y}`).join(' ')} fill="none" stroke={color} strokeWidth={0.3} strokeDasharray="1 1" />}
           </g>
         );
@@ -144,8 +155,9 @@ function RinkMap({ play, cp, scrub, sel, adding, touch, onSelect, onMove, onAdd 
         const x = cp.track[o]!, y = cp.track[o + 1]!;
         return (
           <g key={s.id} onPointerDown={(e) => { e.stopPropagation(); onSelect(s.id); }} style={{ cursor: 'pointer' }}>
-            <circle cx={x} cy={-y} r={1.7} fill={s.team === 'att' ? '#b3263a' : '#fff'} stroke="#1b2633" strokeWidth={s.id === sel ? 0.6 : 0.25} />
-            <text x={x} y={-y + 0.8} fontSize={2} textAnchor="middle" fill={s.team === 'att' ? '#fff' : '#1b2633'}>{s.id}</text>
+            {s.id === sel && <circle cx={x} cy={-y} r={3.3} fill={SELECTED} stroke="#1b2633" strokeWidth={0.3} pointerEvents="none" />}
+            <circle cx={x} cy={-y} r={2.3} fill={s.team === 'att' ? '#b3263a' : '#fff'} stroke="#1b2633" strokeWidth={0.3} />
+            <text x={x} y={-y + 0.85} fontSize={2.4} fontWeight={700} textAnchor="middle" fill={s.team === 'att' ? '#fff' : '#1b2633'}>{s.id}</text>
           </g>
         );
       })}
@@ -386,6 +398,8 @@ export function Editor() {
               </optgroup>
             )}
           </select>
+          <button type="button" className={css.small} disabled={history.past.length === 0} onClick={() => travel('past')}>Undo</button>
+          <button type="button" className={css.small} disabled={history.future.length === 0} onClick={() => travel('future')}>Redo</button>
         </div>
         <RinkMap
           play={play} cp={cp} scrub={scrub} sel={sel} adding={adding} touch={touch}
@@ -404,6 +418,7 @@ export function Editor() {
         <div className={css.btnRow}>
           <button type="button" className={css.small} disabled={!cp} onClick={() => setWatch(watch !== null ? null : scrub >= stopAt - 0.01 ? 0 : scrub)}>{watch !== null ? 'Stop' : 'Watch the play'}</button>
           <input type="range" min={0} max={end} step={0.05} value={scrub} onChange={(e) => scrubTo(Number(e.target.value))} aria-label="Preview time" className={css.editScrub} />
+          <button type="button" className={css.small} onClick={() => setSeed((s) => s + 1)}>Preview another</button>
         </div>
         <p className={css.note}>
           Drag dots to move waypoints. Red: attackers, white: defenders, X: where the shot is taken. Lines show where each skater actually goes (defender jobs included).
@@ -420,20 +435,9 @@ export function Editor() {
       </div>
 
       <div className={css.editSide}>
-        <div className={css.btnRow}>
-          <button type="button" className={css.primary} onClick={go} disabled={!!error}>Play it{touch ? '' : ' (Ctrl+Enter)'}</button>
-        </div>
-        <div className={css.btnRow}>
-          <button type="button" className={css.small} disabled={history.past.length === 0} onClick={() => travel('past')}>Undo</button>
-          <button type="button" className={css.small} disabled={history.future.length === 0} onClick={() => travel('future')}>Redo</button>
-          <button type="button" className={css.small} onClick={() => replace(remixPlay(play, Math.random))}>Remix</button>
-          <button type="button" className={css.small} onClick={() => replace(mirrorPlay(play))}>Mirror</button>
-          <button type="button" className={css.small} onClick={() => setSeed((s) => s + 1)}>Preview another</button>
-          <button type="button" className={css.small} onClick={share} disabled={!!error}>Copy link</button>
-          <button type="button" className={css.small} onClick={embed} disabled={!!error}>Copy embed</button>
-          <button type="button" className={css.small} onClick={() => { if (savePlay(play)) { setSaved(loadSaved()); setMsg(`Saved "${play.name}" on this device.`); } else setMsg('Could not save (storage full or blocked).'); }} disabled={!!error}>Save</button>
-          {saved.some((s) => s.name === play.name) && <button type="button" className={css.small} onClick={() => { deleteSaved(play.name); setSaved(loadSaved()); }}>Delete saved</button>}
-          <button type="button" className={css.small} onClick={toMenu}>Menu</button>
+        <div className={css.editGo}>
+          <button type="button" className={css.secondary} onClick={toMenu}>Menu</button>
+          <button type="button" className={css.primary} onClick={go} disabled={!!error}>Play it{touch ? '' : <small> (Ctrl+Enter)</small>}</button>
         </div>
 
         <h3>Describe a play</h3>
@@ -594,6 +598,20 @@ export function Editor() {
           <span className={css.label}>Timing ± {play.random.time} s</span>
           <input type="range" min={0} max={1} step={0.05} value={play.random.time} aria-label="Timing range" onChange={(e) => updateLive((p) => { p.random.time = Number(e.target.value); })} />
         </label>
+
+        <h3>Save and share</h3>
+        <div className={css.btnRow}>
+          <button type="button" className={css.small} onClick={() => { if (savePlay(play)) { setSaved(loadSaved()); setMsg(`Saved "${play.name}" on this device.`); } else setMsg('Could not save (storage full or blocked).'); }} disabled={!!error}>Save</button>
+          {saved.some((s) => s.name === play.name) && <button type="button" className={css.small} onClick={() => { deleteSaved(play.name); setSaved(loadSaved()); }}>Delete saved</button>}
+          <button type="button" className={css.small} onClick={share} disabled={!!error}>Copy link</button>
+          <button type="button" className={css.small} onClick={embed} disabled={!!error}>Copy embed</button>
+        </div>
+
+        <h3>Change the whole play</h3>
+        <div className={css.btnRow}>
+          <button type="button" className={css.small} onClick={() => replace(mirrorPlay(play))}>Mirror</button>
+          <button type="button" className={css.small} onClick={() => replace(remixPlay(play, Math.random))}>Remix</button>
+        </div>
 
         <h3>Import shot locations</h3>
         <label className={css.small}>

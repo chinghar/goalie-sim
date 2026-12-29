@@ -83,7 +83,7 @@ const BASE = {
   // Colorblind-safe palettes (tests/ui/palette.test.ts checks each pair stays apart under the matching simulated deficiency).
   // redGreen avoids red/green (blue vs orange); blueYellow avoids blue/yellow (green vs pink). zone = low, mid, high save %.
   colorModes: {
-    standard: { suggested: '#36d27a', actual: '#ff8a3d', angle: '#ffb020', guess: '#ffb020', puck: '#ffffff', save: '#6fe0a0', goal: '#ff6b6b', zone: ['#7e2525', '#777e25', '#257e34'] },
+    standard: { suggested: '#36d27a', actual: '#ff8a3d', angle: '#ffb020', guess: '#ffb020', puck: '#ffffff', save: '#6fe0a0', goal: '#ff6b6b', zone: ['#7e2525', '#676d20', '#257e34'] },
     redGreen: { suggested: '#4aa3ff', actual: '#ffb020', angle: '#ffb020', guess: '#ffb020', puck: '#ffffff', save: '#6fb8ff', goal: '#ffa63d', zone: ['#8a4b00', '#4a4a3a', '#1f5f9f'] },
     blueYellow: { suggested: '#36d27a', actual: '#ff5a8a', angle: '#ffb020', guess: '#ff5a8a', puck: '#ffffff', save: '#6fe0a0', goal: '#ff6b9a', zone: ['#9a2a4a', '#4a4a4a', '#1f7f4a'] },
   } as Record<ColorMode, { suggested: string; actual: string; angle: string; guess: string; puck: string; save: string; goal: string; zone: readonly [string, string, string] }>,

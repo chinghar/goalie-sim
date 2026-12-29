@@ -42,6 +42,10 @@
 .row { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: center; margin-top: 20px; }
 .field { display: block; margin-top: 20px; }
 .field select, .field input[type='text'], .field input[type='range'] { width: 100%; margin-top: 6px; }
+/* A setting that is on or off: its name on the left, the two choices on the right. */
+.switch { display: flex; align-items: center; gap: var(--s3); margin-top: var(--s4); }
+.switch .label { flex: 1; width: auto; }
+.switch .segs { width: 132px; }
 .check { display: flex; gap: 10px; align-items: center; min-height: 40px; font-size: 14px; cursor: pointer; }
 .btnRow { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: var(--s2); }
 .btns { display: flex; gap: var(--s2); margin-top: var(--s3); }
@@ -63,6 +67,13 @@
 /* Settings, shot setup, controls and gear: a sheet at the side, so the scene they change stays in view. */
 .sheet { composes: panel; left: 0; top: 0; transform: none; width: 480px; height: 100dvh; max-height: none; border-width: 0 1px 0 0; border-radius: 0; }
 .panel h3 { margin: var(--s6) 0 0; padding-top: var(--s5); border-top: 1px solid var(--line); font-family: var(--font-display); font-size: 24px; font-weight: 700; line-height: 1.1; }
+/* A control: its name, then its key. */
+.keyRow { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); width: 100%; min-height: 44px; padding: 4px var(--s2); border: 0; border-bottom: 1px solid var(--line); background: none; text-align: left; transition: background-color var(--fast); }
+.keyRow:hover, .keyRow[data-on] { background: var(--fill-hover); }
+.keyRow i { font-size: 0; }
+.keyWait { color: var(--ice); font-weight: 700; }
+/* The first group sits right under the title. */
+.panel h2 + h3 { margin-top: 0; padding-top: 0; border-top: 0; }
 /* Back stays in reach on a long sheet. */
 .sheetBack { position: sticky; bottom: -28px; margin: var(--s5) -32px -28px; padding: var(--s3) var(--s6) var(--s4); background: var(--panel); border-top: 1px solid var(--line); }
 .sheetBack .secondary { margin-top: 0; }
@@ -85,6 +96,10 @@
 .hudSep { margin: 0 4px; color: var(--line-strong); }
 .otBar { pointer-events: auto; }
 .otBug, .scorebug { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+/* The score as a broadcast bug: big digits, small words. */
+.scorebug b, .otBug b { margin: 0 1px 0 4px; font-family: var(--font-display); font-size: 23px; line-height: 1; vertical-align: -2px; }
+.bugScored { padding: 0 6px; border-radius: 2px; background: var(--ice); color: var(--ink); }
+.bugWhen { color: var(--soft); }
 .replayBar { position: absolute; left: 16px; top: 52px; display: flex; gap: 6px; align-items: center; padding: 4px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--deck); }
 .replayBar .segsSmall { background: none; padding: 0; }
 .replayGap { width: 1px; height: 22px; background: var(--line); }
@@ -204,26 +219,61 @@
 .statsHead .small { flex: none; min-height: 44px; padding: 0 18px; font-size: 14px; }
 /* The way into play stays in reach when the screen is longer than the window. */
 .faceTurn { composes: primary; position: sticky; bottom: -22px; z-index: 1; min-height: 52px; margin: 6px 0; }
-.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); margin-top: 14px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
-.cards div { padding: 12px 14px; border-right: 1px solid var(--line); }
-.cards div:last-child { border-right: 0; }
-.cards b { display: block; font-family: var(--font-display); font-size: 32px; line-height: 1.05; font-variant-numeric: tabular-nums; }
-.cards span { font-size: 13px; color: var(--soft); }
+.statLine, .scout { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 14px 40px; margin-top: 18px; padding: 16px 0 18px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.statLine b, .scout b { display: block; font-family: var(--font-display); font-size: 40px; line-height: 1; font-variant-numeric: tabular-nums; }
+.statLine span, .scout span { font-size: 13px; color: var(--soft); }
+/* The number people come for. */
+.statLine div:first-child { padding-right: 40px; border-right: 1px solid var(--line); }
+.statLine div:first-child b { font-size: 88px; line-height: 0.86; color: var(--ice); }
+.scout { margin-top: 0; padding: 14px 18px; border: 0; border-left: 8px solid var(--ice); background: var(--fill); }
+.scout div:first-child { flex: 1 1 300px; }
+.scout div:first-child b { font-size: 48px; }
+.bar { display: block; height: 4px; margin-top: 5px; border-radius: 2px; background: var(--fill-hover); }
+.bar i { display: block; height: 100%; min-width: 0; border-radius: 0 2px 2px 0; background: var(--ice); }
+.barNum { font-weight: 700; }
+.emptyStats { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 32px; align-items: center; max-width: 900px; margin: 24px auto; }
+.finalHead { display: block; margin: 0 0 var(--s2); font-family: var(--font-display); font-size: 40px; font-weight: 800; line-height: 1; text-transform: uppercase; }
+.finalText { margin: 0; line-height: 1.5; }
+.headline { margin: 0 0 4px; font-family: var(--font-display); font-size: 30px; font-weight: 800; line-height: 1.05; }
+
+/* The shootout as a score graphic: the score, then a column for each round. */
+.soBoard { display: flex; margin-top: 16px; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+.soScore { flex: none; display: grid; grid-template-columns: auto auto; gap: 0 1px; background: var(--ice); color: var(--ink); align-content: center; padding: 10px 18px; text-align: center; font-size: 13px; font-weight: 700; }
+.soScore b { min-width: 56px; order: 1; font-family: var(--font-display); font-size: 72px; font-weight: 800; line-height: 0.95; font-variant-numeric: tabular-nums; }
+.soRounds { flex: 1; min-width: 0; overflow-x: auto; background: var(--fill); }
+.soRounds table { width: 100%; border-collapse: collapse; }
+.soRounds th, .soRounds td { min-width: 62px; padding: 8px 10px; border-left: 1px solid var(--line); text-align: center; font-size: 13px; font-weight: 600; }
+.soRounds thead th { padding: 6px 10px; border-bottom: 1px solid var(--line); color: var(--soft); }
+.soRounds tr > :first-child { border-left: 0; text-align: left; white-space: nowrap; }
+.attempt { display: inline-flex; flex-direction: column; align-items: center; gap: 2px; min-height: 46px; color: #dbe6f2; }
+.attempt[data-o='save'] { color: var(--save); }
+.attempt[data-o='goal'] { color: var(--goal); }
+.attempt[data-o='none'] { color: #7d90a4; }
+.marks { display: inline-flex; gap: 2px; }
+.marks i { width: 18px; height: 20px; border-radius: 2px; background: var(--fill-hover); font-size: 12px; font-style: normal; font-weight: 700; line-height: 20px; text-align: center; }
+.marks [data-m='S'] { background: var(--save); color: var(--ink); }
+.marks [data-m='G'] { background: var(--goal); color: var(--ink); }
+.youRow { font-weight: 700; }
+.winner { display: flex; align-items: center; gap: 12px; }
 .levels { max-width: 560px; margin-top: 12px; }
 .statGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr)); gap: 6px 24px; }
 .statBlock { min-width: 0; }
-.zoneAxis { display: flex; justify-content: space-between; width: 300px; max-width: 100%; font-size: 12px; color: var(--soft); }
-.sparks { display: flex; flex-wrap: wrap; gap: 16px; }
+.zones { display: block; width: 100%; max-width: 440px; }
+.zoneAxis { display: flex; justify-content: space-between; max-width: 440px; font-size: 12px; color: var(--soft); }
+.sparks { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); gap: 16px; }
 .spark { display: flex; flex-direction: column; gap: 4px; }
 .sparkValue { font-size: 13px; color: var(--soft); }
 
 /* Scenario creator: top-down map and timeline on the left, settings on the right. */
 .editor { position: absolute; inset: 0; display: grid; grid-template-columns: 1fr 380px; gap: 16px; padding: 16px; background: var(--panel); overflow: hidden; }
 .editMain { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: auto; }
-.editTop { display: flex; gap: 8px; margin-bottom: 8px; }
-.editName { flex: 1; font-size: 16px; }
-.editTop select { width: auto; max-width: 50%; }
-.editMap { flex: none; width: 100%; max-height: 62vh; background: var(--field); border-radius: var(--radius-panel); touch-action: none; user-select: none; }
+.editTop { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+.editName { flex: 1 1 180px; min-width: 0; font-size: 16px; }
+.editTop select { width: auto; flex: 0 1 170px; }
+.editMap { flex: 1 0 min(240px, 55dvh); height: 0; width: 100%; background: var(--field); border-radius: var(--radius-panel); touch-action: none; user-select: none; }
+.editGo { display: flex; gap: 8px; }
+.editGo .secondary { flex: 0 0 88px; margin: 0; }
+.editGo small { font-size: 13px; font-weight: 600; text-transform: none; }
 .timeline { margin-top: 10px; }
 .tlBar { position: relative; height: 34px; background: var(--field); border: 1px solid var(--line-strong); border-radius: var(--radius); cursor: pointer; touch-action: none; }
 .tlScrub { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--ice); pointer-events: none; }
@@ -276,12 +326,27 @@ label.small:focus-within { outline: 3px solid var(--focus); outline-offset: 2px;
   .tutList { margin-bottom: 10px; font-size: 14px; }
   .tutList div { padding: 3px 0; line-height: 1.25; }
   .replayBar .segsSmall { flex: 1 0 auto; }
-  .replayBar button { flex: 1 0 auto; min-height: 36px; padding: 3px 4px; }
+  .replayBar button, .replayBar .seg { flex: 1 0 auto; min-height: 36px; padding: 3px 4px; }
   .replayGap { display: none; }
   .stats { inset: 0; padding: 16px; border: 0; border-radius: 0; }
   .stats h2 { font-size: 30px; }
-  .faceTurn { bottom: -16px; }
-  .cards { margin-top: 8px; }
+  .faceTurn { bottom: -14px; }
+  .marks { gap: 1px; }
+  .marks i { width: 13px; font-size: 10px; }
+  .table th, .table td { padding-left: 4px; padding-right: 4px; }
+  .statLine { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 16px; margin-top: 12px; }
+  .statLine div:first-child { grid-column: 1 / -1; padding: 0; border: 0; }
+  .statLine b { font-size: 32px; }
+  .emptyStats { grid-template-columns: 1fr; gap: 16px; }
+  .soBoard { flex-direction: column; }
+  .soScore { grid-template-columns: 1fr auto auto 1fr; align-items: center; gap: 0 12px; padding: 4px 16px 8px; }
+  .soScore b { order: 0; min-width: 40px; font-size: 52px; }
+  .soRounds th, .soRounds td { min-width: 0; padding: 6px 4px; font-size: 12px; }
+  .soRounds td { min-width: 54px; }
+  .soRounds tr > :first-child { padding-left: 10px; }
+  .scout { gap: 12px 24px; padding: 12px 14px; }
+  .scout div:first-child b { font-size: 34px; }
+  .scout b { font-size: 26px; }
   .summary, .prompt { max-width: calc(100vw - 24px); max-height: calc(100dvh - 24px); overflow: auto; box-sizing: border-box; }
 }
 /* Short sideways screens: the result stays top right, above Pause (the other touch buttons step aside for it). Its buttons
@@ -358,6 +423,7 @@ label.small:focus-within { outline: 3px solid var(--focus); outline-offset: 2px;
 /* Too narrow for the map beside its settings: one column that scrolls. */
 @media (max-width: 719px) {
   .editor { display: block; overflow: auto; }
+  .editMap { flex: none; height: auto; aspect-ratio: 106 / 88; }
   .editMain, .editSide { overflow: visible; }
   .editSide { padding-bottom: 96px; }
   .editMsg { position: fixed; left: 12px; right: 12px; bottom: 12px; box-shadow: 0 6px 24px #000; }

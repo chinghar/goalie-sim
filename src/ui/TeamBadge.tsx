@@ -1,74 +1,15 @@
-import { useState } from 'react';
 import { getNhlTeam } from '../fullgame/nhlTeams';
 
-/** Official NHL SVG logo URL (dark-background variant) for any of the 32 franchises. */
-export const nhlLogoUrl = (abbr: string): string =>
-  `https://assets.nhle.com/logos/nhl/svg/${abbr.toUpperCase()}_dark.svg`;
+const SIZE = { sm: 22, md: 34, lg: 72 };
 
-/** Official NHL team logo with automatic inline SVG crest fallback if offline. */
-export function TeamBadge({ abbr, size = 'sm' }: { abbr: string; size?: 'sm' | 'md' }) {
+/** A generic crest in the team's two colors: the team's own logo is never shown. */
+export function TeamBadge({ abbr, size = 'sm' }: { abbr: string; size?: keyof typeof SIZE }) {
   const team = getNhlTeam(abbr);
-  const label = team?.abbr ?? abbr.slice(0, 3).toUpperCase();
-  const [failedAbbr, setFailedAbbr] = useState<string | null>(null);
-  const px = size === 'md' ? 34 : 24;
-
-  if (team && failedAbbr !== label) {
-    return (
-      <img
-        src={nhlLogoUrl(label)}
-        alt={`${team.city} ${team.name}`}
-        width={px}
-        height={px}
-        decoding="async"
-        onError={() => setFailedAbbr(label)}
-        style={{
-          display: 'inline-block',
-          verticalAlign: 'middle',
-          flexShrink: 0,
-          objectFit: 'contain',
-          filter: 'drop-shadow(0 1px 2px rgba(0, 0, 0, 0.55))',
-        }}
-      />
-    );
-  }
-
-  const primary = team?.primary ?? '#1e3a6e';
-  const secondary = team?.secondary ?? '#e2e8f0';
+  const primary = team?.primary ?? '#1e3a6e', secondary = team?.secondary ?? '#e2e8f0';
   return (
-    <svg
-      width={px}
-      height={Math.round(px * 1.06)}
-      viewBox="0 0 36 38"
-      aria-hidden="true"
-      style={{ display: 'inline-block', verticalAlign: 'middle', flexShrink: 0 }}
-    >
-      <path
-        d="M4 4 L18 1.5 L32 4 L32 20 C32 28.5 25.5 33.8 18 36.5 C10.5 33.8 4 28.5 4 20 Z"
-        fill={primary}
-        stroke={secondary}
-        strokeWidth="2.4"
-        strokeLinejoin="round"
-      />
-      <path
-        d="M6.2 22 L29.8 10.5 L29.8 14.5 L6.2 26 Z"
-        fill={secondary}
-        opacity="0.28"
-      />
-      <text
-        x="18"
-        y="22.8"
-        textAnchor="middle"
-        fill="#ffffff"
-        stroke="#0b1018"
-        strokeWidth="0.9"
-        paintOrder="stroke"
-        fontSize="10.2"
-        fontWeight="800"
-        fontFamily="system-ui, -apple-system, sans-serif"
-        letterSpacing="0.3"
-      >
-        {label}
-      </text>
+    <svg width={SIZE[size]} height={SIZE[size]} viewBox="0 0 36 36" role="img" aria-label={team ? `${team.city} ${team.name}` : undefined} aria-hidden={!team} style={{ flexShrink: 0 }}>
+      <path d="M4 3 H32 V19 C32 27 25.5 32 18 35 C10.5 32 4 27 4 19 Z" fill={primary} stroke="rgba(255, 255, 255, 0.85)" strokeWidth={2} strokeLinejoin="round" />
+      <path d="M5 23.5 L31 8.5 V15.5 L7.5 29 Q5.5 26.5 5 23.5 Z" fill={secondary} />
     </svg>
   );
 }
@@ -76,7 +17,7 @@ export function TeamBadge({ abbr, size = 'sm' }: { abbr: string; size?: 'sm' | '
 /** Mini hockey jersey silhouette preview showing exact base + stripe trim colors. */
 export function JerseyIcon({ base, trim, accent }: { base: string; trim: string; accent: string }) {
   return (
-    <svg width="26" height="24" viewBox="0 0 32 30" aria-hidden="true" style={{ display: 'inline-block', verticalAlign: 'middle', flexShrink: 0 }}>
+    <svg width="96" height="90" viewBox="0 0 32 30" aria-hidden="true" style={{ flexShrink: 0 }}>
       <path
         d="M11 3 L21 3 L29 9 L26 15 L23 13 L23 27 L9 27 L9 13 L6 15 L3 9 Z"
         fill={base}
