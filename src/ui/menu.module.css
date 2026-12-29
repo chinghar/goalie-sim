@@ -1,5 +1,5 @@
 /* Main menu: the arena is the hero, everything to press sits in one broadcast-style deck. 8 px grid, one ice accent. */
-.menu { position: absolute; inset: 0; overflow: auto; display: grid; grid-template-rows: 1fr auto; font-size: 15px; isolation: isolate; }
+.menu { position: absolute; inset: 0; overflow: hidden auto; display: grid; grid-template-rows: 1fr auto; font-size: 15px; isolation: isolate; }
 .menu::before { content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none; transition: opacity 200ms;
   background: radial-gradient(ellipse 52% 72% at 0% 6%, rgba(4, 8, 14, 0.86), rgba(4, 8, 14, 0) 100%); }
 .menu:has([data-dim])::before { opacity: 0; }
