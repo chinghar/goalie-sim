@@ -37,6 +37,8 @@ class Session {
   padKeys = 0;
   touchKeys = 0;
   vrKeys = 0;
+  /** Bits pressed since the last tick: a press shorter than a drawn frame still counts for one tick. */
+  private fresh = 0;
   /** WebXR tracked-hand aim target (written in-place by VrRig when VR is active). */
   vrAim = { active: false, lat: 0, h: 0 };
   stand = false;
@@ -151,6 +153,7 @@ class Session {
 
   private reset(): void {
     this.acc = 0;
+    this.fresh = 0;
     this.eventIdx = 0;
     this.notified = false;
     this.callout.rebound = false;
@@ -162,6 +165,18 @@ class Session {
     this.view.set(this.cur);
     for (let i = 0; i < 3; i++) this.camEye[i] = this.cur[S_EYE + i];
     resetSkating(this.cur);
+  }
+
+  /** Hold these bits down, from the keyboard or the touch controls. */
+  press(from: 'keys' | 'touchKeys', bits: number): void {
+    this.fresh |= bits & ~this[from];
+    this[from] |= bits;
+  }
+
+  /** Let go of everything on the keyboard, and forget quick presses no tick has read. */
+  releaseKeys(): void {
+    this.keys = 0;
+    this.fresh = 0;
   }
 
   /** The player's input for one tick. The pointer maps to a hand target on a plane ahead of the eye, in goalie-local units. */
@@ -181,7 +196,8 @@ class Session {
     const t = AIM_PLANE_DIST / Math.max(0.2, dirF);
     const settings = useStore.getState().settings;
     const inp = this.input;
-    inp.keys = this.keys | this.padKeys | this.touchKeys | this.vrKeys | (this.stand ? KEY.STAND : 0);
+    inp.keys = this.keys | this.padKeys | this.touchKeys | this.vrKeys | this.fresh | (this.stand ? KEY.STAND : 0);
+    this.fresh = 0;
     if (this.vrAim.active) {
       inp.aimLat = this.vrAim.lat;
       inp.aimH = this.vrAim.h;
@@ -206,7 +222,10 @@ class Session {
       if (this.paused) this.recount();
       else this.setStart(this.startIn - Math.min(realDt, 0.1));
       realDt = 0; // everything is drawn, nothing moves
+      this.fresh = 0;
     }
+    // A quick press made while the goalie is not being played is dropped, not saved up for later.
+    if (this.paused || (this.otActive ? useStore.getState().ot?.cam !== 'goalie' : this.mode !== 'live' || this.held || this.sim?.phase === 'done')) this.fresh = 0;
     const a11y = useStore.getState().settings.a11y;
     if (a11y.fovDeg !== this.fovDeg) {
       this.fovDeg = a11y.fovDeg;

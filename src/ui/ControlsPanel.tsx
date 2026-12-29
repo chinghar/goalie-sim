@@ -47,7 +47,7 @@ export function ControlsPanel() {
   useEffect(() => () => set({ rebinding: false }), [set]);
 
   const start = (t: Target) => {
-    session.keys = 0;
+    session.releaseKeys();
     session.padKeys = 0;
     set({ rebinding: true });
     setMsg('');

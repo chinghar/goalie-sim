@@ -43,7 +43,7 @@ export function attachInput(target: HTMLElement): () => void {
     if (st.tutorialCard && (e.code === 'Space' || e.code === 'Enter') && !e.repeat && onButton(e)) return;
     const act = keyAction(st.settings.a11y.keys, e.code);
     const bit = act && BIT[act];
-    if (bit) { session.keys |= bit; e.preventDefault(); return; }
+    if (bit) { session.press('keys', bit); e.preventDefault(); return; }
     if (e.repeat) return;
     if (e.code === 'Escape') togglePause();
     else if (st.panel) return;
@@ -59,7 +59,7 @@ export function attachInput(target: HTMLElement): () => void {
     const bit = act && BIT[act];
     if (bit) session.keys &= ~bit;
   };
-  const blur = () => { session.keys = 0; skipKey = ''; };
+  const blur = () => { session.releaseKeys(); skipKey = ''; };
   const hidden = () => { if (document.hidden) session.recount(); };
   const move = (e: PointerEvent) => {
     // Touch aims only while a finger drags on the view (the touch controls stop their own events).

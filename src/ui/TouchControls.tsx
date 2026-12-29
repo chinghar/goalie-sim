@@ -23,7 +23,8 @@ function Stick() {
     let k = 0;
     if (dx < -MOVE_ON) k |= KEY.LEFT; else if (dx > MOVE_ON) k |= KEY.RIGHT;
     if (dy < -MOVE_ON) k |= KEY.OUT; else if (dy > MOVE_ON) k |= KEY.IN;
-    session.touchKeys = (session.touchKeys & ~(KEY.LEFT | KEY.RIGHT | KEY.OUT | KEY.IN)) | k;
+    session.touchKeys &= ~(KEY.LEFT | KEY.RIGHT | KEY.OUT | KEY.IN) | k;
+    session.press('touchKeys', k);
     setKnob([dx * STICK_R, dy * STICK_R]);
   };
   const end = (e: React.PointerEvent) => {
@@ -63,7 +64,7 @@ function Hold({ bit, label }: { bit: number; label: string }) {
     <button
       type="button"
       className={cls}
-      onPointerDown={(e) => { e.stopPropagation(); capture(e); session.touchKeys |= bit; if (bit === KEY.COVER) useStore.getState().set({ dragged: true }); }}
+      onPointerDown={(e) => { e.stopPropagation(); capture(e); session.press('touchKeys', bit); if (bit === KEY.COVER) useStore.getState().set({ dragged: true }); }}
       onPointerUp={off}
       onPointerCancel={off}
       onPointerMove={(e) => e.stopPropagation()}

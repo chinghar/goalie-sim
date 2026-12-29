@@ -67,6 +67,16 @@ test('keyboard: the whole tutorial, with quick taps, and none of it in Stats', a
   expect(errors).toEqual([]);
 });
 
+test('a key pressed and let go between two drawn frames still counts', async ({ page }) => {
+  await page.goto('/');
+  await openMode(page, 'Controls tutorial');
+  const flick = (key: string) => () => page.evaluate((code) => {
+    for (const type of ['keydown', 'keyup']) window.dispatchEvent(new KeyboardEvent(type, { code, bubbles: true }));
+  }, key);
+  await learn(page, 1, 'Hold A', async () => { await flick('KeyA')(); await flick('KeyD')(); });
+  await learn(page, 2, 'Hold W', async () => { await flick('KeyW')(); await flick('KeyS')(); });
+});
+
 test('gamepad: the whole tutorial, and the pause menu goes back and skips', async ({ page }) => {
   test.setTimeout(150_000);
   await page.addInitScript(() => {
@@ -167,7 +177,7 @@ test.describe('touch', () => {
     };
     const btn = (name: string) => controls.getByRole('button', { name, exact: true });
     const tap = (name: string) => async () => { expect(await lit(page)).toEqual([name]); await btn(name).tap(); };
-    /** A finger's quick press: Playwright's own tap is over in the same instant, before the game takes its next look. */
+    /** A finger's quick press. */
     const press = (name: string) => async () => {
       expect(await lit(page)).toEqual([name]);
       await btn(name).dispatchEvent('pointerdown', { pointerId: 9, pointerType: 'touch' });
@@ -182,7 +192,7 @@ test.describe('touch', () => {
       await stick([1, 0])();
       await btn('T-push').dispatchEvent('pointerup', { pointerId: 8, pointerType: 'touch' });
     });
-    await learn(page, 4, 'Hold Butterfly', press('Butterfly'));
+    await learn(page, 4, 'Hold Butterfly', tap('Butterfly')); // over in the same instant, between two drawn frames
     await learn(page, 5, 'Press Glove / Cover', press('Glove / Cover'));
     await learn(page, 6, 'Hold Post L', press('Post L'));
     await learn(page, 7, 'Hold Post R', press('Post R'));

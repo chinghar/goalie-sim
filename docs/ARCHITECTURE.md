@@ -65,7 +65,7 @@ An input stays active until the next frame. Aim is quantized to integers so a re
 
 ## Input devices
 
-Keyboard and mouse, gamepad and touch all write to the same input word and aim. The session combines them each tick: `keys | padKeys | touchKeys | stand`. The sim sees only the resulting input frames, so replays don't depend on the device. `src/ui/gamepad.ts` polls the Gamepad API (standard mapping) once per animation frame: left stick moves, right stick aims (absolute), triggers do T-push and butterfly, bumpers hug the posts. `src/ui/TouchControls.tsx` shows a move stick and action buttons when the touch setting is "on", or when it is "auto" and the device has a coarse pointer; dragging on the view aims. The HUD shows hints for the device used last.
+Keyboard and mouse, gamepad and touch all write to the same input word and aim. The session combines them each tick: `keys | padKeys | touchKeys | stand`. The sim sees only the resulting input frames, so replays don't depend on the device. Keyboard and touch presses go through `session.press`, which also keeps each new bit until one tick has read it, so a press shorter than a drawn frame still counts. Quick presses made while the goalie is not being played (pause, the count, a held or finished shot, watching overtime) are dropped. `src/ui/gamepad.ts` polls the Gamepad API (standard mapping) once per animation frame: left stick moves, right stick aims (absolute), triggers do T-push and butterfly, bumpers hug the posts. `src/ui/TouchControls.tsx` shows a move stick and action buttons when the touch setting is "on", or when it is "auto" and the device has a coarse pointer; dragging on the view aims. The HUD shows hints for the device used last.
 
 ## Scripted plays (Milestone 3)
 
