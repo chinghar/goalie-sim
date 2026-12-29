@@ -177,7 +177,7 @@ let thin: ((m: Mesh, triangles: number, seam?: Sdf) => Mesh) | null = null;
 export const setThin = (f: typeof thin) => { thin = f; };
 /** Cache key and grid size at the current detail. Fine wires and laces keep enough cells to stay whole. */
 export const detailKey = (key: string) => (coarse ? `${key}~` : key);
-export const detailCell = (cell: number) => (coarse ? cell * (cell < 0.0225 ? LOOK.detail.lowFine : LOOK.detail.low) : cell);
+export const detailCell = (cell: number) => (coarse ? cell * (cell < 0.016 ? LOOK.detail.lowFine : LOOK.detail.low) : cell);
 export const toGeometry = (m: Mesh) => {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(m.pos, 3));
@@ -322,7 +322,7 @@ function glove({ main: W, trim: G, accent: A, dark: D }: GearColors): Piece[] {
     [rim, tint(G, 0.95), 0.42, undefined, { at: (x, y, z) => ellipsoid([0.2, 0.14, -0.02], [0.4, 0.45, 0.385])(x > 0 ? 0.2 : x, y, z) }],
     [fingers, tint(W, 0.95), 0.44, 0.022, { at: seams(...stalls.map((c): Sdf => (_x, _y, z) => z - c), (_x, y) => y - 0.2) }],
     [thumb, tint(W, 0.95), 0.44, 0.022, { at: (_x, y) => y - 0.12 }],
-    [plate, A, 0.42, 0.022, { at: (x, y, z) => Math.max(Math.abs(y + 0.1) - 0.075, Math.abs(z + 0.06) - 0.28, x + 0.1) }],
+    [plate, A, 0.42, 0.0158, { at: (x, y, z) => Math.max(Math.abs(y + 0.1) - 0.075, Math.abs(z + 0.06) - 0.28, x + 0.1) }],
     [cuff, A, 0.42, undefined, { at: seams((_x, y) => y + 0.545, (_x, _y, z) => z) }],
     [wrist, tint(D, 1.4), 0.6, 0.02, { at: seams((_x, y) => y + 0.365, (_x, y) => y + 0.435) }], [web, tint(A, 0.85), 0.5, 0.012], [laces, '#c9a26b', 0.62, 0.012],
   ], [

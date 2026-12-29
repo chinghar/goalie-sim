@@ -110,7 +110,9 @@ const FRAGMENT = `
     float h0 = soft(P * 0.8, 2.0);
     vec2 slope = vec2(soft((P + e.xy) * 0.8, 2.0) - h0, soft((P + e.yx) * 0.8, 2.0) - h0) * 0.012;
     // Cuts catch the light along their edges; loose snow is lumpy.
-    slope += ${LOOK.ice.bump.toFixed(2)} * near * used * (slopeA + slopeB) * (1.0 - iceSnow);
+    // From an inch above the ice they would look like cracks, so the puck's own camera sees them shallow.
+    float above = mix(0.12, 1.0, smoothstep(0.5, 4.5, cameraPosition.y));
+    slope += ${LOOK.ice.bump.toFixed(2)} * near * used * above * (slopeA + slopeB) * (1.0 - iceSnow);
     vec2 g = vec2(0.09, 0.0);
     float lump = soft(P * 6.0, 9.0);
     slope += vec2(soft((P + g.xy) * 6.0, 9.0) - lump, soft((P + g.yx) * 6.0, 9.0) - lump) * 0.7 * near * iceSnow;

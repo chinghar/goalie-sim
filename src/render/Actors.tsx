@@ -13,7 +13,7 @@ import { gearShapes } from './gear';
 import { makeGoalieLinks } from './goalieLinks';
 import { gearColors, LOOK } from './look';
 import { FABRIC_MAT, GOALIE_GEAR_MAT, GOALIE_MASK_MAT, LOW_MAT } from './materials';
-import { applyPose, makeRig, setDetail, solveArmIK } from './rig';
+import { applyPose, makeRig, noteBlades, setDetail, solveArmIK } from './rig';
 import { evaluateStatePose } from './skateController';
 import { skaterDebugRef } from './skaterDebugState';
 import { readShot, shooterBody, skating } from './skating';
@@ -369,6 +369,7 @@ export function Shooter() {
     }
 
     applyPose(rig, pose);
+    noteBlades(0, rig);
 
     // Position the curved L-shaped stick by locking its mid-blade pocket directly to the puck when carrying,
     // solving backward from blade pocket -> butt so the puck never floats detached from the blade.
@@ -532,6 +533,7 @@ function Skater({ slot }: { slot: number }) {
       rig.legL.shinMesh.geometry = rig.legR.shinMesh.geometry = set.shin;
     }
     applyPose(rig, pose);
+    noteBlades(slot + 1, rig);
     // Stick: from the top hand (in front of the chest) to the blade heel, offset so the mid-blade pocket
     // sits directly on the target puck/blade point (v[o+6..o+8]) with zero visual gap.
     const anim = v[o + 5]!;

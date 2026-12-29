@@ -8,10 +8,10 @@ export const PUCK_VISUAL = {
   distScaleEndFt: 68,
   distScaleMaxAdd: 0.22,
   /** Contact shadow projected on the ice directly beneath the puck. */
-  shadowBaseRadius: 0.34,
+  shadowBaseRadius: 0.29,
   shadowHeightExpand: 0.42, // extra radius multiplier per foot of puck elevation
-  shadowBaseOpacity: 0.58,
-  shadowHeightFade: 0.10,   // opacity drop per foot of elevation
+  shadowBaseOpacity: 0.72,
+  shadowHeightFade: 0.14,   // opacity drop per foot of elevation
   shadowMinOpacity: 0.14,
   /** Short motion trail behind fast-moving pucks. */
   trailPoints: 14,

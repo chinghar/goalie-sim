@@ -3,7 +3,9 @@ import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 import { NET, RINK } from '../../sim/config';
+import { S_GOALIE, S_PUCK, S_SHOOTER } from '../../sim/snapshot';
 import { maskShown } from '../../ui/mask';
+import { session } from '../../ui/session';
 import { useStore } from '../../ui/store';
 import { LOOK, type ArenaPreset } from '../look';
 
@@ -94,14 +96,16 @@ const FINAL_FRAG = `
     float soft = 0.0, dark = 0.0;
     if (uMask > 0.5) { float k = smoothstep(1.0, 1.6, length((vUv - 0.5) / uClear)); soft = k * uEdge.x; dark = k * uEdge.y; }
     // Replays only: the background past the play falls gently out of focus.
-    if (uFocus > 0.0) soft = max(soft, 5.0 * smoothstep(uFocus, uFocus * 2.2, -viewPos(vUv).z));
+    if (uFocus > 0.0) soft = max(soft, ${F.focusBlurPx.toFixed(1)} * smoothstep(uFocus, uFocus * 2.2, -viewPos(vUv).z));
     if (soft > 0.3) {
-      vec3 s = c;
+      vec3 s = c; float n = 1.0;
       for (int i = 0; i < 16; i++) {
         float a = float(i) * 2.3999632, r = sqrt((float(i) + 0.5) / 16.0);
-        s += min(texture2D(tDiffuse, vUv + soft * r * uTexel * vec2(cos(a), sin(a))).rgb, vec3(6.0));
+        vec2 at = vUv + soft * r * uTexel * vec2(cos(a), sin(a));
+        float w = uFocus > 0.0 ? smoothstep(uFocus * 0.9, uFocus * 1.1, -viewPos(at).z) : 1.0; // the sharp players in front never smear into it
+        s += min(texture2D(tDiffuse, at).rgb, vec3(6.0)) * w; n += w;
       }
-      c = s / 17.0;
+      c = s / n;
     }
     c *= 1.0 - dark;
     #ifdef USE_AO
@@ -226,10 +230,11 @@ export function Finish({ quality, grade = LOOK.grade, ready }: { quality: 'mediu
     const u = final.uniforms;
     u.uMask.value = maskShown(st) ? 1 : 0;
     u.toneMappingExposure.value = gl.toneMappingExposure;
-    // Replay cameras behind the shooter or the puck: sharp up to just past the net, soft beyond.
-    const p = camera.position;
-    u.uFocus.value = fx.high && st.replayActive && (st.camera === 'shooter' || st.camera === 'puck')
-      ? Math.hypot(RINK.goalLineX - p.x, p.y, p.z) + NET.depth + F.focusPastNetFt : 0;
+    // Replays, but not from overhead, where everything is on one plane: sharp up to just past the puck, shooter, goalie and net, soft beyond.
+    const p = camera.position, v = session.view;
+    u.uFocus.value = fx.high && st.replayActive && st.camera !== 'overhead'
+      ? Math.max(Math.hypot(RINK.goalLineX + NET.depth - p.x, p.y, p.z), Math.hypot(v[S_PUCK]! - p.x, v[S_PUCK + 1]! + p.z),
+        Math.hypot(v[S_SHOOTER]! - p.x, v[S_SHOOTER + 1]! + p.z), Math.hypot(v[S_GOALIE]! - p.x, v[S_GOALIE + 1]! + p.z)) + F.focusPastFt : 0;
     quad.material = final; gl.setRenderTarget(null); quad.render(gl);
   }, 1);
   return null;

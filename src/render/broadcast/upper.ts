@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { ArenaPreset } from '../look';
+import { LOOK, type ArenaPreset } from '../look';
 import { NOISE_GLSL } from '../materials';
 import { bowlGlsl } from './bowl';
 
@@ -9,9 +9,24 @@ import { bowlGlsl } from './bowl';
 export function bowlMaterial(light: number): THREE.MeshLambertMaterial {
   const m = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
   m.onBeforeCompile = (sh) => {
-    sh.vertexShader = bowlGlsl(light) + sh.vertexShader.replace('#include <color_vertex>', '#include <color_vertex>\n vColor.rgb *= 1.5 * bowlLight(position.y);');
+    sh.vertexShader = bowlGlsl(light) + sh.vertexShader.replace('#include <color_vertex>', '#include <color_vertex>\n vColor.rgb *= 2.6 * bowlLight(position.y);');
   };
   m.customProgramCacheKey = () => `bowl${light}`;
+  return m;
+}
+
+/** Roof and trusses: dark, but lit back from the lamp banks so the steel can be read. */
+export function roofMaterial(bankXs: readonly number[], haze: string): THREE.MeshLambertMaterial {
+  const m = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uHaze = { value: new THREE.Color(haze) };
+    sh.vertexShader = `varying vec3 vRoof;\n${sh.vertexShader}`.replace('#include <begin_vertex>', '#include <begin_vertex>\n vRoof = position;');
+    sh.fragmentShader = `varying vec3 vRoof; uniform vec3 uHaze;\n${sh.fragmentShader}`.replace('#include <emissivemap_fragment>', `
+      float gap = ${(bankXs[1]! - bankXs[0]!).toFixed(1)}, along = abs(fract(vRoof.x / gap + 0.5) - 0.5) * gap; // from the nearest bank
+      float pool = exp(-along * along / 60.0) * smoothstep(62.0, 24.0, abs(vRoof.z)) * smoothstep(${(Math.max(...bankXs) + 14).toFixed(1)}, ${(Math.max(...bankXs) - 4).toFixed(1)}, abs(vRoof.x));
+      totalEmissiveRadiance += (diffuseColor.rgb + uHaze * 0.35) * ${LOOK.roofLift.toFixed(2)} * (0.3 + 0.7 * pool);`);
+  };
+  m.customProgramCacheKey = () => 'roof';
   return m;
 }
 
@@ -118,19 +133,20 @@ export const scoreboardTexture = () => paint(1024, 580, (c) => {
   c.fillText('GOALIE SIM ARENA', 512, 532);
 });
 
-/** Light shafts: brightest near the lamp, no visible edge, drifting haze. */
+/** Light shafts: brightest near the lamp, melting away at the sides and long before the ice, with haze drifting through and faint rays from the lamp's own cells. */
 export function beamMaterial(strength: number): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
-    uniforms: { uTime: { value: 0 }, uPower: { value: 0.03 * strength } },
-    vertexShader: `varying vec3 vP, vN; varying float vDown;
-      void main() { vP = (modelMatrix * vec4(position, 1.0)).xyz; vN = normalize(mat3(modelMatrix) * normal); vDown = uv.y; gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.0); }`,
-    fragmentShader: `varying vec3 vP, vN; varying float vDown; uniform float uTime, uPower; ${NOISE_GLSL}
+    uniforms: { uTime: { value: 0 }, uPower: { value: 0.045 * strength } },
+    vertexShader: `varying vec3 vP, vN; varying float vDown; varying vec2 vAround;
+      void main() { vP = (modelMatrix * vec4(position, 1.0)).xyz; vN = normalize(mat3(modelMatrix) * normal); vDown = uv.y; vAround = normal.xz; gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.0); }`,
+    fragmentShader: `varying vec3 vP, vN; varying float vDown; varying vec2 vAround; uniform float uTime, uPower; ${NOISE_GLSL}
       void main() {
         vec3 to = cameraPosition - vP;
-        float soft = pow(clamp(abs(dot(normalize(vN), normalize(to))), 0.0, 1.0), 2.5);
-        float haze = 0.45 + 0.9 * noise3(vP * vec3(0.09, 0.05, 0.09) + vec3(uTime * 0.05, uTime * 0.02, 0.0));
-        float fade = pow(clamp(1.0 - vDown, 0.0, 1.0), 1.7) * smoothstep(0.0, 0.03, vDown) * smoothstep(8.0, 45.0, length(to));
+        float soft = pow(clamp(abs(dot(normalize(vN), normalize(to))), 0.0, 1.0), 3.5);
+        float haze = 0.3 + 0.9 * noise3(vP * vec3(0.09, 0.05, 0.09) + vec3(uTime * 0.05, uTime * 0.02, 0.0)) + 0.4 * noise3(vP * 0.27 - vec3(0.0, uTime * 0.05, uTime * 0.03));
+        haze *= 0.8 + 0.4 * noise3(vec3(vAround * 9.0, 2.0)); // rays
+        float fade = pow(clamp(1.0 - vDown, 0.0, 1.0), 2.2) * smoothstep(0.0, 0.08, vDown) * smoothstep(8.0, 45.0, length(to));
         gl_FragColor = vec4(vec3(0.80, 0.90, 1.0) * uPower * soft * haze * fade, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>

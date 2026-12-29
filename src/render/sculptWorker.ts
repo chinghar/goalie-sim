@@ -12,7 +12,7 @@ export const JOBS: ((near: GearColors, far: GearColors) => unknown)[] = [
 const sent = new Set<string>();
 onmessage = async ({ data }: MessageEvent<{ job: number; near: GearColors; far: GearColors; low: boolean }>) => {
   setCoarse(data.low);
-  await simplifyReady; setThin(simplify);
+  if (!data.low) { await simplifyReady; setThin(simplify); }
   JOBS[data.job]?.(data.near, data.far);
   // Copied, not transferred: a later job may use the same shape again.
   postMessage({ shapes: takeShapes(sent), more: data.job < JOBS.length });

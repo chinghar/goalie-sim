@@ -115,7 +115,7 @@ export function Crowd({ count, fill, nearFt, light }: { count: number; fill: num
           vBody = position; vTrim = aTrim; vPart = vec2(aPart.x, aLook.x);
           float seatY = instanceMatrix[3].y;
           // Bodies shade each other: darker towards the feet and in creases.
-          vShade = vec3(bowlLight(seatY) * mix(0.45, 1.0, aPart.y) * mix(mix(0.35, ${C.upper.shade.toFixed(2)}, smoothstep(8.0, 20.0, seatY)), 1.0, smoothstep(0.8, 2.7, position.y)));
+          vShade = vec3(bowlLight(seatY) * mix(0.45, 1.0, aPart.y) * mix(mix(0.5, ${C.upper.shade.toFixed(2)}, smoothstep(8.0, 20.0, seatY)), 1.0, smoothstep(0.8, 2.7, position.y)));
           vShade *= 1.0 + vec3(0.85, 0.45, 0.35) * uFlash * crowdTeam + vec3(0.40, 0.30, 0.2) * wave;`)
         .replace('#include <color_vertex>', `
           vec3 base = instanceColor * mix(1.0, ${C.upper.clothes.toFixed(2)}, smoothstep(6.0, 16.0, instanceMatrix[3].y)); // up there only faces would catch the light

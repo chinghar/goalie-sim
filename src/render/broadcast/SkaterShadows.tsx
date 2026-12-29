@@ -2,11 +2,16 @@ import { useFrame } from '@react-three/fiber';
 import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
 import { DEFAULT_CONFIG } from '../../sim/config';
-import { MAX_SKATERS, S_GOALIE, S_SHOOTER, S_SKATERS, SKATER_FIELDS } from '../../sim/snapshot';
+import { MAX_SKATERS, S_GOALIE, S_PARTS, S_SHOOTER, S_SKATERS, SKATER_FIELDS } from '../../sim/snapshot';
 import { session } from '../../ui/session';
 import { toThree } from '../coords';
+import { LOOK } from '../look';
+import { bladeSpots } from '../rig';
 
-const COUNT = MAX_SKATERS + 2; // goalie + shooter + up to 9 skaters
+const PLAYERS = MAX_SKATERS + 2; // goalie, shooter, other skaters
+const PADS = PLAYERS, BLADES = PADS + 2; // then the tight shadows: under each pad, then each blade
+const COUNT = BLADES + (MAX_SKATERS + 1) * 2;
+const C = LOOK.contact;
 const { carryForward, carryLateral } = DEFAULT_CONFIG.shooter;
 
 function makeBlobTexture(): THREE.CanvasTexture | null {
@@ -27,21 +32,37 @@ function makeBlobTexture(): THREE.CanvasTexture | null {
   return tex;
 }
 
-/** Single-draw-call soft ice contact shadows under every player (Medium & High quality). */
+/** Soft shadow under every player, and a small dark one where each pad and blade meets the ice, gone as it lifts. One draw call. */
 export function SkaterShadows() {
   const state = useMemo(() => {
-    const geo = new THREE.PlaneGeometry(3.4, 3.0);
+    const geo = new THREE.PlaneGeometry(1, 1);
     geo.rotateX(-Math.PI / 2);
     const tex = makeBlobTexture();
     const mat = new THREE.MeshBasicMaterial({
       map: tex ?? undefined,
       transparent: true,
-      opacity: 0.85,
       depthWrite: false,
     });
     const mesh = new THREE.InstancedMesh(geo, mat, COUNT);
     mesh.frustumCulled = false;
-    return { mesh, geo, mat, tex, dummy: new THREE.Object3D(), p: new THREE.Vector3() };
+    // Each instance's colour is only how dark it is.
+    mat.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', 'diffuseColor.a *= vColor.r;'); };
+    const dark = new THREE.Color();
+    for (let i = 0; i < COUNT; i++) mesh.setColorAt(i, dark.setScalar(i < PADS ? C.body : i < BLADES ? C.pad : C.blade));
+    const dummy = new THREE.Object3D(), p = new THREE.Vector3();
+    /** The two blades of the skater whose body is at `p`. */
+    const blades = (slot: number, hidden: boolean) => {
+      for (let k = 0; k < 2; k++) {
+        const o = slot * 8 + k * 4, on = hidden ? 0 : Math.max(0, 1 - Math.max(0, bladeSpots[o + 2]!) / C.liftFt);
+        dummy.position.set(p.x + bladeSpots[o]!, 0.017, p.z + bladeSpots[o + 1]!);
+        dummy.rotation.y = bladeSpots[o + 3]!;
+        dummy.scale.set(C.bladeFt[0] * on, 1, C.bladeFt[1] * on);
+        dummy.updateMatrix();
+        mesh.setMatrixAt(BLADES + slot * 2 + k, dummy.matrix);
+      }
+      dummy.rotation.y = 0;
+    };
+    return { mesh, geo, mat, tex, dummy, p, blades };
   }, []);
 
   useEffect(() => () => {
@@ -53,12 +74,13 @@ export function SkaterShadows() {
 
   useFrame(() => {
     const v = session.view;
-    const { mesh, dummy, p } = state;
+    const { mesh, dummy, p, blades } = state;
 
     // 0: Goalie shadow
     toThree(v[S_GOALIE], v[S_GOALIE + 1], 0.015, p);
     dummy.position.copy(p);
-    dummy.scale.set(1.25, 1, 1.35);
+    dummy.rotation.y = 0;
+    dummy.scale.set(C.bodyFt * 1.4, 1, C.bodyFt * 1.33);
     dummy.updateMatrix();
     mesh.setMatrixAt(0, dummy.matrix);
 
@@ -69,9 +91,11 @@ export function SkaterShadows() {
     const sy = v[S_SHOOTER + 1] - fs * carryForward + fc * ps * carryLateral;
     toThree(sx, sy, 0.015, p);
     dummy.position.copy(p);
-    dummy.scale.set(1, 1, 1);
+    dummy.scale.set(C.bodyFt, 1, C.bodyFt);
+    if (session.otActive) dummy.scale.setScalar(0); // overtime has no separate shooter
     dummy.updateMatrix();
     mesh.setMatrixAt(1, dummy.matrix);
+    blades(0, session.otActive);
 
     // 2..COUNT-1: Other skaters
     for (let i = 0; i < MAX_SKATERS; i++) {
@@ -81,10 +105,21 @@ export function SkaterShadows() {
       } else {
         toThree(v[o], v[o + 1], 0.015, p);
         dummy.position.copy(p);
-        dummy.scale.set(1, 1, 1);
+        dummy.scale.set(C.bodyFt, 1, C.bodyFt);
       }
       dummy.updateMatrix();
       mesh.setMatrixAt(i + 2, dummy.matrix);
+      blades(i + 1, v[o + 4] === 0);
+    }
+
+    // Pads: as long and wide as the pad is on the ice.
+    dummy.rotation.y = Math.PI + v[S_GOALIE + 2];
+    for (let k = 0; k < 2; k++) {
+      const o = S_PARTS + k * 6, on = Math.max(0, 1 - Math.max(0, v[o + 2] - v[o + 5]) / C.liftFt);
+      toThree(v[o], v[o + 1], 0.017, dummy.position);
+      dummy.scale.set((v[o + 3] * 2 + C.padSpread) * on, 1, (v[o + 4] * 2 + C.padSpread) * on);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(PADS + k, dummy.matrix);
     }
     mesh.instanceMatrix.needsUpdate = true;
   });

@@ -17,7 +17,7 @@ import { Crowd, Seats } from './Crowd';
 import { Finish } from './Finish';
 import { Ice, notReflected } from './Ice';
 import { adsTexture, boardMaterial, glassMaterial } from './boards';
-import { beamMaterial, bowlMaterial, ledMaterial, ribbonTexture, scoreboardTexture, upperWallMaterial } from './upper';
+import { beamMaterial, bowlMaterial, ledMaterial, ribbonTexture, roofMaterial, scoreboardTexture, upperWallMaterial } from './upper';
 import { ImpactParticles } from './ImpactParticles';
 import { createParticles, goalGlow } from './particles';
 import { SkaterShadows } from './SkaterShadows';
@@ -105,7 +105,7 @@ export default function BroadcastStage({ quality, arena, ready }: { quality: 'me
       boards: { g: boardsGeometry(a), m: boardMaterial(null) },
       ads: { g: adsGeometry(), m: boardMaterial(adsTexture(a.ads, arena !== 'practice')) },
       stands: { g: standsGeometry(a), m: bowlMaterial(p.glow.bowl) },
-      roof: { g: roofGeometry(a), m: new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }) },
+      roof: { g: roofGeometry(a), m: roofMaterial(a.bankXs, p.glow.haze) },
       lamps: { g: lampGeometry(a), m: lamp },
       upper: { g: upperWallGeometry(), m: upperWallMaterial(a.wall, p.glow) },
       ribbon: { g: ribbonGeometry(), m: ledMaterial(ribbonTexture(), 24, p.glow.led) },

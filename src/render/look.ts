@@ -32,8 +32,8 @@ const BASE = {
     seats: 5000, packed: 0.92, // seats in the bowl; share taken on a full night
     shirts: 0.5, fade: 0.3, // share in team shirts, and how far those fade towards grey
     home: '#1d4b9e', // default home shirts
-    lightLow: 0.55, lightHigh: 0.85, // arena light on the front and back rows (1 = as lit as the ice)
-    upper: { clothes: 1.8, shade: 0.75 }, // upper rows: clothes lifted so they do not read as black, and light left at the feet
+    lightLow: 0.74, lightHigh: 1.2, // arena light on the front and back rows (1 = as lit as the ice)
+    upper: { clothes: 2.1, shade: 0.8 }, // upper rows: clothes lifted so they do not read as black, and light left at the feet
     nearFt: { medium: [8, 45], high: [22, 80] }, // close-up, middle and distant people: where each gives way to the next
     palette: [
       '#1e2938', '#263344', '#1b222c', '#2c3848', '#333b46', '#212c38',
@@ -51,11 +51,12 @@ const BASE = {
   light: { hemisphere: 0.38, key: 2.3, environment: 0.66, exposure: 0.8 },
   rim: 1.35, // cool light from behind the play, which lifts players off the background
   // Low graphics: painted light. Ice and paint colours, light on the front and back rows, stands and roof brightness, and the lamps on players.
-  low: { ice: '#dfe9f3', red: '#c1182a', blue: '#17479a', crease: '#8cc4ea', crowdNear: 0.55, crowdFar: 0.24, stands: '#8d95a0', roof: '#6b7480', fill: 1.5, key: 2, rim: 0.9 },
+  roofLift: 1.1, // light the lamps throw back up onto the roof, strongest beside them
+  low: { ice: '#dfe9f3', red: '#c1182a', blue: '#17479a', crease: '#8cc4ea', crowdNear: 0.62, crowdFar: 0.42, stands: '#d5dce6', roof: '#a3adba', fill: 1.5, key: 2, rim: 0.9 },
   // Key light shadow (High; smaller map on Medium): half width of the lit square (ft), map size, softness.
   shadow: { halfFt: 34, high: 2048, medium: 1024, radius: 3 },
-  // Skaters farther than `farFt` use shapes simplified to `cell` (ft): under a pixel at that range. Low sculpts everything on a grid `low` times coarser, thin parts `lowFine` times. `keep`: share of the triangles left after flat areas lose theirs.
-  detail: { cell: 0.05, farFt: 34, low: 2.5, lowFine: 1.6, keep: 0.4 },
+  // Skaters farther than `farFt` use shapes simplified to `cell` (ft): under a pixel at that range. Low sculpts everything on a grid `low` times coarser, thin parts `lowFine` times. `keep`: on Medium and High, the share of the triangles left after flat areas lose theirs.
+  detail: { cell: 0.05, farFt: 34, low: 2.3, lowFine: 1.5, keep: 0.4 },
   // Surface maps on gear and jerseys: texture size, how many feet one covers, how deep it looks, and how dark creases, puck smears and worn cloth get.
   surface: { size: 256, clothFt: 1.7, leatherFt: 0.9, clothBump: 3.6, leatherBump: 1.4, dip: 0.3, scuff: 0.4, wear: 0.06 },
   // Particles: `pool` is the most in the air at once. Rows are read by broadcast/particles.ts (sizes in ft, speeds in ft/s, life in seconds).
@@ -80,7 +81,9 @@ const BASE = {
   maxWait: { sculpt: 10, compile: 4 }, // seconds the first frame may wait for each before it goes ahead without
   msaa: 4, // samples on the scene target (Medium and High)
   // Finish passes: occlusion reach (ft), strength and samples (High), bloom threshold (linear light) and strength, replay focus.
-  finish: { aoRadius: 1.5, aoStrength: 2.1, aoTaps: 10, bloomThreshold: 1.35, bloom: 0.16, focusPastNetFt: 14 },
+  // Contact shadows on the ice: how dark under a body, a pad and a blade; how wide (ft); and how high a pad or blade lifts before its shadow is gone.
+  contact: { body: 0.55, pad: 1.1, blade: 1.25, bodyFt: 3.1, bladeFt: [1.6, 0.66], padSpread: 0.7, liftFt: 0.35 },
+  finish: { aoRadius: 1.5, aoStrength: 2.1, aoTaps: 10, bloomThreshold: 1.35, bloom: 0.16, focusPastFt: 12, focusBlurPx: 5 },
   // Colour grade in linear light before tone mapping: crisp night-game broadcast whites, punchy contrast, framing vignette.
   grade: { whites: [0.98, 0.995, 1.02], contrast: 1.06, saturation: 1.08, vignette: 0.18 },
   toneMapping: 'aces' as 'aces' | 'agx' | 'neutral',

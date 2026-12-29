@@ -4,6 +4,7 @@ import {
   footGeometry, forearmGeometry, helmetGeometry, helmetShellGeometry, numberGeometry, shinGeometry,
   steelRunnerGeometry, thighGeometry, TONES, torsoGeometry, upperArmGeometry, visorGlassGeometry,
 } from './figure';
+import { MAX_SKATERS } from '../sim/snapshot';
 import { LOOK } from './look';
 import { HELMET_SHELL_MAT, LOW_MAT, LOW_NUMBER_MAT, LOW_VISOR_MAT, NUMBER_MAT, STEEL_RUNNER_MAT, VISOR_GLASS_MAT } from './materials';
 
@@ -150,6 +151,16 @@ export function applyPose(rig: Rig, pose: Pose): void {
   // Anchor lowest skate blade flush to the ice (y = 0) so skates never float or penetrate the ice.
   rig.pelvis.position.y = -Math.min(bladeY(rig.legL), bladeY(rig.legR));
   rig.pelvis.updateMatrixWorld(true);
+}
+
+/** Where each skater's two blades are, for their contact shadows: x and z from the body, height, and yaw. Slot 0 is the shooter. */
+export const bladeSpots = new Float32Array((MAX_SKATERS + 1) * 8);
+export function noteBlades(slot: number, rig: Rig): void {
+  for (let k = 0; k < 2; k++) {
+    const e = (k ? rig.legR : rig.legL).blade.matrixWorld.elements, o = slot * 8 + k * 4, at = rig.root.matrixWorld.elements;
+    bladeSpots[o] = e[12]! - at[12]!; bladeSpots[o + 1] = e[14]! - at[14]!; bladeSpots[o + 2] = e[13]!;
+    bladeSpots[o + 3] = Math.atan2(-e[2]!, e[0]!);
+  }
 }
 
 // Pre-allocated scratch vectors for zero-allocation 2-bone analytical arm IK.

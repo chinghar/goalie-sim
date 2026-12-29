@@ -61,14 +61,31 @@ function crowdPicture(home: string, away: string): THREE.CanvasTexture {
     x.fillStyle = coat;
     x.beginPath(); x.moveTo(cx - wide * 0.5, neck); x.quadraticCurveTo(cx - wide, neck + 3, cx - wide * 1.08, base); x.lineTo(cx + wide * 1.08, base); x.quadraticCurveTo(cx + wide, neck + 3, cx + wide * 0.5, neck); x.fill();
     x.save(); x.clip();
+    for (const s of [-1, 1]) { // shoulders and sleeves turn away from the light
+      const side = x.createLinearGradient(cx, 0, cx + s * wide * 1.08, 0);
+      side.addColorStop(0.5, 'rgba(8,12,22,0)'); side.addColorStop(1, 'rgba(8,12,22,0.5)');
+      x.fillStyle = side; x.fillRect(s < 0 ? cx - w : cx, neck - 4, w, h);
+    }
     const shade = x.createLinearGradient(0, neck, 0, base); // each row falls into the shade of the one in front
     shade.addColorStop(0, 'rgba(255,255,255,0.05)'); shade.addColorStop(0.35, 'rgba(8,12,22,0.12)'); shade.addColorStop(1, 'rgba(8,12,22,0.72)');
     x.fillStyle = shade; x.fillRect(cx - w, neck - 4, w * 2, h);
     x.fillStyle = 'rgba(8,12,22,0.3)'; x.fillRect(cx - wide * 0.72, neck + 12, 3, h); x.fillRect(cx + wide * 0.72 - 3, neck + 12, 3, h); // arms
     x.restore();
     if (pick < 0.12) { x.fillStyle = 'rgba(225,232,240,0.5)'; x.fillRect(cx - wide * 0.94, base - h * 0.27, wide * 1.88, 5); }
-    x.fillStyle = skins[Math.floor(rnd(n + 6) ** 1.4 * skins.length)]!;
-    x.beginPath(); x.ellipse(cx, neck - size * 1.05, size, size * 1.25, 0, 0, Math.PI * 2); x.fill();
+    const skin = x.fillStyle = skins[Math.floor(rnd(n + 6) ** 1.4 * skins.length)]!;
+    const hy = neck - size * 1.05, fx = cx + (rnd(n + 9) - 0.5) * size * 0.5; // heads turn a little
+    x.fillRect(cx - size * 0.45, hy + size * 0.6, size * 0.9, size * 0.9); // neck
+    x.fillStyle = 'rgba(8,12,22,0.4)'; x.fillRect(cx - size * 0.45, hy + size * 0.95, size * 0.9, size * 0.5);
+    x.fillStyle = skin;
+    x.beginPath(); x.ellipse(cx, hy, size, size * 1.25, 0, 0, Math.PI * 2); x.fill();
+    x.save(); x.clip();
+    const round = x.createRadialGradient(fx, hy - size * 0.2, size * 0.3, cx, hy, size * 1.35); // lit from above, darker round the cheeks and jaw
+    round.addColorStop(0, 'rgba(255,240,225,0.16)'); round.addColorStop(0.5, 'rgba(20,10,8,0.05)'); round.addColorStop(1, 'rgba(20,10,8,0.6)');
+    x.fillStyle = round; x.fillRect(cx - size, hy - size * 1.3, size * 2, size * 2.6);
+    x.fillStyle = 'rgba(25,14,10,0.7)';
+    for (const s of [-0.38, 0.38]) { x.fillRect(fx + s * size - 1.5, hy - size * 0.02, 3, 2.4); x.fillRect(fx + s * size - 2.4, hy - size * 0.28, 4.8, 1.4); } // eyes and brows
+    x.fillStyle = 'rgba(60,24,20,0.5)'; x.fillRect(fx - 1, hy + size * 0.2, 2, size * 0.2); x.fillRect(fx - size * 0.3, hy + size * 0.62, size * 0.6, rnd(n + 10) > 0.6 ? 3.2 : 1.6); // nose and mouth
+    x.restore();
     x.fillStyle = rnd(n + 7) > 0.7 ? coat : hair[Math.floor(rnd(n + 8) * hair.length)]!;
     x.beginPath(); x.ellipse(cx, neck - size * 1.5, size * 1.08, size * 0.95, 0, Math.PI, Math.PI * 2); x.fill();
   }
