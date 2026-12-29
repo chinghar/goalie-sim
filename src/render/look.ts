@@ -31,7 +31,8 @@ const BASE = {
     seats: 5000, packed: 0.92, // seats in the bowl; share taken on a full night
     shirts: 0.5, fade: 0.3, // share in team shirts, and how far those fade towards grey
     home: '#1d4b9e', // default home shirts
-    lightLow: 0.48, lightHigh: 0.32, // arena light on the front and back rows (1 = as lit as the ice)
+    lightLow: 0.55, lightHigh: 0.85, // arena light on the front and back rows (1 = as lit as the ice)
+    upper: { clothes: 1.8, shade: 0.75 }, // upper rows: clothes lifted so they do not read as black, and light left at the feet
     nearFt: { medium: [8, 45], high: [22, 80] }, // close-up, middle and distant people: where each gives way to the next
     palette: [
       '#1e2938', '#263344', '#1b222c', '#2c3848', '#333b46', '#212c38',
@@ -131,7 +132,7 @@ export interface ArenaPreset {
 
 const ARENAS: Record<ArenaId, ArenaPreset> = {
   pro: {
-    colors: BASE.arena, light: BASE.light, glow: { suite: '#ffc88a', suites: 1, led: 1, beams: 0.8, haze: '#0b111a', bowl: 1 },
+    colors: BASE.arena, light: BASE.light, glow: { suite: '#ffc88a', suites: 1, led: 1, beams: 0.8, haze: '#1c2c43', bowl: 1 },
     crowdFill: 1, crowdNoise: 1, wearScale: 1, grade: BASE.grade,
   },
   // Older rink: warm, dimmer light; wood-toned boards; darker walls and roof; half full; well-skated ice.
@@ -141,7 +142,7 @@ const ARENAS: Record<ArenaId, ArenaPreset> = {
       seatA: '#7a3b2e', seatB: '#6a3226', aisle: '#4a3e36', riser: '#2a221c', concourse: '#1c1712', wall: '#16110d', roof: '#050403', bank: '#ffd9a0',
     },
     light: { hemisphere: 0.32, key: 2.35, environment: 0.6, exposure: 0.82 }, // warm but keeps the ice bright
-    glow: { suite: '#ffae5e', suites: 0.4, led: 0.35, beams: 0.6, haze: '#130e09', bowl: 1.3 },
+    glow: { suite: '#ffae5e', suites: 0.4, led: 0.35, beams: 0.6, haze: '#312417', bowl: 1.3 },
     crowdFill: 0.5, crowdNoise: 0.6, wearScale: 2,
     grade: { whites: [1.04, 0.99, 0.92], contrast: 1.04, saturation: 1.0, vignette: 0.24 },
   },
@@ -149,7 +150,7 @@ const ARENAS: Record<ArenaId, ArenaPreset> = {
   practice: {
     colors: { ...BASE.arena, ads: ['#b9bec6', '#a9aeb6', '#b9bec6', '#a9aeb6'], seatA: '#5a6470', seatB: '#4e5864' },
     light: { hemisphere: 0.75, key: 1.65, environment: 0.85, exposure: 0.82 },
-    glow: { suite: '#cfe0f0', suites: 0.12, led: 0, beams: 0, haze: '#1b2027', bowl: 2.6 },
+    glow: { suite: '#cfe0f0', suites: 0.12, led: 0, beams: 0, haze: '#455264', bowl: 2.6 },
     crowdFill: 0, crowdNoise: 0, wearScale: 0.15,
     grade: { whites: [0.98, 1.0, 1.02], contrast: 1.0, saturation: 0.95, vignette: 0.1 },
   },
@@ -157,7 +158,7 @@ const ARENAS: Record<ArenaId, ArenaPreset> = {
   night: {
     colors: { ...BASE.arena, seatA: '#2e4a74', seatB: '#263e62', aisle: '#22262e', riser: '#11151b', concourse: '#080a0e', wall: '#06080b', roof: '#020203', bank: '#ffffff' },
     light: { hemisphere: 0.18, key: 2.9, environment: 0.5, exposure: 0.8 }, // dark bowl, strong light on the ice
-    glow: { suite: '#6f9be0', suites: 0.6, led: 1.2, beams: 1.5, haze: '#05070d', bowl: 0.85 },
+    glow: { suite: '#6f9be0', suites: 0.6, led: 1.2, beams: 1.5, haze: '#0d1221', bowl: 0.85 },
     crowdFill: 1, crowdNoise: 1, wearScale: 1.2,
     grade: { whites: [0.96, 0.99, 1.05], contrast: 1.08, saturation: 1.1, vignette: 0.26 },
   },

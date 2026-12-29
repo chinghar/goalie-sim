@@ -115,10 +115,10 @@ export function Crowd({ count, fill, nearFt, light }: { count: number; fill: num
           vBody = position; vTrim = aTrim; vPart = vec2(aPart.x, aLook.x);
           float seatY = instanceMatrix[3].y;
           // Bodies shade each other: darker towards the feet and in creases.
-          vShade = vec3(bowlLight(seatY) * mix(0.45, 1.0, aPart.y) * mix(0.35, 1.0, smoothstep(0.8, 2.7, position.y)));
+          vShade = vec3(bowlLight(seatY) * mix(0.45, 1.0, aPart.y) * mix(mix(0.35, ${C.upper.shade.toFixed(2)}, smoothstep(8.0, 20.0, seatY)), 1.0, smoothstep(0.8, 2.7, position.y)));
           vShade *= 1.0 + vec3(0.85, 0.45, 0.35) * uFlash * crowdTeam + vec3(0.40, 0.30, 0.2) * wave;`)
         .replace('#include <color_vertex>', `
-          vec3 base = instanceColor;
+          vec3 base = instanceColor * mix(1.0, ${C.upper.clothes.toFixed(2)}, smoothstep(6.0, 16.0, instanceMatrix[3].y)); // up there only faces would catch the light
           vColor = vec4(aPart.x < 1.5 ? base : aPart.x < 2.5 ? aSkin : aPart.x < 3.5 || aPart.x > 4.5 ? aHair : mix(vec3(0.018, 0.022, 0.034), vec3(0.05, 0.043, 0.035), step(0.6, fract(aCheer.z * 3.1))), 1.0);`);
       sh.fragmentShader = `varying vec3 vBody; varying vec3 vTrim; varying vec3 vShade; varying vec2 vPart;\n${sh.fragmentShader}`
         .replace('#include <color_fragment>', `#include <color_fragment>
