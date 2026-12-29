@@ -19,7 +19,8 @@ const VIEW_POS = `
   vec3 viewPos(vec2 uv) {
     vec4 p = uInvProj * vec4(vec3(uv, texture2D(tDepth, uv).r) * 2.0 - 1.0, 1.0);
     return p.xyz / p.w;
-  }`;
+  }
+  float viewDist(vec2 uv) { float z = texture2D(tDepth, uv).r * 2.0 - 1.0; return -1.0 / (uInvProj[2][3] * z + uInvProj[3][3]) * uInvProj[3][2]; }`;
 
 /** Half-resolution ambient occlusion from the depth buffer: normals come from the nearer depth neighbours. */
 const AO_FRAG = `
@@ -96,14 +97,16 @@ const FINAL_FRAG = `
     float soft = 0.0, dark = 0.0;
     if (uMask > 0.5) { float k = smoothstep(1.0, 1.6, length((vUv - 0.5) / uClear)); soft = k * uEdge.x; dark = k * uEdge.y; }
     // Replays only: the background past the play falls gently out of focus.
-    if (uFocus > 0.0) soft = max(soft, ${F.focusBlurPx.toFixed(1)} * smoothstep(uFocus, uFocus * 2.2, -viewPos(vUv).z));
+    if (uFocus > 0.0) soft = max(soft, ${F.focusBlurPx.toFixed(1)} * smoothstep(uFocus, uFocus * 2.2, viewDist(vUv)));
     if (soft > 0.3) {
       float n = uFocus > 0.0 ? 0.001 + 1.0 - smoothstep(0.3, 1.5, soft) : 1.0; // full blur leaves nothing of the sharp picture
       vec3 s = max(c, 0.0) * n;
+      float taps = uFocus > 0.0 ? 8.0 : 16.0; // the half-size copy is smooth already
       for (int i = 0; i < 16; i++) {
-        float a = float(i) * 2.3999632, r = sqrt((float(i) + 0.5) / 16.0);
+        if (float(i) >= taps) break;
+        float a = float(i) * 2.3999632, r = sqrt((float(i) + 0.5) / taps);
         vec2 at = vUv + soft * r * uTexel * vec2(cos(a), sin(a));
-        float w = uFocus > 0.0 ? smoothstep(uFocus * 0.9, uFocus * 1.1, -viewPos(at).z) : 1.0; // the sharp players in front never smear into it
+        float w = uFocus > 0.0 ? smoothstep(uFocus * 0.9, uFocus * 1.1, viewDist(at)) : 1.0; // the sharp players in front never smear into it
         s += clamp(uFocus > 0.0 ? texture2D(tSoft, at).rgb : texture2D(tDiffuse, at).rgb, 0.0, 6.0) * w; n += w;
       }
       c = s / n;

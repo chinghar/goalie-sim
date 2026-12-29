@@ -144,8 +144,8 @@ export function beamMaterial(strength: number): THREE.ShaderMaterial {
       void main() {
         vec3 to = cameraPosition - vP;
         float soft = pow(clamp(abs(dot(normalize(vN), normalize(to))), 0.0, 1.0), 3.5);
-        float haze = 0.3 + 0.9 * noise3(vP * vec3(0.09, 0.05, 0.09) + vec3(uTime * 0.05, uTime * 0.02, 0.0)) + 0.4 * noise3(vP * 0.27 - vec3(0.0, uTime * 0.05, uTime * 0.03));
-        haze *= 0.8 + 0.4 * noise3(vec3(vAround * 9.0, 2.0)); // rays
+        float haze = 0.5 + 0.9 * noise3(vP * vec3(0.09, 0.05, 0.09) + vec3(uTime * 0.05, uTime * 0.02, 0.0));
+        haze *= 1.0 + 0.13 * (sin(vAround.x * 23.0 + vAround.y * 9.0) + sin(vAround.y * 31.0 - vAround.x * 14.0)); // rays
         float fade = pow(clamp(1.0 - vDown, 0.0, 1.0), 2.2) * smoothstep(0.0, 0.08, vDown) * smoothstep(8.0, 45.0, length(to));
         gl_FragColor = vec4(vec3(0.80, 0.90, 1.0) * uPower * soft * haze * fade, 1.0);
         #include <tonemapping_fragment>
