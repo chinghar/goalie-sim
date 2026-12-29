@@ -57,7 +57,7 @@ test('keyboard: the whole tutorial, with quick taps, and none of it in Stats', a
   }, async () => {});
   const end = page.getByTestId('tutorial-end');
   await expect(end).toContainText('Shift + A or D');
-  await expect(end.locator('dt')).toHaveCount(13);
+  await expect(end.locator('dt')).toHaveCount(11);
   await expect(end.getByRole('button', { name: 'Main menu' })).toBeInViewport({ ratio: 1 });
   expect(await records(page)).toBe(0);
   await end.getByRole('button', { name: 'Face a shot' }).press('Enter');
