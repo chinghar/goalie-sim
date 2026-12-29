@@ -300,14 +300,16 @@ class Session {
       }
       if (sim.outcome === 'goal') this.goalTick?.();
     }
+    const a = this.acc / DT;
+    // Skaters' limbs move through the hit-stop: held back, they would jump several frames in one when it ends.
+    drawSkating(a);
     // Brief visual-only hit-stop on save impact: freezes interpolated view for ~36ms after outcome is locked in.
     if (feedbackState.hitStopUntil > performance.now()) return;
-    const a = this.alpha = this.acc / DT;
+    this.alpha = a;
     const p = this.prev, c = this.cur, v = this.view;
     for (let i = 0; i < S_SIZE; i++) v[i] = p[i] + (c[i] - p[i]) * a;
     for (let k = 0; k < S_DISCRETE.length; k++) v[S_DISCRETE[k]] = c[S_DISCRETE[k]];
     v[S_GOALIE + 2] = p[S_GOALIE + 2] + (c[S_GOALIE + 2] - p[S_GOALIE + 2]) * a;
-    drawSkating(a);
     if (a11y.steadyCamera) smoothEye(this.camEye, v, S_EYE, dt, LOOK.comfort.steadyTau);
     else for (let i = 0; i < 3; i++) this.camEye[i] = v[S_EYE + i];
   }

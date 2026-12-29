@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import { planChallenge } from '../../src/challenge/challenge';
 import { planGame } from '../../src/fullgame/plan';
@@ -21,7 +21,7 @@ import { planShot, type ModeId } from '../../src/ui/drills';
 const FRAME = 1 / 60 + DT + 1e-6, LEGS = LOOK.skate.jointRate * FRAME;
 type Session = typeof import('../../src/ui/session')['session'];
 type Skating = typeof import('../../src/render/skating');
-let session: Session, sk: Skating, ot: typeof import('../../src/ui/overtime'), fb: typeof import('../../src/render/feedbackState')['feedbackState'];
+let session: Session, sk: Skating, ot: typeof import('../../src/ui/overtime');
 
 const nums = (p: Pose): number[] => [p.shift, p.lean, p.roll, p.twist, p.pelvisDip ?? 0, p.lowerYaw ?? 0, ...Object.values(p.legL), ...Object.values(p.legR)];
 const far = (a: number[], b: number[]) => a.reduce((m, x, i) => Math.max(m, Math.abs(x - b[i]!)), 0);
@@ -30,8 +30,9 @@ const drawn = () => sk.skating.map((p) => nums(p.drawn));
 const seedOf = (seed: number | null) => vi.spyOn(crypto, 'getRandomValues').mockImplementation((a) => { (a as Uint32Array).fill(seed ?? 1); return a; });
 /** The biggest move between two poses, as a share of its limit. */
 const step = (a: number[], b: number[]) => Math.max(far(a.slice(6), b.slice(6)) / LEGS, far(a.slice(0, 6), b.slice(0, 6)) / (LEGS + LOOK.skate.swingRate * FRAME));
-/** One drawn frame. The brief freeze on a save is timed by the real clock, which these runs outpace. */
-const frame = (fps: number, scale = 1) => { fb.hitStopUntil = 0; session.advance(1 / fps, scale); };
+/** One drawn frame. The clock moves with the frames, so the brief freeze on a save lasts as many of them as in the game. */
+let clock = 0;
+const frame = (fps: number, scale = 1) => { clock += 1000 / fps; session.advance(1 / fps, scale); };
 
 beforeAll(async () => {
   vi.resetModules();
@@ -42,14 +43,20 @@ beforeAll(async () => {
   vi.doMock('../../src/audio/sfx', () => ({ playEvent: none, setVolume: none, startGoalHorn: none, stopGoalHorn: none, unlockAudio: none }));
   vi.doMock('../../src/audio/crowd', () => ({ crowdFrame: none, crowdReact: none, playOrganCharge: none }));
   ({ session } = await import('../../src/ui/session'));
-  ({ feedbackState: fb } = await import('../../src/render/feedbackState'));
   sk = await import('../../src/render/skating');
   ot = await import('../../src/ui/overtime');
 });
 
+beforeEach(() => { vi.spyOn(performance, 'now').mockImplementation(() => clock); });
+
 const goalieHeightFt = DEFAULT_CONFIG.goalie.heightFt;
 const slot = makeScenario('slot', 'college');
-const drill = (m: ModeId): [string, Scenario, number] => { const s = planShot(m, slot, 1, Date.UTC(2026, 11, 20))!; return [`drill ${m}`, s.scenario, s.seed ?? 9]; };
+const drill = (m: ModeId): [string, Scenario, number] => {
+  const random = vi.spyOn(Math, 'random').mockReturnValue(0.5); // the same shot every run
+  const s = planShot(m, slot, 1, Date.UTC(2026, 11, 20))!;
+  random.mockRestore();
+  return [`drill ${m}`, s.scenario, s.seed ?? 9];
+};
 const day = '2026-12-20', shoot = dailyFor(day, shootouts as unknown as Shootout[], schedule as unknown as Schedule).shootout;
 const turn = standing(shoot, day, []).next!;
 const game = planGame(7, 'pro', 'college').shots[2]!, friend = planChallenge(7, 'pro', 'college')[1]!;
@@ -61,6 +68,8 @@ const MODES: [string, Scenario, number][] = [
   ['5v4', { ...slot, ai5v5: true, possession: 'powerPlay5v4' }, 7],
   ['6v5', { ...slot, ai5v5: true, possession: 'emptyNet6v5' }, 8],
   ...(['repeat', 'warmup', 'daily', 'reading', 'angle', 'tracking', 'pick'] as const).map(drill),
+  // A save while a skater stops hard: the freeze on a save must not hold the poses back and then let them jump.
+  ['warm-up save', { ...makeScenario('slot', 'youth'), shotType: 'wrist', target: { y: -0.44525832272951277, z: 1.2690810897497646 }, traffic: 'none', ai5v5: true }, 9],
   ['full game', { ...game.scenario, goalieHeightFt }, game.seed],
   ['friend challenge', { ...friend.scenario, goalieHeightFt }, friend.seed],
   ['daily shootout', attemptScenario(turn, day, goalieHeightFt), turnSeed(day, turn.k)],
