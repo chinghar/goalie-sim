@@ -20,7 +20,7 @@ test('the page has an icon, a link preview and a home-screen manifest, and every
   expect(head.links).toHaveLength(4);
   for (const t of head.texts) expect(t.length).toBeGreaterThan(10);
   // The preview's address is the live site's: check the same file in this build.
-  expect(head.image).toMatch(/^https:\/\/chinghar\.github\.io\/goalie-sim\/[\w.-]+$/);
+  expect(head.image).toMatch(/^https:\/\/goaliesim\.vercel\.app\/[\w.-]+$/);
   const manifestUrl = head.links.find((l) => l.endsWith('.webmanifest'))!;
   const manifest = await (await page.request.get(manifestUrl)).json() as { start_url: string; display: string; icons: { src: string; sizes: string; type: string }[] };
   expect(new URL(manifest.start_url, manifestUrl).pathname).toBe('/');
