@@ -2,11 +2,11 @@
 import { crowdFrame, crowdReact } from '../audio/crowd';
 import { playEvent, setVolume, startGoalHorn, stopGoalHorn, unlockAudio } from '../audio/sfx';
 import { resolveMatchupJerseys } from '../fullgame/nhlTeams';
-import { createOvertimeSim, stepOvertime, writeOvertimeSnapshot, type OvertimeSim } from '../ot/sim';
+import { createOvertimeSim, stepOvertime, writeOvertimeSnapshot, type OtTeam, type OvertimeSim } from '../ot/sim';
 import { clearFeedback, triggerFeedback } from '../render/feedbackState';
 import { LOOK } from '../render/look';
 import { drawSkating, resetSkating, tickSkating } from '../render/skating';
-import { DT } from '../sim/config';
+import { DT, type Difficulty } from '../sim/config';
 import { S_DISCRETE, S_EYE, S_GOALIE, S_SIZE } from '../sim/snapshot';
 import { currentArena } from './arena';
 import { randomSeed, toMenu } from './actions';
@@ -14,7 +14,18 @@ import { loadLastMatchup } from './gameSave';
 import { session } from './session';
 import { useStore } from './store';
 
+/** An overtime inside a full game: it ends at the time limit, and the game takes over from there. */
+export interface GameOvertime {
+  seed: number; difficulty: Difficulty; limitS: number;
+  /** The game's score going in. */
+  home: number; away: number;
+  /** Called once: the winner (null when time ran out) and the shots you faced. */
+  onEnd: (winner: OtTeam | null, shots: number, saves: number) => void;
+}
+
 let otSim: OvertimeSim | null = null;
+let match: GameOvertime | null = null;
+let timeUp = false;
 let acc = 0;
 let eventIdx = 0;
 let goalHandled = false;
@@ -39,8 +50,9 @@ function syncUi(force = false): void {
       scorer: otSim.winningScorer,
       elapsedS: otSim.stats.elapsedS,
       phase: otSim.tacticalPhase,
-      homeScore: otSim.scoreHome,
-      awayScore: otSim.scoreAway,
+      homeScore: (match?.home ?? 0) + otSim.scoreHome,
+      awayScore: (match?.away ?? 0) + otSim.scoreAway,
+      limitS: match?.limitS,
       homeTeam: prev?.homeTeam,
       awayTeam: prev?.awayTeam,
     },
@@ -57,7 +69,7 @@ function advanceOvertime(realDt: number): void {
   session.crowdEnergy = crowdLoud > 0 && !session.paused ? Math.min(1, tension * 0.85) : 0;
   crowdFrame(crowdLoud > 0 && !session.paused, tension, crowdLoud);
 
-  if (session.paused) return;
+  if (session.paused || timeUp) return;
   const dt = Math.min(realDt, 0.05);
   acc += dt;
   const playerControlsGoalie = st.ot?.cam === 'goalie';
@@ -85,12 +97,21 @@ function advanceOvertime(realDt: number): void {
           if (crowdLoud > 0) crowdReact(scorer === 'home' ? 'homeGoal' : 'goal', crowdLoud);
           if (scorer === 'home') startGoalHorn();
           syncUi(true);
+          match?.onEnd(sim.winner, sim.stats.homeSaves + (sim.winner === 'away' ? 1 : 0), sim.stats.homeSaves);
         }
       } else {
         playEvent(e.kind, e.strength);
       }
     }
     if (sim.phase === 'goal') session.goalTick?.();
+    if (match && !sim.winner && sim.stats.elapsedS >= match.limitS) {
+      timeUp = true;
+      acc = 0;
+      playEvent('whistle', 1);
+      syncUi(true);
+      match.onEnd(null, sim.stats.homeSaves, sim.stats.homeSaves);
+      break;
+    }
   }
 
   const a = session.alpha = acc / DT;
@@ -109,6 +130,7 @@ export function startOvertime(
   homeTeam?: string,
   awayTeam?: string,
   youAreHome?: boolean,
+  inGame: GameOvertime | null = null,
 ): void {
   unlockAudio();
   stopGoalHorn();
@@ -119,7 +141,9 @@ export function startOvertime(
   const away = awayTeam ?? def.away;
   const isHome = youAreHome ?? def.youAreHome;
   const jerseys = resolveMatchupJerseys(home, away, isHome);
-  otSim = createOvertimeSim(randomSeed(), st.settings.difficulty);
+  match = inGame;
+  timeUp = false;
+  otSim = createOvertimeSim(match?.seed ?? randomSeed(), match?.difficulty ?? st.settings.difficulty);
   acc = 0;
   eventIdx = 0;
   goalHandled = false;
@@ -138,7 +162,7 @@ export function startOvertime(
     result: null,
     analysis: null,
     replayActive: false,
-    game: null,
+    game: match ? { card: null, note: null } : null,
     teamColors: { your: jerseys.your, opp: jerseys.opp },
     shootout: null,
     challenge: null,
@@ -152,8 +176,9 @@ export function startOvertime(
       scorer: null,
       elapsedS: 0,
       phase: 'Opening faceoff',
-      homeScore: 0,
-      awayScore: 0,
+      homeScore: match?.home ?? 0,
+      awayScore: match?.away ?? 0,
+      limitS: match?.limitS,
       homeTeam: home,
       awayTeam: away,
     },

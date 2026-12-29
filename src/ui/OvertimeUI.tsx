@@ -33,18 +33,22 @@ export function OvertimeUI() {
           <TeamBadge abbr={away} size="sm" />
           <span>{away}</span>
           <span className={css.hudSep}>/</span>
-          <span>{fmtOtClock(ot.elapsedS)}</span>
+          <span data-testid="ot-clock">{fmtOtClock(ot.limitS ? Math.ceil(Math.max(0, ot.limitS - ot.elapsedS)) : ot.elapsedS)}</span>
           {!ot.winner && <span className={css.otExtra}><span className={css.hudSep}>/</span> <span className={css.hudMeta}>{ot.phase}</span></span>}
         </span>
-        <button type="button" className={css.small} onClick={toggleOvertimeCam}>
-          {ot.cam === 'broadcast' ? 'Play as Goalie' : 'Broadcast Cam'}
-        </button>
-        <button type="button" className={css.small} onClick={exitOvertimeToMenu}>
-          Exit OT
-        </button>
+        {!ot.limitS && ( // a full game is yours to play to the end; Pause leaves it
+          <>
+            <button type="button" className={css.small} onClick={toggleOvertimeCam}>
+              {ot.cam === 'broadcast' ? 'Play as Goalie' : 'Broadcast Cam'}
+            </button>
+            <button type="button" className={css.small} onClick={exitOvertimeToMenu}>
+              Exit OT
+            </button>
+          </>
+        )}
       </div>
 
-      {ot.winner && (
+      {ot.winner && !ot.limitS && (
         <div className={css.panel} data-testid="ot-victory">
           <h2 className={css.winner}>
             <TeamBadge abbr={ot.winner === 'home' ? home : away} size="lg" />

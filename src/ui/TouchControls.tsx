@@ -106,7 +106,7 @@ export function TouchControls() {
   const prompt = useStore((s) => s.prompt);
   const embed = useStore((s) => s.embed);
   const ot = useStore((s) => s.ot);
-  const card = useStore((s) => !!s.challenge?.card); // its own buttons are all that work
+  const card = useStore((s) => !!(s.challenge?.card || (s.ot && s.game?.card))); // its own buttons are all that work
   const taught = useStore((s) => s.taught);
   const tutorialEnd = useStore((s) => s.tutorialCard === 'end');
   if (tutorialEnd || card || ot?.winner || !active || panel || prompt || (upright && resultShown)) return null;

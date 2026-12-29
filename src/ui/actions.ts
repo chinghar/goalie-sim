@@ -111,7 +111,7 @@ export function nextShot(restart = false): void {
     void import('./embed').then((m) => m.nextEmbedShot());
     return;
   }
-  if (st.ot) {
+  if (st.ot && !st.game) {
     void import('./overtime').then((m) => m.rematchOvertime()); // only once there is a winner
     return;
   }

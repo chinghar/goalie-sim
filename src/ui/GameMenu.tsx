@@ -26,7 +26,7 @@ export function ContinueCard({ game }: { game: SavedGame }) {
         {team(homeTeam, 'Home', s.home)}
         {team(awayTeam, 'Away', s.away)}
       </span>
-      <span className={css.resumeGo}><b>Continue</b><span>{s.period === 'SO' ? 'Shootout' : ['', '1st period', '2nd period', '3rd period'][s.period]}</span></span>
+      <span className={css.resumeGo}><b>Continue</b><span>{s.period === 'SO' ? 'Shootout' : s.period === 'OT' ? 'Overtime' : ['', '1st period', '2nd period', '3rd period'][s.period]}</span></span>
     </button>
   );
 }

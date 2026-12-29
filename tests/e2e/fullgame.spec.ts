@@ -205,3 +205,66 @@ test('game: a shootout shows its own score and leaves the game score alone', asy
   await expect(page.getByTestId('scoreboard')).toContainText(/SO [12]–[12]/);
   await expect(page.getByTestId('scoreboard')).toContainText(`HOME ${n}–${n}`);
 });
+
+/** Every shot faced and the score level. */
+const tied = (seed: number) => {
+  const plan = planGame(seed, 'pro', 'college'), n = plan.goals.length;
+  return [...Array(n).fill('goal'), ...Array(plan.shots.length - n).fill('save')] as string[];
+};
+
+test('game: a tie goes to 3-on-3 overtime, and a goal there ends the game', async ({ page }) => {
+  // Seed 5: your team has 1 goal, a goalie who never moves lets in the last shot, and your team scores 15 s into overtime.
+  const n = planGame(5, 'pro', 'college').shots.length;
+  await seedStore(page, KEY, { current: saved(5, Array(n - 1).fill('save')), record: { wins: 0, losses: 0 } });
+  await page.goto('/');
+  await page.getByRole('button', { name: /^Continue game/ }).click();
+  await outcome(page);
+  await page.getByRole('button', { name: /^Next shot/ }).click();
+  const card = page.getByTestId('game-card');
+  await expect(card).toContainText('Overtime');
+  await expect(card).toContainText('2 minutes, 3-on-3');
+  await expect(page.getByTestId('scoreboard')).toContainText('End of 3rd');
+  await page.getByRole('button', { name: 'Start overtime' }).click();
+  await expect(card).toHaveCount(0);
+  await expect(page.getByTestId('ot-clock')).toHaveText(/^(2:00|1:5\d)$/);
+  await expect(page.getByTestId('ot-scorebug')).toContainText('1 – 1');
+  await expect(page.getByRole('button', { name: /Broadcast Cam|Exit OT/ })).toHaveCount(0); // you play it to the end
+  await page.keyboard.press('n'); // nothing to move on from yet
+  await expect(card).toContainText('WIN', { timeout: 100_000 });
+  await expect(card).toContainText('HOME 2 – 1 AWAY');
+  await expect(card).toContainText('Decided in overtime');
+  await expect(page.getByTestId('ot-victory')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Main menu' }).click();
+  await expect(page.getByText('Games: 1–0')).toBeVisible();
+});
+
+test('game: overtime without a goal goes to the shootout', async ({ page }) => {
+  test.setTimeout(400_000);
+  // Seed 21: nobody scores in overtime in front of a goalie who never moves.
+  await seedStore(page, KEY, { current: saved(21, tied(21), { summary: { home: 6, away: 6, period: 'OT' } }), record: { wins: 0, losses: 0 } });
+  await page.goto('/');
+  // Left halfway, overtime starts again.
+  await page.getByRole('button', { name: 'Continue game (6–6, OT)' }).click();
+  await expect(page.getByTestId('ot-clock')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Main menu' }).click();
+  await page.getByRole('button', { name: 'Continue game (6–6, OT)' }).click();
+  await expect(page.getByTestId('ot-clock')).toBeVisible();
+  const card = page.getByTestId('game-card');
+  await expect(card).toContainText('Shootout', { timeout: 360_000 });
+  await expect(page.getByTestId('ot-clock')).toHaveText('0:00');
+  expect((await readSave(page))!.current).toMatchObject({ overtime: { shots: 3, saves: 3 }, shootout: { theirs: [], mine: [] }, summary: { period: 'SO' } });
+  await page.getByRole('button', { name: 'Start shootout' }).click();
+  await expect(page.getByTestId('ot-scorebug')).toHaveCount(0);
+  await expect(page.getByTestId('scoreboard')).toContainText('SO 0–0');
+  await outcome(page);
+});
+
+test('game: a game left on its last result shows its final card', async ({ page }) => {
+  const plan = planGame(5, 'pro', 'college');
+  await seedStore(page, KEY, { current: saved(5, Array(plan.shots.length).fill('save')), record: { wins: 0, losses: 0 } });
+  await page.goto('/');
+  await page.getByRole('button', { name: /^Continue game/ }).click();
+  await expect(page.getByTestId('game-card')).toContainText('WIN');
+  await expect(page.getByTestId('start-count')).toHaveCount(0);
+});

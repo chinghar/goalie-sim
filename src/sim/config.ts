@@ -154,6 +154,7 @@ export const FULL_GAME = {
   ppS: 120,
   teamGoalsMean: 4.5, // your team's goals: Poisson
   teamGoalsCap: 7,
+  overtimeS: 120, // a tie after regulation: 3-on-3, next goal wins, then the shootout
   shootoutRounds: 3,
   homeShootoutChance: 0.32,
   maxRun: 3, // no more than 3 shots of one kind in a row

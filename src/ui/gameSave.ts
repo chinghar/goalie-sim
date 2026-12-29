@@ -8,7 +8,9 @@ import { PLAN_VERSION } from '../fullgame/version';
 export interface SavedGame {
   planVersion: number; seed: number; level: Level; difficulty: Difficulty; outcomes: ShotOutcome[];
   shootout: { theirs: boolean[]; mine: boolean[] } | null;
-  summary: { home: number; away: number; period: 1 | 2 | 3 | 'SO' };
+  /** Shots you faced in a finished overtime. Missing before one, and in saves from before overtime was added. */
+  overtime?: { shots: number; saves: number };
+  summary: { home: number; away: number; period: 1 | 2 | 3 | 'OT' | 'SO' };
   homeTeam?: string;
   awayTeam?: string;
   youAreHome?: boolean;
@@ -29,7 +31,8 @@ function valid(g: unknown): g is SavedGame {
     && LEVELS.includes(s.level) && ALL_DIFFS.includes(s.difficulty)
     && Array.isArray(s.outcomes) && s.outcomes.every((o) => OUTCOMES.includes(o))
     && (s.shootout === null || (!!s.shootout && bools(s.shootout.theirs) && bools(s.shootout.mine)))
-    && !!s.summary && Number.isInteger(s.summary.home) && Number.isInteger(s.summary.away) && [1, 2, 3, 'SO'].includes(s.summary.period);
+    && (s.overtime === undefined || (!!s.overtime && Number.isInteger(s.overtime.shots) && Number.isInteger(s.overtime.saves)))
+    && !!s.summary && Number.isInteger(s.summary.home) && Number.isInteger(s.summary.away) && [1, 2, 3, 'OT', 'SO'].includes(s.summary.period);
 }
 
 function write(current: SavedGame | null, record: GameFile['record']): void {
@@ -76,7 +79,7 @@ export const abandonGame = (): void => finishGame(false);
 const ORD = ['', '1st', '2nd', '3rd'];
 export const continueLabel = (s: SavedGame['summary'], homeTeam?: string, awayTeam?: string): string => {
   const teams = homeTeam && awayTeam ? `${homeTeam}–${awayTeam}` : 'game';
-  return `Continue ${teams} (${s.home}–${s.away}, ${s.period === 'SO' ? 'SO' : ORD[s.period]})`;
+  return `Continue ${teams} (${s.home}–${s.away}, ${typeof s.period === 'string' ? s.period : ORD[s.period]})`;
 };
 
 const MATCHUP_KEY = 'goalie-sim-matchup';

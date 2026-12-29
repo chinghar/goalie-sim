@@ -4,7 +4,7 @@ First-person hockey goalie simulator in the browser. See `docs/FEATURES.md` (all
 
 ## Current milestone
 
-Milestone 6 part 64 (approved 2026-12-29): replay motion blur, skin and eyes that catch the light, and snow with depth. Looks only: no change to `src/sim`, features, controls, share links or saved plays, no new packages, fonts or image files. Milestones 1-5 and Milestone 6 parts 1-62 and 64 are built; part 63 (skater motion) was tried and dropped. Do not start any later part of Milestone 6 without the owner's approval.
+Milestone 6 part 65 (approved 2026-12-29): a full game tied after three periods goes to a 2-minute 3-on-3 overtime, then the shootout. It reuses `src/ot/sim.ts` unchanged. Milestones 1-5 and Milestone 6 parts 1-62, 64 and 65 are built; part 63 (skater motion) was tried and dropped. Do not start any later part of Milestone 6 without the owner's approval.
 
 ## Critical rules
 

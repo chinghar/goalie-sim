@@ -1,4 +1,4 @@
-import type { Difficulty } from '../sim/config';
+import { FULL_GAME, type Difficulty } from '../sim/config';
 import type { ShotResult } from '../sim/sim';
 import type { Replay } from '../sim/replay';
 import { gameState, planGame, PLAN_VERSION, shootoutDone, shootoutShot, type GamePlan, type GameScenario, type ShotOutcome } from '../fullgame/plan';
@@ -6,16 +6,17 @@ import { resolveMatchupJerseys } from '../fullgame/nhlTeams';
 import { unlockAudio } from '../audio/sfx';
 import { randomSeed, toMenu } from './actions';
 import { abandonGame, finishGame, loadGame, loadLastMatchup, saveCurrent, type SavedGame } from './gameSave';
+import { startOvertime, stopOvertime } from './overtime';
 import { session } from './session';
 import { useStore } from './store';
 
-// Full-game mode (loaded on first use): runs a planned game shot by shot, with intermissions, a shootout on a tie and a
-// final card. The save (gameSave.ts) is written after every shot; everything else is rebuilt from the plan.
+// Full-game mode (loaded on first use): runs a planned game shot by shot, with intermissions, a 3-on-3 overtime and
+// then a shootout on a tie, and a final card. The save (gameSave.ts) is written after every shot; everything else is rebuilt from the plan.
 
 export type GameCard =
   | { kind: 'intermission'; period: 1 | 2; home: number; away: number; shots: number; saves: number; homeAbbr: string; awayAbbr: string }
-  | { kind: 'shootout'; home: number; away: number; homeAbbr: string; awayAbbr: string }
-  | { kind: 'final'; won: boolean; home: number; away: number; so: boolean; shots: number; saves: number; best: boolean; difficulty: Difficulty; homeAbbr: string; awayAbbr: string };
+  | { kind: 'overtime' | 'shootout'; home: number; away: number; homeAbbr: string; awayAbbr: string }
+  | { kind: 'final'; won: boolean; home: number; away: number; by: 'OT' | 'SO' | null; shots: number; saves: number; best: boolean; difficulty: Difficulty; homeAbbr: string; awayAbbr: string };
 
 const homeAbbrOf = (g: SavedGame | null): string => g?.homeTeam ?? 'HOME';
 const awayAbbrOf = (g: SavedGame | null): string => g?.awayTeam ?? 'AWAY';
@@ -47,12 +48,20 @@ function show(c: GameCard | null, note: string | null = null): void {
 function save(): void {
   if (!plan || !game) return;
   const st = gameState(plan, game.outcomes);
-  game = { ...game, summary: { home: st.home, away: st.away, period: game.shootout ? 'SO' : st.period } };
+  game = { ...game, summary: { home: st.home, away: st.away, period: game.shootout ? 'SO' : st.regulationOver && st.home === st.away ? 'OT' : st.period } };
   saveCurrent(game);
+}
+
+/** Off the overtime rink, before a shot or a replay. */
+function clearOvertime(): void {
+  if (!session.otActive) return;
+  stopOvertime();
+  useStore.getState().set({ ot: null });
 }
 
 function face(scenario: GameScenario, seed: number, onResult: (r: ShotResult) => void): void {
   unlockAudio();
+  clearOvertime();
   liveShotBaseOutcomes = game ? game.outcomes.length : -1;
   const st = useStore.getState();
   session.paused = false;
@@ -94,23 +103,45 @@ function faceShootout(): void {
   });
 }
 
-function finish(won: boolean, so: boolean): void {
+function faceOvertime(): void {
+  const g = game!, st = gameState(plan!, g.outcomes);
+  card = null;
+  // The seed is spread: neighboring seeds draw nearly the same first numbers.
+  startOvertime('goalie', homeAbbrOf(g), awayAbbrOf(g), g.youAreHome !== false, {
+    seed: Math.imul(g.seed, 2654435761) >>> 0, difficulty: g.difficulty, limitS: FULL_GAME.overtimeS, home: st.home, away: st.away,
+    onEnd: (winner, shots, saves) => {
+      if (game !== g) return;
+      game = { ...g, overtime: { shots, saves } };
+      if (winner) { finish(winner === 'home', 'OT'); return; }
+      game = { ...game, shootout: { theirs: [], mine: [] } };
+      save();
+      show({ kind: 'shootout', home: st.home, away: st.away, homeAbbr: homeAbbrOf(game), awayAbbr: awayAbbrOf(game) });
+    },
+  });
+}
+
+function finish(won: boolean, by: 'OT' | 'SO' | null): void {
+  const ot = game!.overtime ?? { shots: 0, saves: 0 };
   const st = gameState(plan!, game!.outcomes);
   const homeAbbr = homeAbbrOf(game), awayAbbr = awayAbbrOf(game), difficulty = game!.difficulty;
   finishGame(won);
   game = null;
   session.onLiveResult = null;
-  show({ kind: 'final', won, home: st.home + (so && won ? 1 : 0), away: st.away + (so && !won ? 1 : 0), so, shots: st.shots, saves: st.saves, best: !!best, difficulty, homeAbbr, awayAbbr });
+  if (useStore.getState().screen !== 'play') { // continued from the menu with nothing left to play
+    useStore.getState().set({ screen: 'play', panel: null, result: null });
+    session.setStart(0);
+  }
+  show({ kind: 'final', won, home: st.home + (by && won ? 1 : 0), away: st.away + (by && !won ? 1 : 0), by, shots: st.shots + ot.shots, saves: st.saves + ot.saves, best: !!best, difficulty, homeAbbr, awayAbbr });
 }
 
 /** Move the game on: from a result (Next) or a card's button. */
 export function nextGameStep(): void {
   if (!plan || !game) return;
-  if (card?.kind === 'final') return;
+  if (card?.kind === 'final' || (session.otActive && !card)) return; // over, or overtime is being played
   const st = gameState(plan, game.outcomes);
   if (game.shootout) {
     const w = shootoutDone(game.shootout.theirs, game.shootout.mine);
-    if (w) finish(w === 'home', true);
+    if (w) finish(w === 'home', 'SO');
     else faceShootout();
     return;
   }
@@ -121,10 +152,9 @@ export function nextGameStep(): void {
     show({ kind: 'intermission', period: ended, home: plan.goals.filter((g) => g.t < ended * 1200).length, away: st.away, shots: st.shots, saves: st.saves, homeAbbr: homeAbbrOf(game), awayAbbr: awayAbbrOf(game) });
     return;
   }
-  if (st.home !== st.away) { finish(st.home > st.away, false); return; }
-  game = { ...game, shootout: { theirs: [], mine: [] } };
-  save();
-  show({ kind: 'shootout', home: st.home, away: st.away, homeAbbr: homeAbbrOf(game), awayAbbr: awayAbbrOf(game) });
+  if (st.home !== st.away) { finish(st.home > st.away, null); return; }
+  if (card?.kind === 'overtime') { faceOvertime(); return; }
+  show({ kind: 'overtime', home: st.home, away: st.away, homeAbbr: homeAbbrOf(game), awayAbbr: awayAbbrOf(game) });
 }
 
 function begin(g: SavedGame): void {
@@ -142,7 +172,8 @@ function begin(g: SavedGame): void {
   if (g.shootout || !st.regulationOver) {
     if (g.shootout) nextGameStep();
     else faceRegulation(); // a continued game opens on its next shot (an intermission left unread is skipped)
-  } else nextGameStep();
+  } else if (st.home === st.away) faceOvertime();
+  else nextGameStep();
 }
 
 export function startGame(homeTeam?: string, awayTeam?: string, youAreHome?: boolean, difficulty?: Difficulty): void {
@@ -174,6 +205,7 @@ export function newGameOver(homeTeam?: string, awayTeam?: string, youAreHome?: b
 export function watchBestSave(): void {
   if (!best) return;
   const b = best.replay;
+  clearOvertime();
   session.paused = false;
   // Right after the last result the play is still settling and a replay cannot start yet: retry for up to 3 s.
   const tryStart = (left: number): void => {

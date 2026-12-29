@@ -47,7 +47,7 @@ export const NHL_TEAMS: readonly NhlTeam[] = [
   { abbr: 'MIN', city: 'Minnesota', name: 'Wild', division: 'Central', primary: '#154734', secondary: '#a6192e', offense: 1.01, scoring: 1.01 },
   { abbr: 'NSH', city: 'Nashville', name: 'Predators', division: 'Central', primary: '#d49a18', secondary: '#041e42', offense: 0.98, scoring: 0.98 },
   { abbr: 'STL', city: 'St. Louis', name: 'Blues', division: 'Central', primary: '#002f87', secondary: '#fcb514', offense: 0.98, scoring: 0.97 },
-  { abbr: 'UTA', city: 'Utah', name: 'Hockey Club', division: 'Central', primary: '#4e8ec9', secondary: '#111111', offense: 0.97, scoring: 0.96 },
+  { abbr: 'UTA', city: 'Utah', name: 'Mammoth', division: 'Central', primary: '#4e8ec9', secondary: '#111111', offense: 0.97, scoring: 0.96 },
   { abbr: 'WPG', city: 'Winnipeg', name: 'Jets', division: 'Central', primary: '#041e42', secondary: '#004c97', offense: 1.06, scoring: 1.05 },
   // Pacific
   { abbr: 'ANA', city: 'Anaheim', name: 'Ducks', division: 'Pacific', primary: '#f47a38', secondary: '#181818', offense: 0.92, scoring: 0.91 },

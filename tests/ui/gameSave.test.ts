@@ -24,6 +24,16 @@ test('save and load round-trip', () => {
   expect(loadGame().current?.shootout).toEqual({ theirs: [true], mine: [false] });
 });
 
+test('a tie waiting for overtime, and a shootout after one, load again', () => {
+  for (const over of [{ summary: { home: 2, away: 2, period: 'OT' } }, { overtime: { shots: 3, saves: 3 }, shootout: { theirs: [], mine: [] }, summary: { home: 2, away: 2, period: 'SO' } }] as Partial<SavedGame>[]) {
+    saveCurrent(game(over));
+    expect(loadGame().current).toEqual(game(over));
+  }
+  expect(continueLabel({ home: 2, away: 2, period: 'OT' })).toBe('Continue game (2–2, OT)');
+  saveCurrent(game({ overtime: { shots: 'x', saves: 1 } as never }));
+  expect(loadGame().dropped).toBe(true);
+});
+
 test('loadGame drops a bad or old save', () => {
   finishGame(true);
   for (const bad of [{ planVersion: 0 }, { outcomes: ['x'] }, { seed: 'a' }, { level: 'nhl' }, { summary: null }]) {

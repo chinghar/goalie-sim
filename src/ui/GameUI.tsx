@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { TICK_HZ } from '../sim/config';
+import { FULL_GAME, TICK_HZ } from '../sim/config';
 import { gameState, savePct } from '../fullgame/plan';
 import css from './app.module.css';
 import { type GameCard as Card, clockText, currentGame, currentPlan, isLiveShotRecorded, leaveGame, nextGameStep, startGame, watchBestSave } from './fullgame';
@@ -50,7 +50,7 @@ export function Scoreboard() {
 
   // Between periods and after the game, the strip agrees with the card: no goal or clock from the next period.
   if (card) {
-    const over = card.kind === 'final' ? `Final${card.so ? ' (SO)' : ''}` : `End of ${card.kind === 'shootout' ? '3rd' : ORD[card.period]}`;
+    const over = card.kind === 'final' ? `Final${card.by ? ` (${card.by})` : ''}` : `End of ${card.kind === 'intermission' ? ORD[card.period] : card.kind === 'overtime' ? '3rd' : 'OT'}`;
     return (
       <span className={css.scorebug} data-testid="scoreboard">
         <TeamBadge abbr={card.homeAbbr} size="sm" />
@@ -120,6 +120,14 @@ export function GameCard() {
           <div className={css.btns}><button type="button" className={css.primary} onClick={nextGameStep}>Start {ORD[c.period + 1]} period</button></div>
         </>
       )}
+      {c.kind === 'overtime' && (
+        <>
+          <p className={css.outcome}>Overtime</p>
+          <CardScore c={c} />
+          <p className={css.meta}>{FULL_GAME.overtimeS / 60} minutes, 3-on-3. The next goal wins. No goal: shootout.</p>
+          <div className={css.btns}><button type="button" className={css.primary} onClick={nextGameStep}>Start overtime</button></div>
+        </>
+      )}
       {c.kind === 'shootout' && (
         <>
           <p className={css.outcome}>Shootout</p>
@@ -132,7 +140,7 @@ export function GameCard() {
         <>
           <p className={`${css.outcome} ${c.won ? css.save : css.goal}`}>{c.won ? 'WIN' : 'LOSS'}</p>
           <CardScore c={c} />
-          <p className={css.meta}>{DIFFS.find(([d]) => d === c.difficulty)![1]} · {c.so && 'Decided in a shootout · '}Shots {c.shots} · Saves {c.saves} · {savePct(c.saves, c.shots)}</p>
+          <p className={css.meta}>{DIFFS.find(([d]) => d === c.difficulty)![1]} · {c.by === 'SO' ? 'Decided in a shootout · ' : c.by === 'OT' && 'Decided in overtime · '}Shots {c.shots} · Saves {c.saves} · {savePct(c.saves, c.shots)}</p>
           <div className={css.btns}>
             {c.best && <button type="button" className={css.secondary} onClick={watchBestSave}>Watch best save</button>}
             <button type="button" className={css.secondary} onClick={() => startGame(c.homeAbbr, c.awayAbbr, undefined, c.difficulty)}>Rematch</button>
