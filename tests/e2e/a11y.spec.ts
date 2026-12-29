@@ -41,7 +41,7 @@ test('remap: a rebound key works and the hints follow', async ({ page }) => {
   await expect(tut).not.toContainText('Got it');
   await page.keyboard.press('KeyJ', { delay: 250 });
   await expect(tut).toContainText('Got it');
-  await expect(tut).toContainText('Step 2 of 16', { timeout: 5000 });
+  await expect(tut).toContainText('Step 2 of 14', { timeout: 5000 });
 });
 
 test('remap: freed action warns, Escape is refused, reset restores', async ({ page }) => {

@@ -22,8 +22,8 @@ export interface Step {
 }
 
 const TOUCH_LABEL: Record<PadAction, string> = {
-  butterfly: 'Butterfly', tpush: 'T-push', postL: 'Post L', postR: 'Post R', lookDown: 'Look down', stand: 'Stand',
-  cover: 'Glove / Cover', replay: 'Replay', next: 'Next', poke: 'Poke',
+  butterfly: 'Butterfly', tpush: 'T-push', postL: 'Post L', postR: 'Post R', stand: 'Stand',
+  cover: 'Glove / Cover', replay: 'Replay', next: 'Next',
 };
 const held = (bit: number) => (d: Did) => (d.keys & bit) !== 0;
 const names = (labels: string[]) => [...new Set(labels)].join(' or ');
@@ -88,8 +88,6 @@ export function controlSteps(device: Device, keys: KeyBindings, pad: PadBindings
       parts: [{ show: [btn('stand')], saw: held(KEY.STAND) }, { show: [`${btn('stand')} again`], saw: (d) => d.first && (d.keys & KEY.STAND) === 0 }],
       touch: ['Stand'],
     },
-    hold('Look down', 'lookDown', KEY.LOOK_DOWN, `Hold ${btn('lookDown')} to look down at your pads.`, 'Use it to find a puck at your feet.', 'Hold it down and the view tips toward the ice.'),
-    hold('Poke check', 'poke', KEY.POKE, `Press ${btn('poke')}. A poke check is a quick jab with your stick that knocks the puck away.`, 'Use it when the puck is close. It opens your legs for a moment.', 'One quick press is enough.'),
     {
       title: 'Replay', text: `Press ${btn('replay')}. After a shot, it shows you the shot again.`, when: 'Use it to see how a goal got past you.',
       hint: find('replay'), parts: [{ show: [btn('replay')], saw: (d) => d.press === 'replay' }], touch: ['Replay'],
@@ -135,7 +133,7 @@ export function practiceShots(device: Device, keys: KeyBindings, pad: PadBinding
   ];
 }
 
-export const CONTROL_STEPS = 13, TUTORIAL_STEPS = CONTROL_STEPS + 3;
+export const CONTROL_STEPS = 11, TUTORIAL_STEPS = CONTROL_STEPS + 3;
 
 /** What happened on a practice shot, in plain words. */
 export function practiceResult(r: Pick<ShotResult, 'outcome'>, p: Practice): string {

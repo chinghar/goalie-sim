@@ -76,9 +76,7 @@ export function ResultPanel() {
     result.blockedByDefender && result.outcome !== 'miss' ? 'off a defender' : '',
     MOTION[result.puckMotion],
   ].filter(Boolean).join(', ');
-  const contactSummary = result.poked
-    ? 'Poke check strip'
-    : result.contactPart
+  const contactSummary = result.contactPart
       ? [
           result.saveKind ? SAVE_LABEL[result.saveKind] : '',
           result.covered ? 'Covered (whistle)' : result.clearedByDefender ? 'Cleared by D' : result.controlled ? `Caught in ${PART[result.contactPart]}` : result.rebound ? `Rebound off ${PART[result.contactPart]} (${Math.round(result.reboundMph)} mph)` : '',

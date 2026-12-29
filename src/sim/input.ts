@@ -11,7 +11,7 @@ export const KEY = {
   POST_L: 64,
   POST_R: 128,
   STAND: 256,
-  LOOK_DOWN: 512,
+  LOOK_DOWN: 512, // no control sends LOOK_DOWN or POKE any more; saved Daily Shootout attempts replay with them
   COVER: 1024,
   POKE: 2048,
 } as const;

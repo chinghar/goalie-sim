@@ -943,7 +943,7 @@ export function stepOvertime(sim: OvertimeSim, homeGoalieInput: InputState | nul
     pk.z = PUCK_REST_Z;
     pk.vx = c.vx; pk.vy = c.vy; pk.vz = 0; pk.onIce = true;
 
-    // Home goalie poke check (X / right-click) can strip an approaching carrier in the crease!
+    // Home goalie poke check can strip an approaching carrier in the crease!
     if (sim.homeGoalie.pokeTicks > 0 && pk.x < GX && pk.z <= sim.cfg.goalie.poke.maxZ) {
       const g = sim.homeGoalie, P = sim.cfg.goalie.poke;
       const gdx = pk.x - g.x, gdy = pk.y - g.y;

@@ -34,15 +34,10 @@ export function Hud() {
     let raf = 0;
     const onPad = device === 'gamepad';
     const coverKey = onPad ? (pad.cover.length ? padLabel(pad.cover[0]!) : 'No button:') : keys.cover.length ? keyLabel(keys.cover[0]!) : 'G';
-    const pokeKey = onPad ? (pad.poke.length ? padLabel(pad.poke[0]!) : 'No button:') : keys.poke.length ? keyLabel(keys.poke[0]!) : 'X';
     const tick = () => {
       if (handRef.current) {
         const sim = session.sim;
-        const pokeAct = !!sim && sim.goalie.pokeTicks > 0;
-        if (pokeAct) {
-          handRef.current.textContent = `${pokeKey} Poke check`;
-          handRef.current.style.opacity = '1';
-        } else if (settings.handControl === 'auto') {
+        if (settings.handControl === 'auto') {
           const loose = !!sim && sim.contactPart >= 0 && !sim.caught && !sim.outcome;
           const react = !!sim && sim.goalie.gloveReactTicks > 0;
           const cd = sim ? sim.goalie.gloveCooldownTicks : 0;
@@ -53,19 +48,19 @@ export function Hud() {
             handRef.current.textContent = `${coverKey} Reset ${(cd / 240).toFixed(1)}s`;
             handRef.current.style.opacity = '0.55';
           } else {
-            handRef.current.textContent = loose ? `${coverKey} Cover · ${pokeKey} Poke` : `${coverKey} Glove · ${pokeKey} Poke`;
+            handRef.current.textContent = `${coverKey} ${loose ? 'Cover' : 'Glove'}`;
             handRef.current.style.opacity = '1';
           }
         } else {
           const px = session.pointerX;
-          handRef.current.textContent = px < -0.05 ? `Glove · ${pokeKey} Poke` : px > 0.05 ? `Blocker · ${pokeKey} Poke` : `Both hands · ${pokeKey} Poke`;
+          handRef.current.textContent = px < -0.05 ? 'Glove' : px > 0.05 ? 'Blocker' : 'Both hands';
         }
       }
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [touch, replayActive, panel, settings.handControl, keys.cover, keys.poke, device, pad.cover, pad.poke]);
+  }, [touch, replayActive, panel, settings.handControl, keys.cover, device, pad.cover]);
   const [replaySpeed, setReplaySpeed] = useState(session.replaySpeed);
   const mode = useDrillStatus();
   const shootout = useStore((s) => s.shootout);

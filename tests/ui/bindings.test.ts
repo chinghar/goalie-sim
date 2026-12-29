@@ -80,12 +80,11 @@ describe('sanitizeA11y one key one action', () => {
     const all = Object.values(s.keys).flat();
     expect(new Set(all).size).toBe(all.length);
   });
-  it('pad: a saved layout from before the poke button gets it, unless R3 is taken', () => {
-    const { poke, ...old } = DEFAULT_PAD;
-    expect(sanitizeA11y({ pad: old }, false).pad.poke).toEqual(poke);
-    const taken = sanitizeA11y({ pad: { ...old, replay: [11] } }, false).pad;
-    expect(taken.replay).toEqual([11]);
-    expect(taken.poke).toEqual([]);
+  it('a layout saved with the old Look down and Poke check drops them, and their keys are free', () => {
+    const s = sanitizeA11y({ keys: { ...DEFAULT_KEYS, lookDown: ['KeyF'], poke: ['KeyX'], cover: ['KeyJ'] }, pad: { ...DEFAULT_PAD, lookDown: [10, 13], poke: [11] } }, false);
+    expect(s.keys).toEqual({ ...DEFAULT_KEYS, cover: ['KeyJ'] });
+    expect(s.pad).toEqual(DEFAULT_PAD);
+    for (const c of ['KeyF', 'KeyX']) expect(keyAction(s.keys, c)).toBeNull();
   });
   it('pad: first action keeps a button a saved action also claims', () => {
     const s = sanitizeA11y({ pad: { replay: [7, 7] } }, false);

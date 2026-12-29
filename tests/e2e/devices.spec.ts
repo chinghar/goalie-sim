@@ -76,5 +76,5 @@ test('gamepad: the hint names the pad buttons', async ({ page }) => {
   await page.goto('/');
   await openMode(page, 'Controls tutorial');
   await tap(12);
-  await expect(page.getByText('D-pad up Glove · R3 Poke')).toBeVisible();
+  await expect(page.getByText('D-pad up Glove', { exact: true })).toBeVisible();
 });

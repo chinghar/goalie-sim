@@ -231,7 +231,7 @@ The balance values are in `config.overtime`, and `tests/sim/overtime.test.ts` pl
 
 ## Getting ready
 
-Controls tutorial (`src/ui/tutorialSteps.ts` has the words and what counts as done, `Tutorial.tsx` draws it): `store.tutorialStep` 0-12 are the control steps, faced with a shooter who waits ten hours (`tutorialWait`), 13-15 the practice shots, 16 the last card. No timer changes the step. `store.taught` names the touch controls to light up. While `store.tutorialCard` is set, a gamepad moves between the card's buttons. Replay and Next have nothing to act on, so `nextShot` and `replay` tell `session.onTutorKey` instead.
+Controls tutorial (`src/ui/tutorialSteps.ts` has the words and what counts as done, `Tutorial.tsx` draws it): `store.tutorialStep` 0-10 are the control steps, faced with a shooter who waits ten hours (`tutorialWait`), 11-13 the practice shots, 14 the last card. No timer changes the step. `store.taught` names the touch controls to light up. While `store.tutorialCard` is set, a gamepad moves between the card's buttons. Replay and Next have nothing to act on, so `nextShot` and `replay` tell `session.onTutorKey` instead.
 
 Entering play from any other screen holds the game for `LOOK.start` seconds. A store subscription at the end of `src/ui/session.ts` sets `session.startIn` whenever the screen becomes `play` (not for the tutorial), and `session.advance` passes no time to the simulation or to overtime until it reaches 0. No tick runs, so recorded inputs still start at tick 0 and results are unchanged. The frame loop starts only when the scene is ready, so a slow load does not use up the count.
 

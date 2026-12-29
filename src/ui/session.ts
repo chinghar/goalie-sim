@@ -278,7 +278,7 @@ class Session {
         const savingTeam = sim.outcome === 'save' ? (tc?.your.isWhite ? 'away' : 'home') : null;
         triggerFeedback(sim.outcome, sim.puck.x, sim.puck.y, sim.puck.z, scoringTeam, savingTeam);
         const arenaNoise = LOOK.arenas[currentArena()].crowdNoise;
-        const bigSave = sim.outcome === 'save' && (sim.poked || sim.saveKind === 'glove' || sim.saveKind === 'desperation' || sim.saveKind === 'lateralPad');
+        const bigSave = sim.outcome === 'save' && (sim.saveKind === 'glove' || sim.saveKind === 'desperation' || sim.saveKind === 'lateralPad');
         if (this.mode === 'live') {
           if (sim.outcome === 'save') this.saveStreak++;
           else if (sim.outcome === 'goal') this.saveStreak = 0;

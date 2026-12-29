@@ -12,7 +12,7 @@ describe('controls tutorial', () => {
     for (const d of DEVICES) for (const manual of [false, true]) {
       const steps = controlSteps(d, a11y.keys, a11y.pad, manual);
       expect(steps.map((s) => s.title)).toEqual(['Move side to side', 'Move out and back', 'T-push', 'Butterfly', 'Glove and blocker', 'Seal the left post', 'Seal the right post',
-        'Stand and crouch', 'Look down', 'Poke check', 'Replay', 'Next shot', 'Pause']);
+        'Stand and crouch', 'Replay', 'Next shot', 'Pause']);
       expect(steps.length).toBe(CONTROL_STEPS);
       expect(steps.length + practiceShots(d, a11y.keys, a11y.pad, manual, 6).length).toBe(TUTORIAL_STEPS);
       if (d === 'touch') expect(JSON.stringify(steps)).not.toMatch(/mouse|keyboard|gamepad|Esc|Space/);
@@ -26,7 +26,7 @@ describe('controls tutorial', () => {
     const fly = controlSteps('keyboard', own.keys, a11y.pad, false)[3]!;
     expect(fly.text).toContain('Hold B ');
     expect(fly.parts[0]!.show).toEqual(['B']);
-    expect(controlSteps('keyboard', { ...a11y.keys, poke: [] }, a11y.pad, false)[9]!.hint).toContain('This control has no key');
+    expect(controlSteps('keyboard', { ...a11y.keys, stand: [] }, a11y.pad, false)[7]!.hint).toContain('This control has no key');
   });
 
   it('practice shots go in if nobody moves, and the move just taught stops them at any goalie height', () => {

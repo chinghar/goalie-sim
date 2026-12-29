@@ -113,7 +113,6 @@ export function TouchControls() {
   // Watching overtime a computer plays the goalie, and the result on a sideways phone needs the room: only Pause is left.
   if (ot?.cam === 'broadcast' || (phone && resultShown)) return <div className={css.touch} data-testid="touch-controls"><div className={css.touchRight}><div className={css.touchRow}><Tap label="Pause" onTap={togglePause} /></div></div></div>;
   const stand = <Tap label="Stand" onTap={() => { session.stand = !session.stand; }} />;
-  const lookDown = <Hold bit={KEY.LOOK_DOWN} label="Look down" />;
   return (
     <div className={css.touch} data-testid="touch-controls">
       <Stick />
@@ -124,13 +123,10 @@ export function TouchControls() {
           {(upright ? taught.includes('Replay') : !ot) && <Tap label="Replay" onTap={replay} />}
           {!ot && <Tap label="Next" onTap={() => nextShot()} />}
           {upright && !taught.includes('Replay') && stand}
-          {upright && lookDown}
         </div>
         <div className={css.touchRow}>
           <Hold bit={KEY.POST_L} label="Post L" />
           <Hold bit={KEY.POST_R} label="Post R" />
-          <Hold bit={KEY.POKE} label="Poke" />
-          {!upright && lookDown}
         </div>
         <div className={css.touchRow}>
           {!upright && stand}

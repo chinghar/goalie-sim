@@ -73,9 +73,7 @@ function poll(): void {
   if (held('butterfly')) k |= KEY.BUTTERFLY;
   if (held('postL')) k |= KEY.POST_L;
   if (held('postR')) k |= KEY.POST_R;
-  if (held('lookDown')) k |= KEY.LOOK_DOWN;
   if (held('cover')) k |= KEY.COVER;
-  if (held('poke')) k |= KEY.POKE;
   session.padKeys = st.screen === 'play' ? k : 0;
   // Right stick aims like the mouse (absolute: centered stick = hands at rest).
   if (st.device === 'gamepad') {

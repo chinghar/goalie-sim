@@ -10,7 +10,7 @@ const records = (page: Page) => page.evaluate(() => JSON.parse(localStorage.getI
 /** Does the step, sees "Got it", and waits for the next one. */
 async function learn(page: Page, n: number, words: string | RegExp, act: () => Promise<void>) {
   const t = tutorial(page);
-  await expect(t).toContainText(`Step ${n} of 16`, { timeout: 5000 });
+  await expect(t).toContainText(`Step ${n} of 14`, { timeout: 5000 });
   await expect(t).toContainText(words);
   await expect(t).not.toContainText('Got it');
   await act();
@@ -21,7 +21,7 @@ async function learn(page: Page, n: number, words: string | RegExp, act: () => P
 async function practise(page: Page, press: (b: Locator) => Promise<void>, move: (i: number) => Promise<void>) {
   const t = tutorial(page), said = page.getByTestId('practice-text');
   for (let i = 0; i < 3; i++) {
-    await expect(t).toContainText(`Step ${14 + i} of 16`, { timeout: 5000 });
+    await expect(t).toContainText(`Step ${12 + i} of 14`, { timeout: 5000 });
     await page.waitForTimeout(600); // it waits to be started
     for (const b of i === 0 ? [/^Start/, 'Try again'] : [/^Start/]) {
       await press(t.getByRole('button', { name: b }));
@@ -48,11 +48,9 @@ test('keyboard: the whole tutorial, with quick taps, and none of it in Stats', a
   await learn(page, 6, 'red pipes', tap('q'));
   await learn(page, 7, 'Hold E', tap('e'));
   await learn(page, 8, 'Press C to stand', async () => { await page.keyboard.press('c'); await page.waitForTimeout(300); await expect(tutorial(page)).not.toContainText('Got it'); await page.keyboard.press('c'); });
-  await learn(page, 9, 'Hold F', tap('f'));
-  await learn(page, 10, 'quick jab with your stick', tap('x'));
-  await learn(page, 11, 'Press R.', tap('r'));
-  await learn(page, 12, 'Press N.', tap('n'));
-  await learn(page, 13, 'Press Esc', async () => { await page.keyboard.press('Escape'); await page.waitForTimeout(400); await page.getByRole('button', { name: 'Resume' }).click(); });
+  await learn(page, 9, 'Press R.', tap('r'));
+  await learn(page, 10, 'Press N.', tap('n'));
+  await learn(page, 11, 'Press Esc', async () => { await page.keyboard.press('Escape'); await page.waitForTimeout(400); await page.getByRole('button', { name: 'Resume' }).click(); });
   await practise(page, async (b) => {
     if ((await b.textContent()) !== 'Try again') await expect(b).toBeFocused();
     await b.press('Enter');
@@ -96,9 +94,9 @@ test('gamepad: the whole tutorial, and the pause menu goes back and skips', asyn
     await expect(b).toBeFocused();
     await tap(0)();
   };
-  await expect(tutorial(page)).toContainText('Step 3 of 16', { timeout: 5000 });
+  await expect(tutorial(page)).toContainText('Step 3 of 14', { timeout: 5000 });
   await menu('Back one step');
-  await expect(tutorial(page)).toContainText('Step 2 of 16');
+  await expect(tutorial(page)).toContainText('Step 2 of 14');
   await menu('Skip this step');
   await learn(page, 3, 'Hold LT', async () => { await set({ b: [6, true] }); await tilt(0, 1)(); await set({ b: [6, false] }); });
   await learn(page, 4, 'Hold RT or A', tap(7));
@@ -106,11 +104,9 @@ test('gamepad: the whole tutorial, and the pause menu goes back and skips', asyn
   await learn(page, 6, 'Hold LB', tap(4));
   await learn(page, 7, 'Hold RB', tap(5));
   await learn(page, 8, 'Press Y', tap(3, 3));
-  await learn(page, 9, 'Hold L3 or D-pad down', tap(13));
-  await learn(page, 10, 'Press R3', tap(11));
-  await learn(page, 11, 'Press X', tap(2));
-  await learn(page, 12, 'Press B', tap(1));
-  await learn(page, 13, 'Press Start', async () => { await tap(9)(); await page.waitForTimeout(300); await tap(9)(); });
+  await learn(page, 9, 'Press X', tap(2));
+  await learn(page, 10, 'Press B', tap(1));
+  await learn(page, 11, 'Press Start', async () => { await tap(9)(); await page.waitForTimeout(300); await tap(9)(); });
   await practise(page, async (b) => {
     if ((await b.textContent()) === 'Try again') await tap(15)(); // to the right of Carry on
     await expect(b).toBeFocused();
@@ -137,16 +133,16 @@ test('doing nothing never moves a step on, a clearer hint comes, and Back and bo
   await expect(t).toContainText('Hold A for a second and let go. Then do the same with D.', { timeout: 5000 });
   await expect(page.locator('[role="status"]').filter({ hasText: 'Hold A for a second' })).toHaveCount(1); // read out too
   await page.waitForTimeout(12_000);
-  await expect(t).toContainText('Step 1 of 16');
+  await expect(t).toContainText('Step 1 of 14');
   await skip.focus();
   await page.keyboard.press('Enter');
-  await expect(t).toContainText('Step 2 of 16');
+  await expect(t).toContainText('Step 2 of 14');
   await expect(skip).toBeFocused();
   await t.getByRole('button', { name: 'Back' }).press('Enter');
-  await expect(t).toContainText('Step 1 of 16');
-  for (let i = 0; i < 13; i++) await skip.click();
+  await expect(t).toContainText('Step 1 of 14');
+  for (let i = 0; i < 11; i++) await skip.click();
   await page.waitForTimeout(3000);
-  await expect(t).toContainText('Step 14 of 16'); // a practice shot waits too
+  await expect(t).toContainText('Step 12 of 14'); // a practice shot waits too
   await expect(t.getByRole('button', { name: /^Start/ })).toBeVisible();
   await t.getByRole('button', { name: 'Skip tutorial' }).click();
   await expect(t).toHaveCount(0);
@@ -191,11 +187,9 @@ test.describe('touch', () => {
     await learn(page, 6, 'Hold Post L', press('Post L'));
     await learn(page, 7, 'Hold Post R', press('Post R'));
     await learn(page, 8, 'Press Stand', async () => { await tap('Stand')(); await page.waitForTimeout(300); await tap('Stand')(); });
-    await learn(page, 9, 'Hold Look down', press('Look down'));
-    await learn(page, 10, 'Press Poke', press('Poke'));
-    await learn(page, 11, 'Press Replay', tap('Replay'));
-    await learn(page, 12, 'Press Next', tap('Next'));
-    await learn(page, 13, 'Press Pause', async () => { await tap('Pause')(); await page.getByRole('button', { name: 'Resume' }).tap(); });
+    await learn(page, 9, 'Press Replay', tap('Replay'));
+    await learn(page, 10, 'Press Next', tap('Next'));
+    await learn(page, 11, 'Press Pause', async () => { await tap('Pause')(); await page.getByRole('button', { name: 'Resume' }).tap(); });
     await practise(page, (b) => b.tap(), async () => {});
     await expect(page.getByTestId('tutorial-end')).toBeVisible();
     await page.getByTestId('tutorial-end').getByRole('button', { name: 'Main menu' }).tap();
@@ -230,11 +224,11 @@ test.describe('touch', () => {
         for (const b of await check(sel)) bad.push(`${what}, ${width}x${height}: ${b}`);
       }
     };
-    for (let i = 1; i <= 16; i++) {
-      await expect(tutorial(page)).toContainText(`Step ${i} of 16`);
+    for (let i = 1; i <= 14; i++) {
+      await expect(tutorial(page)).toContainText(`Step ${i} of 14`);
       await sizes(`step ${i}`, '[data-testid="tutorial"]');
       if (i === 5) { await page.waitForTimeout(8500); await sizes('hint', '[data-testid="tutorial"]'); }
-      if (i > 13) {
+      if (i > 11) {
         await tutorial(page).getByRole('button', { name: /^Start/ }).tap();
         await expect(tutorial(page).getByRole('button', { name: /^Carry on/ })).toBeVisible({ timeout: 25_000 });
         await sizes(`result ${i}`, '[data-testid="tutorial"]');

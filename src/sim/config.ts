@@ -271,7 +271,7 @@ export const DEFAULT_CONFIG = {
     postMoveSpeed: 8,
     postAnchorDepth: 0.7,
     yawRate: 7, // rad/s
-    lookDownMax: 1.25, // rad of extra head pitch while looking down (F)
+    lookDownMax: 1.25, // rad of extra head pitch while looking down (old saved inputs only)
     lookDownRate: 5, // rad/s
     maxYaw: 1.55, // rad either side of square to center ice (tracks wraparounds to the post)
     dropSpeed: 7, // ft/s a body part moves into butterfly or post
@@ -286,7 +286,7 @@ export const DEFAULT_CONFIG = {
     handAboveHead: 0.6,
     reactionAimThreshold: 0.08, // ft of aim movement that counts as a reaction
     cover: { reachFt: 3.6, maxZ: 0.8, maxSpeedFps: 38, commitSeconds: 0.35 },
-    /** High-risk / high-reward stick poke check (X or right-click) to strip breakaways & loose crease pucks. */
+    /** High-risk / high-reward stick poke check (old saved inputs only) to strip breakaways & loose crease pucks. */
     poke: { lungeSeconds: 0.22, cooldownSeconds: 0.55, extendFt: 2.5, reachFt: 5.4, maxZ: 1.2, fiveHoleGapFt: 0.22 },
     /** Context-sensitive G glove/blocker reaction parameters when facing a shot in flight. */
     gloveReact: {

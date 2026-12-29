@@ -6,7 +6,7 @@ import { useStore, type CameraMode } from './store';
 
 const BIT: Partial<Record<KeyAction, number>> = {
   left: KEY.LEFT, right: KEY.RIGHT, out: KEY.OUT, in: KEY.IN, tpush: KEY.TPUSH, butterfly: KEY.BUTTERFLY,
-  postL: KEY.POST_L, postR: KEY.POST_R, lookDown: KEY.LOOK_DOWN, cover: KEY.COVER, poke: KEY.POKE,
+  postL: KEY.POST_L, postR: KEY.POST_R, cover: KEY.COVER,
 };
 const CAM: Partial<Record<KeyAction, CameraMode>> = { cam1: 'goalie', cam2: 'shooter', cam3: 'overhead', cam4: 'puck' };
 
@@ -80,15 +80,11 @@ export function attachInput(target: HTMLElement): () => void {
     move(e);
     // A finger may drag to aim during the count, so touch skips on a tap, not on contact.
     if (e.pointerType === 'touch') tap = onButton(e) ? null : { x: e.clientX, y: e.clientY };
-    else if (useStore.getState().screen === 'play' && !onButton(e) && session.skipStart()) return;
-    if (e.button === 2 && useStore.getState().screen === 'play' && !useStore.getState().panel) {
-      session.keys |= KEY.POKE;
-    }
+    else if (useStore.getState().screen === 'play' && !onButton(e)) session.skipStart();
   };
   const pup = (e: PointerEvent) => {
     if (e.pointerType === 'touch' && tap && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 12) session.skipStart();
     tap = null;
-    if (e.button === 2) session.keys &= ~KEY.POKE;
   };
   const noCtx = (e: MouseEvent) => {
     if (useStore.getState().screen === 'play' && !useStore.getState().panel) e.preventDefault();

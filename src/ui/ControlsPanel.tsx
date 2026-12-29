@@ -6,8 +6,8 @@ import { session } from './session';
 import { useStore } from './store';
 
 const GROUPS: readonly [string, readonly KeyAction[]][] = [
-  ['Moving', ['left', 'right', 'out', 'in', 'tpush', 'stand', 'lookDown']],
-  ['Saves', ['butterfly', 'postL', 'postR', 'cover', 'poke']],
+  ['Moving', ['left', 'right', 'out', 'in', 'tpush', 'stand']],
+  ['Saves', ['butterfly', 'postL', 'postR', 'cover']],
   ['Shots and replays', ['next', 'replay', 'cam1', 'cam2', 'cam3', 'cam4']],
 ];
 const PAD_ACTIONS = Object.keys(DEFAULT_PAD) as PadAction[];
