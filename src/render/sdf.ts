@@ -75,8 +75,8 @@ export const inflate = (s: Sdf, by: number | ((x: number, y: number, z: number) 
 
 export type Mesh = { pos: number[]; nor: number[]; ao: number[]; idx: number[] };
 
-/** Surface nets over the box lo..hi. `around` (default the solid itself) is what darkens the creases. */
-export function sculpt(s: Sdf, lo: P3, hi: P3, cell: number, around: Sdf = s): Mesh {
+/** Surface nets over the box lo..hi. `around` (default the solid itself) is what darkens the creases. `thin` may drop points first: shading them is the slow part. */
+export function sculpt(s: Sdf, lo: P3, hi: P3, cell: number, around: Sdf = s, thin?: (m: Mesh) => Mesh): Mesh {
   const nx = Math.ceil((hi[0] - lo[0]) / cell) + 1, ny = Math.ceil((hi[1] - lo[1]) / cell) + 1, nz = Math.ceil((hi[2] - lo[2]) / cell) + 1;
   const f = new Float32Array(nx * ny * nz).fill(1e9);
   const layer = nx * ny;
@@ -128,10 +128,8 @@ export function sculpt(s: Sdf, lo: P3, hi: P3, cell: number, around: Sdf = s): M
     gx *= gl; gy *= gl; gz *= gl;
     const d = max(-cell * 0.5, min(cell * 0.5, s(x, y, z))); // pull onto the true surface
     x -= gx * d; y -= gy * d; z -= gz * d;
-    let o = 0;
-    for (const r of [0.05, 0.12, 0.24]) o += max(0, r - around(x + gx * r, y + gy * r, z + gz * r)) / r;
     id[at(i, j, k)] = out.pos.length / 3;
-    out.pos.push(x, y, z); out.nor.push(gx, gy, gz); out.ao.push(max(0, 1 - o * 0.42));
+    out.pos.push(x, y, z); out.nor.push(gx, gy, gz);
   }
   const quad = (a: number, b: number, c: number, d: number, flip: boolean) => {
     const p = id[a]!, q = id[b]!, r = id[c]!, t = id[d]!;
@@ -145,7 +143,13 @@ export function sculpt(s: Sdf, lo: P3, hi: P3, cell: number, around: Sdf = s): M
     if (v !== f[at(i, j + 1, k)]! < 0) quad(at(i - 1, j, k - 1), at(i - 1, j, k), at(i, j, k), at(i, j, k - 1), !v);
     if (v !== f[at(i, j, k + 1)]! < 0) quad(at(i - 1, j - 1, k), at(i, j - 1, k), at(i, j, k), at(i - 1, j, k), !v);
   }
-  return out;
+  const m = thin ? thin(out) : out;
+  for (let i = 0; i < m.pos.length; i += 3) {
+    let o = 0;
+    for (const r of [0.05, 0.12, 0.24]) o += max(0, r - around(m.pos[i]! + m.nor[i]! * r, m.pos[i + 1]! + m.nor[i + 1]! * r, m.pos[i + 2]! + m.nor[i + 2]! * r)) / r;
+    m.ao.push(max(0, 1 - o * 0.42));
+  }
+  return m;
 }
 
 /** Cut a mesh along region = 0 and return [inside, outside]: paint with exact, smooth edges and no extra thickness. */

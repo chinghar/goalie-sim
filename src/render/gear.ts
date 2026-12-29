@@ -172,9 +172,12 @@ const sculpted = new Map<string, THREE.BufferGeometry[]>();
 /** Low graphics sculpts the same shapes on a coarser grid: quicker to make and far fewer triangles. */
 let coarse = false;
 export const setCoarse = (on: boolean) => { coarse = on; };
+/** The sculpting thread drops the triangles that flat areas do not need (`LOOK.detail.keep` of them stay). */
+let thin: ((m: Mesh, triangles: number, seam?: Sdf) => Mesh) | null = null;
+export const setThin = (f: typeof thin) => { thin = f; };
 /** Cache key and grid size at the current detail. Fine wires and laces keep enough cells to stay whole. */
 export const detailKey = (key: string) => (coarse ? `${key}~` : key);
-export const detailCell = (cell: number) => (coarse ? cell * (cell < 0.016 ? LOOK.detail.lowFine : LOOK.detail.low) : cell);
+export const detailCell = (cell: number) => (coarse ? cell * (cell < 0.0225 ? LOOK.detail.lowFine : LOOK.detail.low) : cell);
 export const toGeometry = (m: Mesh) => {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(m.pos, 3));
@@ -215,7 +218,9 @@ export const addShape = ({ key, meshes }: RawShape): void => {
 export const layers = (key: string, h: readonly [number, number, number], cell: number, list: Layer[], prints: Print[] = [], finest = 0.022): Piece[] => {
   const geos = shape(key, () => {
     const solid = join(...list.map((l) => l[0]));
-    const base = list.map(([sdf, , , c]) => sculpt(sdf, [-h[0], -h[1], -h[2]], h, detailCell(c ?? cell), solid));
+    const less = thin;
+    const base = list.map(([sdf, , , c, seam]) => sculpt(sdf, [-h[0], -h[1], -h[2]], h, detailCell(c ?? cell), solid,
+      less ? (m) => less(m, (m.idx.length / 3) * LOOK.detail.keep, seam?.at) : undefined));
     const cut = prints.map(([on, region]) => { const [inside, rest] = paint(base[on]!, region, detailCell(finest)); base[on] = rest; return inside; });
     return [...base, ...cut];
   });
@@ -290,7 +295,9 @@ function pad(c: GearColors): Piece[] {
 function glove({ main: W, trim: G, accent: A, dark: D }: GearColors): Piece[] {
   const hull = slab([-0.02, 0.1, 0], [0.2, 0.49, 0.415], 0.17);
   const hollow = ellipsoid([0.2, 0.14, -0.02], [0.27, 0.37, 0.31]);
-  const shell = carve(hull, hollow, 0.05);
+  // Thumb side and finger side part at the top; the web closes the gap between them.
+  const gap = blend(0.05, slab([0, 0.56, 0], [0.4, 0.2, 0.2], 0.05), cone([-0.4, 0.4, 0], [0.4, 0.4, 0], 0.17));
+  const shell = carve(carve(hull, hollow, 0.05), gap, 0.045);
   const rim = clip(inflate(shell, 0.02), (x) => 0.095 - x, 0.02);
   // The back of the hand: four finger stalls, the thumb beside them, and a padded plate over the knuckles.
   const stalls = [-0.285, -0.135, 0.015, 0.165];
@@ -298,14 +305,15 @@ function glove({ main: W, trim: G, accent: A, dark: D }: GearColors): Piece[] {
   const thumb = slab([-0.175, 0.1, 0.325], [0.05, 0.25, 0.07], 0.045);
   const plate = slab([-0.205, -0.1, -0.06], [0.045, 0.1, 0.31], 0.04);
   const cuff = slab([-0.01, -0.43, 0], [0.19, 0.165, 0.4], 0.075);
-  // Laced web between thumb and fingers, across the top of the pocket.
+  // Laced web between thumb and fingers, closing the top of the pocket.
   const web = join(
-    ...[-0.24, -0.16, -0.08, 0, 0.08, 0.16, 0.24].map((z) => cone([0.165, 0.53, z], [0.13, 0.26, z * 0.85], 0.015)),
-    ...[0.3, 0.36, 0.42, 0.48].map((y) => cone([0.15, y, -0.27], [0.15, y, 0.27], 0.014)),
+    ...[-0.18, -0.108, -0.036, 0.036, 0.108, 0.18].map((z) => blend(0.01, cone([0.02, 0.57, z], [-0.05, 0.36, z], 0.018), cone([-0.05, 0.36, z], [-0.1, 0.2, z * 0.85], 0.018))),
+    ...[0.27, 0.34, 0.41, 0.48].map((y) => cone([-0.082 + (y - 0.27) * 0.33, y, -0.24], [-0.082 + (y - 0.27) * 0.33, y, 0.24], 0.017)),
+    cone([0.022, 0.572, -0.24], [0.022, 0.572, 0.24], 0.026), // the bar across the top
   );
-  // Rawhide looped over the pocket's edge, all the way round.
-  const laces = join(...Array.from({ length: 16 }, (_, i) => {
-    const a = (i / 16) * Math.PI * 2 + 0.2, c = Math.cos(a), n = Math.sin(a);
+  // Rawhide looped over the pocket's edge, up to the web on each side.
+  const laces = join(...Array.from({ length: 12 }, (_, i) => {
+    const a = Math.PI * (0.83 + (i / 11) * 1.34), c = Math.cos(a), n = Math.sin(a);
     return cone([0.192, 0.13 + 0.385 * n, -0.02 + 0.325 * c], [0.196, 0.13 + 0.425 * n, -0.02 + 0.362 * c], 0.014);
   }));
   const wrist = clip(inflate(cuff, 0.012), (x, y) => Math.max(x + 0.02, Math.abs(y + 0.4) - 0.05), 0.008);
@@ -407,7 +415,7 @@ function head({ mask, trim: G, accent: A, dark: D, maskStyle = 'solid' }: GearCo
   // Cat-eye cage: bars bow round the face, open at the eyes, and end on the shell's edge.
   const bars: Sdf[] = [];
   const at = (y: number, z: number): [number, number, number] => [0.345 - 2.9 * z * z - 0.5 * (y + 0.03) ** 2, y, z];
-  const wire = (n: number, f: (t: number) => [number, number, number]) => { for (let i = 0; i < n; i++) bars.push(cone(f(i / n), f((i + 1) / n), 0.0105)); };
+  const wire = (n: number, f: (t: number) => [number, number, number]) => { for (let i = 0; i < n; i++) bars.push(cone(f(i / n), f((i + 1) / n), 0.0125)); };
   const across = (y: number, half: number, bow = 0) => wire(6, (t) => { const z = (t * 2 - 1) * half; return at(y + bow * (1 - (z / half) ** 2), z); });
   across(0.1, 0.225, 0.055); across(-0.03, 0.225, -0.025); across(-0.11, 0.195, -0.01); across(-0.185, 0.155, -0.015); across(-0.24, 0.1);
   for (const z of [-0.115, -0.04, 0.04, 0.115]) {

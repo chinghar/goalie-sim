@@ -53,8 +53,8 @@ const BASE = {
   low: { ice: '#dfe9f3', red: '#c1182a', blue: '#17479a', crease: '#8cc4ea', crowdNear: 0.55, crowdFar: 0.24, stands: '#8d95a0', roof: '#6b7480', fill: 1.5, key: 2, rim: 0.9 },
   // Key light shadow (High; smaller map on Medium): half width of the lit square (ft), map size, softness.
   shadow: { halfFt: 34, high: 2048, medium: 1024, radius: 3 },
-  // Skaters farther than `farFt` use shapes simplified to `cell` (ft): under a pixel at that range. Low sculpts everything on a grid `low` times coarser, thin parts `lowFine` times.
-  detail: { cell: 0.05, farFt: 34, low: 2.3, lowFine: 1.5 },
+  // Skaters farther than `farFt` use shapes simplified to `cell` (ft): under a pixel at that range. Low sculpts everything on a grid `low` times coarser, thin parts `lowFine` times. `keep`: share of the triangles left after flat areas lose theirs.
+  detail: { cell: 0.05, farFt: 34, low: 2.5, lowFine: 1.6, keep: 0.4 },
   sculptThreads: 3, // background threads that sculpt players and gear while the page loads
   maxWait: { sculpt: 10, compile: 4 }, // seconds the first frame may wait for each before it goes ahead without
   msaa: 4, // samples on the scene target (Medium and High)
