@@ -449,18 +449,18 @@ function head({ mask, trim: G, accent: A, dark: D, maskStyle = 'solid' }: GearCo
 /** Loose jersey sleeve segment hanging down -Y from the joint, length 1.15 ft, with padded joint ends. */
 const sleeve = (color: string, stripe: string, r0: number, r1: number, cuff: boolean): Piece[] => {
   const s = inflate(cone([0, 0, 0], [0, -1.15, 0], r0, r1), (x, y, z) => 0.021 * Math.sin(y * 17 + Math.atan2(z, x) * 1.0 + Math.sin(y * 7) * 1.5));
-  return layers(cuff ? 'forearm' : 'upperArm', [0.46, 1.6, 0.46], 0.04, [[s, color, 0.86]], [[0, cuff ? band(-1.0, -0.86) : band(-0.86, -0.62), stripe]]);
+  return layers(cuff ? 'forearm' : 'upperArm', [0.46, 1.6, 0.46], 0.052, [[s, color, 0.86]], [[0, cuff ? band(-1.0, -0.86) : band(-0.86, -0.62), stripe]], 0.032);
 };
 /** Padded goalie pants leg from the hip down -Y, length 1 ft: wide and square, with a stripe down the outside. */
 const pantsLeg = (c: GearColors): Piece[] => {
   const leg = inflate(blend(0.12, cone([-0.04, 0.05, 0], [-0.05, -1, 0], 0.39, 0.36), slab([0.1, -0.5, 0], [0.31, 0.5, 0.34], 0.14)), (x, y, z) => 0.012 * Math.sin(y * 9 + z * 5 + x * 7));
-  return layers('pants', [0.6, 1.6, 0.6], 0.05, [[leg, PANTS, 0.85, undefined, { at: seams((_x, y) => y + 0.55, (x) => x - 0.12) }]], [[0, (x, _y, z) => Math.max(Math.abs(x + 0.04) - 0.055, 0.2 - Math.abs(z)), c.accent]]);
+  return layers('pants', [0.6, 1.6, 0.6], 0.064, [[leg, PANTS, 0.85, undefined, { at: seams((_x, y) => y + 0.55, (x) => x - 0.12) }]], [[0, (x, _y, z) => Math.max(Math.abs(x + 0.04) - 0.055, 0.2 - Math.abs(z)), c.accent]], 0.032);
 };
 /** Under the torso: the jersey's loose tail over the seat of the pants. y = 0 is the torso's bottom edge. */
 const hips = (c: GearColors): Piece[] => {
   const tail = inflate(trunk([[-0.36, -0.02, 0.5, 0.86], [-0.12, -0.01, 0.46, 0.8], [0.06, 0, 0.42, 0.74], [0.3, 0, 0.35, 0.64]], 2.5, 0.05), (x, y, z) => folds(y, z, x, -0.36, 0.017));
   const seat = trunk([[-0.66, -0.02, 0.38, 0.6], [-0.5, -0.02, 0.46, 0.75], [-0.3, 0, 0.44, 0.75], [-0.1, 0, 0.38, 0.6]], 2.7, 0.1);
-  return layers('hips', [0.62, 0.72, 1.02], 0.05, [[tail, c.jersey, 0.86], [seat, PANTS, 0.85, undefined, { at: seams((_x, _y, z) => z, (_x, y) => y + 0.42) }]], [[0, band(-0.26, -0.1), c.accent], [0, band(-0.065, -0.025), c.trim]]);
+  return layers('hips', [0.62, 0.72, 1.02], 0.06, [[tail, c.jersey, 0.86], [seat, PANTS, 0.85, undefined, { at: seams((_x, _y, z) => z, (_x, y) => y + 0.42) }]], [[0, band(-0.26, -0.1), c.accent], [0, band(-0.065, -0.025), c.trim]], 0.03);
 };
 /** Neck and throat guard, from the collar (y = 0) up into the mask. */
 const neck = (c: GearColors): Piece[] => layers('neck', [0.46, 0.72, 0.46], 0.032, [

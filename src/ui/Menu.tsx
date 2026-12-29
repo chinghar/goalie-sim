@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { currentScenario, nextShot, openEditor, startTutorial } from './actions';
+import { useFadeOut } from './exit';
 import css from './menu.module.css';
 import { ModeSelect } from './DrillUI';
 import { MODE_INFO, OWN_SETUP } from './drills';
@@ -13,6 +14,13 @@ import { useStore } from './store';
 
 const vr = () => import('./vr');
 const ch = () => import('./challenge');
+
+/** A tray above the deck. */
+function TraySheet({ label, children }: { label: string; children: ReactNode }) {
+  const ref = useRef<HTMLElement>(null);
+  useFadeOut(ref);
+  return <section ref={ref} className={css.tray} data-tray tabIndex={-1} aria-label={label}>{children}</section>;
+}
 
 type Tray = 'setup' | 'play' | 'situations' | 'create';
 interface Mode { icon: ModeIcon; name: string; desc: string; go: () => void }
@@ -106,7 +114,7 @@ export function Menu() {
       <div className={css.bottom}>
         {status && <p className={css.status} role={notice ? 'alert' : 'status'}>{status}</p>}
         {tray && (
-          <section key={tray} className={css.tray} data-tray tabIndex={-1} aria-label={group?.title ?? 'Quick setup'}>
+          <TraySheet key={tray} label={group?.title ?? 'Quick setup'}>
             <header className={css.trayHead}>
               <h2>{group?.title ?? 'Quick setup'}</h2>
               <button type="button" className={css.close} data-back onClick={() => openTray(null)} aria-label="Close"><Icon name="close" /></button>
@@ -135,7 +143,7 @@ export function Menu() {
                 <button type="button" className={`${css.face} ${css.trayFace}`} onClick={() => { openTray(null); face(); }}>Face a shot</button>
               </div>
             )}
-          </section>
+          </TraySheet>
         )}
         <div className={saved.current ? css.deckSaved : css.deck}>
           {saved.current && <ContinueCard game={saved.current} />}

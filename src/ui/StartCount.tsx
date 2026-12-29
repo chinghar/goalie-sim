@@ -23,7 +23,7 @@ export function StartCount() {
       {show && (
         <div className={css.start} data-testid="start-count" aria-hidden="true">
           <div className={css.startTitle}>Get ready</div>
-          <div className={css.startNum}>{n}</div>
+          <div key={n} className={css.startNum}>{n}</div>
           {moves && <div className={css.startMoves}>{moves}</div>}
           <div className={css.startHint}>{HINT[device]}</div>
         </div>

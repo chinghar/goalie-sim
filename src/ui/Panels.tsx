@@ -1,9 +1,10 @@
-import { lazy, Suspense, useLayoutEffect, useRef } from 'react';
+import { lazy, Suspense, useLayoutEffect, useRef, useState } from 'react';
 import { DEFAULT_CONFIG, SHOT_TYPES, type ShotType } from '../sim/config';
 import { PLAY_PRESET_IDS, PLAY_PRESETS } from '../sim/plays';
 import { closePanels, currentScenario, endTutorial, nextShot, toMenu, tutorialGo } from './actions';
 import css from './app.module.css';
 import { padLabel } from './bindings';
+import { useFadeOut } from './exit';
 import { NetDiagram } from './NetDiagram';
 import { ModeSelect } from './DrillUI';
 import { DIFFS, PRESETS, SPEEDS, Segmented } from './Segmented';
@@ -34,6 +35,11 @@ function back(): void {
 export function Panels() {
   const panel = useStore((s) => s.panel);
   const ref = useRef<HTMLDivElement>(null);
+  useFadeOut(ref);
+  // Only the first panel slides in: going from one to another is a plain swap.
+  const [first] = useState(panel);
+  const [swapped, setSwapped] = useState(false);
+  if (!swapped && panel !== first) setSwapped(true);
   // Each panel takes the focus, so Tab starts inside it. On the menu Escape goes back; in play it resumes (input.ts).
   // Layout effects, so both are ready before the panel shows: a plain effect runs later and loses a quick Escape.
   useLayoutEffect(() => { ref.current?.focus({ preventScroll: true }); }, [panel]);
@@ -46,7 +52,7 @@ export function Panels() {
     return () => window.removeEventListener('keydown', esc);
   }, []);
   return (
-    <div ref={ref} tabIndex={-1} style={{ outline: 'none' }}>
+    <div ref={ref} tabIndex={-1} className={swapped ? css.swapped : undefined} style={{ outline: 'none' }}>
       {panel === 'pause' && <Pause />}
       {panel === 'settings' && <SettingsPanel />}
       {panel === 'setup' && <SetupPanel />}

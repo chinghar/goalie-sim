@@ -37,22 +37,22 @@ export function IceReflections({ strength }: { strength: number }) {
     const m = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1, fog: false,
       uniforms: { uPower: { value: strength } },
-      vertexShader: `attribute vec4 aAt; attribute vec3 aShirt, aLegs; varying vec3 vShirt, vLegs; varying vec2 vAt; varying float vPost, vFacing;
+      vertexShader: `attribute vec4 aAt; attribute vec3 aShirt, aLegs; varying vec3 vShirt, vLegs; varying vec2 vAt; varying float vPost, vFacing, vGoalie;
         void main() {
           // The mirror image stands below the ice: find where the line of sight to it crosses the surface.
           float h = position.y * aAt.w, high = max(cameraPosition.y, 0.05), k = high / (high + h);
           vec2 to = aAt.xy - cameraPosition.xz, side = normalize(vec2(-to.y, to.x));
           vec2 p = cameraPosition.xz + (to + side * position.x * aAt.z * (1.0 + 0.5 * position.y)) * k;
-          vShirt = aShirt; vLegs = aLegs; vAt = vec2(position.x, position.y); vPost = step(aAt.z, 0.2);
+          vShirt = aShirt; vLegs = aLegs; vAt = vec2(position.x, position.y); vPost = step(aAt.z, 0.2); vGoalie = step(1.6, aAt.z);
           vFacing = high / length(vec3(to, high));
           gl_Position = projectionMatrix * viewMatrix * vec4(p.x, 0.012, p.y, 1.0);
         }`,
-      fragmentShader: `varying vec3 vShirt, vLegs; varying vec2 vAt; varying float vPost, vFacing; uniform float uPower;
+      fragmentShader: `varying vec3 vShirt, vLegs; varying vec2 vAt; varying float vPost, vFacing, vGoalie; uniform float uPower;
         void main() {
           float v = vAt.y, blur = 0.08 + 0.25 * v; // scraped ice blurs more the higher the thing it mirrors
           float wide = mix(0.42 + 0.34 * smoothstep(0.35, 0.6, v) - 0.45 * smoothstep(0.78, 0.92, v), 0.5, vPost);
           float shape = 1.0 - smoothstep(wide - blur, wide + blur, abs(vAt.x));
-          vec3 pants = vec3(0.04, 0.045, 0.055);
+          vec3 pants = mix(vec3(0.04, 0.045, 0.055), vLegs, vGoalie); // the goalie's are behind the pads
           vec3 c = mix(mix(vLegs, pants, smoothstep(0.2, 0.3, v)), vShirt, smoothstep(0.38, 0.5, v));
           c = mix(c, vLegs, vPost);
           float a = shape * (1.0 - smoothstep(0.25, 1.0, v)) * uPower * (0.35 + 0.65 * pow(1.0 - vFacing, 3.0));

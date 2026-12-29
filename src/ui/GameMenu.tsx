@@ -4,6 +4,7 @@ import { continueLabel, type SavedGame } from './gameSave';
 import { MatchupPicker } from './MatchupPicker';
 import ui from './app.module.css';
 import css from './menu.module.css';
+import { useFadeOut } from './exit';
 
 // The full game and 3-on-3 overtime on the main menu: the saved game's card, and the dialogs that start one.
 const fg = () => import('./fullgame');
@@ -33,6 +34,7 @@ export function ContinueCard({ game }: { game: SavedGame }) {
 /** A modal dialog: the browser keeps the focus inside, closes on Escape and gives the focus back. */
 function Modal({ label, onClose, children, wide }: { label: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
   const ref = useRef<HTMLDialogElement>(null);
+  useFadeOut(ref);
   useEffect(() => {
     const d = ref.current!, from = document.activeElement as HTMLElement | null;
     if (!d.open) d.showModal();

@@ -123,7 +123,7 @@ export function SkaterDebugHud() {
       style={{
         position: 'fixed', left: 16, top: 52, zIndex: 50, padding: '8px 10px', borderRadius: 6,
         background: 'rgba(6, 10, 16, 0.92)', border: '1px solid rgba(56, 189, 248, 0.5)',
-        fontFamily: 'var(--font-mono)', fontSize: 11, color: '#e2e8f0', display: 'flex', flexDirection: 'column', gap: 6,
+        fontFamily: 'monospace', fontSize: 11, color: '#e2e8f0', display: 'flex', flexDirection: 'column', gap: 6,
       }}
     >
       <div ref={infoRef}>Idle Ready · 0.0 ft/s · a=0.0 · edge 0° · Ready · flex 0%</div>

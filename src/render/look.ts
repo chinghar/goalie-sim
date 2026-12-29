@@ -58,7 +58,7 @@ const BASE = {
   maxWait: { sculpt: 10, compile: 4 }, // seconds the first frame may wait for each before it goes ahead without
   msaa: 4, // samples on the scene target (Medium and High)
   // Finish passes: occlusion reach (ft), strength and samples (High), bloom threshold (linear light) and strength, replay focus.
-  finish: { aoRadius: 1.5, aoStrength: 2.1, aoTaps: 12, bloomThreshold: 1.35, bloom: 0.16, focusPastNetFt: 14 },
+  finish: { aoRadius: 1.5, aoStrength: 2.1, aoTaps: 10, bloomThreshold: 1.35, bloom: 0.16, focusPastNetFt: 14 },
   // Colour grade in linear light before tone mapping: crisp night-game broadcast whites, punchy contrast, framing vignette.
   grade: { whites: [0.98, 0.995, 1.02], contrast: 1.06, saturation: 1.08, vignette: 0.18 },
   toneMapping: 'aces' as 'aces' | 'agx' | 'neutral',

@@ -91,12 +91,12 @@ export function ResultPanel() {
         <p className={`${css.outcome} ${css[result.outcome]}`} data-testid="outcome">{labelOf(result)}</p>
         <span className={css.resultSpeed}>{Math.round(result.speedMph)} mph</span>
       </div>
-      <p className={css.meta}>
+      <p className={`${css.meta} ${css.why}`}>
         {shotHeadline}
         {/* On a phone the reason takes this line's room. */}
-        {shotMods && <span hidden={compact && why !== null}><br /><span className={css.note}>{shotMods}</span></span>}
-        {why && <><br /> <b data-testid="why">{why}</b></>}
-        {shootout?.note && <><br /> <b data-testid="shootout-note">{shootout.note}</b></>}
+        {shotMods && <span hidden={compact && why !== null}><span className={css.note}>{shotMods}</span></span>}
+        {why && <> <b data-testid="why">{why}</b></>}
+        {shootout?.note && <> <b data-testid="shootout-note">{shootout.note}</b></>}
       </p>
       <NetDiagram y={result.netY} z={result.netZ} width={compact ? 132 : 238} guess={guess} />
       {drills && <DrillResult />}
@@ -136,7 +136,7 @@ export function ResultPanel() {
             <button type="button" className={css.small} onClick={takeOffer}>Try {levelName(offer.to)}</button>
           </p>
         )}
-        <button type="button" className={css.secondary} onClick={replay}>Replay{touch ? '' : keyHint(keys, 'replay')}</button>
+        <button type="button" className={css.secondary} onClick={replay}>Replay{!touch && <small>{keyHint(keys, 'replay')}</small>}</button>
         {CAN_CLIP && !embed && <button type="button" className={css.secondary} disabled={clip === 'rec'} onClick={() => void clipModule().then((m) => m.saveClip())}>Save clip</button>}
         {clip === 'ready' && clipFile && (
           <>
@@ -146,7 +146,7 @@ export function ResultPanel() {
           </>
         )}
         {/* After a routine's last shot, its summary has the buttons. */}
-        {!routineDone && <button type="button" className={css.primary} onClick={() => nextShot()}>{(embed ? 'Try again' : game || challenge ? 'Next shot' : shootout ? 'Back to shootout' : 'Next') + (touch ? '' : keyHint(keys, 'next'))}</button>}
+        {!routineDone && <button type="button" className={css.primary} onClick={() => nextShot()}>{embed ? 'Try again' : game || challenge ? 'Next shot' : shootout ? 'Back to shootout' : 'Next'}{!touch && <small>{keyHint(keys, 'next')}</small>}</button>}
       </div>
     </div>
   );
