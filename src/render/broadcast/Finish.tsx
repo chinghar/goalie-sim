@@ -63,7 +63,7 @@ const AO_BLUR = `
 const BLOOM_DOWN = `
   varying vec2 vUv; uniform sampler2D tSrc; uniform vec2 uTexel; uniform float uThreshold;
   vec3 tap(vec2 o) {
-    vec3 c = min(texture2D(tSrc, vUv + o * uTexel).rgb, vec3(24.0));
+    vec3 c = clamp(texture2D(tSrc, vUv + o * uTexel).rgb, 0.0, 24.0); // smoothed edges can come out below black
     if (uThreshold > 0.0) { float b = max(c.r, max(c.g, c.b)); c *= max(b - uThreshold, 0.0) / max(b, 1e-4); c /= 1.0 + 0.12 * b; }
     return c;
   }
@@ -87,7 +87,7 @@ const BLOOM_UP = `
 /** Everything after the scene in one pass: occlusion, bloom, grade, the one tone-mapping step, sRGB and dither. */
 const FINAL_FRAG = `
   varying vec2 vUv;
-  uniform sampler2D tDiffuse, tAo, tBloom; uniform vec3 uWhites; uniform float uContrast, uSaturation, uVignette, uMask, uBloom, uFocus;
+  uniform sampler2D tDiffuse, tAo, tBloom, tSoft; uniform vec3 uWhites; uniform float uContrast, uSaturation, uVignette, uMask, uBloom, uFocus;
   uniform vec2 uClear, uEdge, uTexel;
   ${VIEW_POS}
   #include <tonemapping_pars_fragment>
@@ -98,12 +98,13 @@ const FINAL_FRAG = `
     // Replays only: the background past the play falls gently out of focus.
     if (uFocus > 0.0) soft = max(soft, ${F.focusBlurPx.toFixed(1)} * smoothstep(uFocus, uFocus * 2.2, -viewPos(vUv).z));
     if (soft > 0.3) {
-      vec3 s = c; float n = 1.0;
+      float n = uFocus > 0.0 ? 0.001 + 1.0 - smoothstep(0.3, 1.5, soft) : 1.0; // full blur leaves nothing of the sharp picture
+      vec3 s = max(c, 0.0) * n;
       for (int i = 0; i < 16; i++) {
         float a = float(i) * 2.3999632, r = sqrt((float(i) + 0.5) / 16.0);
         vec2 at = vUv + soft * r * uTexel * vec2(cos(a), sin(a));
         float w = uFocus > 0.0 ? smoothstep(uFocus * 0.9, uFocus * 1.1, -viewPos(at).z) : 1.0; // the sharp players in front never smear into it
-        s += min(texture2D(tDiffuse, at).rgb, vec3(6.0)) * w; n += w;
+        s += clamp(uFocus > 0.0 ? texture2D(tSoft, at).rgb : texture2D(tDiffuse, at).rgb, 0.0, 6.0) * w; n += w;
       }
       c = s / n;
     }
@@ -142,6 +143,7 @@ export function Finish({ quality, grade = LOOK.grade, ready }: { quality: 'mediu
     if (high) main.depthTexture = new THREE.DepthTexture(1, 1);
     const ao = high ? [rt(), rt()] : [];
     const bloom = Array.from({ length: LEVELS }, () => rt());
+    const soft = high ? rt() : null; // half-size picture the replay focus blurs from, so a busy crowd does not turn to grain
     const invProj = { value: camera.projectionMatrixInverse };
     const aoMat = pass(AO_FRAG, {
       tDepth: { value: main.depthTexture }, uInvProj: invProj, uTexel: { value: new THREE.Vector2() },
@@ -151,7 +153,7 @@ export function Finish({ quality, grade = LOOK.grade, ready }: { quality: 'mediu
     const downMat = pass(BLOOM_DOWN, { tSrc: { value: null }, uTexel: { value: new THREE.Vector2() }, uThreshold: { value: 0 } });
     const upMat = pass(BLOOM_UP, { tSrc: { value: null }, uTexel: { value: new THREE.Vector2() } }, { blending: THREE.AdditiveBlending, transparent: true });
     const final = pass(FINAL_FRAG.replace('TONE(', `${TONE_FN[LOOK.toneMapping]}(`), {
-      tDiffuse: { value: main.texture }, tAo: { value: ao[0]?.texture ?? null }, tBloom: { value: bloom[0]!.texture }, tDepth: { value: main.depthTexture },
+      tDiffuse: { value: main.texture }, tAo: { value: ao[0]?.texture ?? null }, tBloom: { value: bloom[0]!.texture }, tSoft: { value: soft?.texture ?? null }, tDepth: { value: main.depthTexture },
       uInvProj: invProj, toneMappingExposure: { value: 1 },
       uWhites: { value: new THREE.Vector3(...grade.whites) }, uContrast: { value: grade.contrast }, uSaturation: { value: grade.saturation }, uVignette: { value: grade.vignette },
       uBloom: { value: F.bloom }, uFocus: { value: 0 },
@@ -159,12 +161,13 @@ export function Finish({ quality, grade = LOOK.grade, ready }: { quality: 'mediu
       uMask: { value: 0 }, uClear: { value: new THREE.Vector2(LOOK.mask.clear.rx, LOOK.mask.clear.ry) },
       uEdge: { value: new THREE.Vector2(LOOK.mask.edgeBlur, LOOK.mask.edgeDarken) }, uTexel: { value: new THREE.Vector2(1, 1) },
     }, { defines: high ? { USE_AO: 1 } : {} });
-    return { high, main, ao, bloom, aoMat, blurMat, downMat, upMat, final, quad: new FullScreenQuad() };
+    return { high, main, ao, bloom, soft, aoMat, blurMat, downMat, upMat, final, quad: new FullScreenQuad() };
   }, [camera, grade, quality]);
 
   useEffect(() => () => {
     fx.main.depthTexture?.dispose();
     for (const t of [fx.main, ...fx.ao, ...fx.bloom]) t.dispose();
+    fx.soft?.dispose();
     for (const m of [fx.aoMat, fx.blurMat, fx.downMat, fx.upMat, fx.final]) m.dispose();
     fx.quad.dispose();
   }, [fx]);
@@ -174,6 +177,7 @@ export function Finish({ quality, grade = LOOK.grade, ready }: { quality: 'mediu
     const w = Math.max(1, Math.floor(size.width * dpr)), h = Math.max(1, Math.floor(size.height * dpr));
     fx.main.setSize(w, h);
     for (const t of fx.ao) t.setSize(w >> 1 || 1, h >> 1 || 1);
+    fx.soft?.setSize(w >> 1 || 1, h >> 1 || 1);
     fx.bloom.forEach((t, i) => t.setSize(Math.max(1, w >> (i + 1)), Math.max(1, h >> (i + 1))));
     fx.final.uniforms.uTexel.value.set(1 / w, 1 / h);
     fx.aoMat.uniforms.uTexel.value.set(2 / w, 2 / h);
@@ -197,7 +201,7 @@ export function Finish({ quality, grade = LOOK.grade, ready }: { quality: 'mediu
       gl.render(scene, camera);
       return;
     }
-    const { main, ao, bloom, aoMat, blurMat, downMat, upMat, final, quad } = fx;
+    const { main, ao, bloom, soft, aoMat, blurMat, downMat, upMat, final, quad } = fx;
     gl.setRenderTarget(main);
     gl.render(scene, camera);
     if (fx.high) {
@@ -235,6 +239,10 @@ export function Finish({ quality, grade = LOOK.grade, ready }: { quality: 'mediu
     u.uFocus.value = fx.high && st.replayActive && st.camera !== 'overhead'
       ? Math.max(Math.hypot(RINK.goalLineX + NET.depth - p.x, p.y, p.z), Math.hypot(v[S_PUCK]! - p.x, v[S_PUCK + 1]! + p.z),
         Math.hypot(v[S_SHOOTER]! - p.x, v[S_SHOOTER + 1]! + p.z), Math.hypot(v[S_GOALIE]! - p.x, v[S_GOALIE + 1]! + p.z)) + F.focusPastFt : 0;
+    if (soft && u.uFocus.value > 0) {
+      downMat.uniforms.tSrc.value = main.texture; downMat.uniforms.uTexel.value.set(1 / main.width, 1 / main.height); downMat.uniforms.uThreshold.value = 0;
+      quad.material = downMat; gl.setRenderTarget(soft); quad.render(gl);
+    }
     quad.material = final; gl.setRenderTarget(null); quad.render(gl);
   }, 1);
   return null;
