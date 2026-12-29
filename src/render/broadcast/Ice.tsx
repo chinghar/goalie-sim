@@ -62,7 +62,7 @@ const VERTEX = `
 `;
 const FRAGMENT = `
   varying vec2 vIce; varying vec3 vIceWorld; varying vec4 vMirror;
-  uniform sampler2D uWear, uMirror; uniform float uMirrorOn, uUse; uniform vec3 uRed, uBlue, uCrease, uBoard, uKick;
+  uniform sampler2D uWear, uMirror; uniform float uMirrorOn, uUse; uniform vec3 uRed, uBlue, uCrease, uBoard, uKick, uDeep;
   #define HALF_X ${RINK.halfLength.toFixed(1)}
   #define HALF_Z ${RINK.halfWidth.toFixed(1)}
   uniform sampler2D uNoise;
@@ -92,7 +92,7 @@ const FRAGMENT = `
     vec2 q = A - vec2(${(RINK.halfLength - RINK.cornerRadius).toFixed(1)}, ${(RINK.halfWidth - RINK.cornerRadius).toFixed(1)});
     float edge = ${RINK.cornerRadius.toFixed(1)} - length(max(q, 0.0)) - min(max(q.x, q.y), 0.0);
     float drift = soft(P * 1.7, 3.0) * 0.6 + soft(P * 6.0, 9.0) * 0.4 * near + 0.2 * (1.0 - near);
-    iceSnow = wear.g + smoothstep(1.3, 0.05, edge + drift * 0.8) * 0.8;
+    iceSnow = wear.g + smoothstep(2.8, 0.5, edge + drift * 2.0) * 0.95;
     // Shaved snow the goalie and skaters leave around the crease, and against the posts.
     float rim = (1.0 - smoothstep(0.0, 1.5, abs(cr - 0.35))) * step(B.x, 89.4), posts = 1.0 - smoothstep(0.1, 0.75, length(vec2(B.x - 89.0, B.y - 3.1)));
     iceSnow = clamp(iceSnow + 0.6 * rim * smoothstep(0.5, 0.78, drift) + 0.55 * posts * smoothstep(0.35, 0.6, drift), 0.0, 1.0);
@@ -102,7 +102,12 @@ const FRAGMENT = `
     albedo = mix(albedo, uBlue, 0.94 * clamp(blue, 0.0, 1.0));
     albedo = mix(albedo, uRed, 0.95 * clamp(red, 0.0, 1.0));
     albedo = mix(albedo, vec3(0.80, 0.85, 0.90), 0.42 * scratch);
-    albedo = mix(albedo, vec3(0.83, 0.87, 0.91), 0.85 * iceSnow);
+    // Light bounces about inside snow: the side of a heap away from the lamps and its hollows come out blue, the tops white.
+    float lump = soft(P * 6.0, 9.0), heap = soft(P * 1.9, 4.0) * 0.65 + lump * 0.35 * near + 0.175 * (1.0 - near);
+    vec2 back = P + vec2(0.16, -0.12);
+    float lit = heap - (soft(back * 1.9, 4.0) * 0.65 + soft(back * 6.0, 9.0) * 0.35 * near + 0.175 * (1.0 - near));
+    float white = clamp(0.55 + 3.6 * lit + 1.5 * (heap - 0.5), 0.0, 1.0);
+    albedo = mix(albedo, mix(uDeep, vec3(0.95, 0.97, 0.99), white), 0.9 * iceSnow);
     albedo *= mix(0.62, 1.0, smoothstep(-0.1, 1.1, edge)); // boards shade the ice beside them
 
     iceRough = clamp(0.10 + 0.07 * broad + 0.34 * scratch + 0.6 * iceSnow, 0.06, 0.95);
@@ -114,7 +119,6 @@ const FRAGMENT = `
     float above = mix(0.12, 1.0, smoothstep(0.5, 4.5, cameraPosition.y));
     slope += ${LOOK.ice.bump.toFixed(2)} * near * used * above * (slopeA + slopeB) * (1.0 - iceSnow);
     vec2 g = vec2(0.09, 0.0);
-    float lump = soft(P * 6.0, 9.0);
     slope += vec2(soft((P + g.xy) * 6.0, 9.0) - lump, soft((P + g.yx) * 6.0, 9.0) - lump) * 0.7 * near * iceSnow;
     iceNormal = normalize(vec3(-slope.x, 1.0, slope.y));
   }
@@ -165,7 +169,7 @@ export function Ice({ quality, wearScale = 1, boards }: { quality: 'medium' | 'h
       uNoise: { value: noise }, uWear: { value: wear }, uMirror: { value: texture }, uMirrorOn: { value: 0 }, uUse: { value: Math.min(1, 0.2 + wearScale) },
       uMirrorMatrix: { value: mirror ? (mirror.material as THREE.ShaderMaterial).uniforms.textureMatrix!.value : new THREE.Matrix4() },
       uRed: { value: new THREE.Color(L.red) }, uBlue: { value: new THREE.Color(L.blue) }, uCrease: { value: new THREE.Color(L.crease) },
-      uBoard: { value: new THREE.Color(boards.boards) }, uKick: { value: new THREE.Color(boards.kick) },
+      uBoard: { value: new THREE.Color(boards.boards) }, uKick: { value: new THREE.Color(boards.kick) }, uDeep: { value: new THREE.Color(L.snowDeep) },
     };
     const material = new THREE.MeshStandardMaterial({ color: L.color, roughness: 0.1 });
     material.onBeforeCompile = (sh) => {

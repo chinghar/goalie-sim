@@ -163,6 +163,9 @@ export function noteBlades(slot: number, rig: Rig): void {
   }
 }
 
+/** How far (ft) an impact shakes the camera this frame: replay motion blur leaves it out. */
+export const camShake = new THREE.Vector3();
+
 // Pre-allocated scratch vectors for zero-allocation 2-bone analytical arm IK.
 const _DOWN = new THREE.Vector3(0, -1, 0);
 const _toT = new THREE.Vector3();

@@ -46,7 +46,7 @@ const BASE = {
     creaseStrokes: 190, slotStrokes: 165, rinkStrokes: 110, // subtle multi-scale wear, never dirty or washed out
     color: '#bac5ce', red: '#a80314', blue: '#0a2f86', crease: '#4a9bd2',
     softMirror: { low: 0.2, medium: 0.55 }, // strength of the players' blurred reflections (Low blends after tone mapping, so it needs less)
-    reflectorSize: 512, mirror: 1.1, glint: 0.05, scratchFt: 7, bump: 0.5, // High: mirror texture size and strength; how much of the key light glints on the ice; feet covered by the scratch map, and how deep it looks
+    reflectorSize: 512, mirror: 1.1, glint: 0.05, scratchFt: 7, bump: 0.5, snowDeep: '#5f9fd6', // High: mirror texture size and strength; how much of the key light glints on the ice; feet covered by the scratch map, and how deep it looks; the blue that light picks up inside snow
   },
   light: { hemisphere: 0.38, key: 2.3, environment: 0.66, exposure: 0.8 },
   rim: 1.35, // cool light from behind the play, which lifts players off the background
@@ -59,6 +59,8 @@ const BASE = {
   detail: { cell: 0.05, farFt: 34, low: 2.3, lowFine: 1.5, keep: 0.4 },
   // Surface maps on gear and jerseys: texture size, how many feet one covers, how deep it looks, and how dark creases, puck smears and worn cloth get.
   surface: { size: 256, clothFt: 1.7, leatherFt: 0.9, clothBump: 3.6, leatherBump: 1.4, dip: 0.3, scuff: 0.4, wear: 0.06 },
+  // Players' faces: light that passes through skin (strength, colour) and the glint of the arena lamps in an eye.
+  skin: { through: 0.75, tint: [1, 0.3, 0.16], glint: 2.2 },
   // Particles: `pool` is the most in the air at once. Rows are read by broadcast/particles.ts (sizes in ft, speeds in ft/s, life in seconds).
   effects: {
     pool: 900, snow: '#e2eeff', snowGlow: 1.4, shade: '#7c93ae', spark: '#ffc169', sparkGlow: 7, cloudAlpha: 0.75,
@@ -83,7 +85,9 @@ const BASE = {
   // Finish passes: occlusion reach (ft), strength and samples (High), bloom threshold (linear light) and strength, replay focus.
   // Contact shadows on the ice: how dark under a body, a pad and a blade; how wide (ft); and how high a pad or blade lifts before its shadow is gone.
   contact: { body: 0.55, pad: 1.1, blade: 1.25, bodyFt: 3.1, bladeFt: [1.6, 0.66], padSpread: 0.7, liftFt: 0.35 },
-  finish: { aoRadius: 1.5, aoStrength: 2.1, aoTaps: 10, bloomThreshold: 1.35, bloom: 0.16, focusPastFt: 12, focusBlurPx: 5 },
+  finish: { aoRadius: 1.5, aoStrength: 2.1, aoTaps: 10, bloomThreshold: 1.35, bloom: 0.16, focusPastFt: 12, focusBlurPx: 5,
+    // Motion blur in High replays: how long the shutter stays open (s), the longest streak (share of the screen's height), the reach (ft) of a player's own blur, and how near (ft) the goalie's own gear stays sharp, and the share of the blur the shooter keeps: the picture is about them.
+    shutterS: 1 / 110, streak: 0.035, streakReachFt: 2.6, streakOwnFt: 4, streakShooter: 0.4 },
   // Colour grade in linear light before tone mapping: crisp night-game broadcast whites, punchy contrast, framing vignette.
   grade: { whites: [0.98, 0.995, 1.02], contrast: 1.06, saturation: 1.08, vignette: 0.18 },
   toneMapping: 'aces' as 'aces' | 'agx' | 'neutral',

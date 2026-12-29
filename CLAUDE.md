@@ -4,7 +4,7 @@ First-person hockey goalie simulator in the browser. See `docs/FEATURES.md` (all
 
 ## Current milestone
 
-Milestone 6 parts 59-63 (approved 2026-12-28): the big-studio look, one commit each: sharper players and gear, richer surfaces, better effects, arena light and replay camera, smoother skater motion. Looks only: no change to `src/sim`, features, controls, share links or saved plays, no new packages, fonts or image files. Milestones 1-5 and Milestone 6 parts 1-62 are built; part 63 (skater motion) was tried and dropped. Do not start any later part of Milestone 6 without the owner's approval.
+Milestone 6 part 64 (approved 2026-12-29): replay motion blur, skin and eyes that catch the light, and snow with depth. Looks only: no change to `src/sim`, features, controls, share links or saved plays, no new packages, fonts or image files. Milestones 1-5 and Milestone 6 parts 1-62 and 64 are built; part 63 (skater motion) was tried and dropped. Do not start any later part of Milestone 6 without the owner's approval.
 
 ## Critical rules
 

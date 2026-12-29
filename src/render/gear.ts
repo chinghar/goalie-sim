@@ -7,7 +7,7 @@ import { blend, carve, clip, cone, ellipsoid, inflate, join, mirror, paint, scul
 // Shaped goalie gear, one geometry per part, each fitted to the unit box (-0.5..0.5).
 // Local X forward, Y up, Z to the goalie's right. No DOM or WebGL APIs: runs in Node tests.
 
-/** `rough` is the surface roughness (0..1) the gear material reads per vertex; 1 + roughness is bare metal. A `seam` attribute draws stitching. */
+/** `rough` is the surface roughness (0..1) the gear material reads per vertex; 1 + roughness is bare metal, 2 + is skin and 3 + is an eye. A `seam` attribute draws stitching. */
 export type Piece = { g: THREE.BufferGeometry; color: string; rough?: number };
 const M = new THREE.Matrix4();
 const place = (g: THREE.BufferGeometry, x = 0, y = 0, z = 0, sx = 1, sy = 1, sz = 1) => {
@@ -426,7 +426,7 @@ function head({ mask, trim: G, accent: A, dark: D, maskStyle = 'solid' }: GearCo
   const strapX = join(...[1, -1].map((s) => cone([-0.31, 0.2, 0.12 * s], [-0.31, -0.1, -0.12 * s], 0.02)), cone([-0.29, 0.05, -0.28], [-0.33, 0.05, 0.28], 0.02));
   const out: Layer[] = [
     [shell, mask, 0.16, 0.022, { at: (x, y) => Math.abs(x + 0.115 + y * 0.12) - 0.045, plain: true }], [inflate(skull, -0.05), '#17191e', 0.9, 0.04],
-    [carve(ellipsoid([0.13, 0.0, 0], [0.15, 0.2, 0.17]), slab([0.3, 0.05, 0], [0.05, 0.03, 0.2], 0.02), 0.03), SKIN, 0.6, 0.03],
+    [carve(ellipsoid([0.13, 0.0, 0], [0.15, 0.2, 0.17]), slab([0.3, 0.05, 0], [0.05, 0.03, 0.2], 0.02), 0.03), SKIN, 2.6, 0.03],
     [mirror(ellipsoid([0.262, 0.045, 0.068], [0.022, 0.012, 0.027])), '#b4b7bb', 0.2, 0.008], [mirror(ellipsoid([0.279, 0.045, 0.066], [0.009, 0.0125, 0.0125])), '#1b1410', 0.15, 0.006],
     [ridge, A, 0.2, 0.018], [join(...bars), '#c4ccd4', 1.26, 0.0095],
     [clip(inflate(strapX, 0.004), inflate(skull, 0.016), 0.006), D, 0.7, 0.014],

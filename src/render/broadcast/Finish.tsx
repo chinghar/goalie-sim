@@ -3,11 +3,13 @@ import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 import { NET, RINK } from '../../sim/config';
-import { S_GOALIE, S_PUCK, S_SHOOTER } from '../../sim/snapshot';
+import { MAX_SKATERS, S_GOALIE, S_PUCK, S_SHOOTER, S_SKATERS, SKATER_FIELDS } from '../../sim/snapshot';
 import { maskShown } from '../../ui/mask';
 import { session } from '../../ui/session';
 import { useStore } from '../../ui/store';
+import { prefersReducedMotion } from '../feedbackConfig';
 import { LOOK, type ArenaPreset } from '../look';
+import { camShake } from '../rig';
 
 const VERT = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
 const F = LOOK.finish;
@@ -85,12 +87,42 @@ const BLOOM_UP = `
     gl_FragColor = vec4(c, 1.0);
   }`;
 
+const MOVERS = MAX_SKATERS + 2; // the shooter, the other skaters, the goalie
+/**
+ * Motion blur (High replays): how far each pixel travelled while the shutter was open, from the camera's move and that of the
+ * player it belongs to. The puck and what stands beside it stay sharp.
+ */
+const STREAKS = `
+  uniform mat4 uCam, uBefore; uniform vec4 uMovers[${MOVERS}], uPuck; uniform float uShutter, uAspect, uOwn;
+  // 0 on the puck, 1 a little way off: only what stands beside it, not what passes in front.
+  float offPuck(vec2 at, float far) {
+    vec2 d = at - uPuck.xy; d.x *= uAspect;
+    return max(smoothstep(1.0, 2.6, length(d) / uPuck.z), step(0.5, abs(far - uPuck.w)));
+  }
+  vec2 travel(vec2 at) {
+    vec3 e = viewPos(at);
+    if (-e.z < uOwn) return vec2(0.0); // your own gloves and pads, seen from the goalie
+    vec3 p = (uCam * vec4(e, 1.0)).xyz, moved = vec3(0.0);
+    float keep = 1.0, reach = ${(F.streakReachFt ** 2).toFixed(2)};
+    if (p.y > 0.06 && p.y < 7.5) for (int i = 0; i < ${MOVERS}; i++) {
+      vec2 d = p.xz - uMovers[i].xy; float r = dot(d, d);
+      if (r < reach) { reach = r; moved.xz = uMovers[i].zw; keep = i == 0 ? ${F.streakShooter.toFixed(2)} : 1.0; }
+    }
+    vec4 q = uBefore * vec4(p - moved, 1.0);
+    return q.w > 0.1 ? (at - (q.xy / q.w * 0.5 + 0.5)) * uShutter * keep : vec2(0.0);
+  }
+  float streakPx(vec2 v) { return length(v / uTexel); }
+  vec2 capped(vec2 v) { float l = streakPx(v) * uTexel.y; return v * min(1.0, ${F.streak.toFixed(3)} / max(l, 1e-5)); }`;
+
 /** Everything after the scene in one pass: occlusion, bloom, grade, the one tone-mapping step, sRGB and dither. */
 const FINAL_FRAG = `
   varying vec2 vUv;
   uniform sampler2D tDiffuse, tAo, tBloom, tSoft; uniform vec3 uWhites; uniform float uContrast, uSaturation, uVignette, uMask, uBloom, uFocus;
   uniform vec2 uClear, uEdge, uTexel;
   ${VIEW_POS}
+  #ifdef USE_AO
+  ${STREAKS}
+  #endif
   #include <tonemapping_pars_fragment>
   void main() {
     vec3 c = texture2D(tDiffuse, vUv).rgb;
@@ -98,14 +130,32 @@ const FINAL_FRAG = `
     if (uMask > 0.5) { float k = smoothstep(1.0, 1.6, length((vUv - 0.5) / uClear)); soft = k * uEdge.x; dark = k * uEdge.y; }
     // Replays only: the background past the play falls gently out of focus.
     if (uFocus > 0.0) soft = max(soft, ${F.focusBlurPx.toFixed(1)} * smoothstep(uFocus, uFocus * 2.2, viewDist(vUv)));
+    vec2 streak = vec2(0.0);
+    #ifdef USE_AO
+    float here = uShutter > 0.0 ? viewDist(vUv) : 0.0, free = uShutter > 0.0 ? offPuck(vUv, here) : 0.0;
+    if (free > 0.0) {
+      streak = capped(travel(vUv)) * free;
+      float px = streakPx(streak);
+      if (px > 1.5 && soft < 1.5) {
+        vec3 s = vec3(0.0);
+        for (int i = 0; i < 8; i++) {
+          vec2 at = vUv + streak * ((float(i) + 0.5) / 8.0 - 0.5); float far = viewDist(at);
+          // What is nearer never smears into what is behind it, and the puck never smears at all.
+          s += far > here - 1.2 && offPuck(at, far) > 0.4 ? max(texture2D(tSoft, at).rgb, 0.0) : c;
+        }
+        c = mix(c, s / 8.0, smoothstep(1.5, 5.0, px));
+      }
+    }
+    #endif
     if (soft > 0.3) {
+      float disc = 1.0 - 0.8 * smoothstep(4.0, 16.0, length(streak / uTexel)); // a long streak hides the focus blur, and its samples must lie in line
       float n = uFocus > 0.0 ? 0.001 + 1.0 - smoothstep(0.3, 1.5, soft) : 1.0; // full blur leaves nothing of the sharp picture
       vec3 s = max(c, 0.0) * n;
       float taps = uFocus > 0.0 ? 8.0 : 16.0; // the half-size copy is smooth already
       for (int i = 0; i < 16; i++) {
         if (float(i) >= taps) break;
         float a = float(i) * 2.3999632, r = sqrt((float(i) + 0.5) / taps);
-        vec2 at = vUv + soft * r * uTexel * vec2(cos(a), sin(a));
+        vec2 at = vUv + soft * r * disc * uTexel * vec2(cos(a), sin(a)) + streak * ((float(i) + 0.5) / 8.0 - 0.5);
         float w = uFocus > 0.0 ? smoothstep(uFocus * 0.9, uFocus * 1.1, viewDist(at)) : 1.0; // the sharp players in front never smear into it
         s += clamp(uFocus > 0.0 ? texture2D(tSoft, at).rgb : texture2D(tDiffuse, at).rgb, 0.0, 6.0) * w; n += w;
       }
@@ -129,6 +179,7 @@ const FINAL_FRAG = `
 
 const TONE_FN = { aces: 'ACESFilmicToneMapping', agx: 'AgXToneMapping', neutral: 'NeutralToneMapping' } as const;
 const LEVELS = 5;
+const A = new THREE.Vector3(), V = new THREE.Vector3(); // scratch
 
 /** Takes over rendering: MSAA half-float scene, then occlusion (High), bloom and the final pass. */
 export function Finish({ quality, grade = LOOK.grade, ready }: { quality: 'medium' | 'high'; grade?: ArenaPreset['grade']; ready: boolean }) {
@@ -160,11 +211,14 @@ export function Finish({ quality, grade = LOOK.grade, ready }: { quality: 'mediu
       uInvProj: invProj, toneMappingExposure: { value: 1 },
       uWhites: { value: new THREE.Vector3(...grade.whites) }, uContrast: { value: grade.contrast }, uSaturation: { value: grade.saturation }, uVignette: { value: grade.vignette },
       uBloom: { value: F.bloom }, uFocus: { value: 0 },
+      uShutter: { value: 0 }, uOwn: { value: 0 }, uAspect: { value: 1 }, uCam: { value: camera.matrixWorld }, uBefore: { value: new THREE.Matrix4() },
+      uMovers: { value: Array.from({ length: MOVERS }, () => new THREE.Vector4()) }, uPuck: { value: new THREE.Vector4() },
       // Mask view: soft blur and darkening outside the clear oval (0 inside it).
       uMask: { value: 0 }, uClear: { value: new THREE.Vector2(LOOK.mask.clear.rx, LOOK.mask.clear.ry) },
       uEdge: { value: new THREE.Vector2(LOOK.mask.edgeBlur, LOOK.mask.edgeDarken) }, uTexel: { value: new THREE.Vector2(1, 1) },
     }, { defines: high ? { USE_AO: 1 } : {} });
-    return { high, main, ao, bloom, soft, aoMat, blurMat, downMat, upMat, final, quad: new FullScreenQuad() };
+    const last = { sim: null as typeof session.sim, camera: '', world: new THREE.Matrix4(), eye: new THREE.Vector3(), at: new Float32Array(MOVERS * 2) };
+    return { high, last, main, ao, bloom, soft, aoMat, blurMat, downMat, upMat, final, quad: new FullScreenQuad() };
   }, [camera, grade, quality]);
 
   useEffect(() => () => {
@@ -189,7 +243,7 @@ export function Finish({ quality, grade = LOOK.grade, ready }: { quality: 'mediu
   // Compile every shader before the first frame, off the main thread where the browser can: drawing would wait for each in turn.
   // The arena's first, then again once the players are in.
   const compile = useRef<{ fx: unknown; ready: boolean } | null>(null);
-  useFrame(() => {
+  useFrame((_, dt) => {
     if ((compile.current?.fx !== fx || compile.current.ready !== ready) && scene.environment) { // the arena's light is in place, and so is everything it falls on
       const now = compile.current = { fx, ready };
       scene.userData.compiling = true;
@@ -242,7 +296,34 @@ export function Finish({ quality, grade = LOOK.grade, ready }: { quality: 'mediu
     u.uFocus.value = fx.high && st.replayActive && st.camera !== 'overhead'
       ? Math.max(Math.hypot(RINK.goalLineX + NET.depth - p.x, p.y, p.z), Math.hypot(v[S_PUCK]! - p.x, v[S_PUCK + 1]! + p.z),
         Math.hypot(v[S_SHOOTER]! - p.x, v[S_SHOOTER + 1]! + p.z), Math.hypot(v[S_GOALIE]! - p.x, v[S_GOALIE + 1]! + p.z)) + F.focusPastFt : 0;
-    if (soft && u.uFocus.value > 0) {
+    if (fx.high) {
+      const { last } = fx, reel = st.replayActive && !st.settings.a11y.steadyCamera && !prefersReducedMotion();
+      // A cut to another camera or back to the start is not a move.
+      const on = reel && last.sim === session.sim && last.camera === st.camera && last.eye.distanceTo(p) < 3 && dt > 0;
+      u.uShutter.value = on ? Math.min(2, F.shutterS / dt) : 0;
+      u.uAspect.value = camera.aspect; u.uOwn.value = st.camera === 'goalie' ? F.streakOwnFt : 0;
+      const shake = st.camera === 'goalie' ? camShake : A.set(0, 0, 0);
+      // The last frame's camera, shaken as much as this one: an impact shakes the picture but never smears it.
+      const before = u.uBefore.value as THREE.Matrix4;
+      last.world.elements[12]! += shake.x; last.world.elements[13]! += shake.y; last.world.elements[14]! += shake.z;
+      before.copy(last.world).invert().premultiply(camera.projectionMatrix);
+      last.world.copy(camera.matrixWorld);
+      last.world.elements[12]! -= shake.x; last.world.elements[13]! -= shake.y; last.world.elements[14]! -= shake.z;
+      for (let i = 0; i < MOVERS; i++) {
+        const o = i === 0 ? S_SHOOTER : i <= MAX_SKATERS ? S_SKATERS + (i - 1) * SKATER_FIELDS : S_GOALIE;
+        const off = i > 0 && i <= MAX_SKATERS && v[o + 4] === 0, x = off ? 1e4 : v[o]!, z = off ? 1e4 : -v[o + 1]!;
+        const dx = x - last.at[i * 2]!, dz = z - last.at[i * 2 + 1]!, near = dx * dx + dz * dz < 9;
+        u.uMovers.value[i].set(x, z, near ? dx : 0, near ? dz : 0);
+        last.at[i * 2] = x; last.at[i * 2 + 1] = z;
+      }
+      A.set(v[S_PUCK]!, v[S_PUCK + 2]!, -v[S_PUCK + 1]!);
+      const w = -V.copy(A).applyMatrix4(camera.matrixWorldInverse).z;
+      A.project(camera);
+      if (w > 0.1) u.uPuck.value.set(A.x * 0.5 + 0.5, A.y * 0.5 + 0.5, (0.085 * camera.projectionMatrix.elements[5]!) / w + 0.002, w); else u.uPuck.value.set(-9, -9, 1, 1);
+      last.sim = session.sim; last.camera = st.camera; last.eye.copy(p);
+      if (!reel) last.sim = null;
+    }
+    if (soft && (u.uFocus.value > 0 || u.uShutter.value > 0)) {
       downMat.uniforms.tSrc.value = main.texture; downMat.uniforms.uTexel.value.set(1 / main.width, 1 / main.height); downMat.uniforms.uThreshold.value = 0;
       quad.material = downMat; gl.setRenderTarget(soft); quad.render(gl);
     }

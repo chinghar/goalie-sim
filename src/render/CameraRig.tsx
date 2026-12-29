@@ -9,10 +9,12 @@ import { FP_PITCH, onMenuCam, REPLAY_FOV, toThree } from './coords';
 import { FEEDBACK, prefersReducedMotion } from './feedbackConfig';
 import { feedbackState } from './feedbackState';
 import { LOOK } from './look';
+import { camShake } from './rig';
 import { skaterDebugRef } from './skaterDebugState';
 
 /** Subtle damped camera shake offset (ft) for save/goal/post impacts, respecting reduced motion & steady camera. */
 function applyShake(cam: THREE.PerspectiveCamera, steady: boolean): void {
+  camShake.set(0, 0, 0);
   const k = feedbackState.kind;
   if (k === 'none' || steady || prefersReducedMotion()) return;
   const dur = k === 'goal' ? FEEDBACK.shake.goalMs : k === 'post' ? FEEDBACK.shake.postMs : FEEDBACK.shake.saveMs;
@@ -20,9 +22,7 @@ function applyShake(cam: THREE.PerspectiveCamera, steady: boolean): void {
   if (elapsed < 0 || elapsed >= dur) return;
   const amp = (k === 'goal' ? FEEDBACK.shake.goalAmpFt : k === 'post' ? FEEDBACK.shake.postAmpFt : FEEDBACK.shake.saveAmpFt) * (1 - elapsed / dur);
   const t = elapsed * 0.085;
-  cam.position.x += Math.sin(t * 2.1) * amp * 0.6;
-  cam.position.y += Math.cos(t * 2.7) * amp;
-  cam.position.z += Math.sin(t * 1.9 + 1.1) * amp;
+  cam.position.add(camShake.set(Math.sin(t * 2.1) * amp * 0.6, Math.cos(t * 2.7) * amp, Math.sin(t * 1.9 + 1.1) * amp));
 }
 
 type UI = ReturnType<typeof useStore.getState>;

@@ -39,6 +39,7 @@ export const NOISE_GLSL = `
   }`;
 
 const T = LOOK.surface;
+const K = LOOK.skin;
 const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
 /** Jersey cloth with soft pulled creases. Mask: where the cloth is worn thin. */
 const cloth = lazyMap(T.size, T.clothFt, T.clothBump, (u, v) => {
@@ -77,18 +78,18 @@ function withSurface<T extends THREE.MeshStandardMaterial>(mat: T, gear: boolean
     sh.vertexShader = `attribute vec4 aSurf; varying vec4 vSurf;\n${sh.vertexShader}`.replace('#include <begin_vertex>', '#include <begin_vertex>\n vSurf = aSurf;');
     sh.fragmentShader = `varying vec4 vSurf; uniform sampler2D uCloth;\n${sh.fragmentShader}`
       .replace('#include <color_fragment>', `#include <color_fragment>
-        float metal = step(1.0, vSurf.y), rough = vSurf.y - metal, cloth = smoothstep(0.7, 0.8, rough);
+        float kind = floor(vSurf.y), metal = step(0.5, kind) * step(kind, 1.5), skin = step(1.5, kind) * step(kind, 2.5), eye = step(2.5, kind), rough = vSurf.y - kind, cloth = smoothstep(0.7, 0.8, rough);
         diffuseColor.rgb *= mix(vec3(0.24, 0.27, 0.34), vec3(1.0), vSurf.x);
         ${SEAM_GLSL}
         // One height map for the surface: flat (blue 0.86) on paint, skin and metal.
         vec4 weave = texture2D(uCloth, vNormalMapUv${gear ? ` * ${(T.leatherFt / T.clothFt).toFixed(4)}` : ''}), surf = mix(vec4(0.5, 0.5, 0.86, 0.0), weave, cloth);
         float scuff = 0.0;
-        ${gear ? `float hide = step(0.37, rough) * step(rough, 0.6) * (1.0 - metal);
+        ${gear ? `float hide = step(0.37, rough) * step(rough, 0.6) * step(kind, 0.5);
         // A second, larger look at the same map picks which panels are worn, so nothing repeats.
-        vec4 skin = texture2D(normalMap, vNormalMapUv);
+        vec4 grain = texture2D(normalMap, vNormalMapUv);
         float patchy = smoothstep(0.25, 0.75, texture2D(uCloth, vNormalMapUv * 0.17 + 0.3).a);
-        surf = mix(surf, vec4(mix(vec2(0.5), skin.rg, 0.35 + 0.65 * patchy), mix(0.88, skin.b, 0.3 + 0.7 * patchy), skin.a), hide);
-        scuff = hide * skin.a * patchy;` : ''}
+        surf = mix(surf, vec4(mix(vec2(0.5), grain.rg, 0.35 + 0.65 * patchy), mix(0.88, grain.b, 0.3 + 0.7 * patchy), grain.a), hide);
+        scuff = hide * grain.a * patchy;` : ''}
         float dip = clamp((0.86 - surf.b) * 1.6, 0.0, 1.0), worn = cloth * (1.0 - metal);
         diffuseColor.rgb *= (1.0 - ${T.dip.toFixed(2)} * dip) * (1.0 - ${T.scuff.toFixed(2)} * scuff);
         diffuseColor.rgb *= 1.0 - ${T.wear.toFixed(2)} * worn * (1.0 - weave.a);`)
@@ -100,6 +101,17 @@ function withSurface<T extends THREE.MeshStandardMaterial>(mat: T, gear: boolean
       .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
         #ifdef USE_CLEARCOAT
           material.clearcoat *= step(rough, 0.24) * (1.0 - metal); // lacquer on the painted shell only
+        #endif`)
+      // Skin: light that went in comes out redder, past the edge of the shade. Eyes: a wet glint of the lamps overhead.
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+        #if NUM_DIR_LIGHTS > 0
+        if (skin + eye > 0.5) {
+          vec3 lamp = directionalLights[0].direction, see = normalize(vViewPosition);
+          float facing = dot(normal, lamp), past = smoothstep(-0.6, 0.25, facing) - 0.8 * smoothstep(0.1, 0.8, facing);
+          reflectedLight.directDiffuse += skin * vSurf.x * past * ${K.through.toFixed(2)} * RECIPROCAL_PI * diffuseColor.rgb * directionalLights[0].color * vec3(${K.tint.map((v) => v.toFixed(2)).join(', ')});
+          vec3 up = normalize((viewMatrix * vec4(0.0, 0.55, 0.0, 0.0)).xyz + see * 0.9);
+          reflectedLight.directSpecular += eye * ${K.glint.toFixed(2)} * smoothstep(0.93, 0.985, dot(normal, up));
+        }
         #endif`)
       // Cloth catches light at its edges, where the nap shows.
       .replace('#include <opaque_fragment>', `${gear ? 'outgoingLight += diffuseColor.rgb * cloth * 0.22 * pow(1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0), 3.0);' : ''}
