@@ -45,7 +45,7 @@ const BASE = {
     creaseStrokes: 190, slotStrokes: 165, rinkStrokes: 110, // subtle multi-scale wear, never dirty or washed out
     color: '#bac5ce', red: '#a80314', blue: '#0a2f86', crease: '#4a9bd2',
     softMirror: { low: 0.2, medium: 0.55 }, // strength of the players' blurred reflections (Low blends after tone mapping, so it needs less)
-    reflectorSize: 512, mirror: 1.1, glint: 0.05, // High: mirror texture size and strength; how much of the key light glints on the ice
+    reflectorSize: 512, mirror: 1.1, glint: 0.05, scratchFt: 7, bump: 0.5, // High: mirror texture size and strength; how much of the key light glints on the ice; feet covered by the scratch map, and how deep it looks
   },
   light: { hemisphere: 0.38, key: 2.3, environment: 0.66, exposure: 0.8 },
   rim: 1.35, // cool light from behind the play, which lifts players off the background
@@ -55,6 +55,8 @@ const BASE = {
   shadow: { halfFt: 34, high: 2048, medium: 1024, radius: 3 },
   // Skaters farther than `farFt` use shapes simplified to `cell` (ft): under a pixel at that range. Low sculpts everything on a grid `low` times coarser, thin parts `lowFine` times. `keep`: share of the triangles left after flat areas lose theirs.
   detail: { cell: 0.05, farFt: 34, low: 2.5, lowFine: 1.6, keep: 0.4 },
+  // Surface maps on gear and jerseys: texture size, how many feet one covers, how deep it looks, and how dark creases, puck smears and worn cloth get.
+  surface: { size: 256, clothFt: 1.7, leatherFt: 0.9, clothBump: 3.6, leatherBump: 1.4, dip: 0.3, scuff: 0.4, wear: 0.06 },
   sculptThreads: 3, // background threads that sculpt players and gear while the page loads
   maxWait: { sculpt: 10, compile: 4 }, // seconds the first frame may wait for each before it goes ahead without
   msaa: 4, // samples on the scene target (Medium and High)

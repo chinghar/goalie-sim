@@ -6,6 +6,7 @@ import { RINK } from '../../sim/config';
 import { MAX_SKATERS, S_GOALIE, S_SHOOTER, S_SKATERS, SKATER_FIELDS } from '../../sim/snapshot';
 import { session } from '../../ui/session';
 import { LOOK } from '../look';
+import { perlin, surfaceMap } from '../noise';
 import { roundedRect } from '../Rink';
 import { skateSprayBuffer, SPRAY_FIELDS, SPRAY_SLOTS } from '../skateController';
 import { ICE_LINES } from '../iceLines';
@@ -14,22 +15,41 @@ import { wearStrokes } from './iceWear';
 const SCRATCH = '#ff0000', SNOW = '#00ff00';
 const NO_GROUP = new THREE.Group();
 
-/** Repeating value noise: 64 random cells a side, smoothly joined, four texels each. */
-function noiseTile(): THREE.DataTexture {
-  const N = 64, K = 4, W = N * K, data = new Uint8Array(W * W);
-  const cell = (x: number, y: number) => { const h = Math.sin(((x + N) % N) * 127.1 + ((y + N) % N) * 311.7) * 43758.5453; return h - Math.floor(h); };
-  const ease = (t: number) => t * t * (3 - 2 * t);
-  for (let y = 0; y < W; y++) for (let x = 0; x < W; x++) {
-    const i = Math.floor(x / K), j = Math.floor(y / K), u = ease((x % K) / K), v = ease((y % K) / K);
-    const a = cell(i, j) * (1 - u) + cell(i + 1, j) * u, b = cell(i, j + 1) * (1 - u) + cell(i + 1, j + 1) * u;
-    data[y * W + x] = 255 * (a * (1 - v) + b * v);
+/**
+ * The ice up close, one repeating tile. Red and green: slope. Blue: height, with thin blade cuts and shaved snow thrown up
+ * beside them. Alpha: smooth noise, 64 features across, for frost, snow and broad polish.
+ */
+function iceTile(): THREE.DataTexture {
+  const W = 512, canvas = document.createElement('canvas');
+  canvas.width = canvas.height = W;
+  const c = canvas.getContext('2d', { willReadFrequently: true })!;
+  c.fillStyle = '#000';
+  c.fillRect(0, 0, W, W);
+  c.globalCompositeOperation = 'lighter';
+  c.strokeStyle = '#fff';
+  for (let i = 0; i < 150; i++) {
+    const r = (k: number) => { const h = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return h - Math.floor(h); };
+    const a = r(1) * Math.PI * 2, len = W * (0.12 + 0.5 * r(2) * r(2)), x = r(3) * W, y = r(4) * W, bend = (r(5) - 0.5) * len * 0.5, dx = Math.cos(a) * len, dy = Math.sin(a) * len;
+    c.globalAlpha = 0.25 + 0.6 * r(6) * r(6);
+    c.lineWidth = 0.7 + 0.9 * r(7);
+    c.beginPath();
+    for (const ox of [-W, 0, W]) for (const oy of [-W, 0, W]) { // wraps round the edges
+      c.moveTo(x + ox, y + oy);
+      c.quadraticCurveTo(x + ox + dx / 2 - (dy / len) * bend, y + oy + dy / 2 + (dx / len) * bend, x + ox + dx, y + oy + dy);
+    }
+    c.stroke();
   }
-  const t = new THREE.DataTexture(data, W, W, THREE.RedFormat);
+  const cut = c.getImageData(0, 0, W, W).data, height = new Float32Array(W * W), soft = new Float32Array(W * W);
+  for (let y = 0, i = 0; y < W; y++) for (let x = 0; x < W; x++, i++) {
+    soft[i] = 0.5 + 0.62 * perlin(x / 8, y / 8, 64, 7);
+    height[i] = 0.7 - 0.6 * (cut[i * 4]! / 255) + 0.08 * perlin(x / 16, y / 16, 32, 19);
+  }
+  const t = new THREE.DataTexture(surfaceMap(W, 1.5, height, soft) as Uint8Array<ArrayBuffer>, W, W);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.magFilter = THREE.LinearFilter;
   t.minFilter = THREE.LinearMipmapLinearFilter;
   t.generateMipmaps = true;
-  t.anisotropy = 4;
+  t.anisotropy = 8;
   t.needsUpdate = true;
   return t;
 }
@@ -42,19 +62,13 @@ const VERTEX = `
 `;
 const FRAGMENT = `
   varying vec2 vIce; varying vec3 vIceWorld; varying vec4 vMirror;
-  uniform sampler2D uWear, uMirror; uniform float uMirrorOn; uniform vec3 uRed, uBlue, uCrease, uBoard, uKick;
+  uniform sampler2D uWear, uMirror; uniform float uMirrorOn, uUse; uniform vec3 uRed, uBlue, uCrease, uBoard, uKick;
   #define HALF_X ${RINK.halfLength.toFixed(1)}
   #define HALF_Z ${RINK.halfWidth.toFixed(1)}
   uniform sampler2D uNoise;
-  float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
   // Smooth noise 0..1 with features one unit across, read from a tile: far cheaper than computing it, and it fades out with distance.
-  float soft(vec2 p, float seed) { return texture2D(uNoise, p / 64.0 + vec2(seed * 0.37, seed * 0.73)).r; }
+  float soft(vec2 p, float seed) { return texture2D(uNoise, p / 64.0 + vec2(seed * 0.37, seed * 0.73)).a; }
   ${ICE_LINES}
-  float streaks(vec2 p, float a, float seed) {
-    vec2 q = mat2(cos(a), sin(a), -sin(a), cos(a)) * p;
-    q.y += 0.35 * sin(q.x * 0.13 + seed);
-    return smoothstep(0.80, 0.97, soft(vec2(q.x * 0.22, q.y * 9.0), seed));
-  }
   vec3 iceNormal; float iceRough, iceSnow;
   void iceSurface(inout vec3 albedo) {
     vec2 P = vIce, A = abs(P);
@@ -67,10 +81,13 @@ const FRAGMENT = `
 
     vec2 wear = texture2D(uWear, P / vec2(${(2 * RINK.halfLength).toFixed(1)}, ${(2 * RINK.halfWidth).toFixed(1)}) + 0.5).rg;
     float broad = soft(P * 0.09, 1.0) * 0.6 + soft(P * 0.31, 5.0) * 0.4;
-    // Fine blade scratches, faded out before they can shimmer.
+    // Blade cuts, from two turned and scaled looks at one tile, so no pattern repeats. They fade out before they can shimmer.
     float near = 1.0 - smoothstep(0.05, 0.22, px);
-    float fine = near > 0.0 ? near * (streaks(P, 0.35, 1.0) + streaks(P, 1.9, 7.0) + streaks(P, 2.7, 13.0)) * (0.35 + 0.65 * broad) : 0.0;
-    float scratch = clamp(wear.r + 0.42 * fine, 0.0, 1.0);
+    vec4 cutA = texture2D(uNoise, P / ${LOOK.ice.scratchFt.toFixed(1)}), cutB = texture2D(uNoise, mat2(0.8, 0.6, -0.6, 0.8) * P / ${(LOOK.ice.scratchFt * 2.7).toFixed(1)} + 0.37);
+    vec2 slopeA = cutA.rg * 2.0 - 1.0, slopeB = mat2(0.8, -0.6, 0.6, 0.8) * (cutB.rg * 2.0 - 1.0);
+    float used = uUse * (0.35 + 0.65 * broad);
+    float fine = near * used * clamp((0.66 - cutA.b) * 2.4 + (0.66 - cutB.b) * 2.0, 0.0, 1.0);
+    float scratch = clamp(wear.r + 0.6 * fine, 0.0, 1.0);
     // Snow pushed against the boards.
     vec2 q = A - vec2(${(RINK.halfLength - RINK.cornerRadius).toFixed(1)}, ${(RINK.halfWidth - RINK.cornerRadius).toFixed(1)});
     float edge = ${RINK.cornerRadius.toFixed(1)} - length(max(q, 0.0)) - min(max(q.x, q.y), 0.0);
@@ -92,7 +109,11 @@ const FRAGMENT = `
     vec2 e = vec2(0.6, 0.0);
     float h0 = soft(P * 0.8, 2.0);
     vec2 slope = vec2(soft((P + e.xy) * 0.8, 2.0) - h0, soft((P + e.yx) * 0.8, 2.0) - h0) * 0.012;
-    slope += (vec2(hash(floor(P * 40.0)), hash(floor(P * 40.0) + 7.0)) - 0.5) * 0.10 * near * (scratch + iceSnow);
+    // Cuts catch the light along their edges; loose snow is lumpy.
+    slope += ${LOOK.ice.bump.toFixed(2)} * near * used * (slopeA + slopeB) * (1.0 - iceSnow);
+    vec2 g = vec2(0.09, 0.0);
+    float lump = soft(P * 6.0, 9.0);
+    slope += vec2(soft((P + g.xy) * 6.0, 9.0) - lump, soft((P + g.yx) * 6.0, 9.0) - lump) * 0.7 * near * iceSnow;
     iceNormal = normalize(vec3(-slope.x, 1.0, slope.y));
   }
 `;
@@ -137,9 +158,9 @@ export function Ice({ quality, wearScale = 1, boards }: { quality: 'medium' | 'h
       texture.generateMipmaps = true;
       texture.minFilter = THREE.LinearMipmapLinearFilter;
     }
-    const noise = noiseTile();
+    const noise = iceTile();
     const uniforms = {
-      uNoise: { value: noise }, uWear: { value: wear }, uMirror: { value: texture }, uMirrorOn: { value: 0 },
+      uNoise: { value: noise }, uWear: { value: wear }, uMirror: { value: texture }, uMirrorOn: { value: 0 }, uUse: { value: Math.min(1, 0.2 + wearScale) },
       uMirrorMatrix: { value: mirror ? (mirror.material as THREE.ShaderMaterial).uniforms.textureMatrix!.value : new THREE.Matrix4() },
       uRed: { value: new THREE.Color(L.red) }, uBlue: { value: new THREE.Color(L.blue) }, uCrease: { value: new THREE.Color(L.crease) },
       uBoard: { value: new THREE.Color(boards.boards) }, uKick: { value: new THREE.Color(boards.kick) },

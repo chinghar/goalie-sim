@@ -476,7 +476,7 @@ const neck = (c: GearColors): Piece[] => layers('neck', [0.46, 0.72, 0.46], 0.03
   [clip(cone([-0.02, -0.34, 0], [-0.02, 0.02, 0], 0.34, 0.245), (_x, y) => y - 0.04, 0.03), c.accent, 0.86, 0.035], // jersey rising to the collar
   [slab([0.18, 0.03, 0], [0.05, 0.17, 0.19], 0.045), tint(c.main, 0.9), 0.4, undefined, { at: seams((_x, y) => y + 0.02, (_x, _y, z) => z) }],
 ]);
-const shaft = (c: GearColors): Piece[] => layers('shaft', [0.08, 0.6, 0.08], 0.0155, [[slab([0, 0, 0], [0.042, 0.5, 0.05], 0.022), LOOK.gear.white, 0.4]], [[0, band(0.36, 0.52), c.dark, 0.85]]);
+const shaft = (c: GearColors): Piece[] => layers('shaft', [0.08, 0.6, 0.08], 0.0155, [[slab([0, 0, 0], [0.042, 0.5, 0.05], 0.022), LOOK.gear.white, 0.36]], [[0, band(0.36, 0.52), c.dark, 0.85]]);
 
 export const BUILDERS: Record<PartName, (c: GearColors) => Piece[]> = {
   padL: pad, padR: pad, torso, head, glove, blocker, blade, paddle,

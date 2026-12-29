@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { LOOK } from './look';
+import { cells, perlin, surfaceMap } from './noise';
 
 /**
  * Procedural PBR noise, tangent-space normal maps, roughness maps, and Fresnel rim materials
@@ -6,108 +8,25 @@ import * as THREE from 'three';
  * Safe in Node tests (guards `typeof document`).
  */
 
-function hash2(ix: number, iy: number, seed: number): number {
-  let n = (ix * 374761393 + iy * 668265263 + seed * 1442695041) | 0;
-  n = (n ^ (n >>> 13)) * 1274126177;
-  return ((n ^ (n >>> 16)) >>> 0) / 4294967295;
-}
-
-/** Tileable value noise on a `period × period` grid (0..1). */
-function tileNoise(x: number, y: number, period: number, seed: number): number {
-  const fx = ((x % period) + period) % period;
-  const fy = ((y % period) + period) % period;
-  const x0 = Math.floor(fx), y0 = Math.floor(fy);
-  const x1 = (x0 + 1) % period, y1 = (y0 + 1) % period;
-  const tx = fx - x0, ty = fy - y0;
-  const ux = tx * tx * (3 - 2 * tx), uy = ty * ty * (3 - 2 * ty);
-  const a = hash2(x0, y0, seed), b = hash2(x1, y0, seed);
-  const c = hash2(x0, y1, seed), d = hash2(x1, y1, seed);
-  return (a + (b - a) * ux) + ((c + (d - c) * ux) - (a + (b - a) * ux)) * uy;
-}
-
-/** 3-octave tileable procedural fBM noise (0..1). */
-export function fbmTile(u: number, v: number, baseFreq: number, seed: number): number {
-  let sum = 0, amp = 0.55, freq = baseFreq, norm = 0;
-  for (let o = 0; o < 3; o++) {
-    sum += tileNoise(u * freq, v * freq, freq, seed + o * 19) * amp;
-    norm += amp;
-    amp *= 0.5;
-    freq *= 2;
-  }
-  return sum / norm;
-}
-
-/**
- * Generate a paired tangent-space `normalMap` and `roughnessMap` from a tileable procedural heightfield.
- */
-function makePbrMaps(
-  size: number,
-  repeat: number,
-  strength: number,
-  rMin: number,
-  rMax: number,
-  sampleHeight: (u: number, v: number, x: number, y: number) => number,
-): { normalMap?: THREE.CanvasTexture; roughnessMap?: THREE.CanvasTexture } {
-  if (typeof document === 'undefined') return {};
-  const h = new Float32Array(size * size);
-  for (let y = 0; y < size; y++) {
-    const v = y / size;
-    for (let x = 0; x < size; x++) {
-      h[y * size + x] = sampleHeight(x / size, v, x, y);
-    }
-  }
-
-  const nc = document.createElement('canvas');
-  nc.width = size; nc.height = size;
-  const nctx = nc.getContext('2d');
-  const rc = document.createElement('canvas');
-  rc.width = size; rc.height = size;
-  const rctx = rc.getContext('2d');
-  if (!nctx || !rctx) return {};
-
-  const nImg = nctx.createImageData(size, size);
-  const rImg = rctx.createImageData(size, size);
-  const nd = nImg.data;
-  const rd = rImg.data;
-
-  for (let y = 0; y < size; y++) {
-    const ym = (y - 1 + size) % size;
-    const yp = (y + 1) % size;
-    for (let x = 0; x < size; x++) {
-      const xm = (x - 1 + size) % size;
-      const xp = (x + 1) % size;
-      const dx = (h[y * size + xp]! - h[y * size + xm]!) * strength;
-      const dy = (h[yp * size + x]! - h[ym * size + x]!) * strength;
-      const invLen = 1 / Math.sqrt(dx * dx + dy * dy + 1);
-      const nx = -dx * invLen;
-      const ny = -dy * invLen;
-      const nz = invLen;
-      const p = (y * size + x) * 4;
-      nd[p] = Math.round((nx * 0.5 + 0.5) * 255);
-      nd[p + 1] = Math.round((ny * 0.5 + 0.5) * 255);
-      nd[p + 2] = Math.round((nz * 0.5 + 0.5) * 255);
-      nd[p + 3] = 255;
-
-      // Higher weave ridges slightly smoother; recessed seams/pores rougher (micro-occlusion feel).
-      const hv = h[y * size + x]!;
-      const rv = Math.round((rMax - hv * (rMax - rMin)) * 255);
-      rd[p] = rv; rd[p + 1] = rv; rd[p + 2] = rv; rd[p + 3] = 255;
-    }
-  }
-  nctx.putImageData(nImg, 0, 0);
-  rctx.putImageData(rImg, 0, 0);
-
-  const normalMap = new THREE.CanvasTexture(nc);
-  normalMap.wrapS = normalMap.wrapT = THREE.RepeatWrapping;
-  normalMap.repeat.set(repeat, repeat);
-  normalMap.anisotropy = 4;
-
-  const roughnessMap = new THREE.CanvasTexture(rc);
-  roughnessMap.wrapS = roughnessMap.wrapT = THREE.RepeatWrapping;
-  roughnessMap.repeat.set(repeat, repeat);
-  roughnessMap.anisotropy = 4;
-
-  return { normalMap, roughnessMap };
+/** A repeating surface map (see surfaceMap), painted the first time a material that uses it is compiled, so Low never pays for it. */
+function lazyMap(size: number, feet: number, bump: number, sample: (u: number, v: number) => [height: number, mask: number]) {
+  const map = new THREE.DataTexture(new Uint8Array(size * size * 4), size, size);
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  map.repeat.setScalar(1 / feet);
+  map.magFilter = THREE.LinearFilter;
+  map.minFilter = THREE.LinearMipmapLinearFilter;
+  map.generateMipmaps = true;
+  map.anisotropy = 4;
+  let ready = false;
+  const paint = () => {
+    if (ready) return;
+    ready = true;
+    const height = new Float32Array(size * size), mask = new Float32Array(size * size);
+    for (let y = 0, i = 0; y < size; y++) for (let x = 0; x < size; x++, i++) [height[i], mask[i]] = sample(x / size, y / size) as [number, number];
+    surfaceMap(size, bump, height, mask, map.image.data as Uint8Array<ArrayBuffer>);
+    map.needsUpdate = true;
+  };
+  return { map, paint };
 }
 
 /** Smooth 3D value noise for shaders (0..1). */
@@ -119,15 +38,23 @@ export const NOISE_GLSL = `
       mix(mix(hash3(i + vec3(0, 0, 1)), hash3(i + vec3(1, 0, 1)), f.x), mix(hash3(i + vec3(0, 1, 1)), hash3(i + vec3(1, 1, 1)), f.x), f.y), f.z);
   }`;
 
-const fabricMaps = makePbrMaps(96, 5, 2.2, 0.72, 0.90, (u, v, x, y) => {
-  // Diagonal athletic jersey mesh knit + soft cloth micro-folds via procedural fBM noise.
-  const knit = (((x + y) & 3) < 2 ? 0.58 : 0.42) + (((x - y) & 3) === 0 ? 0.12 : -0.06);
-  const fold = fbmTile(u, v, 4, 11) * 0.35;
-  return Math.max(0, Math.min(1, knit * 0.65 + fold));
+const T = LOOK.surface;
+const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
+/** Jersey cloth with soft pulled creases. Mask: where the cloth is worn thin. */
+const cloth = lazyMap(T.size, T.clothFt, T.clothBump, (u, v) => {
+  const bx = perlin(u * 2, v * 2, 2, 5) * 0.5, by = perlin(u * 2, v * 2, 2, 8) * 0.5;
+  // Soft rolls, wide and shallow, with one side steeper than the other as pulled cloth has.
+  const roll = perlin(u * 3 + bx, v * 5 + by, 15, 11), pull = perlin(u * 8 + bx, v * 5 - by, 40, 23);
+  return [clamp01(0.86 + 0.34 * Math.min(0, roll + 0.1) + 0.16 * Math.min(0, pull)), clamp01(0.5 + 0.7 * perlin(u * 4, v * 4, 4, 31))];
 });
-
-// Pebbled synthetic goalie-pad leather grain. It tiles, so no line may show where the tiles meet.
-const leatherMaps = makePbrMaps(96, 7, 2.2, 0.32, 0.58, (u, v) => fbmTile(u, v, 12, 37) * 0.75 + tileNoise(u * 24, v * 24, 24, 53) * 0.25);
+/** Pad leather: fine pebbling, and creases where it has been bent. Mask: thin smears left by pucks. */
+const leather = lazyMap(T.size, T.leatherFt, T.leatherBump, (u, v) => {
+  const wx = perlin(u * 6, v * 6, 6, 3) * 0.55, wy = perlin(u * 6, v * 6, 6, 9) * 0.55;
+  const worn = clamp01(0.35 + 1.1 * perlin(u * 3, v * 3, 3, 17)), crack = clamp01(1 - cells(u * 6 + wx, v * 6 + wy, 6, 41) / 0.13);
+  const grain = Math.min(1, cells(u * 40, v * 40, 40, 53) * 2.2);
+  const smear = clamp01((perlin(u * 3 + wy * 0.3, v * 26, 78, 67) - 0.34) * 5) * clamp01(perlin(u * 4, v * 4, 4, 71) * 4);
+  return [clamp01(0.82 + 0.12 * grain - 0.55 * worn * crack * crack), smear];
+});
 
 /** Seams (`aSurf.zw`): a pressed groove with a row of stitches on each side. Thins out before it could flicker. */
 const SEAM_GLSL = `
@@ -138,28 +65,37 @@ const SEAM_GLSL = `
         diffuseColor.rgb *= 1.0 - (vSurf.w < -50.0 ? 0.3 : 0.55) * groove;
         diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.45 + 0.06, 0.55 * thread);`;
 
-/** Per-vertex occlusion, roughness and seams (`aSurf`, see gear.ts). `gear`: goalie leather, cloth and metal, with faint puck marks. */
+/**
+ * Per-vertex occlusion, roughness and seams (`aSurf`, see gear.ts), over a cloth or leather surface map: the same height
+ * gives the bumps, the shine and the shading of every crease. `gear`: goalie leather, cloth and metal, with faint puck marks.
+ */
 function withSurface<T extends THREE.MeshStandardMaterial>(mat: T, gear: boolean): T {
   mat.onBeforeCompile = (sh) => {
-    sh.uniforms.uCloth = { value: fabricMaps.normalMap ?? null };
-    sh.vertexShader = `attribute vec4 aSurf; varying vec4 vSurf; varying vec3 vGearPos;\n${sh.vertexShader}`
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\n vSurf = aSurf; vGearPos = position;');
-    sh.fragmentShader = `varying vec4 vSurf; varying vec3 vGearPos; uniform sampler2D uCloth;\n${NOISE_GLSL}\n${sh.fragmentShader}`
+    cloth.paint();
+    if (gear) leather.paint();
+    sh.uniforms.uCloth = { value: cloth.map };
+    sh.vertexShader = `attribute vec4 aSurf; varying vec4 vSurf;\n${sh.vertexShader}`.replace('#include <begin_vertex>', '#include <begin_vertex>\n vSurf = aSurf;');
+    sh.fragmentShader = `varying vec4 vSurf; uniform sampler2D uCloth;\n${sh.fragmentShader}`
       .replace('#include <color_fragment>', `#include <color_fragment>
         float metal = step(1.0, vSurf.y), rough = vSurf.y - metal, cloth = smoothstep(0.7, 0.8, rough);
         diffuseColor.rgb *= mix(vec3(0.24, 0.27, 0.34), vec3(1.0), vSurf.x);
         ${SEAM_GLSL}
+        // One height map for the surface: flat (blue 0.86) on paint, skin and metal.
+        vec4 weave = texture2D(uCloth, vNormalMapUv${gear ? ` * ${(T.leatherFt / T.clothFt).toFixed(4)}` : ''}), surf = mix(vec4(0.5, 0.5, 0.86, 0.0), weave, cloth);
         float scuff = 0.0;
-        ${gear ? `// Pucks leave thin dark smears, a few to a panel.
-        float leather = step(0.3, rough) * step(rough, 0.5) * (1.0 - metal);
-        scuff = leather * smoothstep(0.74, 0.86, noise3(vGearPos * vec3(7.0, 46.0, 9.0) + 3.0)) * smoothstep(0.52, 0.72, noise3(vGearPos * 4.0 + 7.0));
-        diffuseColor.rgb *= 1.0 - 0.42 * scuff - leather * 0.05 * noise3(vGearPos * 3.0);` : ''}`)
-      // Weave shows on cloth only: skin, gloves and boots stay smooth.
+        ${gear ? `float hide = step(0.37, rough) * step(rough, 0.6) * (1.0 - metal);
+        // A second, larger look at the same map picks which panels are worn, so nothing repeats.
+        vec4 skin = texture2D(normalMap, vNormalMapUv);
+        float patchy = smoothstep(0.25, 0.75, texture2D(uCloth, vNormalMapUv * 0.17 + 0.3).a);
+        surf = mix(surf, vec4(mix(vec2(0.5), skin.rg, 0.35 + 0.65 * patchy), mix(0.88, skin.b, 0.3 + 0.7 * patchy), skin.a), hide);
+        scuff = hide * skin.a * patchy;` : ''}
+        float dip = clamp((0.86 - surf.b) * 1.6, 0.0, 1.0), worn = cloth * (1.0 - metal);
+        diffuseColor.rgb *= (1.0 - ${T.dip.toFixed(2)} * dip) * (1.0 - ${T.scuff.toFixed(2)} * scuff);
+        diffuseColor.rgb *= 1.0 - ${T.wear.toFixed(2)} * worn * (1.0 - weave.a);`)
       .replace('#include <normal_fragment_maps>', THREE.ShaderChunk.normal_fragment_maps
-        .replace('mapN.xy *= normalScale;', gear
-          ? 'mapN = mix(mapN, texture2D(uCloth, vNormalMapUv * 0.45).xyz * 2.0 - 1.0, cloth); mapN.xy *= normalScale * (1.0 + 0.5 * cloth) * (1.0 - metal);'
-          : 'mapN.xy *= normalScale * cloth;'))
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(rough + 0.25 * scuff + 0.2 * groove, 0.05, 1.0);')
+        .replace('vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;', 'vec3 mapN = vec3(surf.rg * 2.0 - 1.0, 0.0); mapN.z = sqrt(max(0.0, 1.0 - dot(mapN.xy, mapN.xy)));')
+        .replace('mapN.xy *= normalScale;', 'mapN.xy *= normalScale * (1.0 - metal);'))
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(rough + 0.25 * scuff + 0.2 * groove + 0.3 * dip, 0.05, 1.0);')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = metal;')
       .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
         #ifdef USE_CLEARCOAT
@@ -180,8 +116,7 @@ const fabric = () => withSurface(new THREE.MeshPhysicalMaterial({
   sheen: 0.25,
   sheenRoughness: 0.6,
   sheenColor: new THREE.Color('#c8e2ff'),
-  normalMap: fabricMaps.normalMap,
-  normalScale: new THREE.Vector2(0.16, 0.16),
+  normalMap: cloth.map,
 }), false);
 export const FABRIC_MAT = fabric();
 /** The same fabric for numbers sewn on a jersey: drawn just in front of it. */
@@ -190,7 +125,7 @@ NUMBER_MAT.polygonOffset = true;
 NUMBER_MAT.polygonOffsetFactor = NUMBER_MAT.polygonOffsetUnits = -2;
 
 /** Goalie gear: leather grain, jersey knit, bare steel, stitching and puck marks. */
-const GRAIN = { vertexColors: true, normalMap: leatherMaps.normalMap, normalScale: new THREE.Vector2(0.1, 0.1) };
+const GRAIN = { vertexColors: true, normalMap: leather.map };
 export const GOALIE_GEAR_MAT = withSurface(new THREE.MeshStandardMaterial(GRAIN), true);
 /** The mask: the same, with lacquer over the painted shell. */
 export const GOALIE_MASK_MAT = withSurface(new THREE.MeshPhysicalMaterial({ ...GRAIN, clearcoat: 0.9, clearcoatRoughness: 0.08 }), true);
