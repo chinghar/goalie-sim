@@ -5,7 +5,7 @@ import {
   BLOCKER, DEFAULT_CONFIG, DT, GLOVE, MPH_TO_FPS, NET, PART_COUNT, PART_NAMES, PUCK, RINK, TICK_HZ,
   type Difficulty, type SimConfig,
 } from '../sim/config';
-import { blendSkaterFacing, stepSkaterVelocity } from '../sim/skaterMove';
+import { arrive, catchTime, chase, bodyContact, knock, lookWhile, newSkate, stepSkate, writeGait, GAIT_FIELDS, type Skate } from '../sim/skate';
 import { clamp } from '../sim/math';
 import { createGoalie, goalieEye, predictShot, updateGoalie, type GoalieShotContext, type GoalieState } from '../sim/goalie';
 import { KEY, type InputState } from '../sim/input';
@@ -19,7 +19,7 @@ import {
 } from '../sim/rinkBounds';
 import { redirectVelocity } from '../sim/shot';
 import {
-  MAX_SKATERS, S_EYE, S_GOALIE, S_LOOK, S_PARTS, S_PUCK, S_PUCK_TILT, S_SKATERS, SKATER_FIELDS,
+  MAX_SKATERS, S_EYE, S_GAIT, S_GOALIE, S_LOOK, S_PARTS, S_PUCK, S_PUCK_TILT, S_SKATERS, SKATER_FIELDS,
 } from '../sim/snapshot';
 import { boxNormal, sweep } from '../sim/shapes';
 
@@ -40,6 +40,8 @@ export interface OtSkater {
   vy: number;
   fc: number;
   fs: number;
+  /** The skating under it (src/sim/skate.ts); vx, vy, fc and fs are copies of its numbers. */
+  sk: Skate;
   maxSpeed: number;
   role: OtRole;
   targetX: number;
@@ -144,8 +146,7 @@ const wallTmp = new Float64Array(4);
 const passVelTmp = new Float64Array(2);
 const shotVelTmp = new Float64Array(3);
 const nrmTmp = new Float64Array(3);
-const velStepTmp = new Float64Array(2);
-const faceStepTmp = new Float64Array(2);
+const steer = new Float64Array(2);
 const aiGoalieInp: InputState = { keys: 0, aimLat: 0, aimH: 0 };
 const shotCtx: GoalieShotContext = { inFlightShot: false, canRead: false, predLat: 0, predZ: 2 };
 
@@ -181,7 +182,7 @@ const ownGoalX = (team: OtTeam): number => (team === 'away' ? -GX : GX);
 function makeSkater(idx: number, id: string, team: OtTeam, tendency: OtTendency, x: number, y: number, maxSpeed: number, speedScale: number): OtSkater {
   const dir = attDir(team);
   return {
-    idx, id, team, tendency, x, y, vx: 0, vy: 0, fc: dir, fs: 0, maxSpeed: maxSpeed * speedScale,
+    idx, id, team, tendency, x, y, vx: 0, vy: 0, fc: dir, fs: 0, sk: newSkate(idx, dir, 0), maxSpeed: maxSpeed * speedScale,
     role: 'support1', targetX: x, targetY: y, decision: 'faceoff', decisionUntil: 0,
     cooldown: 0, reactUntil: 0, anim: 0, animUntil: 0,
   };
@@ -193,7 +194,7 @@ function positionForFaceoff(sim: OvertimeSim, fx: number, fy: number): void {
     const k = s[i]!;
     k.x = clamp(x, -MAX_X + 2, MAX_X - 2);
     k.y = clamp(y, -MAX_Y + 2, MAX_Y - 2);
-    k.vx = 0; k.vy = 0; k.fc = fc; k.fs = 0;
+    k.vx = 0; k.vy = 0; k.fc = fc; k.fs = 0; k.sk = newSkate(i, fc, 0);
     k.targetX = k.x; k.targetY = k.y;
     k.cooldown = sim.tick + 12;
     k.reactUntil = sim.tick;
@@ -475,18 +476,18 @@ function assignRolesAndTargets(sim: OvertimeSim): void {
     for (const team of ['home', 'away'] as const) {
       const base = team === 'home' ? 0 : 3;
       const ownGx = ownGoalX(team);
-      let p1 = base, bestScore = 1e9, bestD = 1e9;
+      let p1 = base, bestScore = 1e9, bestD = 1e9, p1Lead = 0;
       for (let i = base; i < base + 3; i++) {
         const k = sk[i]!;
         const dNow = dist(k.x, k.y, pk.x, pk.y);
-        const leadS = clamp(dNow / 42, 0.04, 0.22);
+        const leadS = catchTime(pk.x - k.x, pk.y - k.y, pk.vx, pk.vy, k.maxSpeed, sim.cfg.skating.leadSeconds);
         const lx = clamp(pk.x + pk.vx * leadS, -MAX_X + 2, MAX_X - 2);
         const ly = clamp(pk.y + pk.vy * leadS, -MAX_Y + 2, MAX_Y - 2);
         const d = dist(k.x, k.y, lx, ly);
         const vAlign = d > 0.5 ? (k.vx * ((lx - k.x) / d) + k.vy * ((ly - k.y) / d)) / k.maxSpeed : 0;
         const cdPen = t < k.cooldown ? 14.0 : 0;
         const score = d - vAlign * 4.5 + cdPen;
-        if (score < bestScore) { bestScore = score; p1 = i; bestD = dNow; }
+        if (score < bestScore) { bestScore = score; p1 = i; bestD = dNow; p1Lead = leadS; }
       }
       const others = [base, base + 1, base + 2].filter((i) => i !== p1);
       // Closer of the other two to own goal holds defensive safety
@@ -495,7 +496,6 @@ function assignRolesAndTargets(sim: OvertimeSim): void {
       const safe = d0 < d1 ? others[0]! : others[1]!;
       const sup = safe === others[0]! ? others[1]! : others[0]!;
 
-      const p1Lead = clamp(bestD / 44, 0.03, 0.20);
       sk[p1]!.role = 'pursuer';
       sk[p1]!.targetX = clamp(pk.x + pk.vx * p1Lead, -MAX_X + 1.5, MAX_X - 1.5);
       sk[p1]!.targetY = clamp(pk.y + pk.vy * p1Lead, -MAX_Y + 1.5, MAX_Y - 1.5);
@@ -550,7 +550,7 @@ function assignRolesAndTargets(sim: OvertimeSim): void {
     carrier.targetX = -dir * 32;
     carrier.targetY = cIdx % 3 === 1 ? 12 : -12;
   } else if (carrier.decision === 'regroup') {
-    carrier.targetX = clamp(carrier.x - dir * 24, -65, 65);
+    carrier.targetX = clamp(carrier.x - dir * sim.cfg.overtime.regroupFt, -65, 65);
     carrier.targetY = clamp(-cSide * 18, -28, 28);
   } else if (carrier.decision === 'cycle') {
     carrier.targetX = clamp(goalX - dir * 10, -MAX_X + 4, MAX_X - 4);
@@ -645,8 +645,9 @@ function evaluateCarrierAction(sim: OvertimeSim): void {
     }
   }
 
-  const dangerousShot = goalDx > 4 && dGoal < 38 && cosAngle > 0.48 && shotLaneClear > 1.85;
+  const dangerousShot = goalDx > 4 && dGoal < 38 && cosAngle > 0.48 && shotLaneClear > 1.6;
   const underPressure = nearestDef < 7.5;
+  const rushing = c.vx * dir > sim.cfg.overtime.rushFps; // at this speed toward the net nobody turns back
 
   // Score both teammates for passing (short, lateral, cross-ice, drop, regroup)
   let bestMate = -1, bestScore = 1.5, bestIsDrop = false;
@@ -679,9 +680,9 @@ function evaluateCarrierAction(sim: OvertimeSim): void {
 
   const roll = nextDet01(sim.rngBox);
 
-  // 1. Dangerous scoring opportunity: ~55% shoot, ~25% pass to better mate, ~20% improve angle / carry
+  // 1. Dangerous scoring opportunity: ~65% shoot, ~25% pass to better mate, ~10% improve angle / carry
   if (dangerousShot) {
-    const shootThreshold = c.tendency === 'scorer' ? 0.68 : c.tendency === 'playmaker' ? 0.44 : 0.55;
+    const shootThreshold = c.tendency === 'scorer' ? 0.76 : c.tendency === 'playmaker' ? 0.54 : 0.65;
     if (roll < shootThreshold || bestMate < 0) {
       fireShot(sim, cIdx, goalX, nearestDef);
       return;
@@ -701,7 +702,7 @@ function evaluateCarrierAction(sim: OvertimeSim): void {
       firePass(sim, cIdx, bestMate, nearestDef, bestIsDrop);
       return;
     }
-    if (roll < 0.72) {
+    if (roll < 0.72 && !rushing) {
       c.decision = (c.x * dir) > 35 ? 'cycle' : 'regroup';
       c.decisionUntil = sim.tick + Math.round(0.45 * TICK_HZ);
       return;
@@ -720,7 +721,7 @@ function evaluateCarrierAction(sim: OvertimeSim): void {
     fireShot(sim, cIdx, goalX, nearestDef);
     return;
   }
-  c.decision = roll > 0.82 && (c.x * dir) > 20 ? 'regroup' : 'carry';
+  c.decision = roll > 0.82 && (c.x * dir) > 20 && !rushing ? 'regroup' : 'carry';
   c.decisionUntil = sim.tick + Math.round(0.38 * TICK_HZ);
 }
 
@@ -846,17 +847,21 @@ export function stepOvertime(sim: OvertimeSim, homeGoalieInput: InputState | nul
     const toX = k.targetX - k.x, toY = k.targetY - k.y;
     const toD = Math.sqrt(toX * toX + toY * toY);
     const isUrgent = k.role === 'pursuer' || k.role === 'pressure' || i === sim.carrier || i === sim.passTarget;
-    const isDef = k.role === 'pressure' || k.role === 'laneCover' || k.role === 'slotSafety';
     const spdCap = i === sim.carrier ? k.maxSpeed * skCfg.carrierSpeedFactor : k.maxSpeed;
-    const arriveR = isUrgent ? 1.2 : 3.2;
-    let desVx = 0, desVy = 0;
+    const sk = k.sk;
+    let desVx: number, desVy: number;
     if (reacting) {
-      desVx = k.vx * 0.90;
-      desVy = k.vy * 0.90;
-    } else if (toD > 0.2) {
-      const sp = toD < arriveR ? spdCap * (toD / arriveR) : spdCap;
-      desVx = (toX / toD) * sp;
-      desVy = (toY / toD) * sp;
+      desVx = sk.vx * 0.90;
+      desVy = sk.vy * 0.90;
+    } else {
+      arrive(sk, toX, toY, spdCap, skCfg, steer);
+      desVx = steer[0]!; desVy = steer[1]!;
+      if (k.role === 'pursuer' && sim.puckState === 'loose' && chase(pk.x - k.x, pk.y - k.y, pk.vx, pk.vy, spdCap, skCfg, steer)) {
+        desVx = steer[0]!; desVy = steer[1]!;
+      } else if (isUrgent) { // no slowing down for a puck someone else wants too
+        const sp = Math.min(spdCap, toD * skCfg.chaseGain);
+        if (toD > 0.2 && sp * sp > desVx * desVx + desVy * desVy) { desVx = (toX / toD) * sp; desVy = (toY / toD) * sp; }
+      }
     }
 
     // Teammate/opponent spatial separation (reduced for pursuers contesting a loose puck)
@@ -875,33 +880,27 @@ export function stepOvertime(sim: OvertimeSim, homeGoalieInput: InputState | nul
     }
     desVx += sepX; desVy += sepY;
 
-    stepSkaterVelocity(k.vx, k.vy, desVx, desVy, spdCap, isUrgent, isDef, skCfg, velStepTmp);
-    k.vx = velStepTmp[0]!;
-    k.vy = velStepTmp[1]!;
-    const vMag = Math.sqrt(k.vx * k.vx + k.vy * k.vy);
+    // Look at the net with the puck, at the puck without it; in a chase or a long run the chest turns that way.
+    let gx = pk.x - k.x, gy = pk.y - k.y, share = 0.25;
+    if (i === sim.carrier) { gx = targetGoalX(k.team) - k.x; gy = -k.y; share = 0.7; }
+    else if (toD > skCfg.sprintFt && k.role !== 'pressure' && k.role !== 'laneCover') share = 1.6;
+    else if (k.role === 'pursuer' && toD > 7) share = 1.6;
+    lookWhile(sk, gx, gy, share, skCfg, steer);
+    stepSkate(sk, desVx, desVy, spdCap, steer[0]!, steer[1]!, isUrgent, skCfg);
 
-    k.x = clamp(k.x + k.vx * DT, -MAX_X, MAX_X);
-    k.y = clamp(k.y + k.vy * DT, -MAX_Y, MAX_Y);
+    k.x = clamp(k.x + sk.mx * DT, -MAX_X, MAX_X);
+    k.y = clamp(k.y + sk.my * DT, -MAX_Y, MAX_Y);
     if (clampPointToRink(k.x, k.y, SKATER_WALL_MARGIN, wallTmp)) {
       k.x = wallTmp[0]!; k.y = wallTmp[1]!;
-      const vn = k.vx * wallTmp[2]! + k.vy * wallTmp[3]!;
-      if (vn < 0) { k.vx -= vn * wallTmp[2]!; k.vy -= vn * wallTmp[3]!; }
+      const vn = sk.vx * wallTmp[2]! + sk.vy * wallTmp[3]!;
+      if (vn < 0) knock(sk, -vn * wallTmp[2]!, -vn * wallTmp[3]!, skCfg);
     }
     if (clampOutsideBothGoals(k.x, k.y, wallTmp)) {
       k.x = wallTmp[0]!; k.y = wallTmp[1]!;
-      const vn = k.vx * wallTmp[2]! + k.vy * wallTmp[3]!;
-      if (vn < 0) { k.vx -= vn * wallTmp[2]!; k.vy -= vn * wallTmp[3]!; }
+      const vn = sk.vx * wallTmp[2]! + sk.vy * wallTmp[3]!;
+      if (vn < 0) knock(sk, -vn * wallTmp[2]!, -vn * wallTmp[3]!, skCfg);
     }
-
-    // Separate facing from velocity: face puck/net when defending or carrying, travel direction when sprinting.
-    let fx = pk.x - k.x, fy = pk.y - k.y;
-    if (i === sim.carrier) { fx = targetGoalX(k.team) - k.x; fy = -k.y; }
-    else if (vMag > 11 && dist(k.x, k.y, pk.x, pk.y) > 16 && k.role !== 'pressure' && k.role !== 'laneCover') {
-      fx = k.vx; fy = k.vy;
-    }
-    blendSkaterFacing(k.fc, k.fs, fx, fy, skCfg.faceBlend, faceStepTmp);
-    k.fc = faceStepTmp[0]!;
-    k.fs = faceStepTmp[1]!;
+    k.vx = sk.vx; k.vy = sk.vy; k.fc = sk.fc; k.fs = sk.fs;
   }
 
   // Hard body-separation pass
@@ -915,6 +914,7 @@ export function stepOvertime(sim: OvertimeSim, homeGoalieInput: InputState | nul
       if (d < minBody && d > 1e-4) {
         const half = (minBody - d) * 0.5;
         const ux = dx / d, uy = dy / d;
+        bodyContact(a.sk, b.sk, ux, uy, skCfg);
         a.x += ux * half; a.y += uy * half;
         b.x -= ux * half; b.y -= uy * half;
         if (clampPointToRink(a.x, a.y, SKATER_WALL_MARGIN, wallTmp)) { a.x = wallTmp[0]!; a.y = wallTmp[1]!; }
@@ -1232,6 +1232,7 @@ export function writeOvertimeSnapshot(sim: OvertimeSim, b: Float64Array): void {
     b[o] = k.x; b[o + 1] = k.y; b[o + 2] = k.fc; b[o + 3] = k.fs;
     b[o + 4] = k.team === 'home' ? 4 : 3;
     b[o + 5] = k.anim;
+    writeGait(k.sk, b, S_GAIT + (i + 1) * GAIT_FIELDS);
     const dxp = pk.x - k.x, dyp = pk.y - k.y;
     const distPuckSq = dxp * dxp + dyp * dyp;
     const inFront = dxp * k.fc + dyp * k.fs > -0.4;

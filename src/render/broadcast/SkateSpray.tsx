@@ -6,7 +6,7 @@ import { session } from '../../ui/session';
 import { toThree } from '../coords';
 import { prefersReducedMotion } from '../feedbackConfig';
 import { LOOK } from '../look';
-import { skateSprayBuffer, SPRAY_FIELDS, SPRAY_SLOTS } from '../skateController';
+import { skateSprayBuffer, SPRAY_FIELDS, SPRAY_SLOTS } from '../gait';
 import type { Particles } from './particles';
 
 const E = LOOK.effects;

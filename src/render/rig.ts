@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { Pose, LegPose } from './skate';
+import type { Pose } from './gait';
 import {
   footGeometry, forearmGeometry, helmetGeometry, helmetShellGeometry, numberGeometry, shinGeometry,
   steelRunnerGeometry, thighGeometry, TONES, torsoGeometry, upperArmGeometry, visorGlassGeometry,
@@ -121,36 +121,57 @@ export function setDetail(rig: Rig, far: boolean): void {
   }
 }
 
-const inv = new THREE.Matrix4();
-const p = new THREE.Vector3();
+const fwd = new THREE.Vector3(), up = new THREE.Vector3(), hinge = new THREE.Vector3(), front = new THREE.Vector3();
+const hipAt = new THREE.Vector3(), to = new THREE.Vector3(), bone = new THREE.Vector3();
+const basis = new THREE.Matrix4(), turn = new THREE.Euler(0, 0, 0, 'YXZ');
+const qPelvis = new THREE.Quaternion(), qThigh = new THREE.Quaternion(), qShin = new THREE.Quaternion(), qPart = new THREE.Quaternion();
 
-/** Blade point in root-local y. */
-function bladeY(leg: Leg): number {
-  return p.setFromMatrixPosition(leg.blade.matrixWorld).applyMatrix4(inv).y;
+/** Bend one leg so its skate stands at (x, y, z) with the blade along `yaw`: the knee goes forward over the toe, and the boot tips with the shin. */
+function setLeg(leg: Leg, pelvis: THREE.Object3D, side: -1 | 1, x: number, y: number, z: number, yaw: number, toe: number): void {
+  const ct = Math.cos(toe), st = Math.sin(toe);
+  fwd.set(Math.cos(yaw) * ct, -st, -Math.sin(yaw) * ct);
+  hipAt.set(0, 0, side * HIP_Z).applyQuaternion(qPelvis).add(pelvis.position);
+  // The middle of the blade, from the point it touches: with the toe down, the heel is up.
+  to.set(x, y + 0.4 * st, z);
+  up.subVectors(hipAt, to).addScaledVector(fwd, -up.dot(fwd)).normalize();
+  to.addScaledVector(fwd, -BLADE_X).addScaledVector(up, -BLADE_Y);
+  up.subVectors(hipAt, to);
+  const d = Math.min(up.length(), THIGH + SHIN - 0.004);
+  up.normalize();
+  hinge.crossVectors(fwd, up).normalize();
+  front.crossVectors(up, hinge);
+  const a = Math.acos(Math.max(-1, Math.min(1, (THIGH * THIGH + d * d - SHIN * SHIN) / (2 * THIGH * d)))), sa = Math.sin(a), ca = Math.cos(a);
+  // Thigh: from the hip toward the knee, which is `a` ahead of the straight line to the ankle.
+  bone.copy(up).multiplyScalar(ca).addScaledVector(front, -sa);
+  qThigh.setFromRotationMatrix(basis.makeBasis(to.crossVectors(bone, hinge), bone, hinge));
+  leg.hip.quaternion.copy(qPelvis).invert().multiply(qThigh);
+  const k = Math.PI - Math.acos(Math.max(-1, Math.min(1, (THIGH * THIGH + SHIN * SHIN - d * d) / (2 * THIGH * SHIN))));
+  leg.knee.rotation.set(0, 0, -k);
+  qShin.copy(qThigh).multiply(leg.knee.quaternion);
+  hinge.crossVectors(fwd, up).normalize();
+  up.crossVectors(hinge, fwd);
+  leg.ankle.quaternion.setFromRotationMatrix(basis.makeBasis(fwd, up, hinge)).premultiply(qShin.invert());
 }
 
-function setLeg(leg: Leg, o: LegPose, side: -1 | 1): void {
-  leg.hip.rotation.set(side * -o.abduct, side * -o.twist, o.flex);
-  leg.knee.rotation.z = -o.knee;
-  leg.ankle.rotation.z = o.ankle;
-}
-
-export function applyPose(rig: Rig, pose: Pose): void {
-  setLeg(rig.legL, pose.legL, -1);
-  setLeg(rig.legR, pose.legR, 1);
-  const lowerYaw = pose.lowerYaw ?? 0;
-  rig.pelvis.position.set(0, 0, pose.shift);
-  rig.pelvis.rotation.set(pose.roll, lowerYaw, 0);
-  // Counter-rotate torso by -lowerYaw so upper body & stick stay locked on tactical facing target.
-  rig.torso.rotation.set(0, pose.twist - lowerYaw * 0.78, -pose.lean);
-  // Keep head rock-steady and eyes level facing the play even under deep forward lean, torso twist, or turn bank.
-  rig.helmet.rotation.set(-pose.roll * 0.45, -pose.twist * 0.65, pose.lean * 0.78);
+/** Stand the figure in a pose. The skates are the fixed points: hips, knees and ankles bend to suit. */
+export function applyPose(rig: Rig, p: Pose): void {
+  rig.pelvis.position.set(p.hipX - p.back, p.hipY, p.hipZ);
+  qPelvis.setFromEuler(turn.set(p.hipRoll, p.hipYaw, -p.hipPitch));
+  rig.pelvis.quaternion.copy(qPelvis);
+  setLeg(rig.legL, rig.pelvis, -1, p.lx - p.back, p.ly, p.lz, p.lyaw, p.ltoe);
+  setLeg(rig.legR, rig.pelvis, 1, p.rx - p.back, p.ry, p.rz, p.ryaw, p.rtoe);
+  qPart.setFromEuler(turn.set(p.chestRoll, p.chestYaw, -p.chestPitch));
+  rig.torso.quaternion.copy(qPelvis).invert().multiply(qPart);
+  // The eyes stay level whatever the chest does.
+  rig.helmet.quaternion.copy(qPart).invert().multiply(qPart.setFromEuler(turn.set(p.chestRoll * 0.3, p.headYaw, -p.headPitch)));
   rig.root.updateWorldMatrix(true, false);
-  inv.copy(rig.root.matrixWorld).invert();
   rig.pelvis.updateMatrixWorld(true);
-  // Anchor lowest skate blade flush to the ice (y = 0) so skates never float or penetrate the ice.
-  rig.pelvis.position.y = -Math.min(bladeY(rig.legL), bladeY(rig.legR));
-  rig.pelvis.updateMatrixWorld(true);
+}
+
+/** Where the hands belong with the chest like this, in the figure's own space: `ahead` and `below` the shoulders. */
+export function handsAt(p: Pose, ahead: number, below: number, out: THREE.Vector3): THREE.Vector3 {
+  const s = 1.7 * Math.sin(p.chestPitch), y = 1.7 * Math.cos(p.chestPitch);
+  return out.set(p.hipX - p.back + s + ahead, p.hipY + y - below, p.hipZ + y * Math.sin(p.chestRoll));
 }
 
 /** Where each skater's two blades are, for their contact shadows: x and z from the body, height, and yaw. Slot 0 is the shooter. */

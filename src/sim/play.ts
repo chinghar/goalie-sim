@@ -3,6 +3,7 @@
 import { DT, RINK, TICK_HZ, type ShotType, type SimConfig } from './config';
 import { clamp } from './math';
 import { nextFloat, range, type Rng } from './rng';
+import { followSkate, GAIT_FIELDS, newSkate, setMoving, writeGait } from './skate';
 
 export type Team = 'att' | 'def';
 /** What a defender does: follow its path, block the shot, cover the passing lane, or stand in front of the net. */
@@ -58,6 +59,8 @@ export interface CompiledPlay {
   releaseTick: number;
   /** Per tick (0..releaseTick) and skater: x, y, face cos, face sin at index (tick * n + i) * 4. */
   track: Float64Array;
+  /** Per tick and skater: how the legs made that movement (writeGait in skate.ts), at index (tick * n + i) * GAIT_FIELDS. */
+  gait: Float32Array;
   /** Puck x, y per tick (0..releaseTick). */
   puck: Float64Array;
   /** Skater holding the puck per tick, -1 while a pass slides. */
@@ -209,6 +212,19 @@ function approach(x: number, y: number, tx: number, ty: number, step: number, ou
   out[0] = x + (dx / l) * step; out[1] = y + (dy / l) * step;
 }
 
+/** Round off the corners of a scripted path: nobody changes speed or direction from one tick to the next. */
+function soften(tr: Float64Array, n: number, i: number, ticks: number, half: number): void {
+  const sum = new Float64Array(ticks + 1);
+  for (let pass = 0; pass < 2; pass++) for (let c = 0; c < 2; c++) {
+    let s = 0;
+    for (let t = 0; t < ticks; t++) { s += tr[(t * n + i) * 4 + c]!; sum[t + 1] = s; }
+    for (let t = 0; t < ticks; t++) {
+      const h = Math.min(half, t, ticks - 1 - t); // the ends stay where they are
+      tr[(t * n + i) * 4 + c] = (sum[t + h + 1]! - sum[t - h]!) / (2 * h + 1);
+    }
+  }
+}
+
 interface Slide { x0: number; y0: number; t0: number; t1: number; to: number }
 
 /**
@@ -247,14 +263,18 @@ export function compilePlay(cfg: SimConfig, play: Play, rng: Rng, typeOverride: 
   const at = (tick: number, i: number) => (tick * n + i) * 4;
   const byIdx = ix(shotEv.by), toIdx = shotEv.passTo ? ix(shotEv.passTo) : -1;
 
+  const softTicks = Math.round(cfg.skating.softSeconds * TICK_HZ);
   // 2. Attackers: positions from the path, facing their heading (or the net when slow or about to shoot).
   const windupFrom = shotTick - Math.round(0.6 * TICK_HZ);
   for (let i = 0; i < n; i++) {
     if (play.skaters[i]!.team !== 'att') continue;
     for (let t = 0; t <= H; t++) {
-      const o = at(t, i);
       pathAt(paths[i]!, t * DT, tmp);
-      tr[o] = tmp[0]!; tr[o + 1] = tmp[1]!;
+      tr[at(t, i)] = tmp[0]!; tr[at(t, i) + 1] = tmp[1]!;
+    }
+    soften(tr, n, i, H + 1, softTicks);
+    for (let t = 0; t <= H; t++) {
+      const o = at(t, i);
       if (t === 0) {
         const dx = gx - tr[o]!, dy = -tr[o + 1]!, l = Math.sqrt(dx * dx + dy * dy) || 1;
         tr[o + 2] = dx / l; tr[o + 3] = dy / l;
@@ -280,6 +300,7 @@ export function compilePlay(cfg: SimConfig, play: Play, rng: Rng, typeOverride: 
       approach(tr[p]!, tr[p + 1]!, target[0], target[1], P.defenderSpeed * DT, tmp);
       tr[o] = tmp[0]!; tr[o + 1] = tmp[1]!;
     }
+    soften(tr, n, i, H + 1, softTicks);
   };
 
   // 3. Lane defenders cover the pass-or-shoot lane, else the last pass before the shot.
@@ -423,6 +444,19 @@ export function compilePlay(cfg: SimConfig, play: Play, rng: Rng, typeOverride: 
     }
   }
 
+  // 7. The legs under those paths.
+  const gait = new Float32Array((release + 1) * n * GAIT_FIELDS);
+  for (let i = 0; i < n; i++) {
+    const o0 = at(0, i), o1 = at(Math.min(1, H), i), sk = newSkate(i, tr[o0 + 2]!, tr[o0 + 3]!);
+    setMoving(sk, (tr[o1]! - tr[o0]!) / DT, (tr[o1 + 1]! - tr[o0 + 1]!) / DT);
+    writeGait(sk, gait, i * GAIT_FIELDS);
+    for (let t = 1; t <= release; t++) {
+      const o = at(t, i), p = at(t - 1, i);
+      followSkate(sk, (tr[o]! - tr[p]!) / DT, (tr[o + 1]! - tr[p + 1]!) / DT, tr[o + 2]!, tr[o + 3]!, cfg.skating);
+      writeGait(sk, gait, (t * n + i) * GAIT_FIELDS);
+    }
+  }
+
   return {
     n,
     ids: play.skaters.map((k) => k.id),
@@ -432,6 +466,7 @@ export function compilePlay(cfg: SimConfig, play: Play, rng: Rng, typeOverride: 
     shooter,
     releaseTick: release,
     track: tr.slice(0, (release + 1) * n * 4),
+    gait,
     puck: puck.slice(0, (release + 1) * 2),
     holder: holder.slice(0, release + 1),
     passes: passes.filter((p) => p.tick <= release),

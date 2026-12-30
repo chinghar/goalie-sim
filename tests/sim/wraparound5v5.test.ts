@@ -26,7 +26,7 @@ test('wraparound: goalie tracks puck behind the goal line and post play angles t
 
 test('wraparound play is saveable when holding POST_R', () => {
   let saves = 0;
-  for (let seed = 1; seed <= 20; seed++) {
+  for (let seed = 1; seed <= 100; seed++) {
     const sim = createSim({ ...makeScenario('slot', 'college'), play: PLAY_PRESETS.wraparound }, seed);
     while (sim.phase !== 'done') {
       step(sim, { keys: KEY.POST_R, aimLat: 0, aimH: 0 });
@@ -34,7 +34,7 @@ test('wraparound play is saveable when holding POST_R', () => {
     const r = getResult(sim);
     if (r && r.outcome !== 'goal') saves++;
   }
-  expect(saves).toBeGreaterThan(10);
+  expect(saves).toBeGreaterThan(50);
 });
 
 test('5v5 presence on non-breakaway presets and plays; breakaway & shootout stay 1-on-0', () => {

@@ -1,10 +1,8 @@
 import { DEFAULT_CONFIG, DT, RINK } from '../sim/config';
-import { MAX_SKATERS, S_PUCK, S_SHOOTER, S_SKATERS, SKATER_FIELDS } from '../sim/snapshot';
+import { MAX_SKATERS, S_GAIT, S_PUCK, S_SHOOTER, S_SKATERS, SKATER_FIELDS } from '../sim/snapshot';
 import { LOOK } from './look';
-import { newPose, type Pose } from './skate';
-import {
-  copyPose, createSkateController, mixPose, publishSkateSpray, resetSkateController, stepSkateController, type SkateController,
-} from './skateController';
+import { GAIT_FIELDS } from '../sim/skate';
+import { copyPose, createGait, mixPose, newPose, publishSkateSpray, resetGait, stepGait, type Gait, type Pose } from './gait';
 
 /**
  * Everyone's skating, in one place. Whatever runs a simulation (src/ui/session.ts for shots and replays,
@@ -12,17 +10,20 @@ import {
  * drawn frame. Poses therefore depend only on the ticks, never on the mode, frame rate, play speed or graphics level.
  */
 export interface SkatingPlayer {
-  ctrl: SkateController;
+  gait: Gait;
   on: boolean;
   /** Upper-body swing of a shot or a pass (body turn, lean, sideways shift), before and after the last tick. */
   swing: Float64Array;
   prevSwing: Float64Array;
+  /** Stick blade in the player's own space (ahead, up, right): after the last tick, the one before, and to draw this frame. */
+  tip: Float64Array; prevTip: Float64Array; blade: Float64Array;
   /** The pose to draw this frame. */
   drawn: Pose;
 }
 /** 0 is the shooter; then the other skaters' slots. */
 export const skating: SkatingPlayer[] = Array.from({ length: MAX_SKATERS + 1 }, (_, i) => ({
-  ctrl: createSkateController(i), on: false, swing: new Float64Array(3), prevSwing: new Float64Array(3), drawn: newPose(),
+  gait: createGait(i), on: false, swing: new Float64Array(3), prevSwing: new Float64Array(3),
+  tip: new Float64Array(3), prevTip: new Float64Array(3), blade: new Float64Array(3), drawn: newPose(),
 }));
 
 type GoalieSpot = { x: number; y: number; yaw: number; down: number };
@@ -73,11 +74,12 @@ const WATCH_EASE = 1 - Math.exp(-DT / LOOK.skate.farGoalieTau);
 export function resetSkating(cur: Float64Array, goalie?: GoalieSpot): void {
   for (let i = 0; i < skating.length; i++) {
     const p = skating[i]!;
-    resetSkateController(p.ctrl);
-    p.on = false;
     p.swing.fill(0); p.prevSwing.fill(0);
-    copyPose(p.drawn, p.ctrl.pose);
-    publishSkateSpray(i, 0, 0, 0, 0, 0);
+    const o = S_SKATERS + (i - 1) * SKATER_FIELDS;
+    p.on = i > 0 && cur[o + 4] !== 0;
+    if (i === 0) place(0, cur, shooterBody(cur, 0), shooterBody(cur, 1), cur[S_SHOOTER + 2]!, cur[S_SHOOTER + 3]!);
+    else if (p.on) { place(i, cur, cur[o]!, cur[o + 1]!, cur[o + 2]!, cur[o + 3]!); moveStick(i, cur, true); }
+    else { resetGait(p.gait, i); copyPose(p.drawn, p.gait.pose); publishSkateSpray(i, 0, 0, 0, 0, 0); }
   }
   if (goalie) Object.assign(farNow, goalie);
   else watchPuck(cur, 1);
@@ -93,36 +95,62 @@ function swing(p: SkatingPlayer, twist: number, lean: number, shift: number): vo
   s[2]! += Math.max(-most, Math.min(most, shift - s[2]!));
 }
 
-function spray(slot: number, x: number, y: number, c: SkateController): void {
-  publishSkateSpray(slot, x, y, c.sprayIntensity, c.sprayDirX, c.sprayDirY);
+/** Step one player's skating to where `cur` has them. `x0`, `y0` is where they were a tick ago. */
+function step(slot: number, cur: Float64Array, x0: number, y0: number, x1: number, y1: number, fc: number, fs: number): void {
+  const c = skating[slot]!.gait;
+  stepGait(c, x0, y0, x1, y1, fc, fs, cur, S_GAIT + slot * GAIT_FIELDS, cur[S_PUCK]!, cur[S_PUCK + 1]!);
+  publishSkateSpray(slot, x1, y1, c.spray, c.sprayX, c.sprayY);
+}
+/** Put a player down in mid-stride: the speed comes from the simulation's record. */
+function place(slot: number, cur: Float64Array, x: number, y: number, fc: number, fs: number): void {
+  const p = skating[slot]!, g = S_GAIT + slot * GAIT_FIELDS, on = cur[g]!;
+  resetGait(p.gait, slot);
+  step(slot, cur, x - on * cur[g + 10]! * DT, y - on * cur[g + 11]! * DT, x, y, fc, fs);
+  copyPose(p.drawn, p.gait.pose);
+}
+
+/**
+ * Move a player's stick blade toward where the snapshot wants it: on the puck, or free, out in front and turned toward the play.
+ * A blade has a top speed, so it reaches for the puck and never jumps there.
+ */
+function moveStick(slot: number, cur: Float64Array, now: boolean): void {
+  const K = LOOK.skate, p = skating[slot]!, o = S_SKATERS + (slot - 1) * SKATER_FIELDS, t = p.tip, fc = cur[o + 2]!, fs = cur[o + 3]!;
+  p.prevTip.set(t);
+  const dx = cur[o + 6]! - cur[o]!, dy = cur[o + 7]! - cur[o + 1]!;
+  let ahead = dx * fc + dy * fs, right = dx * fs - dy * fc, up = cur[o + 8]!;
+  const px = cur[S_PUCK]! - cur[o]!, py = cur[S_PUCK + 1]! - cur[o + 1]!;
+  const free = cur[o + 5] === 0 && Math.abs(cur[o + 6]! - cur[S_PUCK]!) + Math.abs(cur[o + 7]! - cur[S_PUCK + 1]!) > 0.01 && up <= 0.05;
+  if (free) {
+    const side = slot % 2 === 1 ? 1 : -1, to = Math.atan2(px * fs - py * fc, px * fc + py * fs);
+    const a = side * K.stickSide + Math.max(-K.stickTurn, Math.min(K.stickTurn, to * 0.6)), r = K.stickFt - p.gait.pose.back;
+    ahead = r * Math.cos(a); right = r * Math.sin(a); up = 0.05;
+  }
+  const x = ahead - t[0]!, y = up - t[1]!, z = right - t[2]!, d = Math.hypot(x, y, z), k = now ? 1 : Math.min(1, (K.tipSpeed * DT) / (d + 1e-9)) * (free ? 0.12 + 0.02 * d : 1);
+  t[0]! += x * k; t[1]! += y * k; t[2]! += z * k;
+  if (now) { p.prevTip.set(t); p.blade.set(t); }
 }
 
 /** One sim tick has passed, from snapshot `prev` to `cur`. No allocation. */
 export function tickSkating(prev: Float64Array, cur: Float64Array, goalie?: GoalieSpot): void {
   const p0 = skating[0]!;
-  const x1 = shooterBody(cur, 0), y1 = shooterBody(cur, 1);
-  stepSkateController(p0.ctrl,
-    shooterBody(prev, 0), shooterBody(prev, 1), prev[S_SHOOTER + 2]!, prev[S_SHOOTER + 3]!,
-    x1, y1, cur[S_SHOOTER + 2]!, cur[S_SHOOTER + 3]!);
+  step(0, cur, shooterBody(prev, 0), shooterBody(prev, 1), shooterBody(cur, 0), shooterBody(cur, 1), cur[S_SHOOTER + 2]!, cur[S_SHOOTER + 3]!);
   const { load, drive, follow } = readShot(cur);
   const ps = (cur[S_SHOOTER + 6]! >= 0 ? 1 : -1) * (cur[S_SHOOTER + 7] === 3 ? -1 : 1); // side the puck is carried on
   swing(p0, ps * (-0.42 * load + 0.28 * drive + 0.36 * follow), 0.1 * drive, ps * (-0.22 * load + 0.26 * (drive + follow * 0.6)));
-  spray(0, x1, y1, p0.ctrl);
 
   for (let i = 0; i < MAX_SKATERS; i++) {
     const o = S_SKATERS + i * SKATER_FIELDS, p = skating[i + 1]!;
     if (cur[o + 4] === 0) {
-      if (p.on) { resetSkateController(p.ctrl); p.swing.fill(0); p.prevSwing.fill(0); publishSkateSpray(i + 1, 0, 0, 0, 0, 0); }
+      if (p.on) { resetGait(p.gait, i + 1); p.swing.fill(0); p.prevSwing.fill(0); publishSkateSpray(i + 1, 0, 0, 0, 0, 0); }
       p.on = false;
       continue;
     }
-    // A slot filled this tick has no earlier position: it stands for one tick.
-    const from = prev[o + 4] === 0 ? cur : prev;
+    if (p.on) step(i + 1, cur, prev[o]!, prev[o + 1]!, cur[o]!, cur[o + 1]!, cur[o + 2]!, cur[o + 3]!);
+    else place(i + 1, cur, cur[o]!, cur[o + 1]!, cur[o + 2]!, cur[o + 3]!);
+    moveStick(i + 1, cur, !p.on);
     p.on = true;
-    stepSkateController(p.ctrl, from[o]!, from[o + 1]!, from[o + 2]!, from[o + 3]!, cur[o]!, cur[o + 1]!, cur[o + 2]!, cur[o + 3]!);
     const anim = cur[o + 5]!, hand = i % 2 === 0 ? 1 : -1;
     swing(p, hand * 0.42 * anim, 0.12 * anim, hand * 0.16 * anim);
-    spray(i + 1, cur[o]!, cur[o + 1]!, p.ctrl);
   }
 
   Object.assign(farPrev, farNow);
@@ -132,7 +160,7 @@ export function tickSkating(prev: Float64Array, cur: Float64Array, goalie?: Goal
 
 /** The sim has stopped but its loop still runs (the net swinging after a goal): hold every pose. */
 export function holdSkating(): void {
-  for (const p of skating) { copyPose(p.ctrl.prevPose, p.ctrl.pose); p.prevSwing.set(p.swing); }
+  for (const p of skating) { copyPose(p.gait.prevPose, p.gait.pose); p.prevSwing.set(p.swing); p.prevTip.set(p.tip); }
   Object.assign(farPrev, farNow);
 }
 
@@ -140,10 +168,11 @@ export function holdSkating(): void {
 export function drawSkating(t: number): void {
   for (let i = 0; i < skating.length; i++) {
     const p = skating[i]!, d = p.drawn, a = p.prevSwing, b = p.swing;
-    mixPose(d, p.ctrl.prevPose, p.ctrl.pose, t);
-    d.twist += a[0]! + (b[0]! - a[0]!) * t;
-    d.lean += a[1]! + (b[1]! - a[1]!) * t;
-    d.shift += a[2]! + (b[2]! - a[2]!) * t;
+    mixPose(d, p.gait.prevPose, p.gait.pose, t);
+    d.chestYaw += a[0]! + (b[0]! - a[0]!) * t;
+    d.chestPitch += a[1]! + (b[1]! - a[1]!) * t;
+    d.hipZ += a[2]! + (b[2]! - a[2]!) * t;
+    for (let k = 0; k < 3; k++) p.blade[k] = p.prevTip[k]! + (p.tip[k]! - p.prevTip[k]!) * t;
   }
   farGoalie.x = farPrev.x + (farNow.x - farPrev.x) * t;
   farGoalie.y = farPrev.y + (farNow.y - farPrev.y) * t;

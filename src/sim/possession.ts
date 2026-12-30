@@ -15,6 +15,7 @@ import {
 } from './offensivePatterns';
 import type { CompiledPlay, Team } from './play';
 import { nextFloat, pick, range, type Rng } from './rng';
+import { arrive, bodyContact, GAIT_FIELDS, knock, lookWhile, newSkate, setMoving, stepSkate, writeGait, type Skate } from './skate';
 
 export type PossessionScenario =
   | 'standardZone'
@@ -95,6 +96,8 @@ interface Agent {
   vy: number;
   fc: number;
   fs: number;
+  /** The skating under it (skate.ts); vx, vy, fc and fs are copies of its numbers. */
+  sk: Skate;
   maxSpeed: number;
   repostX: number;
   repostY: number;
@@ -204,7 +207,7 @@ function makeAgent(id: string, team: Team, role: string, x: number, y: number, m
     x: clamp(x, -RINK.halfLength + 6, MAX_X - 2),
     y: clamp(y, -MAX_Y + 2, MAX_Y - 2),
     vx: 0, vy: 0,
-    fc: dx / d, fs: dy / d,
+    fc: dx / d, fs: dy / d, sk: newSkate(0, dx / d, dy / d),
     maxSpeed: maxSpeed * 0.89,
     repostX: 0, repostY: 0, repostTimer: 0,
   };
@@ -254,16 +257,16 @@ function buildRoster(scenario: PossessionScenario, side: 1 | -1, rng: Rng): { ag
     // Full 5v5 on-ice roster: 3-on-2 rush in front, 2 trailing D & 3 backchecking forwards skating up-ice.
     const midCarrier = nextFloat(rng) < 0.45;
     const agents: Agent[] = [
-      makeAgent('C', 'att', 'RUSH_MID', 34 + jx(2), jy(2.5), 31.5, hand()),
-      makeAgent('LW', 'att', 'RUSH_L', 36 + jx(2), 17 + jy(2), 32.0, hand()),
-      makeAgent('RW', 'att', 'RUSH_R', 36 + jx(2), -17 + jy(2), 32.0, hand()),
-      makeAgent('LD', 'att', 'TRAIL_DL', 6 + jx(2.5), 14 + jy(2), 27.5, hand()),
-      makeAgent('RD', 'att', 'TRAIL_DR', 6 + jx(2.5), -14 + jy(2), 27.5, hand()),
-      makeAgent('D_LD', 'def', 'RUSH_DL', 60 + jx(2), 8 + jy(1.5), 27.0, hand()),
-      makeAgent('D_RD', 'def', 'RUSH_DR', 60 + jx(2), -8 + jy(1.5), 27.0, hand()),
-      makeAgent('D_C', 'def', 'BACKCHECK', 18 + jx(2), jy(2.5), 30.0, hand()),
-      makeAgent('D_LW', 'def', 'BACKCHECK_L', 8 + jx(2), 15 + jy(2), 29.5, hand()),
-      makeAgent('D_RW', 'def', 'BACKCHECK_W', 8 + jx(2), -15 + jy(2), 29.5, hand()),
+      makeAgent('C', 'att', 'RUSH_MID', 18 + jx(2), jy(2.5), 31.5, hand()),
+      makeAgent('LW', 'att', 'RUSH_L', 20 + jx(2), 17 + jy(2), 32.0, hand()),
+      makeAgent('RW', 'att', 'RUSH_R', 20 + jx(2), -17 + jy(2), 32.0, hand()),
+      makeAgent('LD', 'att', 'TRAIL_DL', -8 + jx(2.5), 14 + jy(2), 27.5, hand()),
+      makeAgent('RD', 'att', 'TRAIL_DR', -8 + jx(2.5), -14 + jy(2), 27.5, hand()),
+      makeAgent('D_LD', 'def', 'RUSH_DL', 46 + jx(2), 8 + jy(1.5), 27.0, hand()),
+      makeAgent('D_RD', 'def', 'RUSH_DR', 46 + jx(2), -8 + jy(1.5), 27.0, hand()),
+      makeAgent('D_C', 'def', 'BACKCHECK', 6 + jx(2), jy(2.5), 30.0, hand()),
+      makeAgent('D_LW', 'def', 'BACKCHECK_L', -3 + jx(2), 15 + jy(2), 29.5, hand()),
+      makeAgent('D_RW', 'def', 'BACKCHECK_W', -3 + jx(2), -15 + jy(2), 29.5, hand()),
     ];
     return { agents, carrier: midCarrier ? 0 : (side > 0 ? 1 : 2) };
   }
@@ -622,7 +625,7 @@ function computeDefenseTarget(
     // 3-on-2 defenders maintain compact 2-lane defensive gap.
     const mySide = a.role === 'RUSH_DL' ? 1 : -1;
     out[0] = clamp(cx + 8.5, 54, GX - 7.5);
-    out[1] = clamp(mySide * 7.5 + pkY * 0.2, -16, 16);
+    out[1] = clamp(mySide * 10 + pkY * 0.1, -16, 16);
     return;
   }
 
@@ -739,7 +742,7 @@ function choosePassTarget(
       if (t.role === 'PP_QB' && (ca.role === 'PP_FLANK_L' || ca.role === 'PP_FLANK_R')) score += 0.65;
       if (t.role === 'PP_EXTRA' && crossIce) score += 0.9;
     }
-    if ((scenario === 'pointShot' || scenario === 'deflectedShot') && (t.role === 'LD' || t.role === 'RD')) score += 0.95;
+    if ((scenario === 'pointShot' || scenario === 'deflectedShot') && (t.role === 'LD' || t.role === 'RD')) score += crossIce ? 1.35 : 0.95;
     if ((scenario === 'crossCrease' || scenario === 'twoOnOne') && crossIce) score += 0.95;
     if (scenario === 'threeOnTwo' && (crossIce || t.role === 'RUSH_MID')) score += 0.85;
     if (scenario === 'sustainedPressure' && d < 32) score += 0.85;
@@ -823,6 +826,7 @@ export function compilePossession(
   const side: 1 | -1 = nextFloat(rng) < 0.5 ? 1 : -1;
   const { agents, carrier: initCarrier } = buildRoster(scenario, side, rng);
   const n = agents.length;
+  agents.forEach((a, i) => { a.sk = newSkate(i, a.fc, a.fs); }); // everyone their own rhythm
   const attCount = agents.filter((a) => a.team === 'att').length;
 
   const baseDuration =
@@ -837,14 +841,13 @@ export function compilePossession(
   const maxTicks = Math.round((maxPossessionS + 0.55) * TICK_HZ);
 
   const trackBuf = new Float64Array((maxTicks + 1) * n * 4);
+  const gaitBuf = new Float32Array((maxTicks + 1) * n * GAIT_FIELDS);
   const puckBuf = new Float64Array((maxTicks + 1) * 2);
   const holderBuf = new Int8Array(maxTicks + 1);
   const passes: { tick: number; who: number }[] = [];
   const fakes: { t0: number; t1: number }[] = [];
 
-  const tgt = new Float64Array(2);
-  const maxAccel = 35.0;
-  const slowR = 4.4;
+  const tgt = new Float64Array(2), steer = new Float64Array(2);
   const passSpeed = cfg.play.passSpeed;
 
   // Scenario-specific seeded tendencies (so repeated runs vary authentically).
@@ -893,6 +896,7 @@ export function compilePossession(
       trackBuf[o + i * 4 + 1] = a.y;
       trackBuf[o + i * 4 + 2] = a.fc;
       trackBuf[o + i * 4 + 3] = a.fs;
+      writeGait(a.sk, gaitBuf, (t * n + i) * GAIT_FIELDS);
     }
     puckBuf[t * 2] = pkX;
     puckBuf[t * 2 + 1] = pkY;
@@ -947,7 +951,7 @@ export function compilePossession(
         holdTicks = 0;
         const canOneTime = (scenario === 'crossCrease' || scenario === 'twoOnOne' || scenario === 'threeOnTwo' || scenario === 'pointShot' || scenario === 'deflectedShot' || scenario === 'powerPlay5v4' || scenario === 'emptyNet6v5')
           && readyToShoot(agents, attCount, carrier, scenario, passCount, elapsedS, twoOnOneShootPref, wrapDecision);
-        const otChance = (scenario === 'powerPlay5v4' || scenario === 'emptyNet6v5') ? 0.85 : 0.78;
+        const otChance = (scenario === 'powerPlay5v4' || scenario === 'emptyNet6v5') ? 0.85 : scenario === 'threeOnTwo' ? 0.5 : 0.78;
         if (canOneTime && nextFloat(rng) < otChance) {
           oneTimer = true;
           releaseTick = t;
@@ -1091,14 +1095,10 @@ export function compilePossession(
       }
 
       const toX = tgt[0]! - a.x, toY = tgt[1]! - a.y;
-      const toD = Math.sqrt(toX * toX + toY * toY);
       const speedCap = (i === carrier && windupStart >= 0) ? a.maxSpeed * 0.55 : a.maxSpeed;
-      let desVx = 0, desVy = 0;
-      if (toD > 0.2) {
-        const spd = toD < slowR ? speedCap * (toD / slowR) : speedCap;
-        desVx = (toX / toD) * spd;
-        desVy = (toY / toD) * spd;
-      }
+      const K = cfg.skating, far = toX * toX + toY * toY > K.sprintFt * K.sprintFt;
+      arrive(a.sk, toX, toY, speedCap, K, steer);
+      let desVx = steer[0]!, desVy = steer[1]!;
 
       // Separation force so skaters never skate through each other or cluster.
       let sepX = 0, sepY = 0;
@@ -1140,48 +1140,28 @@ export function compilePossession(
         desVy *= speedCap / desSpd;
       }
 
-      let ax = (desVx - a.vx) * 4.6;
-      let ay = (desVy - a.vy) * 4.6;
-      const aMag = Math.sqrt(ax * ax + ay * ay);
-      if (aMag > maxAccel) {
-        ax *= maxAccel / aMag;
-        ay *= maxAccel / aMag;
-      }
-      a.vx += ax * DT;
-      a.vy += ay * DT;
-      const vMag = Math.sqrt(a.vx * a.vx + a.vy * a.vy);
-      if (vMag > speedCap) {
-        a.vx *= speedCap / vMag;
-        a.vy *= speedCap / vMag;
-      }
+      // The carrier looks up at the net, everyone else at the puck; chasing far away, the chest turns into the run.
+      const gx = i === carrier ? GX - a.x : pkX - a.x, gy = i === carrier ? -a.y : pkY - a.y;
+      lookWhile(a.sk, gx, gy, i === carrier ? 0.7 : far ? 1.3 : 0.25, K, steer);
+      if (t === 1) setMoving(a.sk, desVx * K.startShare, desVy * K.startShare);
+      stepSkate(a.sk, desVx, desVy, speedCap, steer[0]!, steer[1]!, far || i === passTo, K);
       const minX = scenario === 'breakaway' || scenario === 'twoOnOne' || scenario === 'threeOnTwo' ? -RINK.halfLength + 4 : BLUE_X + 2;
-      a.x = clamp(a.x + a.vx * DT, minX, MAX_X);
-      a.y = clamp(a.y + a.vy * DT, -MAX_Y, MAX_Y);
+      a.x = clamp(a.x + a.sk.mx * DT, minX, MAX_X);
+      a.y = clamp(a.y + a.sk.my * DT, -MAX_Y, MAX_Y);
       if (clampPointToRink(a.x, a.y, SKATER_WALL_MARGIN, wallTmp)) {
         a.x = wallTmp[0]!;
         a.y = wallTmp[1]!;
-        const vn = a.vx * wallTmp[2]! + a.vy * wallTmp[3]!;
-        if (vn < 0) { a.vx -= vn * wallTmp[2]!; a.vy -= vn * wallTmp[3]!; }
+        const vn = a.sk.vx * wallTmp[2]! + a.sk.vy * wallTmp[3]!;
+        if (vn < 0) knock(a.sk, -vn * wallTmp[2]!, -vn * wallTmp[3]!, K);
       }
       if (clampPointOutsideGoal(a.x, a.y, SKATER_GOAL_MARGIN, wallTmp)) {
         a.x = wallTmp[0]!;
         a.y = wallTmp[1]!;
-        const vn = a.vx * wallTmp[2]! + a.vy * wallTmp[3]!;
-        if (vn < 0) { a.vx -= vn * wallTmp[2]!; a.vy -= vn * wallTmp[3]!; }
+        const vn = a.sk.vx * wallTmp[2]! + a.sk.vy * wallTmp[3]!;
+        if (vn < 0) knock(a.sk, -vn * wallTmp[2]!, -vn * wallTmp[3]!, K);
       }
 
-      const fx = i === carrier ? GX - a.x : pkX - a.x;
-      const fy = i === carrier ? -a.y : pkY - a.y;
-      const fl = Math.sqrt(fx * fx + fy * fy);
-      if (fl > 0.5) {
-        const tc = fx / fl, ts = fy / fl;
-        const blend = 5.0 * DT;
-        const nc = a.fc + (tc - a.fc) * blend;
-        const ns = a.fs + (ts - a.fs) * blend;
-        const nl = Math.sqrt(nc * nc + ns * ns) || 1;
-        a.fc = nc / nl;
-        a.fs = ns / nl;
-      }
+      a.vx = a.sk.vx; a.vy = a.sk.vy; a.fc = a.sk.fc; a.fs = a.sk.fs;
     }
 
     // Hard body-collision resolution so skaters never skate through one another.
@@ -1196,6 +1176,7 @@ export function compilePossession(
         if (d < minBodyDist && d > 1e-4) {
           const half = (minBodyDist - d) * 0.5;
           const nx = dx / d, ny = dy / d;
+          bodyContact(a.sk, b.sk, nx, ny, cfg.skating);
           a.x = clamp(a.x + nx * half, minXBound, MAX_X);
           a.y = clamp(a.y + ny * half, -MAX_Y, MAX_Y);
           if (clampPointToRink(a.x, a.y, SKATER_WALL_MARGIN, wallTmp)) { a.x = wallTmp[0]!; a.y = wallTmp[1]!; }
@@ -1246,6 +1227,7 @@ export function compilePossession(
   }
 
   const used = releaseTick + 1;
+  gaitBuf.copyWithin(0, n * GAIT_FIELDS, 2 * n * GAIT_FIELDS); // the first tick stands in the stride the second one starts
   const play: CompiledPlay = {
     n,
     ids: agents.map((a) => a.id),
@@ -1255,6 +1237,7 @@ export function compilePossession(
     shooter,
     releaseTick,
     track: trackBuf.slice(0, used * n * 4),
+    gait: gaitBuf.slice(0, used * n * GAIT_FIELDS),
     puck: puckBuf.slice(0, used * 2),
     holder: holderBuf.slice(0, used),
     passes,

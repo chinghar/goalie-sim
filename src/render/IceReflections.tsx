@@ -6,6 +6,7 @@ import { MAX_SKATERS, S_GOALIE, S_SHOOTER, S_SKATERS, SKATER_FIELDS } from '../s
 import { session } from '../ui/session';
 import { useStore } from '../ui/store';
 import { gearColors, LOOK } from './look';
+import { skating } from './skating';
 
 const PLAYERS = MAX_SKATERS + 2; // goalie, shooter, other skaters
 const COUNT = PLAYERS + 4; // and the goal posts
@@ -80,11 +81,13 @@ export function IceReflections({ strength }: { strength: number }) {
     const v = session.view, { at, shirt, opp, your } = state;
     at.setXYZW(0, v[S_GOALIE]!, -v[S_GOALIE + 1]!, 1.9, 5);
     const fc = v[S_SHOOTER + 2]!, fs = v[S_SHOOTER + 3]!, hand = v[S_SHOOTER + 6]!, ps = v[S_SHOOTER + 7] === 3 ? -hand : hand;
-    at.setXYZW(1, v[S_SHOOTER]! - fc * carryForward - fs * ps * carryLateral, -(v[S_SHOOTER + 1]! - fs * carryForward + fc * ps * carryLateral), session.otActive ? 0 : 1.35, 5.6);
+    const carry = carryForward + skating[0]!.drawn.back;
+    at.setXYZW(1, v[S_SHOOTER]! - fc * carry - fs * ps * carryLateral, -(v[S_SHOOTER + 1]! - fs * carry + fc * ps * carryLateral), session.otActive ? 0 : 1.35, 5.6);
     shirt.setXYZ(1, opp.r, opp.g, opp.b);
     for (let i = 0; i < MAX_SKATERS; i++) {
       const o = S_SKATERS + i * SKATER_FIELDS, role = v[o + 4], c = role === 4 ? your : opp;
-      at.setXYZW(i + 2, v[o]!, -v[o + 1]!, role === 0 ? 0 : 1.35, 5.6);
+      const back = skating[i + 1]!.drawn.back;
+      at.setXYZW(i + 2, v[o]! - v[o + 2]! * back, -(v[o + 1]! - v[o + 3]! * back), role === 0 ? 0 : 1.35, 5.6);
       shirt.setXYZ(i + 2, c.r, c.g, c.b);
     }
     at.needsUpdate = true;

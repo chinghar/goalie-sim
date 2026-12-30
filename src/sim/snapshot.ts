@@ -3,6 +3,7 @@ import { dcos, dsin } from './math';
 import { goalieEye } from './goalie';
 import { clampPointOutsideGoal, clampPointToRink, SKATER_GOAL_MARGIN, SKATER_WALL_MARGIN } from './rinkBounds';
 import { skaterAt } from './shot';
+import { GAIT_FIELDS } from './skate';
 import type { Sim } from './sim';
 
 const skaterTmp = new Float64Array(4);
@@ -24,7 +25,9 @@ export const S_PUCK_TILT = S_LOOK + 1; // wobble tilt about two horizontal axes,
 export const S_SKATERS = S_PUCK_TILT + 2;
 export const MAX_SKATERS = 10; // a play has up to 11 skaters (6v5 empty net); one is the shooter
 export const SKATER_FIELDS = 9;
-export const S_SIZE = S_SKATERS + MAX_SKATERS * SKATER_FIELDS;
+/** Skating per player (writeGait in skate.ts): the shooter, then the other skaters' slots. The first field is 0 where nothing skates by itself. */
+export const S_GAIT = S_SKATERS + MAX_SKATERS * SKATER_FIELDS;
+export const S_SIZE = S_GAIT + (MAX_SKATERS + 1) * GAIT_FIELDS;
 
 /** Indices that hold discrete values and must not be blended. */
 export const S_DISCRETE = [
@@ -67,6 +70,7 @@ export function writeSnapshot(sim: Sim, b: Float64Array): void {
   b[S_SHOOTER + 7] = TYPE_CODE[sh.type];
   b[S_SHOOTER + 8] = sh.oneTimer ? 0 : 1;
   if (sh.play) writePlay(sim, b, t, phase);
+  else for (let i = 0; i <= MAX_SKATERS; i++) b[S_GAIT + i * GAIT_FIELDS] = 0;
   goalieEye(g, b, S_EYE);
   b[S_LOOK] = g.look;
   // A wobbling puck rocks about two horizontal axes, in step with its swerve.
@@ -114,7 +118,8 @@ function writePlay(sim: Sim, b: Float64Array, t: number, phase: number): void {
   const sh = sim.shot, cp = sh.play!, pos = sim.playPos!;
   const tt = t < cp.releaseTick ? t : cp.releaseTick;
   const i = cp.shooter, o = i * 4;
-  const fc = pos[o + 2]!, fs = pos[o + 3]!;
+  const fc = pos[o + 2]!, fs = pos[o + 3]!, gait = sim.playGait!;
+  for (let f = 0; f < GAIT_FIELDS; f++) b[S_GAIT + f] = gait[i * GAIT_FIELDS + f]!;
   const hand = sh.handedness === 'R' ? 1 : -1;
   const ps = sh.type === 'backhand' ? -hand : hand;
   // The renderer places the body from the carry point, so keep the body strictly inside the rink boards.
@@ -147,6 +152,7 @@ function writePlay(sim: Sim, b: Float64Array, t: number, phase: number): void {
     if (clampPointOutsideGoal(x, y, SKATER_GOAL_MARGIN, snapWallTmp)) { x = snapWallTmp[0]!; y = snapWallTmp[1]!; }
     const c = pos[q + 2]!, sn = pos[q + 3]!;
     b[s] = x; b[s + 1] = y; b[s + 2] = c; b[s + 3] = sn;
+    for (let f = 0; f < GAIT_FIELDS; f++) b[S_GAIT + slot * GAIT_FIELDS + f] = gait[k * GAIT_FIELDS + f]!; // slot already counts this one
     b[s + 4] = cp.teams[k] === 'def' ? ROLE_CODE.defender : ROLE_CODE.passer;
     let anim = 0, pt = -1;
     for (const ps2 of cp.passes) if (ps2.who === k && t - ps2.tick > -30 && t - ps2.tick < 30) pt = ps2.tick;

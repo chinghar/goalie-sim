@@ -11,10 +11,13 @@ import {
   boardBounce, integratePuck, launchPuck, makePuck, PUCK_REST_Z, resolveSurfaceCollision,
   type CollisionTelemetry, type Puck,
 } from './puck';
-import { collidePuckOutsideGoal, containPuckInsideGoal } from './rinkBounds';
+import {
+  clampPointOutsideGoal, clampPointToRink, collidePuckOutsideGoal, containPuckInsideGoal, SKATER_GOAL_MARGIN, SKATER_WALL_MARGIN,
+} from './rinkBounds';
 import { createRng, nextFloat, range } from './rng';
 import type { Scenario } from './scenario';
 import { boxNormal, capsuleNormal, makeCapsule, sweep, type Box, type Capsule } from './shapes';
+import { GAIT_FIELDS, knock, lookWhile, newSkate, readGait, stepSkate, writeGait, type Skate } from './skate';
 import { redirectVelocity, resolveShot, solveLaunch, type ResolvedShot } from './shot';
 
 export type Outcome = 'save' | 'goal' | 'post' | 'crossbar' | 'miss';
@@ -133,7 +136,9 @@ export interface Sim {
   /** Scripted play: each skater's x, y, face cos, face sin this tick (null without a play). */
   playPos: Float64Array | null;
   /** Scripted play: each skater's release velocity (vx, vy) for post-release glide. */
-  playVel: Float64Array | null;
+  /** Their skating (skate.ts), and the numbers the renderer needs of it. */
+  playSk: Skate[] | null;
+  playGait: Float64Array | null;
   /** Rebound shooters (skater indices) and defending clearers. */
   rebounders: number[];
   clearers: number[];
@@ -164,29 +169,17 @@ export function createSim(scenario: Scenario, seed: number, opts: SimOptions = {
   const cp = shot.play;
   const rebounders: number[] = [];
   const clearers: number[] = [];
-  let playVel: Float64Array | null = null;
+  let playSk: Skate[] | null = null, playGait: Float64Array | null = null;
   if (cp) {
-    // Skaters' collision bodies stay fixed at the release; post-release glide is visual follow-through.
-    const o = cp.releaseTick * cp.n * 4;
-    const t0 = cp.releaseTick > 72 ? cp.releaseTick - 72 : 0;
-    const o0 = t0 * cp.n * 4;
-    const vDt = Math.max(1, cp.releaseTick - t0) * DT;
-    playVel = new Float64Array(cp.n * 2);
+    // Skaters' collision bodies stay fixed at the release; what they skate after it is follow-through.
+    const o = cp.releaseTick * cp.n * 4, g = cp.releaseTick * cp.n * GAIT_FIELDS;
+    playGait = new Float64Array(cp.n * GAIT_FIELDS);
+    for (let k = 0; k < playGait.length; k++) playGait[k] = cp.gait[k]!;
+    playSk = [];
     for (let i = 0; i < cp.n; i++) {
-      let vx = (cp.track[o + i * 4]! - cp.track[o0 + i * 4]!) / vDt;
-      let vy = (cp.track[o + i * 4 + 1]! - cp.track[o0 + i * 4 + 1]!) / vDt;
-      const sp = Math.sqrt(vx * vx + vy * vy);
-      if (sp > 12) { vx *= 12 / sp; vy *= 12 / sp; }
-      else if (sp < 1.5 && i !== cp.shooter && !cp.rebound[i]) {
-        const sx = cp.track[o + i * 4]!, sy = cp.track[o + i * 4 + 1]!;
-        if (sx < gx - 7) {
-          const dx = gx - 6 - sx, dy = -sy * 0.35;
-          const d = Math.sqrt(dx * dx + dy * dy) || 1;
-          const drift = cp.teams[i] === 'att' ? 2.8 : 2.0;
-          vx = (dx / d) * drift; vy = (dy / d) * drift;
-        }
-      }
-      playVel[i * 2] = vx; playVel[i * 2 + 1] = vy;
+      const sk = newSkate(i, 1, 0);
+      readGait(sk, cp.gait, g + i * GAIT_FIELDS, cp.track[o + i * 4 + 2]!, cp.track[o + i * 4 + 3]!);
+      playSk.push(sk);
       if (cp.rebound[i]) rebounders.push(i);
       else {
         if (i !== cp.shooter) bodies.push(body(cp.track[o + i * 4]!, cp.track[o + i * 4 + 1]!));
@@ -217,10 +210,11 @@ export function createSim(scenario: Scenario, seed: number, opts: SimOptions = {
     blade: b ? makeCapsule(b.x - b.ux * hl, b.y - b.uy * hl, b.z, b.x + b.ux * hl, b.y + b.uy * hl, b.z, T.bladeRadius) : null,
     atRelease: null,
     playPos: cp ? cp.track.slice(0, cp.n * 4) : null,
-    playVel,
+    playSk,
+    playGait,
     rebounders,
     clearers,
-    loosePuck: cp && (rebounders.length > 0 || clearers.length > 0) ? createLoosePuckState(cp, playVel) : null,
+    loosePuck: cp && (rebounders.length > 0 || clearers.length > 0) ? createLoosePuckState(cp, playSk, playGait) : null,
     reboundShots: 0,
     shotInFlight: false,
     saveKind: null,
@@ -269,7 +263,10 @@ function carry(sim: Sim, t: number): void {
     f = t <= passStart ? 0 : (t - passStart) / shot.passTicks;
   } else {
     // Skate smoothly all the way through windup and release in stride (no dead stop before shooting).
+    // Speed builds up over the first part of the way.
+    const a = Math.min(0.5, (sim.cfg.shooter.runUpSeconds * TICK_HZ) / Math.max(1, shot.releaseTick - shot.readyTicks));
     f = t < shot.readyTicks ? 0 : (t - shot.readyTicks) / Math.max(1, shot.releaseTick - shot.readyTicks);
+    f = (f < a ? (f * f) / (2 * a) : f - a / 2) / (1 - a / 2);
   }
   if (f > 1) f = 1;
   pk.x = shot.start.x + (shot.release.x - shot.start.x) * f;
@@ -284,26 +281,32 @@ function playTick(sim: Sim, t: number): void {
   pk.x = cp.puck[tt * 2]!; pk.y = cp.puck[tt * 2 + 1]!; pk.z = PUCK_REST_Z;
   const o = tt * cp.n * 4;
   for (let k = 0; k < cp.n * 4; k++) pos[k] = cp.track[o + k]!;
+  const gait = sim.playGait!, g = tt * cp.n * GAIT_FIELDS;
+  for (let k = 0; k < gait.length; k++) gait[k] = cp.gait[g + k]!;
   for (const p of cp.passes) if (p.tick === t) sim.events.push({ tick: t, kind: 'stick', strength: 0.35 });
 }
 
-/** Post-release glide for non-shooter, non-rebounder skaters in a scripted play. */
-function playGlide(sim: Sim, t: number): void {
-  const cp = sim.shot.play!, pos = sim.playPos!, pvel = sim.playVel!;
-  const glideS = 0.8;
-  const dt = (t - cp.releaseTick) * DT;
-  if (dt <= 0 || dt > glideS) return;
-  const scale = (1 - dt / glideS) * DT;
-  const maxX = RINK.halfLength - 2, maxY = RINK.halfWidth - 2;
+const steer = new Float64Array(2);
+const wallTmp = new Float64Array(4);
+/** After the release, until the puck is loose: everyone skates on, slowing down and watching the puck, clear of the crease. */
+function playGlide(sim: Sim): void {
+  const cp = sim.shot.play!, pos = sim.playPos!, K = sim.cfg.skating, gx = RINK.goalLineX;
   for (let i = 0; i < cp.n; i++) {
-    if (i === cp.shooter || cp.rebound[i]) continue;
-    const vx = pvel[i * 2]!, vy = pvel[i * 2 + 1]!;
-    if (vx === 0 && vy === 0) continue;
-    const o = i * 4;
-    const nx = pos[o]! + vx * scale, ny = pos[o + 1]! + vy * scale;
-    if (nx < -maxX || nx > maxX || ny < -maxY || ny > maxY) continue;
-    if (nx > RINK.goalLineX - 5 && nx < RINK.goalLineX + 1 && ny > -4.5 && ny < 4.5) continue;
-    pos[o] = nx; pos[o + 1] = ny;
+    const sk = sim.playSk![i]!, o = i * 4, x = pos[o]!, y = pos[o + 1]!;
+    let dx = sk.vx * K.glideOn, dy = sk.vy * K.glideOn;
+    const cx = x - (gx - 1), d = Math.sqrt(cx * cx + y * y);
+    if (d > K.followFt) { dx -= (cx / d) * K.followIn; dy -= (y / d) * K.followIn; } // follow the shot in
+    if (d < K.creaseFt) { const k = (K.creaseFt - d) * K.creasePush / (d + 0.01); dx += cx * k; dy += y * k; }
+    lookWhile(sk, sim.puck.x - x, sim.puck.y - y, 0.25, K, steer);
+    stepSkate(sk, dx, dy, K.cruiseSpeed, steer[0]!, steer[1]!, false, K);
+    pos[o] = x + sk.mx * DT; pos[o + 1] = y + sk.my * DT;
+    if (clampPointToRink(pos[o]!, pos[o + 1]!, SKATER_WALL_MARGIN, wallTmp) || clampPointOutsideGoal(pos[o]!, pos[o + 1]!, SKATER_GOAL_MARGIN, wallTmp)) {
+      pos[o] = wallTmp[0]!; pos[o + 1] = wallTmp[1]!;
+      const vn = sk.vx * wallTmp[2]! + sk.vy * wallTmp[3]!;
+      if (vn < 0) knock(sk, -vn * wallTmp[2]!, -vn * wallTmp[3]!, K);
+    }
+    pos[o + 2] = sk.fc; pos[o + 3] = sk.fs;
+    writeGait(sk, sim.playGait!, i * GAIT_FIELDS);
   }
 }
 
@@ -516,9 +519,9 @@ export function step(sim: Sim, input: InputState): void {
     tryPokeCheck(sim, t, false);
     tryCover(sim, t);
     const activeLoose = continuousPlay && !sim.caught ? scramble(sim, t) : false;
-    if (shot.play && t > shot.releaseTick && !activeLoose) playGlide(sim, t);
+    if (shot.play && t > shot.releaseTick && !activeLoose) playGlide(sim);
   } else {
-    if (shot.play && t > shot.releaseTick) playGlide(sim, t);
+    if (shot.play && t > shot.releaseTick) playGlide(sim);
     // Caught: the puck rides in the glove.
     const g = sim.goalie;
     pk.x = g.world[GLOVE * 3]; pk.y = g.world[GLOVE * 3 + 1]; pk.z = g.world[GLOVE * 3 + 2];
