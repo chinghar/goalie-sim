@@ -1,8 +1,8 @@
 import { useFrame } from '@react-three/fiber';
 import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
-import { DEFAULT_CONFIG, DT, HEAD, PART_COUNT, TORSO, PART_NAMES, PUCK, RINK, type PartName } from '../sim/config';
-import { MAX_SKATERS, S_GOALIE, S_PARTS, S_PUCK, S_PUCK_TILT, S_SHOOTER, S_SKATERS, SKATER_FIELDS } from '../sim/snapshot';
+import { DEFAULT_CONFIG, DT, GLOVE, HEAD, PART_COUNT, TORSO, PART_NAMES, PUCK, RINK, type PartName } from '../sim/config';
+import { MAX_SKATERS, S_CATCHES_RIGHT, S_GOALIE, S_PARTS, S_PUCK, S_PUCK_TILT, S_SHOOTER, S_SKATERS, SKATER_FIELDS } from '../sim/snapshot';
 import { session } from '../ui/session';
 import { useStore } from '../ui/store';
 import { onMenuCam, toThree } from './coords';
@@ -41,6 +41,7 @@ export function Goalie() {
     const st = useStore.getState();
     const creaseLive = !st.replayActive && st.settings.liveCamera === 'crease';
     const firstPerson = !onMenuCam(st) && ((!st.replayActive && !creaseLive) || (st.replayActive && st.camera === 'goalie'));
+    const right = v[S_CATCHES_RIGHT] === 1;
     for (let i = 0; i < PART_COUNT; i++) {
       const m = refs.current[i];
       if (!m) continue;
@@ -53,7 +54,7 @@ export function Goalie() {
       if (i < 2) {
         m.geometry = v[o + 4] > v[o + 5] ? shapes.lyingPad : shapes.parts.padL;
         if (i === 1) m.scale.z = -m.scale.z;
-      }
+      } else if (right && i >= GLOVE) m.scale.z = -m.scale.z; // glove, blocker and stick for the other hand
       // First person hides head & torso; Crease POV and replays render the full solid goalie body.
       if (i === HEAD || i === TORSO) {
         m.visible = !firstPerson;
@@ -69,6 +70,7 @@ export function Goalie() {
       links.parts[k] = dx * cy - dz * sy; links.parts[k + 1] = v[o + 2]; links.parts[k + 2] = dx * sy + dz * cy;
       links.parts[k + 3] = v[o + 3]; links.parts[k + 4] = v[o + 5]; links.parts[k + 5] = v[o + 4];
     }
+    links.catchesRight = right;
     links.place();
     // First person (live POV & 1-Goalie replay): hide arms and neck/collar so no floating peg-sleeves or collar clip the view.
     for (let i = 0; i < links.arms.length; i++) links.arms[i]!.visible = !firstPerson;

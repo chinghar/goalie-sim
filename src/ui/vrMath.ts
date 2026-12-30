@@ -15,7 +15,7 @@ export interface VrAimOut { active: boolean; lat: number; h: number }
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 
 /**
- * Convert left (glove) and right (blocker) XR hand/controller positions in rig-local meters
+ * Convert left and right XR hand/controller positions in rig-local meters
  * (+X right, +Y up from floor) into deterministic sim aim units (1/256 ft).
  * Picks the hand reaching further from the goalie's neutral chest position.
  */

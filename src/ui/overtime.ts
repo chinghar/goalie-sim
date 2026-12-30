@@ -143,7 +143,7 @@ export function startOvertime(
   const jerseys = resolveMatchupJerseys(home, away, isHome);
   match = inGame;
   timeUp = false;
-  otSim = createOvertimeSim(match?.seed ?? randomSeed(), match?.difficulty ?? st.settings.difficulty);
+  otSim = createOvertimeSim(match?.seed ?? randomSeed(), match?.difficulty ?? st.settings.difficulty, undefined, st.settings.catches);
   acc = 0;
   eventIdx = 0;
   goalHandled = false;

@@ -20,6 +20,8 @@ describe('text to scenario', () => {
     expect(r.play.name).toBe('2-on-1');
     expect(r.shot).toEqual({ shotType: 'snap', speedMph: 85, target: null, puckMotion: null });
     expect(r.play.shooter.tendency).toBe('gloveHigh');
+    const low = (hand?: 'L' | 'R') => { const p = parsePlayText('slot, glove low', hand); return typeof p === 'string' ? p : p.shot.target!.y; };
+    expect([low(), low('R')]).toEqual([-2.4, 2.4]);
     expect(parsed('Power play one-timer').play.name).toBe('Power play');
     expect(parsed('wraparound backhand').shot.shotType).toBe('backhand');
     expect(parsed('shootout with a deke').play.events.some((e) => e.kind === 'deke')).toBe(true);

@@ -3,6 +3,7 @@ import { analyzeShot, type Analysis } from '../../src/sim/analysis';
 import { runReplay } from '../../src/sim/replay';
 import { distanceBand, goalReasons, groupBy, levelOffer, makeRecord, sessions, sideOf, summarize, toCSV, zoneOf, type ShotRecord } from '../../src/ui/stats';
 import { positionText, shotLine, whyText } from '../../src/ui/Feedback';
+import { describeSpot } from '../../src/ui/NetDiagram';
 import { scenario } from '../sim/helpers';
 
 function rec(over: Partial<ShotRecord>): ShotRecord {
@@ -25,6 +26,16 @@ describe('stats', () => {
     expect(distanceBand(10)).toBe('close');
     expect(distanceBand(25)).toBe('mid');
     expect(distanceBand(45)).toBe('far');
+  });
+
+  it('the glove side follows the catching hand kept with each shot; older records count as left', () => {
+    expect([sideOf(-1.5, 'R'), sideOf(1.5, 'R'), sideOf(0.2, 'R')]).toEqual(['blocker', 'glove', 'center']);
+    expect([zoneOf(2, 0.5, 'R'), zoneOf(-2, 3.5, 'R'), zoneOf(0, 2, 'R')]).toEqual([0, 8, 4]);
+    const old = rec({ netY: -2, netZ: 3 }), sc = { ...scenario(), goalieCatches: 'R' as const };
+    expect(old.scenario.goalieCatches).toBeUndefined();
+    const sides = groupBy([old, rec({ netY: 2, netZ: 3, scenario: sc }), rec({ netY: -2, netZ: 3, scenario: sc })], (r) => sideOf(r.netY, r.scenario.goalieCatches));
+    expect([sides.get('glove')!.shots, sides.get('blocker')!.shots]).toEqual([2, 1]);
+    expect([describeSpot(2, 3, 'L'), describeSpot(2, 3, 'R'), describeSpot(-3.5, 1, 'R')]).toEqual(['high, blocker side', 'high, glove side', 'wide, blocker side']);
   });
 
   it('offers another difficulty once per 10 shots on net, from free play at this difficulty only', () => {

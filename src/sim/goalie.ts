@@ -1,6 +1,6 @@
 import {
-  AIM_UNITS_PER_FT, BLOCKER, DT, GLOVE, HEAD, NET, PART_COUNT, PART_NAMES, REFERENCE_HEIGHT_FT, RINK, STANCES, TICK_HZ,
-  type SimConfig, type StanceId,
+  AIM_UNITS_PER_FT, BLOCKER, DT, GLOVE, HEAD, NET, PART_COUNT, PART_NAMES, REFERENCE_HEIGHT_FT, RINK, STANCES_BY_HAND, TICK_HZ,
+  type Catches, type SimConfig, type StanceId,
 } from './config';
 import { approach, clamp, datan2, dcos, dsin } from './math';
 import { KEY, type InputState } from './input';
@@ -13,7 +13,7 @@ export interface GoalieShotContext {
   inFlightShot: boolean;
   /** True when the shot is readable (past initial pre-hold / screen / deflection latency). */
   canRead: boolean;
-  /** Projected puck lateral position in goalie-local coordinates (ft, negative = glove, positive = blocker). */
+  /** Projected puck lateral position in goalie-local coordinates (ft, + = goalie's right). */
   predLat: number;
   /** Projected puck height at the goalie's plane (ft). */
   predZ: number;
@@ -26,6 +26,9 @@ export interface GoalieState {
   fx: number; fy: number; rx: number; ry: number;
   /** Height scale relative to the reference goalie. */
   s: number;
+  catches: Catches;
+  /** Side of the stick and blocker: 1 = the goalie's right (catches left), -1 = left. The glove is on the other side. */
+  stickSide: 1 | -1;
   stance: StanceId;
   wasDown: boolean;
   recoverTicks: number;
@@ -54,12 +57,12 @@ export interface GoalieState {
 
 const isDown = (s: StanceId): boolean => s === 'butterfly' || s === 'postL' || s === 'postR';
 
-export function createGoalie(cfg: SimConfig, heightFt: number): GoalieState {
+export function createGoalie(cfg: SimConfig, heightFt: number, catches: Catches = 'L'): GoalieState {
   const G = cfg.goalie;
   const s = clamp(heightFt, G.minHeightFt, G.maxHeightFt) / REFERENCE_HEIGHT_FT;
   const g: GoalieState = {
     x: RINK.goalLineX - G.startDepth, y: 0, vx: 0, vy: 0, alpha: 0,
-    fx: -1, fy: 0, rx: 0, ry: 1, s,
+    fx: -1, fy: 0, rx: 0, ry: 1, s, catches, stickSide: catches === 'R' ? -1 : 1,
     stance: 'crouch', wasDown: false, recoverTicks: 0, coverTicks: 0,
     gloveReactTicks: 0, gloveTargetHand: -1, gloveTargetLat: 0, gloveTargetZ: 0,
     prevCoverKey: false, gloveCooldownTicks: 0,
@@ -70,7 +73,7 @@ export function createGoalie(cfg: SimConfig, heightFt: number): GoalieState {
     prevWorld: new Float64Array(PART_COUNT * 3),
     boxes: PART_NAMES.map(() => makeBox()),
   };
-  const pose = STANCES.crouch;
+  const pose = STANCES_BY_HAND[catches].crouch;
   for (let i = 0; i < PART_COUNT; i++) {
     const pp = pose[PART_NAMES[i]];
     for (let j = 0; j < 3; j++) {
@@ -149,7 +152,7 @@ export function updateGoalie(
       if (shotCtx!.canRead) {
         const commitTicks = Math.round(G.gloveReact.commitSeconds * TICK_HZ);
         g.gloveReactTicks = commitTicks;
-        g.gloveTargetHand = shotCtx!.predLat <= 0 ? GLOVE : BLOCKER;
+        g.gloveTargetHand = shotCtx!.predLat * g.stickSide <= 0 ? GLOVE : BLOCKER;
         g.gloveTargetLat = shotCtx!.predLat;
         g.gloveTargetZ = shotCtx!.predZ;
         g.gloveCooldownTicks = cdTicks;
@@ -165,7 +168,7 @@ export function updateGoalie(
   if (g.gloveReactTicks > 0) {
     g.gloveReactTicks--;
     if (inFlight && shotCtx!.canRead) {
-      g.gloveTargetHand = shotCtx!.predLat <= 0 ? GLOVE : BLOCKER;
+      g.gloveTargetHand = shotCtx!.predLat * g.stickSide <= 0 ? GLOVE : BLOCKER;
       g.gloveTargetLat = shotCtx!.predLat;
       g.gloveTargetZ = shotCtx!.predZ;
     }
@@ -192,7 +195,7 @@ export function updateGoalie(
   // Movement
   let alphaTarget = g.alpha;
   if (stance === 'postL' || stance === 'postR') {
-    const postPad = STANCES.postL.padL;
+    const postPad = STANCES_BY_HAND[g.catches].postL.padL;
     const reach = (-postPad.c[1] + postPad.e[1]) * s;
     const ax = RINK.goalLineX - G.postAnchorDepth * s;
     const ay = (stance === 'postL' ? -1 : 1) * (NET.halfWidth - reach);
@@ -242,7 +245,7 @@ export function updateGoalie(
   g.fx = -ca; g.fy = -sa; g.rx = -sa; g.ry = ca;
 
   // Body parts move toward the stance pose at limited speed (with subtle lateral weight transfer on crease pushes).
-  const pose = STANCES[stance];
+  const pose = STANCES_BY_HAND[g.catches][stance];
   const bodyStep = (down ? G.dropSpeed : G.recoverSpeed) * DT;
   const latVel = g.vx * g.rx + g.vy * g.ry;
   const weightShift = clamp(latVel * 0.011, -0.14, 0.14) * s;
@@ -266,8 +269,9 @@ export function updateGoalie(
   const maxZ = (pose.head.c[2] + G.handAboveHead) * s;
   const clampedH = clamp(aimH, G.handMinZ * s, maxZ);
   const aiming = manualAim || reactActive;
+  const stick = g.stickSide, toStick = aimLat * stick; // + = toward the stick side
   const active = manualAim
-    ? (aimLat < -G.handDeadzone ? GLOVE : aimLat > G.handDeadzone ? BLOCKER : -1)
+    ? (toStick < -G.handDeadzone ? GLOVE : toStick > G.handDeadzone ? BLOCKER : -1)
     : reactActive ? g.gloveTargetHand : -1;
   for (let hand = GLOVE; hand <= BLOCKER; hand++) {
     const rest = hand === GLOVE ? pose.glove : pose.blocker;
@@ -275,7 +279,7 @@ export function updateGoalie(
     const stepLen = (hand === GLOVE ? G.gloveSpeed : G.blockerSpeed) * DT;
     const o = hand * 6;
     const restZ = rest.c[2] * s;
-    const tl = hand === active ? clamp(aimLat, range[0] * s, range[1] * s) : rest.c[1] * s;
+    const tl = hand === active ? clamp(toStick, range[0] * s, range[1] * s) * stick : rest.c[1] * s;
     const coopZ = clamp(restZ + (clampedH - restZ) * 0.6, G.handMinZ * s, maxZ);
     const tz = covering ? G.handMinZ * s : !aiming ? restZ : hand === active || active < 0 ? clampedH : coopZ;
     g.local[o] = approach(g.local[o], rest.c[0] * s, stepLen);

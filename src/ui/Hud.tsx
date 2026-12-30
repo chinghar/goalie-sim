@@ -1,3 +1,4 @@
+import { S_CATCHES_RIGHT } from '../sim/snapshot';
 import { session } from './session';
 import css from './app.module.css';
 import { PRESET_LABEL, SPEEDS, Segmented } from './Segmented';
@@ -59,7 +60,7 @@ export function Hud() {
             handRef.current.style.opacity = '1';
           }
         } else {
-          const px = session.pointerX;
+          const px = session.view[S_CATCHES_RIGHT] ? -session.pointerX : session.pointerX;
           handRef.current.textContent = px < -0.05 ? 'Glove' : px > 0.05 ? 'Blocker' : 'Both hands';
         }
       }

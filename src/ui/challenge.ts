@@ -5,7 +5,7 @@ import { unlockAudio } from '../audio/sfx';
 import { randomSeed, toMenu } from './actions';
 import { fromBase64Url, toBase64Url } from './playEdit';
 import { session } from './session';
-import { useStore } from './store';
+import { useStore, yourGoalie } from './store';
 
 // Friend challenges (loaded on first use): drives 10 planned shots and builds #c= links.
 
@@ -38,7 +38,7 @@ function face(k: number): void {
     mine += markOf(r.outcome);
     cur.set({ challenge: { card: null, mine } });
   };
-  session.startShot({ ...shot.scenario, goalieHeightFt: st.settings.heightFt }, shot.seed, 'Challenge');
+  session.startShot({ ...shot.scenario, ...yourGoalie(st.settings) }, shot.seed, 'Challenge');
   st.set({
     screen: 'play', panel: null, challenge: { card: null, mine }, game: null, shootout: null,
     prompt: null, guess: null, choice: null, blackout: false, trackPct: null, tutorialStep: null, shotCount: st.shotCount + 1,

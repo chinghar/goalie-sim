@@ -30,8 +30,9 @@ describe('controls tutorial', () => {
   });
 
   it('practice shots go in if nobody moves, and the move just taught stops them at any goalie height', () => {
+    for (const catches of ['L', 'R'] as const) {
     const face = (i: number, height: number, keys: (sim: Sim) => number) => {
-      const p = practiceShots('keyboard', a11y.keys, a11y.pad, false, height)[i]!;
+      const p = practiceShots('keyboard', a11y.keys, a11y.pad, false, height, catches)[i]!;
       const sim = createSim(p.scenario, p.seed);
       while (sim.phase !== 'done') step(sim, { keys: keys(sim), aimLat: 0, aimH: 0 });
       return getResult(sim)!.outcome;
@@ -44,8 +45,17 @@ describe('controls tutorial', () => {
         expect(face(1, height, (s) => (after(s) > react ? KEY.BUTTERFLY : 0)), `butterfly ${react}`).toBe('save');
       }
       expect(face(1, height, () => KEY.BUTTERFLY)).toBe('save');
-      for (const slide of [0.4, 0.5, 0.8]) expect(face(2, height, (s) => (s.tick < slide * 240 ? KEY.RIGHT : 0)), `slide ${slide}, ${height} ft`).toBe('save');
+      for (const slide of [0.4, 0.5, 0.8]) expect(face(2, height, (s) => (s.tick < slide * 240 ? KEY.RIGHT : 0)), `slide ${slide}, ${height} ft, ${catches}`).toBe('save');
     }
+    }
+  });
+
+  it('names the right side for the glove of either hand', () => {
+    const words = (catches: 'L' | 'R') => [controlSteps('keyboard', a11y.keys, a11y.pad, true, catches)[4]!.text, practiceShots('keyboard', a11y.keys, a11y.pad, true, 6, catches)[0]!.text];
+    expect(words('L')[0]).toContain('left for your glove');
+    expect(words('L')[1]).toContain('on your left');
+    expect(words('R')[0]).toMatch(/left for your blocker.*right for your glove/);
+    expect(words('R')[1]).toContain('on your right');
   });
 
   it('says what happened, whatever happened', () => {

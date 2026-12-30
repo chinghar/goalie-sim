@@ -19,12 +19,13 @@ export function Tutorial() {
   const { keys, pad } = useStore((s) => s.settings.a11y);
   const manual = useStore((s) => s.settings.handControl === 'manual');
   const heightFt = useStore((s) => s.settings.heightFt);
+  const catches = useStore((s) => s.settings.catches);
   const used = useStore((s) => s.device);
   const covered = useStore((s) => s.panel !== null);
   const touch = useTouchActive();
   const device: Device = used === 'gamepad' ? used : touch ? 'touch' : 'keyboard';
-  const steps = useMemo(() => controlSteps(device, keys, pad, manual), [device, keys, pad, manual]);
-  const shots = useMemo(() => practiceShots(device, keys, pad, manual, heightFt), [device, keys, pad, manual, heightFt]);
+  const steps = useMemo(() => controlSteps(device, keys, pad, manual, catches), [device, keys, pad, manual, catches]);
+  const shots = useMemo(() => practiceShots(device, keys, pad, manual, heightFt, catches), [device, keys, pad, manual, heightFt, catches]);
   const [say, setSay] = useState('');
   if (step === null) return null;
   const end = step >= TUTORIAL_STEPS;

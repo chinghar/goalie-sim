@@ -102,6 +102,11 @@ function SettingsPanel() {
           value={Math.round(s.heightFt * 12)} onChange={(e) => setSettings({ heightFt: Number(e.target.value) / 12 })} aria-label="Goalie height in inches" />
       </div>
       <div className={css.row}>
+        <span className={css.label}>Catching hand</span>
+        <Segmented value={s.catches} options={[['L', 'Left'], ['R', 'Right']] as const} onChange={(catches) => setSettings({ catches })} />
+      </div>
+      <p className={css.note}>Right is full right: glove on your right hand, stick and blocker on your left.</p>
+      <div className={css.row}>
         <span className={css.label}>Difficulty</span>
         <Segmented value={s.difficulty} options={DIFFS} onChange={(difficulty) => setSettings({ difficulty })} />
       </div>
@@ -110,7 +115,7 @@ function SettingsPanel() {
         <span className={css.label}>Game speed (slow motion)</span>
         <Segmented value={s.timeScale} options={SPEEDS} onChange={(timeScale) => setSettings({ timeScale })} />
       </div>
-      <p className={css.note}>Height, difficulty and mode apply from the next shot.</p>
+      <p className={css.note}>Height, catching hand, difficulty and mode apply from the next shot.</p>
       <button type="button" className={css.secondary} onClick={() => set({ panel: 'gear' })}>Gear…</button>
       <h3>Picture</h3>
       <div className={css.row}>
@@ -179,7 +184,7 @@ function SettingsPanel() {
       <p className={css.note}>
         {s.handControl === 'auto'
           ? 'Press G to react with your glove/blocker on shots, or to cover loose rebounds near the crease.'
-          : 'Move your mouse or trackpad to aim the glove (left) and blocker (right) manually.'}
+          : `Move your mouse or trackpad to aim the ${s.catches === 'R' ? 'blocker (left) and glove (right)' : 'glove (left) and blocker (right)'} manually.`}
       </p>
       {s.handControl === 'manual' && (
         <>
@@ -234,6 +239,7 @@ function SettingsPanel() {
 function SetupPanel() {
   const setup = useStore((s) => s.setup);
   const preset = useStore((s) => s.settings.preset);
+  const catches = useStore((s) => s.settings.catches);
   const setSetup = useStore((s) => s.setSetup);
   const setSettings = useStore((s) => s.setSettings);
   const screen = useStore((s) => s.screen);
@@ -315,7 +321,7 @@ function SetupPanel() {
           Random target
         </label>
         {setup.target !== null && <p className={css.note}>Click the net to set the target.</p>}
-        {setup.target !== null && <NetDiagram y={setup.target.y} z={setup.target.z} width={300} onPick={(y, z) => setSetup({ target: { y, z } })} />}
+        {setup.target !== null && <NetDiagram catches={catches} y={setup.target.y} z={setup.target.z} width={300} onPick={(y, z) => setSetup({ target: { y, z } })} />}
       </div>
       <h3>Traffic and puck</h3>
       <div className={css.field}>

@@ -25,7 +25,7 @@ Simulation units are feet and seconds. The NHL play-by-play layout:
 
 - Center ice at (0, 0). `x` runs along the length, -100 to 100. `y` runs across, -42.5 to 42.5. `z` is height above the ice.
 - Goal lines at x = -89 and 89. The player defends the net at x = +89 and faces -x.
-- Facing -x, the goalie's right is +y. A left-catching goalie wears the glove on the -y side.
+- Facing -x, the goalie's right is +y. A left-catching goalie wears the glove on the -y side, a right-catching one on the +y side.
 - Net opening: posts' inner edges at y = ±3, crossbar underside at z = 4. Post and crossbar are capsules centered on the goal line.
 - Puck: 3 in diameter, 1 in thick, 6 oz. For collision it is a sphere of the puck's radius; resting center height is half its thickness.
 
@@ -38,11 +38,12 @@ Three.js is Y-up. The only conversion is `toThree()` in `src/render/coords.ts`: 
 - Each tick, in order: apply input to the goalie, advance the shooter, integrate the puck, detect collisions, classify the outcome, emit sound events.
 - Puck forces: gravity and quadratic air drag while airborne, plus a small sideways curve from spin and, for wobbling or knuckling pucks, a seeded sinusoidal swerve; kinetic friction while sliding. Fast landings bounce off the ice; the boards and glass (a rounded rectangle) reflect the puck. Semi-implicit Euler.
 - Other skaters are static capsules: a screener beside the shot path, or a tipper/defender whose stick blade sits on the path and redirects the puck toward a seeded point. A one-timer's pass slides from the passer to the release point, ending on the release tick.
-- Goalie contacts rebound by part (restitution and friction per piece of equipment; the glove catches; the blocker steers to the corner).
+- Goalie contacts rebound by part (restitution and friction per piece of equipment; the glove catches; the blocker steers to its own side).
 - Collision is swept. Each shape (goalie parts as oriented boxes, posts and crossbar as capsules) gives a convex signed distance. Along the tick's relative path (puck motion minus part motion), distance is convex in time: a golden-section search finds the minimum, then bisection finds the first contact time. The earliest contact across all shapes wins. Because the whole segment is tested, speed cannot tunnel through a part.
 - Outcomes: `goal` (fully across the goal line inside the frame, including off a rebound), else `save` (goalie touched it before any frame contact) or `post` / `crossbar` (frame touched first) once 0.4 s pass with no goal, else `miss` (past the goal line outside the frame, stopped, or timed out). The puck keeps moving after the result, for the replay.
 - Determinism: a seeded generator (mulberry32) is the only randomness. Trig and `atan2` are polynomial implementations in `src/sim/math.ts`; only `+ - * /` and `Math.sqrt` (IEEE correctly rounded) are used for physics.
 - Render snapshot: after each tick `writeSnapshot()` fills a preallocated `Float64Array`. The renderer keeps two and blends them without allocating.
+- Catching hand: `Scenario.goalieCatches` (`'L'` or `'R'`, missing means left) goes to `createGoalie`. `STANCES_BY_HAND` in `config.ts` derives the right-handed stances by mirroring the left-handed ones, so each post seal comes from the other post's. `GoalieState.stickSide` (1 or -1) flips the hand ranges, the hand that reaches and the blocker's rebounds. The snapshot's `S_CATCHES_RIGHT` tells `Actors.tsx` to mirror the glove, blocker and stick meshes and `goalieLinks.ts` to swap the arms. `ShotResult.catches` and the scenario kept in each stats record say which side was the glove side. `createOvertimeSim` takes the hand for the home goalie only.
 
 ## Replay format
 
@@ -94,7 +95,7 @@ Data: `scripts/shootouts.mjs` runs locally in Node, never in the browser. `fetch
 
 Rules (`src/shootout/daily.ts`): turn k alternates teams, starting with whoever shot first in the real game. `standing()` replays the shootout from the player's results: three rounds with an early end when one side can't catch up, then sudden death. Each faced turn has a fixed scenario (`attemptScenario`) and seed (FNV hash of `shootout#<day>#<k>`), so a turn plays the same for everyone.
 
-Checking: each faced shot's input log is saved with its result. `verifyShootout(shootout, day, logs, heightFt)` re-runs every log with `runReplay` and rescores the shootout. Nothing runs it on a server yet (client-only by the owner's decision).
+Checking: each faced shot's input log is saved with its result. `verifyShootout(shootout, day, logs, heightFt, catches)` (`catches` is each attempt's hand; missing means left) re-runs every log with `runReplay` and rescores the shootout. Nothing runs it on a server yet (client-only by the owner's decision).
 
 UI: `src/ui/ShootoutScreen.tsx` loads the data on open (separate chunks). `src/ui/shootout.ts` keeps the player's record per day in localStorage (`goalie-sim-shootout`). A turn is marked started before the shot; a record still marked started on the next visit (reload, or leaving mid-shot) is settled as a goal. "Next" after a shootout shot returns to the shootout screen. Practice replays a faced turn with the same seed and records nothing.
 

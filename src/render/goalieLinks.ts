@@ -14,6 +14,8 @@ export type GoalieLinks = {
   group: THREE.Group;
   /** Part centres (x, y, z) and half sizes (forward, up, lateral) in the goalie's frame, six numbers per part. */
   parts: Float64Array;
+  /** The goalie catches with the right hand: the glove is on the right arm and the stick in the left. */
+  catchesRight: boolean;
   arms: THREE.Mesh[]; // upper, fore (left), upper, fore (right)
   body: THREE.Mesh[]; // legs, neck, hips
   place: () => void;
@@ -35,10 +37,10 @@ export function makeGoalieLinks(shapes: LinkShapes, material: THREE.Material): G
   const body = [add(shapes.thigh), add(shapes.thigh), add(shapes.neck), add(shapes.hips)];
   const stick = add(shapes.shaft);
   const parts = new Float64Array(PART_COUNT * 6);
-  const place = () => {
+  const links: GoalieLinks = { group, parts, catchesRight: false, arms, body, place: () => {
     const t = TORSO * 6;
     for (let k = 0; k < 2; k++) {
-      const s = k ? 1 : -1, h = (k ? BLOCKER : GLOVE) * 6;
+      const s = k ? 1 : -1, h = ((k === 1) === links.catchesRight ? GLOVE : BLOCKER) * 6;
       // Shoulder leans subtly toward reach side; wrist enters cleanly into the back cuff of the glove/blocker.
       const reachZ = parts[h + 2]! - (parts[t + 2]! + s * parts[t + 5]! * 0.8);
       const reachY = parts[h + 1]! - (parts[t + 1]! + parts[t + 4]! * 0.44);
@@ -85,6 +87,6 @@ export function makeGoalieLinks(shapes: LinkShapes, material: THREE.Material): G
     stick.position.copy(a).addScaledVector(dir, len / 2);
     stick.quaternion.setFromUnitVectors(DOWN, dir.negate());
     stick.scale.set(1, len, 1);
-  };
-  return { group, parts, arms, body, place };
+  } };
+  return links;
 }

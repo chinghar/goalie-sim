@@ -1,7 +1,7 @@
 // Shot records and the numbers built from them. Pure functions: no storage, no React.
 
 import type { Analysis, Read, Reason } from '../sim/analysis';
-import { DEFAULT_CONFIG, DIFFICULTIES, NET, type Difficulty, type PresetId, type PuckMotion, type ShotType, type Traffic } from '../sim/config';
+import { DEFAULT_CONFIG, DIFFICULTIES, NET, type Catches, type Difficulty, type PresetId, type PuckMotion, type ShotType, type Traffic } from '../sim/config';
 import type { Scenario } from '../sim/scenario';
 import type { Outcome, ShotResult } from '../sim/sim';
 
@@ -57,24 +57,25 @@ export function makeRecord(o: {
   };
 }
 
-// Net zones seen from behind the goalie: columns glove side / center / blocker side, rows low / middle / high.
+// Net zones: columns glove side / center / blocker side, rows low / middle / high.
 export const ZONE_COLS = ['Glove side', 'Center', 'Blocker side'] as const;
 export const ZONE_ROWS = ['Low', 'Middle', 'High'] as const;
 const COL_EDGE = 1; // ft from center
 const ROW_EDGES = [1.2, 2.6] as const; // ft above the ice
 
-/** Zone index row * 3 + col, or null if the shot was not headed inside the opening. */
-export function zoneOf(y: number | null, z: number | null): number | null {
+/** Zone index row * 3 + col, or null if the shot was not headed inside the opening. Column 0 is the glove side, whichever hand it is on. */
+export function zoneOf(y: number | null, z: number | null, catches: Catches = 'L'): number | null {
   if (y === null || z === null || Math.abs(y) >= NET.halfWidth || z >= NET.height || z < 0) return null;
-  const col = y < -COL_EDGE ? 0 : y > COL_EDGE ? 2 : 1;
+  const side = sideOf(y, catches), col = side === 'glove' ? 0 : side === 'blocker' ? 2 : 1;
   const row = z < ROW_EDGES[0] ? 0 : z < ROW_EDGES[1] ? 1 : 2;
   return row * 3 + col;
 }
 
 export type Side = 'glove' | 'blocker' | 'center';
-export function sideOf(y: number | null): Side | null {
+export function sideOf(y: number | null, catches: Catches = 'L'): Side | null {
   if (y === null) return null;
-  return y < -COL_EDGE ? 'glove' : y > COL_EDGE ? 'blocker' : 'center';
+  const toStick = catches === 'R' ? -y : y;
+  return toStick < -COL_EDGE ? 'glove' : toStick > COL_EDGE ? 'blocker' : 'center';
 }
 
 export type DistanceBand = 'close' | 'mid' | 'far';

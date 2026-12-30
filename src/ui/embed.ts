@@ -3,7 +3,7 @@ import { unlockAudio } from '../audio/sfx';
 import { randomSeed } from './actions';
 import { decodeShare, encodeShare } from './playEdit';
 import { session } from './session';
-import { useStore } from './store';
+import { useStore, yourGoalie } from './store';
 
 // Play-only embed mode (?embed=1#s=...): runs a single shared scenario in memory without touching saved plays or history.
 
@@ -47,7 +47,7 @@ export function openEmbed(hash: string): void {
     speedMph: decoded.shot.speedMph,
     target: decoded.shot.target,
     puckMotion: decoded.shot.puckMotion,
-    goalieHeightFt: settings.heightFt,
+    ...yourGoalie(settings),
     play: decoded.play,
   };
   useStore.getState().set({ embed: { title: decoded.play.name, openUrl: `${base}#${encodeShare(decoded)}` } });

@@ -1,3 +1,4 @@
+import type { Catches } from '../sim/config';
 import { KEY } from '../sim/input';
 import { makeScenario, type Scenario } from '../sim/scenario';
 import type { ShotResult } from '../sim/sim';
@@ -30,7 +31,8 @@ const names = (labels: string[]) => [...new Set(labels)].join(' or ');
 const UNSET = 'not set';
 
 /** The steps in the words of the controls in use, with the player's own keys and buttons. `manual`: the hands follow the mouse, finger or right stick. */
-export function controlSteps(device: Device, keys: KeyBindings, pad: PadBindings, manual: boolean): Step[] {
+export function controlSteps(device: Device, keys: KeyBindings, pad: PadBindings, manual: boolean, catches: Catches = 'L'): Step[] {
+  const right = catches === 'R';
   const key = (a: KeyAction) => names(keys[a].map(keyLabel)) || UNSET;
   const btn = (a: PadAction) => (device === 'touch' ? TOUCH_LABEL[a] : device === 'gamepad' ? names(pad[a].map(padLabel)) || UNSET : key(a));
   const kb = device === 'keyboard', touch = device === 'touch';
@@ -72,7 +74,7 @@ export function controlSteps(device: Device, keys: KeyBindings, pad: PadBindings
     hold('Butterfly', 'butterfly', KEY.BUTTERFLY, `Hold ${btn('butterfly')} to drop into the butterfly: on your knees, pads flat on the ice. Let go to get up.`, 'Use it to stop low shots.', 'Hold it down and watch your pads drop.'),
     manual ? {
       title: 'Glove and blocker',
-      text: `${kb ? 'Move the mouse' : touch ? 'Drag on the view' : 'Push the right stick'} left for your glove, the hand that catches. Then go right for your blocker, the flat pad on your stick hand.`,
+      text: `${kb ? 'Move the mouse' : touch ? 'Drag on the view' : 'Push the right stick'} ${right ? 'left for your blocker, the flat pad on your stick hand. Then go right for your glove, the hand that catches.' : 'left for your glove, the hand that catches. Then go right for your blocker, the flat pad on your stick hand.'}`,
       when: 'Put a hand where the puck is going.',
       hint: kb ? 'Move the mouse to the left edge of the screen. Then move it to the right edge.' : touch ? 'Put a finger in the middle of the ice, away from the buttons. Slide it left, then right.' : 'Tilt the right stick all the way left. Then tilt it all the way right.',
       parts: [{ show: [kb ? 'Mouse left' : touch ? 'Drag left' : 'Right stick left'], saw: (d) => d.aimX < -0.3 }, { show: [kb ? 'Mouse right' : touch ? 'Drag right' : 'Right stick right'], saw: (d) => d.aimX > 0.3 }],
@@ -107,16 +109,17 @@ export function controlSteps(device: Device, keys: KeyBindings, pad: PadBindings
 export interface Practice { title: string; text: string; scenario: Scenario; seed: number; touch: string[]; goalTip: string }
 
 /** Slow shots that the move just taught stops (tests/ui/tutorial.test.ts plays them). */
-export function practiceShots(device: Device, keys: KeyBindings, pad: PadBindings, manual: boolean, goalieHeightFt: number): Practice[] {
-  const [side, , , fly, glove] = controlSteps(device, keys, pad, manual);
-  const shot = (o: Partial<Scenario>): Scenario => ({ ...makeScenario('slot', 'youth'), shotType: 'wrist', handedness: 'L', traffic: 'none', puckMotion: 'clean', readySeconds: 1.5, goalieHeightFt, ...o });
+export function practiceShots(device: Device, keys: KeyBindings, pad: PadBindings, manual: boolean, goalieHeightFt: number, goalieCatches: Catches = 'L'): Practice[] {
+  const gloveSide = goalieCatches === 'R' ? 'right' : 'left';
+  const [side, , , fly, glove] = controlSteps(device, keys, pad, manual, goalieCatches);
+  const shot = (o: Partial<Scenario>): Scenario => ({ ...makeScenario('slot', 'youth'), shotType: 'wrist', handedness: 'L', traffic: 'none', puckMotion: 'clean', readySeconds: 1.5, goalieHeightFt, goalieCatches, ...o });
   const g = glove!.parts[0]!.show[0]!, b = fly!.parts[0]!.show[0]!, r = side!.parts[1]!.show[0]!;
   return [
     {
       title: 'Practice: glove', touch: glove!.touch, seed: 1,
-      text: manual ? 'A slow, high shot is coming to your glove side, on your left. Put your glove in front of it.' : `A slow, high shot is coming to your glove side. Stay where you are. When the puck leaves the stick, press ${g}.`,
-      goalTip: manual ? 'Move your glove up and to the left before the puck gets to you.' : `Wait until the puck leaves the stick, then press ${g} at once.`,
-      scenario: shot({ speedMph: 42, release: { x: 62, y: 0 }, target: { y: -2.4, z: 3.3 } }),
+      text: manual ? `A slow, high shot is coming to your glove side, on your ${gloveSide}. Put your glove in front of it.` : `A slow, high shot is coming to your glove side. Stay where you are. When the puck leaves the stick, press ${g}.`,
+      goalTip: manual ? `Move your glove up and to the ${gloveSide} before the puck gets to you.` : `Wait until the puck leaves the stick, then press ${g} at once.`,
+      scenario: shot({ speedMph: 42, release: { x: 62, y: 0 }, target: { y: goalieCatches === 'R' ? 2.4 : -2.4, z: 3.3 } }),
     },
     {
       title: 'Practice: butterfly', touch: fly!.touch, seed: 1,
@@ -128,7 +131,7 @@ export function practiceShots(device: Device, keys: KeyBindings, pad: PadBinding
       title: 'Practice: moving across', touch: side!.touch, seed: 1,
       text: `The shooter is on your right. ${device === 'keyboard' ? `Tap or hold ${r}` : `Push the ${device === 'touch' ? 'round' : 'left'} stick right`} until you are between the puck and your net. Then stop and let the puck hit you.`,
       goalTip: 'Move right for about half a second, then stop. If you go too far, the other side is open.',
-      scenario: shot({ speedMph: 36, release: { x: 64, y: 14 }, target: { y: 1.9, z: 1.6 } }),
+      scenario: shot({ speedMph: 36, release: { x: 64, y: 14 }, target: { y: goalieCatches === 'R' ? 1.75 : 1.9, z: 1.6 } }), // a little nearer for a short goalie without the blocker on that side
     },
   ];
 }

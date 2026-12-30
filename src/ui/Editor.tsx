@@ -445,7 +445,7 @@ export function Editor() {
           className={css.btnRow}
           onSubmit={(e) => {
             e.preventDefault();
-            const r = parsePlayText(text);
+            const r = parsePlayText(text, useStore.getState().settings.catches);
             if (typeof r === 'string') { setMsg(r); return; }
             const step = { play, setup: useStore.getState().setup };
             useStore.getState().setSetup({ shotType: r.shot.shotType ?? 'auto', speedMph: r.shot.speedMph, target: r.shot.target, puckMotion: r.shot.puckMotion ?? 'auto' });

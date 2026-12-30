@@ -8,7 +8,7 @@ export type Team = 'att' | 'def';
 /** What a defender does: follow its path, block the shot, cover the passing lane, or stand in front of the net. */
 export type DefenderJob = 'path' | 'block' | 'lane' | 'netFront';
 export const DEFENDER_JOBS: readonly DefenderJob[] = ['path', 'block', 'lane', 'netFront'];
-/** Where a shooter likes to shoot, from the goalie's view: glove is the goalie's left (-y). */
+/** Where a shooter likes to shoot, from the goalie's view: glove is the side of the goalie's catching hand. */
 export type Tendency = 'mixed' | 'gloveHigh' | 'blockerHigh' | 'low' | 'fiveHole' | 'farSide';
 export const TENDENCIES: readonly Tendency[] = ['mixed', 'gloveHigh', 'blockerHigh', 'low', 'fiveHole', 'farSide'];
 

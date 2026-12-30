@@ -1,7 +1,8 @@
 import { nextShot, submitChoice, submitGuess, toMenu } from './actions';
 import css from './app.module.css';
-import { bestChoice, isRoutine, MODE_INFO, MODE_ORDER, ROUTINE_LENGTH, SAVE_CHOICES, type ModeId } from './drills';
+import { bestChoice, isRoutine, MODE_INFO, MODE_ORDER, ROUTINE_LENGTH, SAVE_CHOICES, SAVE_CHOICES_RIGHT, type ModeId } from './drills';
 import { NetDiagram } from './NetDiagram';
+import { session } from './session';
 import { useStore } from './store';
 
 const mean = (xs: readonly number[]) => (xs.length > 0 ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
@@ -55,21 +56,23 @@ export function useDrillStatus(): string {
 export function DrillPrompt() {
   const prompt = useStore((s) => s.prompt);
   const blackout = useStore((s) => s.blackout);
+  const right = prompt !== null && session.sim?.goalie.catches === 'R'; // the shot in play, even if the setting has just changed
+  const choices = right ? SAVE_CHOICES_RIGHT : SAVE_CHOICES;
   return (
     <>
       {blackout && <div className={css.blackout} data-testid="blackout" />}
       {prompt === 'read' && (
         <div className={css.prompt} data-testid="read-prompt">
           <h3>Where will it cross the goal line?</h3>
-          <p className={css.note}>Click the spot. The net is seen from behind you: glove side on the left.</p>
-          <NetDiagram y={null} z={null} width={300} onPick={submitGuess} />
+          <p className={css.note}>Click the spot. The net is seen from behind you: glove side on the {right ? 'right' : 'left'}.</p>
+          <NetDiagram catches={right ? 'R' : 'L'} y={null} z={null} width={300} onPick={submitGuess} />
         </div>
       )}
       {prompt === 'pick' && (
         <div className={css.prompt} data-testid="pick-prompt">
           <h3>Pick the save</h3>
           <div className={css.choices}>
-            {SAVE_CHOICES.map(([c, label]) => (
+            {choices.map(([c, label]) => (
               <button key={c} type="button" className={css.secondary} onClick={() => submitChoice(c)}>{label}</button>
             ))}
           </div>
@@ -95,7 +98,7 @@ export function DrillResult() {
     );
   }
   if (mode === 'pick') {
-    const best = bestChoice(r.netY, r.netZ);
+    const best = bestChoice(r.netY, r.netZ, r.catches);
     return (
       <p className={css.meta} data-testid="pick-result">
         You picked: {choice ? CHOICE_LABEL[choice] : 'nothing'}.{best && ` Best pick for that spot: ${CHOICE_LABEL[best]}.`}

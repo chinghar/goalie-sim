@@ -24,10 +24,13 @@ export const S_PUCK_TILT = S_LOOK + 1; // wobble tilt about two horizontal axes,
 export const S_SKATERS = S_PUCK_TILT + 2;
 export const MAX_SKATERS = 10; // a play has up to 11 skaters (6v5 empty net); one is the shooter
 export const SKATER_FIELDS = 9;
-export const S_SIZE = S_SKATERS + MAX_SKATERS * SKATER_FIELDS;
+/** 1 when the goalie catches with the right hand, else 0. */
+export const S_CATCHES_RIGHT = S_SKATERS + MAX_SKATERS * SKATER_FIELDS;
+export const S_SIZE = S_CATCHES_RIGHT + 1;
 
 /** Indices that hold discrete values and must not be blended. */
 export const S_DISCRETE = [
+  S_CATCHES_RIGHT,
   S_SHOOTER + 4, S_SHOOTER + 6, S_SHOOTER + 7, S_SHOOTER + 8,
   ...Array.from({ length: MAX_SKATERS }, (_, i) => S_SKATERS + i * SKATER_FIELDS + 4),
 ] as const;
@@ -44,6 +47,7 @@ export function writeSnapshot(sim: Sim, b: Float64Array): void {
   const pk = sim.puck, g = sim.goalie, sh = sim.shot;
   b[S_PUCK] = pk.x; b[S_PUCK + 1] = pk.y; b[S_PUCK + 2] = pk.z;
   b[S_GOALIE] = g.x; b[S_GOALIE + 1] = g.y; b[S_GOALIE + 2] = g.alpha;
+  b[S_CATCHES_RIGHT] = g.catches === 'R' ? 1 : 0;
   for (let i = 0; i < PART_COUNT; i++) {
     const o = S_PARTS + i * 6;
     b[o] = g.world[i * 3]; b[o + 1] = g.world[i * 3 + 1]; b[o + 2] = g.world[i * 3 + 2];

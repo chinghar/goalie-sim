@@ -1,6 +1,6 @@
 // Text-to-scenario: a keyword parser (no language model). It understands play names, places on the ice,
 // shot types, targets, speed, puck motion and a few modifiers, and builds a play from them.
-import type { PuckMotion, ShotType } from '../sim/config';
+import type { Catches, PuckMotion, ShotType } from '../sim/config';
 import type { Play, PlayEvent, Tendency } from '../sim/play';
 import { PLAY_PRESETS, type PlayPresetId } from '../sim/plays';
 import type { SharedShot } from './playEdit';
@@ -57,8 +57,8 @@ const TARGETS: readonly (readonly [RegExp, { y: number; z: number }, string])[] 
 
 const has = (t: string, re: RegExp) => re.test(t);
 
-/** Parse a description. Returns an error message when nothing in it was understood. */
-export function parsePlayText(input: string): ParsedText | string {
+/** Parse a description. `catches` is the goalie's hand: which side "glove low" is. Returns an error message when nothing in it was understood. */
+export function parsePlayText(input: string, catches: Catches = 'L'): ParsedText | string {
   const t = ` ${input.toLowerCase().replace(/[^a-z0-9.\s-]/g, ' ')} `;
   const understood: string[] = [];
   const shot: SharedShot = { shotType: null, speedMph: null, target: null, puckMotion: null };
@@ -112,7 +112,7 @@ export function parsePlayText(input: string): ParsedText | string {
     if (v >= 20 && v <= 120) { shot.speedMph = v; understood.push(`${v} mph`); }
   }
   const target = TARGETS.find(([re]) => has(t, re));
-  if (target) { shot.target = target[1]; understood.push(`aimed ${target[2]}`); }
+  if (target) { shot.target = catches === 'R' ? { ...target[1], y: -target[1].y } : target[1]; understood.push(`aimed ${target[2]}`); }
   else {
     const tend = TENDENCY.find(([re]) => has(t, re));
     if (tend) { play.shooter.tendency = tend[1]; understood.push(`likes ${tend[2]}`); }

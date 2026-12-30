@@ -12,7 +12,7 @@ import { loadHistory } from './history';
 import type { Shared } from './playEdit';
 import { session } from './session';
 import { levelOffer } from './stats';
-import { freshDrill, useStore } from './store';
+import { freshDrill, useStore, yourGoalie } from './store';
 
 /** Live view: behind the goalie, or through the goalie's eyes. */
 export function toggleView(): void {
@@ -40,7 +40,7 @@ export function currentScenario(): Scenario {
     handedness: setup.handedness === 'auto' ? null : setup.handedness,
     traffic: setup.traffic === 'auto' ? null : setup.traffic,
     puckMotion: setup.puckMotion === 'auto' ? null : setup.puckMotion,
-    goalieHeightFt: settings.heightFt,
+    ...yourGoalie(settings),
     play: useStore.getState().activePlay,
   };
 }
@@ -82,7 +82,7 @@ function onResult(result: ShotResult, analysis: Analysis | null): void {
     trackPct = session.track.total > 0 ? (100 * session.track.on) / session.track.total : 0;
     d.scores.push(trackPct);
   }
-  if (mode === 'pick') d.scores.push(st.choice !== null && st.choice === bestChoice(result.netY, result.netZ) ? 1 : 0);
+  if (mode === 'pick') d.scores.push(st.choice !== null && st.choice === bestChoice(result.netY, result.netZ, result.catches) ? 1 : 0);
   if (isRoutine(mode) && d.i >= ROUTINE_LENGTH) {
     d.finished = true;
     if (mode === 'daily') {
@@ -233,7 +233,7 @@ const TUTORIAL_WAIT_S = 36000; // ten hours: the shooter stands still for as lon
 /** The tutorial's moves are tried with nobody shooting. */
 export function tutorialWait(): void {
   if (session.sim?.scenario.readySeconds === TUTORIAL_WAIT_S && session.mode === 'live') return;
-  session.startShot({ ...makeScenario('slot'), goalieHeightFt: useStore.getState().settings.heightFt, traffic: 'none', puckMotion: 'clean', readySeconds: TUTORIAL_WAIT_S }, 1);
+  session.startShot({ ...makeScenario('slot'), ...yourGoalie(useStore.getState().settings), traffic: 'none', puckMotion: 'clean', readySeconds: TUTORIAL_WAIT_S }, 1);
 }
 
 export function startTutorial(): void {

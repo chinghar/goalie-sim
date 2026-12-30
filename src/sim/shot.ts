@@ -1,5 +1,5 @@
 import { compileAi5v5 } from './ai5v5';
-import { DT, MPH_TO_FPS, NET, PUCK, RINK, TICK_HZ, type PuckMotion, type ShotType, type SimConfig, type Traffic } from './config';
+import { DT, MPH_TO_FPS, NET, PUCK, RINK, TICK_HZ, type Catches, type PuckMotion, type ShotType, type SimConfig, type Traffic } from './config';
 import { clamp, datan2, dcos, dexp, dsin, PI, TWO_PI } from './math';
 import { clampPointToRink, SKATER_WALL_MARGIN } from './rinkBounds';
 const shotWallTmp = new Float64Array(4);
@@ -205,13 +205,13 @@ export function expectedGoal(cfg: SimConfig, s: { distanceFt: number; angleDeg: 
   return 1 / (1 + dexp(-clamp(logit, -6, 6)));
 }
 
-/** A target in the shooter's favorite area. Glove side is the goalie's left (-y). */
-function tendencyTarget(tend: Tendency, a: number, b: number, c: number, releaseY: number): { y: number; z: number } {
+/** A target in the shooter's favorite area. Glove side is the goalie's left (-y), or right for one who catches right. */
+function tendencyTarget(tend: Tendency, a: number, b: number, c: number, releaseY: number, catches: Catches = 'L'): { y: number; z: number } {
   const hw = NET.halfWidth;
-  const side = c < 0.5 ? -1 : 1;
+  const side = c < 0.5 ? -1 : 1, stick = catches === 'R' ? -1 : 1;
   switch (tend) {
-    case 'gloveHigh': return { y: -(hw - 0.35 - a * 0.8), z: 2.8 + b * 0.9 };
-    case 'blockerHigh': return { y: hw - 0.35 - a * 0.8, z: 2.8 + b * 0.9 };
+    case 'gloveHigh': return { y: -stick * (hw - 0.35 - a * 0.8), z: 2.8 + b * 0.9 };
+    case 'blockerHigh': return { y: stick * (hw - 0.35 - a * 0.8), z: 2.8 + b * 0.9 };
     case 'low': return { y: side * (hw - 0.35 - a * 1.0), z: 0.15 + b * 0.45 };
     case 'fiveHole': return { y: (a * 2 - 1) * 0.3, z: 0.1 + b * 0.35 };
     case 'farSide': {
@@ -239,7 +239,7 @@ function resolvePlayShot(cfg: SimConfig, sc: Scenario, rng: Rng): ResolvedShot {
   const handedness = sc.handedness ?? cp.hands[cp.shooter]!;
   const speedMph = clamp(sc.speedMph ?? (t.minMph + (t.maxMph - t.minMph) * rSpeedU) * skill.speedScale * lv.speedScale, cfg.minMph, cfg.maxMph);
   const release = cp.release;
-  const aim = tendencyTarget(play.shooter.tendency, ta, tb, tc, release.y);
+  const aim = tendencyTarget(play.shooter.tendency, ta, tb, tc, release.y, sc.goalieCatches);
   const target = sc.target ?? { y: aim.y + nY * (skill.aimNoise + lv.aimSpreadFt), z: Math.max(0.1, aim.z + nZ * (skill.aimNoise + lv.aimSpreadFt)) };
   const mc = cfg.traffic.motionChance[sc.difficulty];
   const puckMotion: PuckMotion = sc.puckMotion ?? (rMotionU < mc[0] ? 'wobble' : rMotionU < mc[0] + mc[1] ? 'knuckle' : 'clean');

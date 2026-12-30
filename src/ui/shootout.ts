@@ -1,4 +1,5 @@
 import { unlockAudio } from '../audio/sfx';
+import type { Catches } from '../sim/config';
 import type { InputFrame } from '../sim/input';
 import type { ShotResult } from '../sim/sim';
 import { attemptScenario, roundLabel, standing, toOutcome, turnAt, turnSeed, type Outcome, type Schedule, type Shootout, type Standing } from '../shootout/daily';
@@ -17,6 +18,8 @@ export interface DayRecord {
   done: boolean;
   device: string;
   heightFt: number;
+  /** The hand the goalie caught with on each shot, next to `logs`. Missing (older records) means left. */
+  catches?: Catches[];
   /** Game id picked in the guess-the-game bonus. */
   guess: number | null;
 }
@@ -61,11 +64,14 @@ export function streak(today: string): number {
   }
 }
 
+/** Every shot's hand with one more added. Shots from before hands were kept count as left. */
+const addHand = (r: DayRecord, hand: Catches): Catches[] => [...r.logs.map((_, i) => r.catches?.[i] ?? 'L'), hand];
+
 /** A shot left mid-way (reload or leaving the shot) counts as a goal. */
 export function settleAbandoned(s: Shootout, day: string, r: DayRecord): DayRecord {
   if (r.started === null) return r;
   const mine = [...r.mine, 'goal' as Outcome];
-  return { ...r, mine, logs: [...r.logs, []], started: null, done: standing(s, day, mine).done };
+  return { ...r, mine, logs: [...r.logs, []], catches: addHand(r, 'L'), started: null, done: standing(s, day, mine).done };
 }
 
 export interface ShootoutData { shootouts: Shootout[]; schedule: Schedule }
@@ -90,7 +96,7 @@ function noteAfter(s: Shootout, k: number, st: Standing): string | null {
 export function faceTurn(s: Shootout, day: string, k: number, practice: boolean, onDay: boolean): void {
   unlockAudio();
   const st = useStore.getState();
-  const heightFt = st.settings.heightFt;
+  const { heightFt, catches } = st.settings;
   if (!practice) {
     const r = loadRecord(day) ?? { mine: [], logs: [], started: null, onDay, done: false, device: st.device, heightFt, guess: null };
     saveRecord(day, { ...r, started: k, device: st.device, heightFt });
@@ -106,11 +112,11 @@ export function faceTurn(s: Shootout, day: string, k: number, practice: boolean,
     const mine = [...r.mine, toOutcome(result.outcome)];
     const after = standing(s, day, mine);
     const logs = [...r.logs, [...(session.lastReplay?.inputs ?? [])]];
-    saveRecord(day, { ...r, mine, logs, started: null, done: after.done });
+    saveRecord(day, { ...r, mine, logs, catches: addHand(r, catches), started: null, done: after.done });
     const cur = useStore.getState();
     if (cur.shootout) cur.set({ shootout: { ...cur.shootout, score: [after.home, after.away], note: noteAfter(s, k, after) } });
   };
   const turn = turnAt(s, k), before = standing(s, day, loadRecord(day)?.mine ?? []);
-  session.startShot(attemptScenario(turn, day, heightFt), turnSeed(day, k), null);
+  session.startShot(attemptScenario(turn, day, heightFt, catches), turnSeed(day, k), null);
   st.set({ screen: 'play', panel: null, shootout: { day, k, practice, shooter: turn.attempt.shooter.name, round: roundLabel(turn.round), score: [before.home, before.away], note: null }, prompt: null, guess: null, choice: null, blackout: false, trackPct: null, tutorialStep: null });
 }

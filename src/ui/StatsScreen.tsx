@@ -56,8 +56,9 @@ function zoneColor(z: readonly [string, string, string], t: number): string {
 
 /** Save percentage in each of the nine net zones, over the net seen from behind the goalie. */
 function ZoneMap({ rs }: { rs: readonly ShotRecord[] }) {
+  const right = useStore((s) => s.settings.catches) === 'R'; // the glove side is drawn where the player's glove is
   const zc = LOOK.colorModes[useStore((s) => s.settings.a11y.colorMode)].zone;
-  const z = groupBy(rs, (r) => (r.outcome === 'save' || r.outcome === 'goal' ? zoneOf(r.netY, r.netZ) : null));
+  const z = groupBy(rs, (r) => (r.outcome === 'save' || r.outcome === 'goal' ? zoneOf(r.netY, r.netZ, r.scenario.goalieCatches) : null));
   const W = 300, H = (W * NET.height) / (NET.halfWidth * 2);
   return (
     <div className={css.statBlock}>
@@ -68,7 +69,7 @@ function ZoneMap({ rs }: { rs: readonly ShotRecord[] }) {
           const sv = s?.svPct ?? null;
           // Low to high stop of the color mode's palette; grey with no shots.
           const fill = sv === null ? '#1b2938' : zoneColor(zc, sv);
-          const x = (col * W) / 3, y = H - ((row + 1) * H) / 3;
+          const x = ((right ? 2 - col : col) * W) / 3, y = H - ((row + 1) * H) / 3;
           return (
             <g key={row * 3 + col}>
               <title>{`${ZONE_ROWS[row]}, ${ZONE_COLS[col].toLowerCase()}: ${s ? `${s.saves} saves on ${s.onNet} shots` : 'no shots'}`}</title>
@@ -80,7 +81,7 @@ function ZoneMap({ rs }: { rs: readonly ShotRecord[] }) {
         }))}
         <path d={`M -2 ${H} V -2 H ${W + 2} V ${H}`} fill="none" stroke="#d3202d" strokeWidth={4} />
       </svg>
-      <div className={css.zoneAxis}><span>{ZONE_COLS[0]}</span><span>{ZONE_COLS[2]}</span></div>
+      <div className={css.zoneAxis}><span>{ZONE_COLS[right ? 2 : 0]}</span><span>{ZONE_COLS[right ? 0 : 2]}</span></div>
       <p className={css.note}>Rows: {ZONE_ROWS.join(', ')} (bottom to top).</p>
     </div>
   );
@@ -177,7 +178,7 @@ export function Stats() {
             <Table title="By shot type" groups={groupBy(rs, (r) => r.shotType)} label={(k) => TYPE_LABEL[k]} />
             <Table title="By distance" groups={groupBy(rs, (r) => distanceBand(r.distanceFt))} label={(k) => DISTANCE_LABEL[k]} />
             <Table title="Screened" groups={groupBy(rs, (r) => (r.traffic === 'screen' ? 'Screened' : 'Clear view'))} label={(k) => k} />
-            <Table title="By side" groups={groupBy(rs, (r) => sideOf(r.netY))} label={(k) => SIDE_LABEL[k]} />
+            <Table title="By side" groups={groupBy(rs, (r) => sideOf(r.netY, r.scenario.goalieCatches))} label={(k) => SIDE_LABEL[k]} />
           </div>
           <p className={css.note}>
             Expected goals come from this simulator's own model of distance, angle, shot type and traffic. They are an estimate for

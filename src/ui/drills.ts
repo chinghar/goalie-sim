@@ -1,7 +1,7 @@
 // Modes and drills: what the next shot is, and when a routine ends.
 // Randomness here is UI-side (choosing scenarios); every chosen scenario and seed is recorded, so replays stay exact.
 
-import { AIM_UNITS_PER_FT, DEFAULT_CONFIG, NET, RINK, SHOT_TYPES, type Difficulty, type PresetId, type ShotType } from '../sim/config';
+import { AIM_UNITS_PER_FT, DEFAULT_CONFIG, NET, RINK, SHOT_TYPES, type Catches, type Difficulty, type PresetId, type ShotType } from '../sim/config';
 import { predictShot, type GoalieShotContext } from '../sim/goalie';
 import { KEY, type InputState } from '../sim/input';
 import { pickPossessionScenario, type PossessionScenario } from '../sim/possession';
@@ -86,13 +86,13 @@ function weighted(w: readonly number[]): number {
 export function adaptive(base: Scenario): Scenario {
   const rs = loadHistory();
   const weak = (saves: number, on: number) => 1.05 - (saves + 4.5) / (on + 5); // prior: 4.5 of 5 saved
-  const onNetZone = (r: (typeof rs)[number]) => (r.outcome === 'save' || r.outcome === 'goal' ? zoneOf(r.netY, r.netZ) : null);
+  const onNetZone = (r: (typeof rs)[number]) => (r.outcome === 'save' || r.outcome === 'goal' ? zoneOf(r.netY, r.netZ, r.scenario.goalieCatches) : null);
   const zones = groupBy(rs, onNetZone);
   const zw = Array.from({ length: 9 }, (_, i) => weak(zones.get(i)?.saves ?? 0, zones.get(i)?.onNet ?? 0));
   const types = groupBy(rs, (r) => (r.outcome === 'save' || r.outcome === 'goal' ? r.shotType : null));
   const tw = SHOT_TYPES.map((t) => weak(types.get(t)?.saves ?? 0, types.get(t)?.onNet ?? 0));
   const zone = weighted(zw), type = SHOT_TYPES[weighted(tw)];
-  const col = zone % 3, row = Math.floor(zone / 3);
+  const col = base.goalieCatches === 'R' ? 2 - (zone % 3) : zone % 3, row = Math.floor(zone / 3);
   const ys = [[-NET.halfWidth + 0.25, -1], [-1, 1], [1, NET.halfWidth - 0.25]][col];
   const zs = [[0.15, 1.2], [1.2, 2.6], [2.6, NET.height - 0.25]][row];
   const recent = summarize(rs.slice(-15));
@@ -171,17 +171,20 @@ export type SaveChoice = 'gloveHigh' | 'blockerHigh' | 'gloveLow' | 'blockerLow'
 export const SAVE_CHOICES: readonly (readonly [SaveChoice, string])[] = [
   ['gloveHigh', 'Glove high'], ['blockerHigh', 'Blocker high'], ['butterfly', 'Butterfly'], ['gloveLow', 'Glove low'], ['blockerLow', 'Blocker low'],
 ];
+/** The same choices with each button on the side its hand is on. */
+export const SAVE_CHOICES_RIGHT = [1, 0, 2, 4, 3].map((i) => SAVE_CHOICES[i]!);
 const ft = (v: number) => Math.round(v * AIM_UNITS_PER_FT);
 const isGlove = (c: SaveChoice) => c === 'gloveHigh' || c === 'gloveLow';
 const isHigh = (c: SaveChoice) => c === 'gloveHigh' || c === 'blockerHigh';
 const between = (v: number, r: readonly [number, number]) => Math.min(r[1], Math.max(r[0], v));
 
 /** The save that best matches where the puck went (net coordinates: y across, z up). */
-export function bestChoice(y: number | null, z: number | null): SaveChoice | null {
+export function bestChoice(y: number | null, z: number | null, catches: Catches = 'L'): SaveChoice | null {
   if (y === null || z === null) return null;
+  const glove = catches === 'R' ? y > 0 : y < 0;
   if (z < 1.0 && Math.abs(y) < 2) return 'butterfly';
-  if (z < 2.2) return y < 0 ? 'gloveLow' : 'blockerLow';
-  return y < 0 ? 'gloveHigh' : 'blockerHigh';
+  if (z < 2.2) return glove ? 'gloveLow' : 'blockerLow';
+  return glove ? 'gloveHigh' : 'blockerHigh';
 }
 
 /**
@@ -200,8 +203,8 @@ export function pickScript(choice: () => SaveChoice | null, depthFor: (dist: num
       const c = choice(), pk = sim.puck, p = sim.shot.predicted;
       out.keys = c ? KEY.BUTTERFLY : 0; out.aimLat = 0; out.aimH = 0;
       if (!c || c === 'butterfly') return;
-      const best = p && bestChoice(p.y, p.z);
-      const side = isGlove(c) ? -1 : 1, high = isHigh(c);
+      const best = p && bestChoice(p.y, p.z, g.catches);
+      const side = isGlove(c) ? -g.stickSide : g.stickSide, high = isHigh(c);
       const sideRight = best === null || (best !== 'butterfly' && isGlove(best) === isGlove(c));
       const heightRight = best === null || isHigh(best) === high;
       // Follow the puck until it reaches the goalie, then hold.

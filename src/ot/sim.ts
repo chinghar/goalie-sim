@@ -3,7 +3,7 @@
 // Both teams have 3 skaters + 1 active goalie on the full 200x85 ft rink; first goal wins immediately.
 import {
   BLOCKER, DEFAULT_CONFIG, DT, GLOVE, MPH_TO_FPS, NET, PART_COUNT, PART_NAMES, PUCK, RINK, TICK_HZ,
-  type Difficulty, type SimConfig,
+  type Catches, type Difficulty, type SimConfig,
 } from '../sim/config';
 import { blendSkaterFacing, stepSkaterVelocity } from '../sim/skaterMove';
 import { clamp } from '../sim/math';
@@ -19,7 +19,7 @@ import {
 } from '../sim/rinkBounds';
 import { redirectVelocity } from '../sim/shot';
 import {
-  MAX_SKATERS, S_EYE, S_GOALIE, S_LOOK, S_PARTS, S_PUCK, S_PUCK_TILT, S_SKATERS, SKATER_FIELDS,
+  MAX_SKATERS, S_CATCHES_RIGHT, S_EYE, S_GOALIE, S_LOOK, S_PARTS, S_PUCK, S_PUCK_TILT, S_SKATERS, SKATER_FIELDS,
 } from '../sim/snapshot';
 import { boxNormal, sweep } from '../sim/shapes';
 
@@ -223,7 +223,7 @@ function positionForFaceoff(sim: OvertimeSim, fx: number, fy: number): void {
   sim.tacticalPhase = 'Faceoff';
 }
 
-export function createOvertimeSim(seed: number, difficulty: Difficulty = 'college', cfg: SimConfig = DEFAULT_CONFIG): OvertimeSim {
+export function createOvertimeSim(seed: number, difficulty: Difficulty = 'college', cfg: SimConfig = DEFAULT_CONFIG, catches: Catches = 'L'): OvertimeSim {
   const rngBox = new Uint32Array([(seed ^ 0x9e3779b9) >>> 0 || 1]);
   const sc = cfg.skating.otSpeedScale * cfg.difficulty[difficulty].tempoScale;
   const skaters: OtSkater[] = [
@@ -241,7 +241,7 @@ export function createOvertimeSim(seed: number, difficulty: Difficulty = 'colleg
     puckState: 'faceoff',
     puck: makePuck(0, 0),
     skaters,
-    homeGoalie: createGoalie(cfg, cfg.goalie.heightFt),
+    homeGoalie: createGoalie(cfg, cfg.goalie.heightFt, catches),
     awayGoalie: { x: -GX + 3.0, y: 0, vx: 0, vy: 0, yaw: 0, down: 0, coverCooldown: 0, holdUntil: -1 },
     carrier: -1,
     lastTouchTeam: null,
@@ -1215,6 +1215,7 @@ export function writeOvertimeSnapshot(sim: OvertimeSim, b: Float64Array): void {
   const pk = sim.puck, g = sim.homeGoalie;
   b[S_PUCK] = pk.x; b[S_PUCK + 1] = pk.y; b[S_PUCK + 2] = pk.z;
   b[S_GOALIE] = g.x; b[S_GOALIE + 1] = g.y; b[S_GOALIE + 2] = g.alpha;
+  b[S_CATCHES_RIGHT] = g.catches === 'R' ? 1 : 0;
   for (let i = 0; i < PART_COUNT; i++) {
     const o = S_PARTS + i * 6;
     b[o] = g.world[i * 3]!; b[o + 1] = g.world[i * 3 + 1]!; b[o + 2] = g.world[i * 3 + 2]!;

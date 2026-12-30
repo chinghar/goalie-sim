@@ -53,6 +53,8 @@ export type Traffic = 'none' | 'screen' | 'tip' | 'deflection';
 export const TRAFFIC: readonly Traffic[] = ['none', 'screen', 'tip', 'deflection'];
 export type PuckMotion = 'clean' | 'wobble' | 'knuckle';
 export const PUCK_MOTIONS: readonly PuckMotion[] = ['clean', 'wobble', 'knuckle'];
+/** The hand the goalie catches with. 'R' is "full right": glove on the right hand, stick and blocker on the left. */
+export type Catches = 'L' | 'R';
 export type StanceId = 'standing' | 'crouch' | 'butterfly' | 'postL' | 'postR';
 
 export const PART_NAMES = ['padL', 'padR', 'torso', 'head', 'glove', 'blocker', 'blade', 'paddle'] as const;
@@ -79,7 +81,7 @@ const GLOVE_E: V3 = [0.25, 0.42, 0.6];
 const BLOCKER_E: V3 = [0.12, 0.35, 0.65];
 const BLADE_E: V3 = [0.15, 0.65, 0.13];
 
-/** Poses are for a goalie of REFERENCE_HEIGHT_FT and scale linearly with height. Catches left (glove on -lateral). */
+/** Poses are for a goalie of REFERENCE_HEIGHT_FT and scale linearly with height. These catch left (glove on -lateral); STANCES_BY_HAND has both. */
 export const REFERENCE_HEIGHT_FT = 6 + 1 / 12;
 
 const postL: StancePose = {
@@ -93,17 +95,17 @@ const postL: StancePose = {
   paddle: p([1.05, 0.6, 0.8], [0.06, 0.15, 0.7]),
 };
 
+const mirrorPart = (q: PartPose): PartPose => p([q.c[0], -q.c[1], q.c[2]], q.e);
 function mirrorBody(s: StancePose, glove: PartPose, blocker: PartPose): StancePose {
-  const m = (q: PartPose): PartPose => p([q.c[0], -q.c[1], q.c[2]], q.e);
   return {
-    padL: m(s.padR),
-    padR: m(s.padL),
-    torso: m(s.torso),
-    head: m(s.head),
+    padL: mirrorPart(s.padR),
+    padR: mirrorPart(s.padL),
+    torso: mirrorPart(s.torso),
+    head: mirrorPart(s.head),
     glove,
     blocker,
-    blade: m(s.blade),
-    paddle: m(s.paddle),
+    blade: mirrorPart(s.blade),
+    paddle: mirrorPart(s.paddle),
   };
 }
 
@@ -140,6 +142,13 @@ export const STANCES: Record<StanceId, StancePose> = {
   },
   postL,
   postR: mirrorBody(postL, p([1.9, -1.2, 2.6], GLOVE_E), p([1.9, 1.4, 3.0], BLOCKER_E)),
+};
+
+const flip = (s: StancePose): StancePose => mirrorBody(s, mirrorPart(s.glove), mirrorPart(s.blocker));
+/** A goalie who catches right is the mirror image, so each post seal comes from the other one. */
+export const STANCES_BY_HAND: Record<Catches, Record<StanceId, StancePose>> = {
+  L: STANCES,
+  R: { standing: flip(STANCES.standing), crouch: flip(STANCES.crouch), butterfly: flip(STANCES.butterfly), postL: flip(STANCES.postR), postR: flip(STANCES.postL) },
 };
 
 /** Full-game mode (Milestone 6 part 11): how a made-up game is planned. Changing a planning value means bumping PLAN_VERSION in src/fullgame/plan.ts. */
@@ -220,7 +229,7 @@ export const DEFAULT_CONFIG = {
     blocker: { e: 0.46, mu: 0.30 },
     blade: { e: 0.50, mu: 0.28 },
     paddle: { e: 0.34, mu: 0.38 },
-    /** The blocker steers rebounds toward the goalie's right, as a fraction of impact speed. */
+    /** The blocker steers rebounds toward its own side, as a fraction of impact speed. */
     blockerSteer: 0.32,
     /** Separation floor (ft/s) so soft saves clear the pad face; never exceeds incoming relative speed. */
     minSeparation: 0.65,

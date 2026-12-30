@@ -102,9 +102,10 @@ describe('drills', () => {
     expect(bestChoice(0.3, 0.4)).toBe('butterfly');
     expect(bestChoice(-2.5, 1.5)).toBe('gloveLow');
     expect(bestChoice(null, 1)).toBeNull();
+    expect([bestChoice(2, 3.3, 'R'), bestChoice(-2, 3.3, 'R'), bestChoice(2.5, 1.5, 'R')]).toEqual(['gloveHigh', 'blockerHigh', 'gloveLow']);
   });
 
-  it('picking the right save beats always dropping, and beats the wrong side', () => {
+  it.each(['L', 'R'] as const)('picking the right save beats always dropping, and beats the wrong side (catches %s)', (goalieCatches) => {
     const depth = (d: number) => Math.min(4.5, Math.max(1.5, 1 + 0.1 * d));
     const play = (sc: ReturnType<typeof scenario>, seed: number, c: SaveChoice | null) => {
       const sim = createSim(sc, seed), script = pickScript(() => c, depth), inp = { keys: 0, aimLat: 0, aimH: 0 };
@@ -115,9 +116,9 @@ describe('drills', () => {
     const other: Record<SaveChoice, SaveChoice> = { gloveHigh: 'blockerHigh', blockerHigh: 'gloveHigh', gloveLow: 'blockerLow', blockerLow: 'gloveLow', butterfly: 'butterfly' };
     let n = 0, right = 0, drop = 0, wrong = 0;
     for (let i = 1; i <= 60; i++) {
-      const d = drawPossession(planShot('pick', scenario({ traffic: null }), i, 0)!.scenario, Math.imul(i, 2654435761) >>> 0, null, true);
+      const d = drawPossession(planShot('pick', scenario({ traffic: null, goalieCatches }), i, 0)!.scenario, Math.imul(i, 2654435761) >>> 0, null, true);
       const still = play(d.scenario, d.seed, null); // the shot's path is settled at the release
-      const best = bestChoice(still.netY, still.netZ);
+      const best = bestChoice(still.netY, still.netZ, still.catches);
       if (still.outcome !== 'goal' || !best || best === 'butterfly') continue;
       n++;
       right += +saved(d.scenario, d.seed, best);

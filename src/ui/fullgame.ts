@@ -8,7 +8,7 @@ import { randomSeed, toMenu } from './actions';
 import { abandonGame, finishGame, loadGame, loadLastMatchup, saveCurrent, type SavedGame } from './gameSave';
 import { startOvertime, stopOvertime } from './overtime';
 import { session } from './session';
-import { useStore } from './store';
+import { useStore, yourGoalie } from './store';
 
 // Full-game mode (loaded on first use): runs a planned game shot by shot, with intermissions, a 3-on-3 overtime and
 // then a shootout on a tie, and a final card. The save (gameSave.ts) is written after every shot; everything else is rebuilt from the plan.
@@ -70,7 +70,7 @@ function face(scenario: GameScenario, seed: number, onResult: (r: ShotResult) =>
   session.script = null;
   session.onFreeze = null;
   session.onLiveResult = onResult;
-  session.startShot({ ...scenario, goalieHeightFt: st.settings.heightFt }, seed, 'Full game');
+  session.startShot({ ...scenario, ...yourGoalie(st.settings) }, seed, 'Full game');
   card = null;
   st.set({ screen: 'play', panel: null, game: { card: null, note: null }, shootout: null, prompt: null, guess: null, choice: null,
     blackout: false, trackPct: null, tutorialStep: null, shotCount: st.shotCount + 1 });

@@ -1,5 +1,5 @@
 import type { Play } from './play';
-import { type Difficulty, type Level, type PresetId, type PuckMotion, type ShotType, type Traffic, REFERENCE_HEIGHT_FT } from './config';
+import { type Catches, type Difficulty, type Level, type PresetId, type PuckMotion, type ShotType, type Traffic, REFERENCE_HEIGHT_FT } from './config';
 
 /** A shot setup. Null (or missing) fields are filled from the seed. */
 export interface Scenario {
@@ -13,6 +13,8 @@ export interface Scenario {
   target: { y: number; z: number } | null;
   handedness: 'L' | 'R' | null;
   goalieHeightFt: number;
+  /** The hand the goalie catches with; missing means left (old replays play back unchanged). */
+  goalieCatches?: Catches;
   /** Seconds before the shooter starts moving. The tutorial uses a long wait. */
   readySeconds?: number;
   /** Other skaters in the play. */

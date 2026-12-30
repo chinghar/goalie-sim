@@ -3,7 +3,7 @@ import { create } from 'zustand';
 import type { LevelOffer } from './stats';
 import type { PlayHistory } from './playEdit';
 import { createJSONStorage, persist } from 'zustand/middleware';
-import { DEFAULT_CONFIG, normalizeDifficulty, PUCK_MOTIONS, SHOT_TYPES, TRAFFIC, type Difficulty, type Level, type PresetId, type PuckMotion, type ShotType, type Traffic } from '../sim/config';
+import { DEFAULT_CONFIG, normalizeDifficulty, PUCK_MOTIONS, SHOT_TYPES, TRAFFIC, type Catches, type Difficulty, type Level, type PresetId, type PuckMotion, type ShotType, type Traffic } from '../sim/config';
 import type { Analysis } from '../sim/analysis';
 import { validatePlay, type Play } from '../sim/play';
 import type { ImportedShot } from './importShots';
@@ -21,6 +21,8 @@ export type TimeScale = 1 | 0.5 | 0.25;
 
 export interface Settings {
   heightFt: number;
+  /** The hand the goalie catches with. */
+  catches: Catches;
   quality: Quality;
   /** This browser's drawing speed was checked (once), so Medium is the player's choice from now on. */
   paced: boolean;
@@ -196,6 +198,7 @@ export const useStore = create<UIState>()(
     (set) => ({
       settings: {
         heightFt: DEFAULT_CONFIG.goalie.heightFt,
+        catches: 'L',
         quality: 'medium',
         paced: false,
         timeScale: 1,
@@ -309,6 +312,7 @@ export const useStore = create<UIState>()(
         const settings = {
           ...cur.settings, ...ps,
           heightFt: ok(ps?.heightFt, 5.5, 6 + 8 / 12) ? ps!.heightFt : cur.settings.heightFt,
+          catches: oneOf(ps?.catches, ['L', 'R'], cur.settings.catches),
           quality: oneOf(ps?.quality, ['low', 'medium', 'high'], cur.settings.quality),
           paced: ps?.paced === true,
           timeScale: oneOf(ps?.timeScale, [1, 0.5, 0.25], cur.settings.timeScale),
@@ -349,5 +353,8 @@ export const useStore = create<UIState>()(
     },
   ),
 );
+
+/** The player's own goalie, as every scenario needs it. */
+export const yourGoalie = (s: Pick<Settings, 'heightFt' | 'catches'>) => ({ goalieHeightFt: s.heightFt, goalieCatches: s.catches });
 
 export const playSpeed = (st: Pick<UIState, 'challenge' | 'settings'>): TimeScale => (st.challenge ? 1 : st.settings.timeScale);

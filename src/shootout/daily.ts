@@ -1,6 +1,6 @@
 // Daily Shootout rules and data, with no browser APIs (a server can run the same checks).
 // The player is the home goalie and faces the away team's real shooters; the home team's attempts keep their real results.
-import { NET, type ShotType } from '../sim/config';
+import { NET, type Catches, type ShotType } from '../sim/config';
 import type { InputFrame } from '../sim/input';
 import type { Play, PlayEvent } from '../sim/play';
 import { runReplay } from '../sim/replay';
@@ -153,7 +153,7 @@ export function missTarget(reason: string | null, side: number): { y: number; z:
 }
 
 /** A shootout attempt as a play: the shooter skates in from center ice, weaving, and shoots from the real spot. */
-export function attemptScenario(t: Turn, day: string, goalieHeightFt: number): Scenario {
+export function attemptScenario(t: Turn, day: string, goalieHeightFt: number, goalieCatches: Catches = 'L'): Scenario {
   const a = t.attempt;
   const rx = Math.min(86, Math.max(55, a.x)), ry = Math.max(-20, Math.min(20, a.y));
   const s = ry >= 0 ? 1 : -1;
@@ -188,6 +188,7 @@ export function attemptScenario(t: Turn, day: string, goalieHeightFt: number): S
   return {
     ...makeScenario('breakaway', 'college'),
     goalieHeightFt,
+    goalieCatches,
     shotType: a.shotType ?? 'wrist',
     target: a.result === 'miss' ? missTarget(a.missReason, s) : null,
     traffic: 'none',
@@ -197,10 +198,10 @@ export function attemptScenario(t: Turn, day: string, goalieHeightFt: number): S
 }
 
 /** Re-run one faced attempt from its input log (what a server would do to check a score). */
-export function verifyAttempt(s: Shootout, day: string, k: number, inputs: readonly InputFrame[], goalieHeightFt: number): Outcome | null {
+export function verifyAttempt(s: Shootout, day: string, k: number, inputs: readonly InputFrame[], goalieHeightFt: number, goalieCatches: Catches = 'L'): Outcome | null {
   const t = turnAt(s, k);
   if (!t.faces) return null;
-  const { result } = runReplay({ version: 1, seed: turnSeed(day, k), scenario: attemptScenario(t, day, goalieHeightFt), inputs: [...inputs] });
+  const { result } = runReplay({ version: 1, seed: turnSeed(day, k), scenario: attemptScenario(t, day, goalieHeightFt, goalieCatches), inputs: [...inputs] });
   if (!result) return null;
   return toOutcome(result.outcome);
 }
@@ -208,13 +209,13 @@ export function verifyAttempt(s: Shootout, day: string, k: number, inputs: reado
 /** Posts and crossbars count as misses. */
 export const toOutcome = (o: string): Outcome => (o === 'goal' ? 'goal' : o === 'save' ? 'save' : 'miss');
 
-/** Re-run every faced attempt from its log (in order) and score the shootout. Null if a log does not re-run. */
-export function verifyShootout(s: Shootout, day: string, logs: readonly (readonly InputFrame[])[], goalieHeightFt: number): Standing | null {
+/** Re-run every faced attempt from its log (in order) and score the shootout. Null if a log does not re-run. `catches` has each attempt's hand; without one it is left. */
+export function verifyShootout(s: Shootout, day: string, logs: readonly (readonly InputFrame[])[], goalieHeightFt: number, catches: readonly Catches[] = []): Standing | null {
   const mine: Outcome[] = [];
-  for (const log of logs) {
+  for (const [i, log] of logs.entries()) {
     const st = standing(s, day, mine);
     if (!st.next) break;
-    const r = verifyAttempt(s, day, st.next.k, log, goalieHeightFt);
+    const r = verifyAttempt(s, day, st.next.k, log, goalieHeightFt, catches[i]);
     if (!r) return null;
     mine.push(r);
   }

@@ -94,6 +94,30 @@ describe('daily shootout', () => {
     expect(verifyShootout(S, DAY, logs, 6)?.results).not.toEqual(standing(S, DAY, forged).results);
   });
 
+  it('re-runs each attempt with the hand it was played with, and older logs as left', () => {
+    const hands = ['R', 'L', 'R', 'R', 'L', 'R'] as const, logs: InputFrame[][] = [], mine: Outcome[] = [];
+    const play = (hand: 'L' | 'R', t: NonNullable<ReturnType<typeof standing>['next']>, log: InputFrame[]) => {
+      const sim = createSim(attemptScenario(t, DAY, 6, hand), turnSeed(DAY, t.k));
+      while (sim.phase !== 'done' && sim.tick < 240 * 15) {
+        const inp: InputState = { keys: sim.tick > sim.shot.releaseTick + 20 ? KEY.COVER : 0, aimLat: 0, aimH: 0 };
+        recordInput(log, sim.tick, inp);
+        step(sim, inp);
+      }
+      return sim;
+    };
+    for (const hand of hands) {
+      const st = standing(S, DAY, mine);
+      if (!st.next) break;
+      const log: InputFrame[] = [];
+      const sim = play(hand, st.next, log);
+      expect(sim.goalie.catches).toBe(hand);
+      mine.push(toOutcome(getResult(sim)!.outcome));
+      logs.push(log);
+    }
+    expect(verifyShootout(S, DAY, logs, 6, hands)?.results).toEqual(standing(S, DAY, mine).results);
+    expect(attemptScenario(turnAt(S, 0), DAY, 6).goalieCatches).toBe('L');
+  });
+
   it('share text has no teams, players or dates', () => {
     const text = shareText(4, standing(S, DAY, ['goal', 'save', 'save', 'save']), S, 3);
     expect(text).toContain('#4');

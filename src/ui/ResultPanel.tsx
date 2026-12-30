@@ -96,11 +96,11 @@ export function ResultPanel() {
         {why && <> <b data-testid="why">{why}</b></>}
         {shootout?.note && <> <b data-testid="shootout-note">{shootout.note}</b></>}
       </p>
-      <NetDiagram y={result.netY} z={result.netZ} width={compact ? 132 : 238} guess={guess} />
+      <NetDiagram catches={result.catches} y={result.netY} z={result.netZ} width={compact ? 132 : 238} guess={guess} />
       {drills && <DrillResult />}
       <div className={css.statList}>
         <span className={css.statKey}>{isBlocked(result) ? 'Headed' : 'Spot'}</span>
-        <span className={css.statVal}>{result.netY !== null && result.netZ !== null ? describeSpot(result.netY, result.netZ) : 'Short of net'}</span>
+        <span className={css.statVal}>{result.netY !== null && result.netZ !== null ? describeSpot(result.netY, result.netZ, result.catches) : 'Short of net'}</span>
         <span className={css.statKey}>Range</span>
         <span className={css.statVal}>{Math.round(result.distanceFt)} ft, {Math.round(result.angleDeg)}°</span>
         {contactSummary && (
