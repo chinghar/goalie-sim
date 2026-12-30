@@ -187,7 +187,7 @@ const oneOf = <const T,>(v: unknown, choices: readonly T[], dflt: NoInfer<T>): T
 
 /** localStorage that never throws when it is full: the change lasts for this visit only. */
 const storage = createJSONStorage<unknown>(() => {
-  const s = localStorage; // throws where storage is blocked: zustand then keeps nothing
+  const s = window.localStorage; // throws where storage is blocked: zustand then keeps nothing
   return { getItem: (k) => s.getItem(k), setItem: (k, v) => { try { s.setItem(k, v); } catch { /* full */ } }, removeItem: (k) => s.removeItem(k) };
 });
 

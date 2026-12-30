@@ -1,7 +1,9 @@
 import { expect, test } from 'vitest';
 import { MODE_INFO } from '../../src/ui/drills';
-import { useStore } from '../../src/ui/store';
 
+// zustand persist needs window.localStorage, so load the store after adding one.
+Object.defineProperty(globalThis, 'window', { configurable: true, value: { localStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} } } });
+const { useStore } = await import('../../src/ui/store');
 type UIState = ReturnType<typeof useStore.getState>;
 
 const start = useStore.getInitialState();
