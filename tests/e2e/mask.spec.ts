@@ -56,6 +56,7 @@ test('mask view: edge blur on Medium', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await seed(page, { liveCamera: 'firstPerson' });
   await page.goto('/');
+  await expect(page.locator('[class*="coverGone"]')).toBeAttached({ timeout: 30_000 }); // the arena is drawn: a busy machine needs longer
   await page.getByRole('button', { name: 'Face a shot' }).click();
   await page.waitForTimeout(600);
   await page.keyboard.press('Escape');
