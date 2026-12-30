@@ -147,6 +147,7 @@ test('menu: matchup picker fits every size and cancels', async ({ page }) => {
     expect(box.x).toBeGreaterThanOrEqual(0);
     expect(box.y + box.height).toBeLessThanOrEqual(height);
     await expect(page.getByRole('button', { name: 'Play EDM vs FLA' })).toBeInViewport({ ratio: 1 });
+    await expect(page.getByText('Not affiliated with or endorsed by the NHL')).toBeInViewport({ ratio: 1 });
     await page.getByRole('dialog').getByRole('button', { name: 'Pro', exact: true }).click(); // Cancel leaves the level alone
     await page.getByRole('button', { name: 'Cancel' }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);

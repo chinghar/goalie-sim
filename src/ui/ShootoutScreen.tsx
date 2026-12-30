@@ -163,7 +163,7 @@ export function ShootoutScreen() {
           </div>
         </>
       )}
-      <p className={css.note}>Real NHL shootouts: shooter, order, hand, shot type, spot and result. The skating paths are simulated: real tracking isn't available. This is a game, not training advice.</p>
+      <p className={css.note}>Real NHL shootouts: shooter, order, hand, shot type, spot and result. The skating paths are simulated: real tracking isn't available. This is a game, not training advice. Unofficial fan game. Not affiliated with or endorsed by the NHL, its teams or its players.</p>
     </div>
   );
 }

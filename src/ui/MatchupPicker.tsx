@@ -117,6 +117,7 @@ export function MatchupPicker({
           Play {yourTeam} {youAreHome ? 'vs' : '@'} {oppTeam}
         </button>
       </div>
+      <p className={ui.note}>Unofficial fan game. Not affiliated with or endorsed by the NHL, its teams or its players.</p>
     </div>
   );
 }
