@@ -151,6 +151,7 @@ const MIN_X = -RINK.halfLength + SKATER_WALL_MARGIN;
 const MAX_X = RINK.halfLength - 2.5;
 const MAX_Y = RINK.halfWidth - 2.5;
 const wallTmp = new Float64Array(4);
+const beforeTmp = new Float64Array(64); // every skater's place before this tick's move
 const velStepTmp = new Float64Array(2);
 const faceStepTmp = new Float64Array(2);
 const COMMIT_TICKS = Math.round(0.22 * TICK_HZ); // 0.22 s commitment window
@@ -818,6 +819,7 @@ export function stepLoosePuck(
   st.lastPkVy = pk.vy;
   st.hasLastPkVel = true;
 
+  beforeTmp.set(pos);
   // 1. Steer every skater along realistic skating arcs toward their assigned tactical target.
   for (let i = 0; i < n; i++) {
     const o = i * 4;
@@ -928,14 +930,16 @@ export function stepLoosePuck(
     pos[o + 3] = faceStepTmp[1]!;
   }
 
-  // 2. Hard body separation so skaters never skate through one another.
-  const minBody = cfg.skating.minBodySep;
+  // 2. Hard body separation so skaters never skate through one another. A pair that drifted together while the shot was
+  // in flight eases apart from the gap it had, so nobody jumps sideways in one tick.
+  const ease = cfg.skating.bodySepRate * DT;
   for (let i = 0; i < n; i++) {
     const io = i * 4;
     for (let j = i + 1; j < n; j++) {
       const jo = j * 4;
       const dx = pos[io]! - pos[jo]!, dy = pos[io + 1]! - pos[jo + 1]!;
       const d = Math.sqrt(dx * dx + dy * dy);
+      const minBody = Math.min(cfg.skating.minBodySep, dist(beforeTmp[io]!, beforeTmp[io + 1]!, beforeTmp[jo]!, beforeTmp[jo + 1]!) + ease);
       if (d < minBody && d > 1e-4) {
         const half = (minBody - d) * 0.5;
         const ux = dx / d, uy = dy / d;

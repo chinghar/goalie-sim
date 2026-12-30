@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { planChallenge } from '../../src/challenge/challenge';
 import { planGame } from '../../src/fullgame/plan';
-import { DEFAULT_CONFIG } from '../../src/sim/config';
+import { DEFAULT_CONFIG, DT } from '../../src/sim/config';
 import { KEY, type InputState } from '../../src/sim/input';
 import { classifyLooseContext, createLoosePuckState, stepLoosePuck } from '../../src/sim/loosePuck';
 import { compilePossession } from '../../src/sim/possession';
 import { makePuck } from '../../src/sim/puck';
 import { createRng } from '../../src/sim/rng';
-import { makeScenario } from '../../src/sim/scenario';
+import { makeScenario, type Scenario } from '../../src/sim/scenario';
 import { createSim, step } from '../../src/sim/sim';
 
 describe('coordinated team-level loose-puck AI', () => {
@@ -103,5 +103,25 @@ describe('coordinated team-level loose-puck AI', () => {
       while (sim.phase !== 'done' && safety++ < 2600) step(sim, inp);
       expect(sim.outcome).not.toBeNull();
     }
+  });
+
+  it('never moves a skater sideways in one jump: at the start, in flight or when a loose puck starts', () => {
+    const most = 40 * DT; // ft in one tick: top speed plus a push
+    const shots = [
+      ...Array.from({ length: 6 }, (_, k) => planGame(7919 * (k + 1) + 3, 'pro', 'junior').shots).flat().map((s) => ({ sc: { ...s.scenario, goalieHeightFt: DEFAULT_CONFIG.goalie.heightFt } as Scenario, seed: s.seed })),
+      ...(['reboundScramble', 'crossCrease', 'wraparound', 'emptyNet6v5', 'powerPlay5v4', 'twoOnOne'] as const).flatMap((possession) =>
+        [1, 2, 3, 4, 5].map((seed) => ({ sc: { ...makeScenario('slot', 'college'), possession }, seed }))),
+    ];
+    let worst = 0;
+    for (const { sc, seed } of shots) {
+      const sim = createSim(sc, seed), pos = sim.playPos!;
+      let prev = pos.slice();
+      for (let t = 0; t < 2400 && sim.phase !== 'done'; t++) {
+        step(sim, { keys: 0, aimLat: 0, aimH: 0 });
+        for (let o = 0; o < pos.length; o += 4) worst = Math.max(worst, Math.hypot(pos[o]! - prev[o]!, pos[o + 1]! - prev[o + 1]!));
+        prev = pos.slice();
+      }
+    }
+    expect(worst).toBeLessThan(most);
   });
 });

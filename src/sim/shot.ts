@@ -288,6 +288,9 @@ function resolveAi5v5Shot(cfg: SimConfig, sc: Scenario, rng: Rng): ResolvedShot 
   const cp = sc.possession
     ? compilePossession(cfg, sc.possession as PossessionScenario, sc.difficulty, rng, { shotTypeOverride: sc.shotType }).play
     : compileAi5v5(cfg, sc.preset, sc.difficulty, rng, sc.shotType).play;
+  // Skaters placed overlapping are moved apart on tick 1: start everyone there, so nobody jumps as play begins.
+  cp.track.copyWithin(0, cp.n * 4, cp.n * 8);
+  cp.puck.copyWithin(0, 2, 4);
   const diff = cfg.difficulty[sc.difficulty];
   const lv = cfg.level[sc.level ?? 'pro'];
   const T = cfg.traffic;

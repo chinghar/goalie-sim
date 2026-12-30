@@ -328,6 +328,7 @@ export const DEFAULT_CONFIG = {
     faceBlend: 6.8,           // facing turn rate blend
     prepFaceBlend: 11.0,      // faster orientation when prepping a pass or shot
     minBodySep: 2.2,          // hard skater-to-skater separation (ft)
+    bodySepRate: 5,           // skaters already closer than that when a loose puck starts move apart this fast (ft/s)
     otSpeedScale: 0.89,       // 3-on-3 OT continuous skating speed scale
     shotAnimSeconds: 0.42,    // duration of visible shot/pass follow-through
     otShotPrepSeconds: 0.12,  // brief readable blade load before OT shot release
