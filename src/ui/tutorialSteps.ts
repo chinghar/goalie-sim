@@ -34,6 +34,7 @@ const UNSET = 'not set';
 export function controlSteps(device: Device, keys: KeyBindings, pad: PadBindings, manual: boolean, catches: Catches = 'L'): Step[] {
   const right = catches === 'R';
   const key = (a: KeyAction) => names(keys[a].map(keyLabel)) || UNSET;
+  const side = `${names(keys.left.slice(0, 1).map(keyLabel)) || UNSET} or ${names(keys.right.slice(0, 1).map(keyLabel)) || UNSET}`;
   const btn = (a: PadAction) => (device === 'touch' ? TOUCH_LABEL[a] : device === 'gamepad' ? names(pad[a].map(padLabel)) || UNSET : key(a));
   const kb = device === 'keyboard', touch = device === 'touch';
   const stick = touch ? 'round stick' : 'left stick';
@@ -65,10 +66,10 @@ export function controlSteps(device: Device, keys: KeyBindings, pad: PadBindings
     },
     {
       title: 'T-push',
-      text: `Hold ${btn('tpush')} and ${kb ? `${key('left')} or ${key('right')}` : `push the ${stick} left or right`} at the same time. A T-push is one strong push off a skate.`,
+      text: `Hold ${btn('tpush')} and ${kb ? side : `push the ${stick} left or right`} at the same time. A T-push is one strong push off a skate.`,
       when: 'Use it to cross the net fast after a pass.',
-      hint: btn('tpush') === UNSET ? find('tpush') : kb ? `Keep ${btn('tpush')} down with one finger. Then hold ${key('left')} or ${key('right')} as well.` : `Keep ${btn('tpush')} down with one thumb. Then push the ${stick} to one side with the other.`,
-      parts: [{ show: [btn('tpush'), kb ? `${key('left')} or ${key('right')}` : `${Stick} to a side`], saw: (d) => (d.keys & KEY.TPUSH) !== 0 && (d.keys & (KEY.LEFT | KEY.RIGHT)) !== 0 }],
+      hint: btn('tpush') === UNSET ? find('tpush') : kb ? `Keep ${btn('tpush')} down with one finger. Then hold ${side} as well.` : `Keep ${btn('tpush')} down with one thumb. Then push the ${stick} to one side with the other.`,
+      parts: [{ show: [btn('tpush'), kb ? side : `${Stick} to a side`], saw: (d) => (d.keys & KEY.TPUSH) !== 0 && (d.keys & (KEY.LEFT | KEY.RIGHT)) !== 0 }],
       touch: ['T-push', 'stick'],
     },
     hold('Butterfly', 'butterfly', KEY.BUTTERFLY, `Hold ${btn('butterfly')} to drop into the butterfly: on your knees, pads flat on the ice. Let go to get up.`, 'Use it to stop low shots.', 'Hold it down and watch your pads drop.'),

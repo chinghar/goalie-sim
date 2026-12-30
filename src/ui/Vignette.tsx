@@ -22,8 +22,7 @@ export function Vignette() {
       const st = useStore.getState();
       const camMode = st.replayActive ? st.camera : 'goalie';
       let o = 0;
-      if (st.settings.a11y.vignette && camMode === 'goalie' && !session.paused && !session.held && session.mode !== 'idle'
-        && session.phase !== 'done') {
+      if (st.settings.a11y.vignette && camMode === 'goalie' && !session.paused && !session.held && session.mode !== 'idle') {
         const p = session.prev, c = session.cur;
         const dx = c[S_EYE] - p[S_EYE], dy = c[S_EYE + 1] - p[S_EYE + 1], dz = c[S_EYE + 2] - p[S_EYE + 2];
         o = vignetteLevel(Math.sqrt(dx * dx + dy * dy + dz * dz) / DT) * LOOK.comfort.vignetteMaxOpacity;

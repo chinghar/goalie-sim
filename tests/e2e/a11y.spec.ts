@@ -51,8 +51,8 @@ test('remap: freed action warns, Escape is refused, reset restores', async ({ pa
   await openControls(page);
   await padRow(page, 'Butterfly'); // pad list exists
   await keyRow(page, 'Butterfly').click();
-  await page.keyboard.press('KeyA');
-  await expect(keyRow(page, 'Shuffle left')).toHaveText('Shuffle left: No key');
+  await page.keyboard.press('KeyQ');
+  await expect(keyRow(page, 'Left post seal')).toHaveText('Left post seal: No key');
   await keyRow(page, 'Butterfly').click();
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('controls-msg')).toHaveText('Esc, Tab and Start are fixed. Pick another key.');
@@ -60,15 +60,16 @@ test('remap: freed action warns, Escape is refused, reset restores', async ({ pa
   await page.keyboard.press('KeyB');
   await expect(keyRow(page, 'Butterfly')).toHaveText('Butterfly: B');
   await keyRow(page, 'Butterfly').click();
-  await page.keyboard.press('KeyA');
+  await page.keyboard.press('KeyQ');
   await backToPlay(page);
-  await expect(page.getByTestId('unbound-notice')).toContainText('No key for: Shuffle left');
+  await expect(page.getByTestId('unbound-notice')).toContainText('No key for: Left post seal');
   await page.screenshot({ path: 'test-results/screens/a11y-unbound-notice.png' });
   await expect(page.getByTestId('outcome')).toBeVisible({ timeout: 20_000 });
   await page.waitForTimeout(1300);
   await openControls(page);
   await page.getByRole('button', { name: 'Reset to defaults' }).click();
-  await expect(keyRow(page, 'Shuffle left')).toHaveText('Shuffle left: A');
+  await expect(keyRow(page, 'Shuffle left')).toHaveText('Shuffle left: A / ←');
+  await expect(keyRow(page, 'Left post seal')).toHaveText('Left post seal: Q');
   await backToPlay(page);
   await expect(page.getByTestId('unbound-notice')).toHaveCount(0);
 });

@@ -115,6 +115,11 @@ function SettingsPanel() {
         <span className={css.label}>Game speed (slow motion)</span>
         <Segmented value={s.timeScale} options={SPEEDS} onChange={(timeScale) => setSettings({ timeScale })} />
       </div>
+      <div className={css.switch}>
+        <span className={css.label}>Full game: next shot by itself</span>
+        <Segmented value={s.autoNext ? 'on' : 'off'} options={ON_OFF} onChange={(v) => setSettings({ autoNext: v === 'on' })} />
+      </div>
+      <p className={css.note}>On: the game clock runs on for a few seconds after a save or goal, then the next shot starts. Off: it waits for you.</p>
       <p className={css.note}>Height, catching hand, difficulty and mode apply from the next shot.</p>
       <button type="button" className={css.secondary} onClick={() => set({ panel: 'gear' })}>Gear…</button>
       <h3>Picture</h3>
@@ -177,6 +182,10 @@ function SettingsPanel() {
       <p className={css.note}>Webcam look &amp; lean to peek around screens. Runs locally in your browser; camera stops when turned off.</p>
       <h3>Controls</h3>
       <button type="button" className={css.secondary} onClick={() => set({ panel: 'controls' })}>Controls…</button>
+      <div className={css.switch}>
+        <span className={css.label}>Controls on screen</span>
+        <Segmented value={s.showControls ? 'on' : 'off'} options={ON_OFF} onChange={(v) => setSettings({ showControls: v === 'on' })} />
+      </div>
       <div className={css.row}>
         <span className={css.label}>Glove &amp; blocker</span>
         <Segmented value={s.handControl} options={[['auto', 'G button'], ['manual', 'Mouse / Touch']] as const} onChange={(handControl) => setSettings({ handControl })} />

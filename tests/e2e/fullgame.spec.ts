@@ -28,6 +28,53 @@ test('game: start and face a shot', async ({ page }) => {
   await expect(page.getByRole('button', { name: /^Next shot/ })).toBeVisible();
 });
 
+test('game: the clock runs on after a shot, your goals count, and the next shot starts by itself', async ({ page }) => {
+  let seed = 1; // your team scores between the first two shots
+  for (;; seed++) {
+    const { shots: [a, b], goals } = planGame(seed, 'pro', 'college');
+    if (b!.period === 1 && goals.some((g) => g.t > a!.t + 25 && g.t < b!.t)) break;
+  }
+  await seedStore(page, KEY, { current: saved(seed, []), record: { wins: 0, losses: 0 } });
+  await page.goto('/');
+  await page.getByRole('button', { name: /^Continue game/ }).click();
+  await outcome(page);
+  await expect(page.getByRole('button', { name: /^Next shot in \d/ })).toBeVisible();
+  const clock = async () => (await page.getByTestId('scoreboard').textContent())!.match(/\d+:\d\d/)![0];
+  const then = await clock();
+  await expect.poll(clock).not.toBe(then);
+  await page.keyboard.press('Escape'); // a pause holds the break
+  await page.waitForTimeout(8000);
+  await expect(page.getByTestId('pause')).toBeVisible();
+  expect(((await readSave(page))!.current as { outcomes: string[] }).outcomes).toHaveLength(1);
+  await page.getByRole('button', { name: 'Resume' }).click();
+  await expect(page.getByTestId('game-note')).toContainText('scores');
+  await expect(page.getByTestId('outcome')).toHaveCount(0, { timeout: 15_000 }); // the next shot, with nothing pressed
+  await outcome(page);
+  await expect.poll(async () => ((await readSave(page))!.current as { outcomes: string[] }).outcomes.length).toBe(2);
+});
+
+test('game: with the setting off, or after a replay, the next shot waits for you', async ({ page }) => {
+  await page.goto('/');
+  await openMode(page, 'Full game');
+  await playMatchup(page);
+  await outcome(page);
+  await page.keyboard.press('r');
+  await expect(page.getByTestId('replay-badge')).toBeVisible();
+  await page.waitForTimeout(8500); // longer than the break
+  await expect(page.getByTestId('replay-badge')).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Next shot(?! in)/ })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Settings' }).click();
+  await page.locator('div', { hasText: /^Full game: next shot by itself/ }).last().getByRole('button', { name: 'Off' }).click();
+  await page.keyboard.press('Escape'); // straight back to play
+  await expect(page.getByTestId('settings')).toHaveCount(0);
+  await page.keyboard.press('n');
+  await expect(page.getByTestId('outcome')).toHaveCount(0);
+  await outcome(page);
+  await page.waitForTimeout(1500);
+  await expect(page.getByRole('button', { name: /^Next shot(?! in)/ })).toBeVisible();
+});
+
 test('game: leave mid-shot, continue faces the same shot', async ({ page }) => {
   await page.goto('/');
   await openMode(page, 'Full game');

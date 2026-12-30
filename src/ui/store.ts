@@ -11,7 +11,7 @@ import type { PossessionScenario } from '../sim/possession';
 import type { ShotResult } from '../sim/sim';
 import { MODE_ORDER, type ModeId, type SaveChoice } from './drills';
 import type { GameCard } from './fullgame';
-import { defaultA11y, sanitizeA11y, type A11y } from './bindings';
+import { addArrowKeys, defaultA11y, sanitizeA11y, type A11y } from './bindings';
 
 export type Quality = 'low' | 'medium' | 'high';
 export type CameraMode = 'goalie' | 'shooter' | 'overhead' | 'puck';
@@ -61,6 +61,10 @@ export interface Settings {
   /** Gear designer: colours of the player's pads, glove, blocker, mask and chest (palette keys). */
   gear: GearSetting;
   challengeName: string;
+  /** Full game: the next shot starts by itself after a short break. */
+  autoNext: boolean;
+  /** The list of controls on screen during play (keyboard and gamepad). */
+  showControls: boolean;
   a11y: A11y;
 }
 
@@ -151,7 +155,7 @@ interface UIState {
   /** Shots from imported shot-location data (the Imported shots mode). */
   imported: ImportedShot[];
   /** Full-game mode: set while a game is on screen. `card` covers the result panel (intermission, shootout start, final); `note` is a line on the result panel. */
-  game: { card: GameCard | null; note: string | null } | null;
+  game: { card: GameCard | null; note: string | null; /** Seconds until the next shot starts by itself. */ nextIn?: number } | null;
   /** Active NHL matchup on-ice jersey kits (`your` = goalie + teammates, `opp` = opponents + far goalie). */
   teamColors: {
     your: { base: string; trim: string; accent: string; isWhite?: boolean };
@@ -223,6 +227,8 @@ export const useStore = create<UIState>()(
         headTrackStrength: 0.7,
         gear: { ...GEAR_CLASSIC },
         challengeName: '',
+        autoNext: true,
+        showControls: true,
         a11y: defaultA11y(prefersReduce()),
       },
       setup: { shotType: 'auto', speedMph: null, release: null, target: null, handedness: 'auto', traffic: 'auto', puckMotion: 'auto' },
@@ -280,7 +286,7 @@ export const useStore = create<UIState>()(
     {
       name: 'goalie-sim',
       storage,
-      version: 4,
+      version: 5,
       migrate: (persisted, ver) => {
         if (persisted && typeof persisted === 'object') {
           const p = persisted as { settings?: Record<string, unknown> };
@@ -293,6 +299,7 @@ export const useStore = create<UIState>()(
               if (a11y && typeof a11y === 'object') delete a11y.colorMode;
             }
             if (ver < 4) p.settings.handControl = 'auto';
+            if (ver < 5) addArrowKeys(p.settings.a11y);
           }
         }
         return persisted as UIState;
@@ -335,6 +342,8 @@ export const useStore = create<UIState>()(
           level: 'pro' as Level,
           gear: sanitizeGear(ps?.gear),
           challengeName: typeof ps?.challengeName === 'string' ? ps.challengeName : cur.settings.challengeName,
+          autoNext: ps?.autoNext !== false,
+          showControls: ps?.showControls !== false,
           arena: ps?.arena === 'rotate' || ARENA_IDS.includes(ps?.arena as ArenaId) ? ps!.arena! : 'pro',
           a11y: sanitizeA11y(ps?.a11y, prefersReduce()),
         };

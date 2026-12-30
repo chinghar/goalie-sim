@@ -1,9 +1,10 @@
-import { FULL_GAME, type Difficulty } from '../sim/config';
+import { FULL_GAME, TICK_HZ, type Difficulty } from '../sim/config';
 import type { ShotResult } from '../sim/sim';
 import type { Replay } from '../sim/replay';
 import { gameState, planGame, PLAN_VERSION, shootoutDone, shootoutShot, type GamePlan, type GameScenario, type ShotOutcome } from '../fullgame/plan';
 import { resolveMatchupJerseys } from '../fullgame/nhlTeams';
-import { unlockAudio } from '../audio/sfx';
+import { startGoalHorn, stopGoalHorn, unlockAudio } from '../audio/sfx';
+import { pushCaption } from './captions';
 import { randomSeed, toMenu } from './actions';
 import { abandonGame, finishGame, loadGame, loadLastMatchup, saveCurrent, type SavedGame } from './gameSave';
 import { startOvertime, stopOvertime } from './overtime';
@@ -25,6 +26,9 @@ let plan: GamePlan | null = null;
 let game: SavedGame | null = null;
 let best: { replay: Replay; mph: number } | null = null;
 let card: GameCard | null = null;
+/** The break after a shot: the game clock runs on to the next shot, which then starts by itself. */
+let gap: { from: number; to: number; left: number } | null = null;
+const GAP_S = 7, CLOCK_S = 5; // seconds from a result to the next shot, and how many of them the clock takes to get there
 /** Number of outcomes recorded when the current live shot began (detects unrecorded live goals). */
 let liveShotBaseOutcomes = -1;
 
@@ -43,6 +47,43 @@ export const clockText = (s: number): string => {
 function show(c: GameCard | null, note: string | null = null): void {
   card = c;
   useStore.getState().set({ game: { card: c, note } });
+}
+
+/** Game time (seconds from the opening faceoff) shown during a break, or null outside one. */
+export const gapTime = (): number | null => (gap ? gap.from + (gap.to - gap.from) * Math.min(1, (GAP_S - gap.left) / CLOCK_S) : null);
+
+/** Your team's goals from `after` to `until`, one line each. */
+function goalNote(after: number, until: number): string | null {
+  const st = gameState(plan!, game!.outcomes), before = plan!.goals.filter((g) => g.t <= after).length;
+  return plan!.goals.filter((g) => g.t > after && g.t <= until)
+    .map((t, i) => `${homeAbbrOf(game)} scores — ${before + i + 1}–${st.away}, ${ORD[t.period]} ${clockText(t.period * 1200 - t.t)}`).join(' · ') || null;
+}
+
+/** Run the break after a result. Pausing holds it. Watching a replay ends it: the next shot then waits for the button. */
+function startGap(from: number, to: number, note: string | null): void {
+  const mine = gap = { from, to, left: GAP_S };
+  let last = performance.now(), said: string | null = null, count = 0;
+  const frame = (now: number) => {
+    if (gap !== mine) return;
+    const st = useStore.getState(), dt = Math.min(0.1, (now - last) / 1000);
+    last = now;
+    if (st.replayActive || st.screen !== 'play') {
+      gap = null;
+      if (st.game) st.set({ game: { card: null, note: [note, goalNote(from, to)].filter(Boolean).join(' · ') || null } });
+      return;
+    }
+    if (!session.paused && !st.panel) mine.left -= dt;
+    if (mine.left <= 0) { nextGameStep(); return; }
+    const scored = goalNote(from, gapTime()!), nextIn = Math.ceil(mine.left);
+    if (scored !== said || nextIn !== count) {
+      if (scored !== said) { startGoalHorn(); pushCaption('[goal horn]', now); }
+      said = scored;
+      count = nextIn;
+      st.set({ game: { card: null, note: [note, scored].filter(Boolean).join(' · ') || null, nextIn } });
+    }
+    requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
 }
 
 function save(): void {
@@ -83,10 +124,11 @@ function faceRegulation(): void {
     game = { ...g, outcomes: [...g.outcomes, toShot(r.outcome)] };
     if (r.outcome === 'save' && session.lastReplay && r.speedMph > (best?.mph ?? -1)) best = { replay: session.lastReplay, mph: r.speedMph };
     save();
-    const st = gameState(plan!, game.outcomes);
-    const hName = homeAbbrOf(game);
-    let home = st.home - st.newGoals.length;
-    show(null, st.newGoals.map((t) => `${hName} scores — ${++home}–${st.away}, ${ORD[t.period]} ${clockText(t.period * 1200 - t.t)}`).join(' · ') || null);
+    const until = plan!.shots[k + 1]?.t ?? Infinity;
+    if (!useStore.getState().settings.autoNext) { show(null, goalNote(shot.t, until)); return; }
+    const to = Math.min(until, shot.period * FULL_GAME.periodS);
+    show(null);
+    startGap(Math.min(to, shot.t + session.sim!.tick / TICK_HZ), to, null);
   });
 }
 
@@ -99,7 +141,9 @@ function faceShootout(): void {
     game = { ...g, shootout: { theirs, mine } };
     save();
     const hName = homeAbbrOf(game);
-    show(null, mine.length > so.mine.length ? `${hName} shooter ${att.homeScores ? 'scores' : 'is stopped'}` : null);
+    const note = mine.length > so.mine.length ? `${hName} shooter ${att.homeScores ? 'scores' : 'is stopped'}` : null;
+    show(null, note);
+    if (useStore.getState().settings.autoNext) startGap(0, 0, note);
   });
 }
 
@@ -136,6 +180,8 @@ function finish(won: boolean, by: 'OT' | 'SO' | null): void {
 
 /** Move the game on: from a result (Next) or a card's button. */
 export function nextGameStep(): void {
+  gap = null;
+  stopGoalHorn();
   if (!plan || !game) return;
   if (card?.kind === 'final' || (session.otActive && !card)) return; // over, or overtime is being played
   const st = gameState(plan, game.outcomes);
@@ -158,6 +204,7 @@ export function nextGameStep(): void {
 }
 
 function begin(g: SavedGame): void {
+  gap = null;
   game = g;
   plan = planGame(g.seed, g.level, g.difficulty, g.homeTeam && g.awayTeam ? { home: g.homeTeam, away: g.awayTeam } : undefined);
   best = null;
@@ -217,6 +264,7 @@ export function watchBestSave(): void {
 }
 
 export function leaveGame(): void {
+  gap = null;
   plan = null;
   game = null;
   card = null;

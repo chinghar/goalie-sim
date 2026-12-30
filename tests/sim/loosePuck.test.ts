@@ -8,7 +8,7 @@ import { compilePossession } from '../../src/sim/possession';
 import { makePuck } from '../../src/sim/puck';
 import { createRng } from '../../src/sim/rng';
 import { makeScenario, type Scenario } from '../../src/sim/scenario';
-import { createSim, step } from '../../src/sim/sim';
+import { createSim, getResult, step } from '../../src/sim/sim';
 
 describe('coordinated team-level loose-puck AI', () => {
   it('eliminates beehive swarming on boards and behind-net loose pucks while preserving team shape', () => {
@@ -105,7 +105,7 @@ describe('coordinated team-level loose-puck AI', () => {
     }
   });
 
-  it('never moves a skater sideways in one jump: at the start, in flight or when a loose puck starts', () => {
+  it('never moves a skater sideways in one jump: at the start, in flight, when a loose puck starts or after the result', () => {
     const most = 40 * DT; // ft in one tick: top speed plus a push
     const shots = [
       ...Array.from({ length: 6 }, (_, k) => planGame(7919 * (k + 1) + 3, 'pro', 'junior').shots).flat().map((s) => ({ sc: { ...s.scenario, goalieHeightFt: DEFAULT_CONFIG.goalie.heightFt } as Scenario, seed: s.seed })),
@@ -116,12 +116,27 @@ describe('coordinated team-level loose-puck AI', () => {
     for (const { sc, seed } of shots) {
       const sim = createSim(sc, seed), pos = sim.playPos!;
       let prev = pos.slice();
-      for (let t = 0; t < 2400 && sim.phase !== 'done'; t++) {
-        step(sim, { keys: 0, aimLat: 0, aimH: 0 });
+      for (let t = 0; t < 2400 && !(sim.phase === 'done' && sim.tick > sim.resolvedTick + 720); t++) {
+        step(sim, { keys: 0, aimLat: 0, aimH: 0 }, true);
         for (let o = 0; o < pos.length; o += 4) worst = Math.max(worst, Math.hypot(pos[o]! - prev[o]!, pos[o + 1]! - prev[o + 1]!));
         prev = pos.slice();
       }
     }
     expect(worst).toBeLessThan(most);
+  });
+
+  it('skates everyone up the ice after the result, and changes no result', () => {
+    const none: InputState = { keys: 0, aimLat: 0, aimH: 0 };
+    for (const s of planGame(23760, 'pro', 'junior').shots) {
+      const sc = { ...s.scenario, goalieHeightFt: DEFAULT_CONFIG.goalie.heightFt } as Scenario;
+      const sim = createSim(sc, s.seed);
+      while (sim.phase !== 'done') step(sim, none);
+      const result = JSON.stringify(getResult(sim)), tick = sim.tick;
+      step(sim, none);
+      expect(sim.tick).toBe(tick); // without playOn a finished shot stands still, as it always has
+      for (let t = 0; t < 7 * 240; t++) step(sim, none, true);
+      expect(JSON.stringify(getResult(sim))).toBe(result);
+      for (let o = 0; o < sim.playPos!.length; o += 4) expect(sim.playPos![o]).toBeLessThan(60);
+    }
   });
 });

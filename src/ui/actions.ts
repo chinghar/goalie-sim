@@ -20,6 +20,12 @@ export function toggleView(): void {
   st.setSettings({ liveCamera: st.settings.liveCamera === 'crease' ? 'firstPerson' : 'crease' });
 }
 
+/** The list of controls on screen, on or off. */
+export function toggleControls(): void {
+  const st = useStore.getState();
+  st.setSettings({ showControls: !st.settings.showControls });
+}
+
 let drillSeed: number | null = null;
 let drillKey = '';
 let lastFreePossession: PossessionScenario | null = null;

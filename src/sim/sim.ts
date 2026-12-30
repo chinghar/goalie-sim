@@ -11,6 +11,7 @@ import {
   boardBounce, integratePuck, launchPuck, makePuck, PUCK_REST_Z, resolveSurfaceCollision,
   type CollisionTelemetry, type Puck,
 } from './puck';
+import { skateAway } from './aftermath';
 import { collidePuckOutsideGoal, containPuckInsideGoal } from './rinkBounds';
 import { createRng, nextFloat, range } from './rng';
 import type { Scenario } from './scenario';
@@ -136,6 +137,9 @@ export interface Sim {
   playPos: Float64Array | null;
   /** Scripted play: each skater's release velocity (vx, vy) for post-release glide. */
   playVel: Float64Array | null;
+  /** Scripted play: each skater's place a tick ago and speed (vx, vy) then, so nobody stops dead at the result. */
+  lastPos: Float64Array | null;
+  lastVel: Float64Array | null;
   /** Rebound shooters (skater indices) and defending clearers. */
   rebounders: number[];
   clearers: number[];
@@ -220,6 +224,8 @@ export function createSim(scenario: Scenario, seed: number, opts: SimOptions = {
     atRelease: null,
     playPos: cp ? cp.track.slice(0, cp.n * 4) : null,
     playVel,
+    lastPos: cp ? cp.track.slice(0, cp.n * 4) : null,
+    lastVel: cp ? new Float64Array(cp.n * 2) : null,
     rebounders,
     clearers,
     loosePuck: cp && (rebounders.length > 0 || clearers.length > 0) ? createLoosePuckState(cp, playVel) : null,
@@ -437,8 +443,9 @@ function proAimAtRelease(sim: Sim): void {
 }
 
 /** Advance exactly one tick (1/240 s) with the given input. */
-export function step(sim: Sim, input: InputState): void {
-  if (sim.phase === 'done') return;
+/** `playOn`: keep going after the shot is done. The result is set by then, so only the picture changes. */
+export function step(sim: Sim, input: InputState, playOn = false): void {
+  if (sim.phase === 'done' && !playOn) return;
   const t = sim.tick;
   const { cfg, shot, puck: pk } = sim;
   sim.input.keys = input.keys; sim.input.aimLat = input.aimLat; sim.input.aimH = input.aimH;
@@ -447,6 +454,16 @@ export function step(sim: Sim, input: InputState): void {
     sim.preHeldCover = (input.keys & KEY.COVER) !== 0;
   } else if (t > shot.releaseTick && (input.keys & KEY.COVER) === 0) {
     sim.preHeldCover = false;
+  }
+
+  const over = sim.outcome !== null; // decided on an earlier tick: this one only plays on
+  if (sim.playPos && !over) {
+    const p = sim.playPos, was = sim.lastPos!, v = sim.lastVel!;
+    for (let k = 0; k < v.length; k++) {
+      const o = (k >> 1) * 4 + (k & 1);
+      v[k] = (p[o]! - was[o]!) / DT;
+      was[o] = p[o]!;
+    }
   }
 
   // Context-sensitive G shot context (zero allocations).
@@ -465,13 +482,14 @@ export function step(sim: Sim, input: InputState): void {
     shotCtx.canRead = false;
   }
 
-  const trackPuck = t < shot.releaseTick || (continuousPlay && !sim.caught && !sim.outcome && !sim.shotInFlight);
+  const trackPuck = t < shot.releaseTick || (continuousPlay && !sim.caught && !sim.outcome && !sim.shotInFlight)
+    || (sim.phase === 'done' && !sim.caught && sim.outcome !== 'goal');
   if (sim.hasGoalie) updateGoalie(sim.goalie, sim.input, trackPuck, pk.x, pk.y, cfg, sim.events, t, shotCtx);
 
   // Reaction: first input change after release.
   if (t === shot.releaseTick) {
     sim.releaseInput.keys = input.keys; sim.releaseInput.aimLat = input.aimLat; sim.releaseInput.aimH = input.aimH;
-  } else if (t > shot.releaseTick && sim.reactionTick < 0) {
+  } else if (t > shot.releaseTick && sim.reactionTick < 0 && sim.phase !== 'done') {
     const thr = cfg.goalie.reactionAimThreshold * 256;
     const ri = sim.releaseInput;
     if (input.keys !== ri.keys || Math.abs(input.aimLat - ri.aimLat) + Math.abs(input.aimH - ri.aimH) > thr) {
@@ -518,15 +536,17 @@ export function step(sim: Sim, input: InputState): void {
     tryPokeCheck(sim, t, false);
     tryCover(sim, t);
     const activeLoose = continuousPlay && !sim.caught ? scramble(sim, t) : false;
-    if (shot.play && t > shot.releaseTick && !activeLoose) playGlide(sim, t);
+    if (shot.play && t > shot.releaseTick && !activeLoose && !over) playGlide(sim, t);
   } else {
-    if (shot.play && t > shot.releaseTick) playGlide(sim, t);
     // Caught: the puck rides in the glove.
     const g = sim.goalie;
     pk.x = g.world[GLOVE * 3]; pk.y = g.world[GLOVE * 3 + 1]; pk.z = g.world[GLOVE * 3 + 2];
   }
   if (sim.outcome === 'goal') {
     containPuckInsideGoal(pk, 1);
+  }
+  if (over && shot.play) {
+    skateAway(cfg, shot.play, sim.playPos!, sim.lastVel!, sim.goalie.x, sim.goalie.y, sim.clearedByDefender || pk.x < 25);
   }
 
   if (sim.phase === 'flight') {
@@ -562,6 +582,7 @@ function firstTouch(sim: Sim, kind: 'save' | 'post' | 'crossbar', t: number): vo
 function flightTick(sim: Sim, t: number, continuousPlay = false): void {
   const pk = sim.puck;
   const cfg = sim.cfg;
+  const done = sim.phase === 'done'; // playing on after the shot: bounces only, the result's details are kept
   const R = PUCK.radius;
   const x0 = pk.x, y0 = pk.y, z0 = pk.z;
   const wasOnIce = pk.onIce;
@@ -609,7 +630,7 @@ function flightTick(sim: Sim, t: number, continuousPlay = false): void {
     const tt = sweep(sim.bodies[i], x0, y0, z0, x1, y1, z1, R);
     if (tt >= 0 && tt < bestT) { bestT = tt; bestKind = 5; bestIdx = i; }
   }
-  if (sim.blade && !sim.redirected) {
+  if (sim.blade && !sim.redirected && !done) {
     const tt = sweep(sim.blade, x0, y0, z0, x1, y1, z1, R);
     if (tt >= 0 && tt < bestT) { bestT = tt; bestKind = 6; }
   }
@@ -667,12 +688,14 @@ function flightTick(sim: Sim, t: number, continuousPlay = false): void {
     pvx = (g.world[i * 3] - g.prevWorld[i * 3]) / DT;
     pvy = (g.world[i * 3 + 1] - g.prevWorld[i * 3 + 1]) / DT;
     pvz = (g.world[i * 3 + 2] - g.prevWorld[i * 3 + 2]) / DT;
-    if (sim.contactPart < 0) sim.contactPart = i;
-    sim.shotInFlight = false;
-    sim.saveKind = classifySave(sim, i);
-    // A real goalie save on a follow-up shot after a post/crossbar upgrades the play outcome to 'save'.
-    if (sim.firstContact === 'post' || sim.firstContact === 'crossbar') sim.firstContact = 'save';
-    firstTouch(sim, 'save', t);
+    if (!done) {
+      if (sim.contactPart < 0) sim.contactPart = i;
+      sim.shotInFlight = false;
+      sim.saveKind = classifySave(sim, i);
+      // A real goalie save on a follow-up shot after a post/crossbar upgrades the play outcome to 'save'.
+      if (sim.firstContact === 'post' || sim.firstContact === 'crossbar') sim.firstContact = 'save';
+      firstTouch(sim, 'save', t);
+    }
     sim.events.push({ tick: t, kind: 'puck', strength: Math.min(1, speed / 140) });
     if (i === GLOVE && !sim.outcome) {
       // Pocket catch vs. outer-rim/cuff deflection: a set, quiet glove catches cleanly, while a lunging/stretching glove
@@ -706,7 +729,7 @@ function flightTick(sim: Sim, t: number, continuousPlay = false): void {
   } else {
     capsuleNormal(sim.bodies[bestIdx], cx, cy, cz, nrm);
     e = cfg.traffic.bodyRestitution; mu = 0.3;
-    if (!sim.firstContact) sim.blockedByDefender = true;
+    if (!sim.firstContact && !done) sim.blockedByDefender = true;
     sim.events.push({ tick: t, kind: 'puck', strength: Math.min(1, speed / 160) });
   }
 
@@ -755,7 +778,7 @@ function flightTick(sim: Sim, t: number, continuousPlay = false): void {
   if (pk.z < PUCK_REST_Z) pk.z = PUCK_REST_Z;
   pk.onIce = pk.z <= PUCK_REST_Z + 1e-6 && pk.vz <= 0;
   if (pk.onIce) pk.vz = 0;
-  if (bestKind === 1 && sim.reboundSpeed === 0) sim.reboundSpeed = Math.sqrt(pk.vx * pk.vx + pk.vy * pk.vy + pk.vz * pk.vz);
+  if (bestKind === 1 && !done && sim.reboundSpeed === 0) sim.reboundSpeed = Math.sqrt(pk.vx * pk.vx + pk.vy * pk.vy + pk.vz * pk.vz);
 }
 
 /** Seconds from release until the no-goalie path reaches the goal line (re-flown once per result), or null. */

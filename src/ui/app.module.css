@@ -123,12 +123,19 @@
 .touchHint { position: absolute; left: 16px; top: 54px; padding: 4px 8px; }
 .hudSettingsBtn { width: 34px; height: 34px; display: grid; place-items: center; padding: 0; border: 1px solid var(--line); border-radius: var(--radius); background: var(--deck); color: #dbe6f2; pointer-events: auto; transition: background-color var(--fast); }
 .hudViewBtn { composes: hudSettingsBtn; width: auto; padding: 0 10px; font-size: 13px; font-weight: 600; white-space: nowrap; }
+.controlsHint { margin: 0; padding: 8px 10px; display: grid; gap: 3px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--deck); font-size: 12px; color: #dbe6f2; pointer-events: none; }
+.controlsHint div { display: grid; grid-template-columns: 104px auto; align-items: center; }
+.controlsHint dt { display: flex; gap: 3px; }
+.controlsHint dd { margin: 0; white-space: nowrap; }
+.controlsHint kbd { min-width: 18px; padding: 0 4px; border: 1px solid var(--line-strong); border-radius: 3px; font: 600 11px/16px inherit; font-family: inherit; text-align: center; white-space: nowrap; }
 .hudSettingsBtn:hover { background: #22303f; color: #fff; }
 .captions { position: absolute; left: 50%; bottom: 190px; transform: translateX(-50%); padding: 4px 12px; border-radius: var(--radius); background: rgba(0, 0, 0, 0.8); color: #fff; font-size: 16px; font-weight: 600; pointer-events: none; white-space: nowrap; }
 
 @keyframes riseIn { from { opacity: 0; transform: translateY(6px); } }
 @keyframes edgeFlash { from { opacity: 0.75; } to { opacity: 0; } }
 .flashBase { position: fixed; inset: 0; pointer-events: none; z-index: 4; opacity: 0; animation: edgeFlash 280ms ease-out forwards; }
+.cut { position: fixed; inset: 0; background: #05080c; pointer-events: none; opacity: 0; animation: cutIn 380ms ease-out; }
+@keyframes cutIn { from { opacity: 1; } }
 .flashSave { composes: flashBase; box-shadow: inset 0 0 64px rgba(52, 211, 153, 0.34); }
 .flashGoal { composes: flashBase; box-shadow: inset 0 0 84px rgba(239, 68, 68, 0.44); }
 .flashPost { composes: flashBase; box-shadow: inset 0 0 64px rgba(245, 158, 11, 0.34); }

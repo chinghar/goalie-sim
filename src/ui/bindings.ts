@@ -18,7 +18,7 @@ export interface A11y {
 }
 
 export const DEFAULT_KEYS: KeyBindings = {
-  left: ['KeyA'], right: ['KeyD'], out: ['KeyW'], in: ['KeyS'], tpush: ['ShiftLeft', 'ShiftRight'], butterfly: ['Space'],
+  left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'], out: ['KeyW', 'ArrowUp'], in: ['KeyS', 'ArrowDown'], tpush: ['ShiftLeft', 'ShiftRight'], butterfly: ['Space'],
   postL: ['KeyQ'], postR: ['KeyE'], stand: ['KeyC'], cover: ['KeyG'], replay: ['KeyR'], next: ['KeyN'],
   cam1: ['Digit1'], cam2: ['Digit2'], cam3: ['Digit3'], cam4: ['Digit4'],
 };
@@ -74,17 +74,29 @@ export const unboundPad = (pad: PadBindings): PadAction[] => PAD_ACTIONS.filter(
 /** " (R)" for the first key bound to the action; empty when it is unbound. */
 export const keyHint = (k: KeyBindings, a: KeyAction): string => (k[a].length ? ` (${keyLabel(k[a][0])})` : '');
 
+const ARROW: Record<string, string> = { ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓' };
+
 export function keyLabel(code: string): string {
   if (/^Key[A-Z]$/.test(code)) return code.slice(3);
   if (/^Digit\d$/.test(code)) return code.slice(5);
   if (code === 'ShiftLeft' || code === 'ShiftRight') return 'Shift';
-  if (code.startsWith('Arrow')) return code.slice(5);
+  if (code in ARROW) return ARROW[code]!;
   if (code.startsWith('Numpad')) return `Num ${code.slice(6)}`;
   return code;
 }
 
 const PAD_NAMES = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'Back', 'Start', 'L3', 'R3', 'D-pad up', 'D-pad down', 'D-pad left', 'D-pad right'];
 export const padLabel = (button: number): string => PAD_NAMES[button] ?? `Button ${button}`;
+
+/** Saves from before the arrow keys moved the goalie get them too, unless that move or that arrow was changed. Edits `a11y`. */
+export function addArrowKeys(a11y: unknown): void {
+  if (!isObj(a11y) || !isObj(a11y.keys)) return;
+  const keys = a11y.keys, used = new Set(Object.values(keys).flat());
+  for (const a of ['left', 'right', 'out', 'in'] as const) {
+    const [letter, arrow] = DEFAULT_KEYS[a] as [string, string], now = keys[a];
+    if (Array.isArray(now) && now.length === 1 && now[0] === letter && !used.has(arrow)) keys[a] = [letter, arrow];
+  }
+}
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 

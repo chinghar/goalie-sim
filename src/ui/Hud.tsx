@@ -9,6 +9,7 @@ import { useDrillStatus } from './DrillUI';
 import { isRoutine } from './drills';
 import { keyAction, keyLabel, padLabel, unboundKeys, unboundPad, ACTION_LABEL, type KeyAction } from './bindings';
 import { useTouchActive } from './TouchControls';
+import { ControlsButton, ControlsHint } from './ControlsHint';
 
 const Scoreboard = lazy(() => import('./GameUI').then((m) => ({ default: m.Scoreboard })));
 
@@ -89,6 +90,8 @@ export function Hud() {
     : null;
   return (
     <>
+      {/* A new shot fades in: it starts from new places. */}
+      {game && !result && <div key={shotCount} className={css.cut} aria-hidden="true" />}
       {flashClass && <div key={`${shotCount}-${result?.outcome}`} className={flashClass} aria-hidden="true" />}
       <div className={css.hudTop} hidden={tutorial !== null}>
         <span>
@@ -142,6 +145,7 @@ export function Hud() {
       )}
       {touch && !dragged && !result && !replayActive && !challenge?.card && tutorial === null && <div className={css.touchHint}>{settings.handControl === 'manual' ? 'Drag on the view to move the glove and blocker' : 'Press Glove / Cover as the shot comes'}</div>}
       <div className={css.hintStack}>
+        {settings.showControls && !embed && !panel && !touch && !replayActive && tutorial === null && !challenge?.card && !game?.card && <ControlsHint />}
         {!embed && !panel && !touch && (
           <div className={css.hudBottomRow}>
             <button type="button" className={css.hudSettingsBtn} onClick={openSettings} aria-label="Settings" title="Settings (Esc)" data-testid="hud-settings">
@@ -151,6 +155,7 @@ export function Hud() {
               </svg>
             </button>
             {!replayActive && <ViewButton className={css.hudViewBtn} />}
+            {!replayActive && tutorial === null && <ControlsButton className={css.hudViewBtn} />}
             {!replayActive && <span ref={handRef} className={css.handPill} data-testid="hand-indicator">Both hands</span>}
           </div>
         )}

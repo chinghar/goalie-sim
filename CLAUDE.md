@@ -4,7 +4,7 @@ First-person hockey goalie simulator in the browser. See `docs/FEATURES.md` (all
 
 ## Current milestone
 
-Milestone 6 part 68 (approved 2026-12-30): "full right", a Catching hand setting in `src/sim/config.ts` (`STANCES_BY_HAND`) and Settings. Parts 65 and 66: a full game tied after three periods goes to a 2-minute 3-on-3 overtime, then the shootout. It reuses the simulation in `src/ot/sim.ts`. The Look down and Poke check controls are gone; `src/sim` keeps their input bits so saved attempts replay the same. Milestones 1-5 and Milestone 6 parts 1-62, 64-66 and 68 are built; parts 63 (skater motion) and 67 (a new skating engine) were tried and dropped. Do not start any later part of Milestone 6 without the owner's approval.
+Milestone 6 part 69 (approved 2026-12-30): play goes on after a result (`src/sim/aftermath.ts`), a full game moves on by itself (`startGap` in `src/ui/fullgame.ts`), a controls list on screen, and arrow keys. Part 68: "full right", a Catching hand setting in `src/sim/config.ts` (`STANCES_BY_HAND`) and Settings. Parts 65 and 66: a full game tied after three periods goes to a 2-minute 3-on-3 overtime, then the shootout. It reuses the simulation in `src/ot/sim.ts`. The Look down and Poke check controls are gone; `src/sim` keeps their input bits so saved attempts replay the same. Milestones 1-5 and Milestone 6 parts 1-62, 64-66, 68 and 69 are built; parts 63 (skater motion) and 67 (a new skating engine) were tried and dropped. Do not start any later part of Milestone 6 without the owner's approval.
 
 ## Critical rules
 

@@ -255,21 +255,26 @@ class Session {
     this.acc += dt * scale;
     while (this.acc >= DT) {
       this.acc -= DT;
-      if (sim.phase === 'done' && sim.outcome === 'goal') {
-        // The shot is over, but the net may still be swinging.
-        this.prev.set(this.cur);
-        holdSkating();
-        if (this.goalTick?.()) continue;
+      // Skaters skate on after the result, and the goalie can still move, until everyone has left.
+      const over = sim.phase === 'done';
+      const playOn = over && !!sim.shot.play && sim.tick - sim.resolvedTick < sim.cfg.skating.aftermath.seconds * TICK_HZ;
+      if (over && !playOn) {
+        this.prev.set(this.cur); // everything stands still
+        if (sim.outcome === 'goal') {
+          // The shot is over, but the net may still be swinging.
+          holdSkating();
+          if (this.goalTick?.()) continue;
+        }
       }
-      if (sim.phase === 'done' || this.held) { this.acc = 0; break; }
+      if ((over && !playOn) || this.held) { this.acc = 0; break; }
       let inp: InputState;
       if (this.mode === 'live') {
         inp = this.playerInput(sim.goalie);
         if (this.script) this.script(sim, inp);
-        recordInput(this.log, sim.tick, inp);
+        if (!over) recordInput(this.log, sim.tick, inp);
       } else inp = inputAt(this.cursor!, sim.tick);
       this.prev.set(this.cur);
-      step(sim, inp);
+      step(sim, inp, playOn);
       writeSnapshot(sim, this.cur);
       tickSkating(this.prev, this.cur);
       if (this.mode === 'live') {
@@ -386,10 +391,6 @@ class Session {
     };
     if (analyzeShotFn) finish(analyzeShotFn(sim));
     else void loadAnalysis().then((fn) => finish(fn(sim)));
-  }
-
-  get phase(): Sim['phase'] | null {
-    return this.sim ? this.sim.phase : null;
   }
 }
 

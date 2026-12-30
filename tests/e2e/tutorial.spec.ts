@@ -40,7 +40,7 @@ test('keyboard: the whole tutorial, with quick taps, and none of it in Stats', a
   await page.goto('/');
   await openMode(page, 'Controls tutorial');
   const tap = (...keys: string[]) => async () => { for (const k of keys) await page.keyboard.press(k, { delay: 60 }); };
-  await learn(page, 1, 'Hold A to slide left. Then hold D', tap('a', 'd'));
+  await learn(page, 1, 'Hold A or ← to slide left. Then hold D or →', tap('a', 'd'));
   await learn(page, 2, 'the crease, the blue area', tap('w', 's'));
   await learn(page, 3, 'Hold Shift and A or D', async () => { await page.keyboard.down('Shift'); await page.keyboard.press('d', { delay: 200 }); await page.keyboard.up('Shift'); });
   await learn(page, 4, 'on your knees', tap('Space'));
@@ -140,8 +140,8 @@ test('doing nothing never moves a step on, a clearer hint comes, and Back and bo
   await page.waitForTimeout(4000);
   await expect(t).not.toContainText('for a second and let go');
   await page.getByRole('button', { name: 'Resume' }).click();
-  await expect(t).toContainText('Hold A for a second and let go. Then do the same with D.', { timeout: 5000 });
-  await expect(page.locator('[role="status"]').filter({ hasText: 'Hold A for a second' })).toHaveCount(1); // read out too
+  await expect(t).toContainText('Hold A or ← for a second and let go. Then do the same with D or →.', { timeout: 5000 });
+  await expect(page.locator('[role="status"]').filter({ hasText: 'Hold A or ← for a second' })).toHaveCount(1); // read out too
   await page.waitForTimeout(12_000);
   await expect(t).toContainText('Step 1 of 14');
   await skip.focus();

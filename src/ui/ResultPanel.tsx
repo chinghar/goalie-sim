@@ -144,7 +144,7 @@ export function ResultPanel() {
           </>
         )}
         {/* After a routine's last shot, its summary has the buttons. */}
-        {!routineDone && <button type="button" className={css.primary} onClick={() => nextShot()}>{embed ? 'Try again' : game || challenge ? 'Next shot' : shootout ? 'Back to shootout' : 'Next'}{!touch && <small>{keyHint(keys, 'next')}</small>}</button>}
+        {!routineDone && <button type="button" className={css.primary} onClick={() => nextShot()}>{embed ? 'Try again' : game || challenge ? `Next shot${game?.nextIn ? ` in ${game.nextIn}` : ''}` : shootout ? 'Back to shootout' : 'Next'}{!touch && <small>{keyHint(keys, 'next')}</small>}</button>}
       </div>
     </div>
   );

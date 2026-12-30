@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_KEYS, DEFAULT_PAD, defaultA11y, keyAction, keyLabel, padLabel, rebindKey, rebindPad, sanitizeA11y } from '../../src/ui/bindings';
+import { addArrowKeys, DEFAULT_KEYS, DEFAULT_PAD, defaultA11y, keyAction, keyLabel, padLabel, rebindKey, rebindPad, sanitizeA11y } from '../../src/ui/bindings';
 
 describe('rebinding', () => {
   it('moves a key and frees the old owner', () => {
     const before = JSON.stringify(DEFAULT_KEYS);
-    const r = rebindKey(DEFAULT_KEYS, 'butterfly', 'KeyA');
+    const r = rebindKey(DEFAULT_KEYS, 'butterfly', 'KeyQ');
     if (r === 'reserved') throw new Error('reserved');
-    expect(r.keys.butterfly).toEqual(['KeyA']);
-    expect(r.keys.left).toEqual([]);
-    expect(r.freed).toBe('left');
+    expect(r.keys.butterfly).toEqual(['KeyQ']);
+    expect(r.keys.postL).toEqual([]);
+    expect(r.freed).toBe('postL');
     expect(JSON.stringify(DEFAULT_KEYS)).toBe(before);
   });
   it('keeps one of two keys when rebinding to a sibling', () => {
@@ -40,7 +40,7 @@ describe('lookup and labels', () => {
     expect(keyLabel('KeyA')).toBe('A');
     expect(keyLabel('ShiftRight')).toBe('Shift');
     expect(keyLabel('Digit1')).toBe('1');
-    expect(keyLabel('ArrowLeft')).toBe('Left');
+    expect(keyLabel('ArrowLeft')).toBe('←');
     expect(keyLabel('Numpad4')).toBe('Num 4');
     expect(padLabel(7)).toBe('RT');
     expect(padLabel(20)).toBe('Button 20');
@@ -57,7 +57,7 @@ describe('sanitizeA11y', () => {
     const s = sanitizeA11y({ fovDeg: '90', keys: { left: ['KeyJ'], bogus: ['KeyK'], right: ['Escape'] }, pad: 5 }, false);
     expect(s.fovDeg).toBe(75);
     expect(s.keys.left).toEqual(['KeyJ']);
-    expect(s.keys.right).toEqual(['KeyD']);
+    expect(s.keys.right).toEqual(DEFAULT_KEYS.right);
     expect('bogus' in s.keys).toBe(false);
     expect(s.pad).toEqual(DEFAULT_PAD);
   });
@@ -75,7 +75,7 @@ describe('sanitizeA11y', () => {
 describe('sanitizeA11y one key one action', () => {
   it('keys: default owner keeps a code a saved action also claims', () => {
     const s = sanitizeA11y({ keys: { right: ['KeyA'] } }, false);
-    expect(s.keys.left).toEqual(['KeyA']);
+    expect(s.keys.left).toEqual(DEFAULT_KEYS.left);
     expect(s.keys.right).toEqual([]);
     const all = Object.values(s.keys).flat();
     expect(new Set(all).size).toBe(all.length);
@@ -92,6 +92,23 @@ describe('sanitizeA11y one key one action', () => {
     expect(s.pad.replay).toEqual([]);
     const all = Object.values(s.pad).flat();
     expect(new Set(all).size).toBe(all.length);
+  });
+});
+
+describe('arrow keys for saves from before them', () => {
+  const old = { ...DEFAULT_KEYS, left: ['KeyA'], right: ['KeyD'], out: ['KeyW'], in: ['KeyS'] };
+  it('adds them to an untouched layout', () => {
+    const a = { keys: { ...old } };
+    addArrowKeys(a);
+    expect(a.keys).toEqual(DEFAULT_KEYS);
+  });
+  it('leaves a changed key alone, and an arrow already in use', () => {
+    const a = { keys: { ...old, left: ['KeyJ'], cover: ['ArrowUp'] } };
+    addArrowKeys(a);
+    expect(a.keys).toEqual({ ...old, left: ['KeyJ'], cover: ['ArrowUp'], right: DEFAULT_KEYS.right, in: DEFAULT_KEYS.in });
+  });
+  it('survives a damaged save', () => {
+    for (const x of [undefined, null, 5, {}, { keys: null }, { keys: { left: 'KeyA' } }]) expect(() => addArrowKeys(x)).not.toThrow();
   });
 });
 

@@ -329,6 +329,8 @@ export const DEFAULT_CONFIG = {
     prepFaceBlend: 11.0,      // faster orientation when prepping a pass or shot
     minBodySep: 2.2,          // hard skater-to-skater separation (ft)
     bodySepRate: 5,           // skaters already closer than that when a loose puck starts move apart this fast (ft/s)
+    /** After the result (src/sim/aftermath.ts): skaters head up the ice, fast behind a cleared puck and easy after a whistle or a goal. */
+    aftermath: { clearedSpeed: 19, whistleSpeed: 11, accel: 20, faceBlend: 4, toX: -20, roomFt: 4.5, seconds: 20 },
     otSpeedScale: 0.89,       // 3-on-3 OT continuous skating speed scale
     shotAnimSeconds: 0.42,    // duration of visible shot/pass follow-through
     otShotPrepSeconds: 0.12,  // brief readable blade load before OT shot release

@@ -727,6 +727,35 @@ export interface LoosePuckStepOutcome {
 }
 
 /**
+ * Keep skaters from overlapping after a tick's move. `before` holds everyone's place before it. A pair that drifted together
+ * while the shot was in flight eases apart from the gap it had, so nobody jumps sideways in one tick.
+ */
+export function separateSkaters(cfg: SimConfig, pos: Float64Array, before: Float64Array, n: number): void {
+  const ease = cfg.skating.bodySepRate * DT;
+  for (let i = 0; i < n; i++) {
+    const io = i * 4;
+    for (let j = i + 1; j < n; j++) {
+      const jo = j * 4;
+      const dx = pos[io]! - pos[jo]!, dy = pos[io + 1]! - pos[jo + 1]!;
+      const d = Math.sqrt(dx * dx + dy * dy);
+      const minBody = Math.min(cfg.skating.minBodySep, dist(before[io]!, before[io + 1]!, before[jo]!, before[jo + 1]!) + ease);
+      if (d < minBody && d > 1e-4) {
+        const half = (minBody - d) * 0.5;
+        const ux = dx / d, uy = dy / d;
+        pos[io] = clamp(pos[io]! + ux * half, MIN_X, MAX_X);
+        pos[io + 1] = clamp(pos[io + 1]! + uy * half, -MAX_Y, MAX_Y);
+        if (clampPointToRink(pos[io]!, pos[io + 1]!, SKATER_WALL_MARGIN, wallTmp)) { pos[io] = wallTmp[0]!; pos[io + 1] = wallTmp[1]!; }
+        if (clampPointOutsideGoal(pos[io]!, pos[io + 1]!, SKATER_GOAL_MARGIN, wallTmp)) { pos[io] = wallTmp[0]!; pos[io + 1] = wallTmp[1]!; }
+        pos[jo] = clamp(pos[jo]! - ux * half, MIN_X, MAX_X);
+        pos[jo + 1] = clamp(pos[jo + 1]! - uy * half, -MAX_Y, MAX_Y);
+        if (clampPointToRink(pos[jo]!, pos[jo + 1]!, SKATER_WALL_MARGIN, wallTmp)) { pos[jo] = wallTmp[0]!; pos[jo + 1] = wallTmp[1]!; }
+        if (clampPointOutsideGoal(pos[jo]!, pos[jo + 1]!, SKATER_GOAL_MARGIN, wallTmp)) { pos[jo] = wallTmp[0]!; pos[jo + 1] = wallTmp[1]!; }
+      }
+    }
+  }
+}
+
+/**
  * Advance coordinated loose-puck movement, separation, and stick-reach recovery/clearance by 1 tick.
  * Returns whether an attacker fired a follow-up shot or a defender gained possession & cleared.
  */
@@ -930,30 +959,8 @@ export function stepLoosePuck(
     pos[o + 3] = faceStepTmp[1]!;
   }
 
-  // 2. Hard body separation so skaters never skate through one another. A pair that drifted together while the shot was
-  // in flight eases apart from the gap it had, so nobody jumps sideways in one tick.
-  const ease = cfg.skating.bodySepRate * DT;
-  for (let i = 0; i < n; i++) {
-    const io = i * 4;
-    for (let j = i + 1; j < n; j++) {
-      const jo = j * 4;
-      const dx = pos[io]! - pos[jo]!, dy = pos[io + 1]! - pos[jo + 1]!;
-      const d = Math.sqrt(dx * dx + dy * dy);
-      const minBody = Math.min(cfg.skating.minBodySep, dist(beforeTmp[io]!, beforeTmp[io + 1]!, beforeTmp[jo]!, beforeTmp[jo + 1]!) + ease);
-      if (d < minBody && d > 1e-4) {
-        const half = (minBody - d) * 0.5;
-        const ux = dx / d, uy = dy / d;
-        pos[io] = clamp(pos[io]! + ux * half, MIN_X, MAX_X);
-        pos[io + 1] = clamp(pos[io + 1]! + uy * half, -MAX_Y, MAX_Y);
-        if (clampPointToRink(pos[io]!, pos[io + 1]!, SKATER_WALL_MARGIN, wallTmp)) { pos[io] = wallTmp[0]!; pos[io + 1] = wallTmp[1]!; }
-        if (clampPointOutsideGoal(pos[io]!, pos[io + 1]!, SKATER_GOAL_MARGIN, wallTmp)) { pos[io] = wallTmp[0]!; pos[io + 1] = wallTmp[1]!; }
-        pos[jo] = clamp(pos[jo]! - ux * half, MIN_X, MAX_X);
-        pos[jo + 1] = clamp(pos[jo + 1]! - uy * half, -MAX_Y, MAX_Y);
-        if (clampPointToRink(pos[jo]!, pos[jo + 1]!, SKATER_WALL_MARGIN, wallTmp)) { pos[jo] = wallTmp[0]!; pos[jo + 1] = wallTmp[1]!; }
-        if (clampPointOutsideGoal(pos[jo]!, pos[jo + 1]!, SKATER_GOAL_MARGIN, wallTmp)) { pos[jo] = wallTmp[0]!; pos[jo + 1] = wallTmp[1]!; }
-      }
-    }
-  }
+  // 2. Hard body separation so skaters never skate through one another.
+  separateSkaters(cfg, pos, beforeTmp, n);
 
   // 3. Track airborne pop-ups & vertical settling so skaters never snipe mid-air/bouncing deflections.
   const absVz = pk.vz < 0 ? -pk.vz : pk.vz;

@@ -1,6 +1,6 @@
 import { KEY } from '../sim/input';
 import { keyAction, type KeyAction } from './bindings';
-import { nextShot, openEditor, replay, togglePause, toggleView } from './actions';
+import { nextShot, openEditor, replay, toggleControls, togglePause, toggleView } from './actions';
 import { session } from './session';
 import { useStore, type CameraMode } from './store';
 
@@ -43,6 +43,7 @@ export function attachInput(target: HTMLElement): () => void {
     if (st.tutorialCard && (e.code === 'Space' || e.code === 'Enter') && !e.repeat && onButton(e)) return;
     const act = keyAction(st.settings.a11y.keys, e.code);
     const bit = act && BIT[act];
+    if (st.panel && e.code.startsWith('Arrow')) return; // the arrows scroll a panel
     if (bit) { session.press('keys', bit); e.preventDefault(); return; }
     if (e.repeat) return;
     if (e.code === 'Escape') togglePause();
@@ -51,6 +52,7 @@ export function attachInput(target: HTMLElement): () => void {
     else if (act === 'next') nextShot();
     else if (act === 'stand') session.stand = !session.stand;
     else if (e.code === 'KeyV' && !st.replayActive) toggleView();
+    else if (act === null && e.code === 'KeyH') toggleControls();
     else if (act && CAM[act] && st.replayActive) st.set({ camera: CAM[act] });
   };
   const up = (e: KeyboardEvent) => {
