@@ -1,6 +1,6 @@
 import { KEY } from '../sim/input';
 import { keyAction, type KeyAction } from './bindings';
-import { nextShot, openEditor, replay, togglePause } from './actions';
+import { nextShot, openEditor, replay, togglePause, toggleView } from './actions';
 import { session } from './session';
 import { useStore, type CameraMode } from './store';
 
@@ -50,7 +50,7 @@ export function attachInput(target: HTMLElement): () => void {
     else if (act === 'replay') replay();
     else if (act === 'next') nextShot();
     else if (act === 'stand') session.stand = !session.stand;
-    else if (e.code === 'KeyV' && !st.replayActive) st.setSettings({ liveCamera: st.settings.liveCamera === 'crease' ? 'firstPerson' : 'crease' });
+    else if (e.code === 'KeyV' && !st.replayActive) toggleView();
     else if (act && CAM[act] && st.replayActive) st.set({ camera: CAM[act] });
   };
   const up = (e: KeyboardEvent) => {

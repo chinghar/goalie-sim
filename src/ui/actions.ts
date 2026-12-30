@@ -14,6 +14,12 @@ import { session } from './session';
 import { levelOffer } from './stats';
 import { freshDrill, useStore } from './store';
 
+/** Live view: behind the goalie, or through the goalie's eyes. */
+export function toggleView(): void {
+  const st = useStore.getState();
+  st.setSettings({ liveCamera: st.settings.liveCamera === 'crease' ? 'firstPerson' : 'crease' });
+}
+
 let drillSeed: number | null = null;
 let drillKey = '';
 let lastFreePossession: PossessionScenario | null = null;

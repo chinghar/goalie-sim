@@ -199,7 +199,7 @@ export const LOOK = {
   arenas: ARENAS,
   /** Experimental webcam head tracking: camera-only eye lean (ft) and look angle (rad). */
   headTrack: { maxLeanFt: 0.45, maxDropFt: 0.25, maxYawRad: 0.22, maxPitchRad: 0.14, deadzone: 0.04, smooth: 0.22, lostDecay: 0.12 },
-  /** Tight behind-the-mask live Goalie POV showing the goal posts, pads, five-hole, and hands. */
+  /** Tight behind-the-mask live Behind goalie view showing the goal posts, pads, five-hole, and hands. */
   // Menu camera, in feet from the goalie: front (toward center ice), side, height, and the point it looks at. `tall` is an
   // upright phone, `wide` a desktop; aspect ratios between the two bounds blend. hero = title shot, setup = shows the shooter.
   menuCam: {

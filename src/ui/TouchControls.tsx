@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { KEY } from '../sim/input';
-import { nextShot, replay, togglePause } from './actions';
+import { nextShot, replay, togglePause, toggleView } from './actions';
 import css from './app.module.css';
 import { session } from './session';
 import { useStore } from './store';
@@ -109,6 +109,7 @@ export function TouchControls() {
   const ot = useStore((s) => s.ot);
   const card = useStore((s) => !!(s.challenge?.card || (s.ot && s.game?.card))); // its own buttons are all that work
   const taught = useStore((s) => s.taught);
+  const replaying = useStore((s) => s.replayActive);
   const tutorialEnd = useStore((s) => s.tutorialCard === 'end');
   if (tutorialEnd || card || ot?.winner || !active || panel || prompt || (upright && resultShown)) return null;
   // Watching overtime a computer plays the goalie, and the result on a sideways phone needs the room: only Pause is left.
@@ -121,6 +122,7 @@ export function TouchControls() {
         {/* Upright, Replay is left out: the result sheet that covers these controls has it. */}
         <div className={css.touchRow}>
           {!embed && <Tap label="Pause" onTap={togglePause} />}
+          {!replaying && <Tap label="View" onTap={toggleView} />}
           {(upright ? taught.includes('Replay') : !ot) && <Tap label="Replay" onTap={replay} />}
           {!ot && <Tap label="Next" onTap={() => nextShot()} />}
           {upright && !taught.includes('Replay') && stand}

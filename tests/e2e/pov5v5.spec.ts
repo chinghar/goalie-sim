@@ -3,19 +3,19 @@ import { openMode } from './menu';
 
 const dir = 'test-results/screens/';
 
-test('live camera: Goalie POV is default, hides Mask view, toggles with V, and shows standing + butterfly', async ({ page }) => {
+test('live camera: Behind goalie is default, hides Mask view, toggles with V, and shows standing + butterfly', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/');
 
-  // Goalie POV is default; enable Mask view to verify it stays hidden in Goalie POV.
+  // Behind goalie is default; enable Mask view to verify it stays hidden in Behind goalie.
   await page.getByRole('button', { name: 'Settings' }).click();
-  await expect(page.getByText('Live camera', { exact: true }).locator('..').getByRole('button', { name: 'Goalie POV', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByText('Live camera', { exact: true }).locator('..').getByRole('button', { name: 'Behind goalie', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await page.getByText('Mask view', { exact: true }).locator('..').getByRole('button', { name: 'On', exact: true }).click();
   await page.getByRole('button', { name: 'Back', exact: true }).click();
 
-  // Face a Slot shot: no bottom-left controls bar, Mask view hidden in Goalie POV; Settings icon pauses & opens Settings.
+  // Face a Slot shot: no bottom-left controls bar, Mask view hidden in Behind goalie; Settings icon pauses & opens Settings.
   await page.getByRole('button', { name: 'Face a shot' }).click();
   await expect(page.getByTestId('key-hints')).toHaveCount(0);
   await expect(page.getByTestId('mask-view')).toHaveCount(0);
@@ -38,15 +38,23 @@ test('live camera: Goalie POV is default, hides Mask view, toggles with V, and s
   // Press V to switch to First person: Mask view appears immediately.
   await page.keyboard.press('KeyV');
   await expect(page.getByTestId('mask-view')).toBeVisible();
-  // Press V again to switch back to Goalie POV.
+  // Press V again to switch back to Behind goalie.
   await page.keyboard.press('KeyV');
   await expect(page.getByTestId('mask-view')).toHaveCount(0);
+  // The View button does the same and says which view is on. Space afterwards is butterfly, not another press.
+  const view = page.getByTestId('view-button');
+  await expect(view).toHaveText('View: Behind goalie (V)');
+  await view.click();
+  await expect(page.getByTestId('mask-view')).toBeVisible();
+  await page.keyboard.press('Space');
+  await expect(view).toHaveText('View: First person (V)');
+  await view.click();
 
   await expect(page.getByTestId('outcome')).toBeVisible({ timeout: 25_000 });
   expect(errors).toEqual([]);
 });
 
-test('wraparound play runs cleanly in Goalie POV', async ({ page }) => {
+test('wraparound play runs cleanly in Behind goalie', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -87,7 +95,7 @@ test('situations: the score strip names the one you picked, and results use plai
 
 test.describe('phone', () => {
   test.use({ isMobile: true, hasTouch: true, viewport: { width: 390, height: 844 } });
-  test('live camera: Goalie POV default on phone', async ({ page }) => {
+  test('live camera: Behind goalie default on phone', async ({ page }) => {
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await page.goto('/');
@@ -95,6 +103,10 @@ test.describe('phone', () => {
     await page.getByRole('button', { name: 'Face a shot' }).click();
     await page.waitForTimeout(800);
     await page.screenshot({ path: dir + 'pov-standing-390.png' });
+    const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem('goalie-sim')!).state.settings.liveCamera);
+    expect(await saved()).toBe('crease');
+    await page.getByRole('button', { name: 'View', exact: true }).tap();
+    expect(await saved()).toBe('firstPerson');
     await expect(page.getByTestId('outcome')).toBeVisible({ timeout: 25_000 });
     expect(errors).toEqual([]);
   });

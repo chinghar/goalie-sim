@@ -142,7 +142,7 @@ export const GOALIE_GEAR_MAT = withSurface(new THREE.MeshStandardMaterial(GRAIN)
 /** The mask: the same, with lacquer over the painted shell. */
 export const GOALIE_MASK_MAT = withSurface(new THREE.MeshPhysicalMaterial({ ...GRAIN, clearcoat: 0.9, clearcoatRoughness: 0.08 }), true);
 
-/** Translucent ghosted goalie head/torso in Goalie POV. */
+/** Translucent ghosted goalie head/torso in the Behind goalie view. */
 export const GOALIE_GHOST_MAT = new THREE.MeshStandardMaterial({
   vertexColors: true,
   roughness: 0.5,

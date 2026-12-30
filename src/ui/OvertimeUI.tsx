@@ -2,6 +2,8 @@ import css from './app.module.css';
 import { currentOvertimeSim, exitOvertimeToMenu, rematchOvertime, toggleOvertimeCam } from './overtime';
 import { useStore } from './store';
 import { TeamBadge } from './TeamBadge';
+import { useTouchActive } from './TouchControls';
+import { ViewButton } from './Hud';
 
 function fmtOtClock(s: number): string {
   const m = Math.floor(s / 60);
@@ -14,6 +16,7 @@ const POSITION: Record<string, string> = { C: 'center', W: 'winger', D: 'defende
 
 export function OvertimeUI() {
   const ot = useStore((s) => s.ot);
+  const touch = useTouchActive();
   if (!ot?.active) return null;
   const sim = currentOvertimeSim();
   const stats = sim?.stats;
@@ -36,6 +39,7 @@ export function OvertimeUI() {
           <span data-testid="ot-clock">{fmtOtClock(ot.limitS ? Math.ceil(Math.max(0, ot.limitS - ot.elapsedS)) : ot.elapsedS)}</span>
           {!ot.winner && <span className={css.otExtra}><span className={css.hudSep}>/</span> <span className={css.hudMeta}>{ot.phase}</span></span>}
         </span>
+        {!touch && ot.cam === 'goalie' && !ot.winner && <ViewButton className={css.small} />}
         {!ot.limitS && ( // a full game is yours to play to the end; Pause leaves it
           <>
             <button type="button" className={css.small} onClick={toggleOvertimeCam}>

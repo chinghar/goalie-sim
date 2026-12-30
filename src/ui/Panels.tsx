@@ -16,7 +16,7 @@ const ControlsPanel = lazy(() => import('./ControlsPanel').then((m) => ({ defaul
 const ht = () => import('./headTrack');
 const COLOR_MODES = [['standard', 'Standard'], ['redGreen', 'Red-green'], ['blueYellow', 'Blue-yellow']] as const;
 const ON_OFF = [['on', 'On'], ['off', 'Off']] as const;
-const LIVE_CAM = [['crease', 'Goalie POV'], ['firstPerson', 'First person']] as const;
+const LIVE_CAM = [['crease', 'Behind goalie'], ['firstPerson', 'First person']] as const;
 const ARENAS = [['pro', 'Pro'], ['barn', 'Barn'], ['practice', 'Practice'], ['night', 'Night'], ['rotate', 'Rotate']] as const;
 const feetInches = (ft: number) => {
   const inches = Math.round(ft * 12);
@@ -131,7 +131,7 @@ function SettingsPanel() {
         <span className={css.label}>Live camera</span>
         <Segmented value={s.liveCamera} options={LIVE_CAM} onChange={(liveCamera) => setSettings({ liveCamera })} />
       </div>
-      <p className={css.note}>Goalie POV shows the net posts, your pads, five-hole, and hands. Press V to switch anytime.</p>
+      <p className={css.note}>Behind goalie shows the net posts, your pads, five-hole, and hands. Switch while you play with the View button or V.</p>
       <div className={css.field}>
         <span className={css.label}>Field of view: {s.a11y.fovDeg}°</span>
         <input type="range" min={60} max={100} step={1} value={s.a11y.fovDeg}

@@ -3,15 +3,22 @@ import css from './app.module.css';
 import { PRESET_LABEL, SPEEDS, Segmented } from './Segmented';
 import { playSpeed, useStore, type CameraMode } from './store';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
-import { openEditor, openSettings } from './actions';
+import { openEditor, openSettings, toggleView } from './actions';
 import { useDrillStatus } from './DrillUI';
 import { isRoutine } from './drills';
-import { keyLabel, padLabel, unboundKeys, unboundPad, ACTION_LABEL, type KeyAction } from './bindings';
+import { keyAction, keyLabel, padLabel, unboundKeys, unboundPad, ACTION_LABEL, type KeyAction } from './bindings';
 import { useTouchActive } from './TouchControls';
 
 const Scoreboard = lazy(() => import('./GameUI').then((m) => ({ default: m.Scoreboard })));
 
 const CAMS = [['goalie', 'cam1', 'Goalie'], ['shooter', 'cam2', 'Shooter'], ['overhead', 'cam3', 'Overhead'], ['puck', 'cam4', "Puck's eye"]] as const satisfies readonly (readonly [CameraMode, KeyAction, string])[];
+
+/** Switches the live view. A click keeps no focus: Space is butterfly, not another press. */
+export function ViewButton({ className }: { className: string }) {
+  const crease = useStore((s) => s.settings.liveCamera === 'crease');
+  const v = useStore((s) => keyAction(s.settings.a11y.keys, 'KeyV') === null);
+  return <button type="button" className={className} data-testid="view-button" onMouseDown={(e) => e.preventDefault()} onClick={toggleView}>View: {crease ? 'Behind goalie' : 'First person'}{v && ' (V)'}</button>;
+}
 
 export function Hud() {
   const settings = useStore((s) => s.settings);
@@ -142,6 +149,7 @@ export function Hud() {
                 <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
               </svg>
             </button>
+            {!replayActive && <ViewButton className={css.hudViewBtn} />}
             {!replayActive && <span ref={handRef} className={css.handPill} data-testid="hand-indicator">Both hands</span>}
           </div>
         )}
