@@ -81,6 +81,7 @@ const BASE = {
   } satisfies { [k: string]: number | string | Burst | Burst[] },
   sculptThreads: 3, // background threads that sculpt players and gear while the page loads
   maxWait: { sculpt: 10, compile: 4 }, // seconds the first frame may wait for each before it goes ahead without
+  pace: { settleS: 0.5, sampleS: 1.5, slowS: 0.036, maxS: 0.25 }, // once per browser: Medium drops to Low if frames average longer than slowS (under 28 a second; phones saving power hold 30). One freeze counts as maxS at most
   msaa: 4, // samples on the scene target (Medium and High)
   // Finish passes: occlusion reach (ft), strength and samples (High), bloom threshold (linear light) and strength, replay focus.
   // Contact shadows on the ice: how dark under a body, a pad and a blade; how wide (ft); and how high a pad or blade lifts before its shadow is gone.

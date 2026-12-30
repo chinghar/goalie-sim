@@ -45,6 +45,24 @@ function Ready() {
   return null;
 }
 
+/** The first time the game draws in a browser: if Medium is too slow there, change to Low and say so. */
+function Pace() {
+  const n = useRef({ t: 0, frames: 0 });
+  useFrame((_, dt) => {
+    const st = useStore.getState(), c = n.current, P = LOOK.pace;
+    if (st.settings.paced || !st.sceneReady) return;
+    c.t += Math.min(dt, P.maxS);
+    if (c.t < P.settleS) return;
+    c.frames++;
+    if (c.t < P.settleS + P.sampleS) return;
+    st.setSettings({ paced: true });
+    if ((c.t - P.settleS) / c.frames < P.slowS) return;
+    st.setSettings({ quality: 'low' });
+    st.set({ sceneReady: false, notice: st.notice ?? 'Graphics are set to Low so the game runs smoothly here. You can change this in Settings.' });
+  });
+  return null;
+}
+
 function Players({ parts: [{ Goalie, Shooter, Skaters, Puck }, { FarGoalie }, { CameraRig }] }: { parts: PlayerParts }) {
   return (
     <>
@@ -82,6 +100,7 @@ function Stage({ quality, arena }: { quality: Quality; arena: ArenaId }) {
     <>
       {Low ? <Low /> : Broadcast && <Broadcast key={arena} quality={quality === 'high' ? 'high' : 'medium'} arena={arena} ready={!!players} />}
       {players ? <Players parts={players} /> : <Hold compile={!!Low} />}
+      {players && quality === 'medium' && <Pace />}
     </>
   );
 }

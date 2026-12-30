@@ -28,7 +28,7 @@ export function setVolume(v: number): void {
 /** Create or resume the audio context. Call from a user gesture. */
 export function unlockAudio(): void {
   if (!ctx) {
-    ctx = new AudioContext();
+    try { ctx = new AudioContext(); } catch { return; } // no sound in this browser: play on without it
     master = ctx.createGain();
     master.gain.value = MASTER_LEVEL * volume;
     master.connect(ctx.destination);

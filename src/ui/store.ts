@@ -2,14 +2,14 @@ import { ARENA_IDS, GEAR_CLASSIC, sanitizeGear, type ArenaId, type GearSetting }
 import { create } from 'zustand';
 import type { LevelOffer } from './stats';
 import type { PlayHistory } from './playEdit';
-import { persist } from 'zustand/middleware';
-import { DEFAULT_CONFIG, normalizeDifficulty, SHOT_TYPES, type Difficulty, type Level, type PresetId, type PuckMotion, type ShotType, type Traffic } from '../sim/config';
+import { createJSONStorage, persist } from 'zustand/middleware';
+import { DEFAULT_CONFIG, normalizeDifficulty, PUCK_MOTIONS, SHOT_TYPES, TRAFFIC, type Difficulty, type Level, type PresetId, type PuckMotion, type ShotType, type Traffic } from '../sim/config';
 import type { Analysis } from '../sim/analysis';
 import { validatePlay, type Play } from '../sim/play';
 import type { ImportedShot } from './importShots';
 import type { PossessionScenario } from '../sim/possession';
 import type { ShotResult } from '../sim/sim';
-import type { ModeId, SaveChoice } from './drills';
+import { MODE_ORDER, type ModeId, type SaveChoice } from './drills';
 import type { GameCard } from './fullgame';
 import { defaultA11y, sanitizeA11y, type A11y } from './bindings';
 
@@ -22,6 +22,8 @@ export type TimeScale = 1 | 0.5 | 0.25;
 export interface Settings {
   heightFt: number;
   quality: Quality;
+  /** This browser's drawing speed was checked (once), so Medium is the player's choice from now on. */
+  paced: boolean;
   timeScale: TimeScale;
   difficulty: Difficulty;
   /** Shooter level (Milestone 6 part 9). */
@@ -180,12 +182,22 @@ interface UIState {
 
 const prefersReduce = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+/** The saved value if it is one of the choices, else the default: a damaged save must never stop the game from opening. */
+const oneOf = <const T,>(v: unknown, choices: readonly T[], dflt: NoInfer<T>): T => (choices.includes(v as T) ? (v as T) : dflt);
+
+/** localStorage that never throws when it is full: the change lasts for this visit only. */
+const storage = createJSONStorage<unknown>(() => {
+  const s = localStorage; // throws where storage is blocked: zustand then keeps nothing
+  return { getItem: (k) => s.getItem(k), setItem: (k, v) => { try { s.setItem(k, v); } catch { /* full */ } }, removeItem: (k) => s.removeItem(k) };
+});
+
 export const useStore = create<UIState>()(
   persist(
     (set) => ({
       settings: {
         heightFt: DEFAULT_CONFIG.goalie.heightFt,
         quality: 'medium',
+        paced: false,
         timeScale: 1,
         difficulty: 'junior', // a beginner stops about 4 in 10 here, and 1 in 4 at College
         level: 'pro',
@@ -264,6 +276,7 @@ export const useStore = create<UIState>()(
     }),
     {
       name: 'goalie-sim',
+      storage,
       version: 4,
       migrate: (persisted, ver) => {
         if (persisted && typeof persisted === 'object') {
@@ -295,6 +308,15 @@ export const useStore = create<UIState>()(
         const ps = p.settings;
         const settings = {
           ...cur.settings, ...ps,
+          heightFt: ok(ps?.heightFt, 5.5, 6 + 8 / 12) ? ps!.heightFt : cur.settings.heightFt,
+          quality: oneOf(ps?.quality, ['low', 'medium', 'high'], cur.settings.quality),
+          paced: ps?.paced === true,
+          timeScale: oneOf(ps?.timeScale, [1, 0.5, 0.25], cur.settings.timeScale),
+          preset: oneOf(ps?.preset, ['point', 'slot', 'breakaway', 'oneTimer'], cur.settings.preset),
+          mode: oneOf(ps?.mode, MODE_ORDER, cur.settings.mode),
+          readingStyle: oneOf(ps?.readingStyle, ['freeze', 'blackout'], cur.settings.readingStyle),
+          touchControls: oneOf(ps?.touchControls, ['auto', 'on', 'off'], cur.settings.touchControls),
+          lagMs: ok(ps?.lagMs, -1000, 1000) ? ps!.lagMs : cur.settings.lagMs,
           difficulty: normalizeDifficulty(ps?.difficulty, cur.settings.difficulty),
           volume: ok(ps?.volume, 0, 1) ? ps!.volume : cur.settings.volume,
           crowd: true,
@@ -312,7 +334,17 @@ export const useStore = create<UIState>()(
           arena: ps?.arena === 'rotate' || ARENA_IDS.includes(ps?.arena as ArenaId) ? ps!.arena! : 'pro',
           a11y: sanitizeA11y(ps?.a11y, prefersReduce()),
         };
-        return { ...cur, settings, setup: { ...cur.setup, ...p.setup }, play: typeof play === 'string' ? null : play, imported };
+        const pt = <K extends string>(v: unknown, a: K, b: K) => (v && typeof v === 'object' && ok((v as Record<K, unknown>)[a], -100, 100) && ok((v as Record<K, unknown>)[b], -100, 100) ? (v as Record<K, number>) : null);
+        const setup: ShotSetup = {
+          shotType: oneOf(p.setup?.shotType, ['auto', ...SHOT_TYPES], 'auto'),
+          speedMph: ok(p.setup?.speedMph, 1, 200) ? p.setup!.speedMph : null,
+          release: pt(p.setup?.release, 'x', 'y'),
+          target: pt(p.setup?.target, 'y', 'z'),
+          handedness: oneOf(p.setup?.handedness, ['auto', 'L', 'R'], 'auto'),
+          traffic: oneOf(p.setup?.traffic, ['auto', ...TRAFFIC], 'auto'),
+          puckMotion: oneOf(p.setup?.puckMotion, ['auto', ...PUCK_MOTIONS], 'auto'),
+        };
+        return { ...cur, settings, setup, play: typeof play === 'string' ? null : play, imported };
       },
     },
   ),

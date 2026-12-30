@@ -1,6 +1,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './ui/App';
+import { Failed } from './ui/Failed';
 import './ui/global.css';
 
 // Offline play after the first visit (production only; dev serves fresh files).
@@ -8,6 +9,8 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) navigator.serviceWorke
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <App />
+    <Failed>
+      <App />
+    </Failed>
   </StrictMode>,
 );
