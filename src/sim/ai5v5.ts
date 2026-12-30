@@ -6,7 +6,6 @@ import { clampPointOutsideGoal, clampPointToRink, SKATER_GOAL_MARGIN, SKATER_WAL
 import type { CompiledPlay, Team } from './play';
 import { classifyShotStyle, type PossessionScenario } from './possession';
 import { nextFloat, pick, range, type Rng } from './rng';
-import { arrive, bodyContact, GAIT_FIELDS, knock, lookWhile, newSkate, setMoving, stepSkate, writeGait, type Skate } from './skate';
 
 export type AttRole = 'C' | 'LW' | 'RW' | 'LD' | 'RD';
 export type DefRole = 'D_LD' | 'D_RD' | 'D_C' | 'D_LW' | 'D_RW';
@@ -24,8 +23,6 @@ interface Agent {
   vy: number;
   fc: number;
   fs: number;
-  /** The skating under it (skate.ts); vx, vy, fc and fs are copies of its numbers. */
-  sk: Skate;
   maxSpeed: number;
   /** Temporary off-puck reposition offset after passing (decays smoothly). */
   repostX: number;
@@ -109,7 +106,7 @@ function makeAgents(pattern: OffensivePattern, side: 1 | -1, rng: Rng): { agents
       id: role, team: 'att', attRole: role, defRole: null,
       hand: nextFloat(rng) < 0.5 ? 'L' : 'R',
       x: clamp(x, BLUE_X + 4, MAX_X - 4), y: clamp(y, -MAX_Y + 2, MAX_Y - 2),
-      vx: 0, vy: 0, fc: dx / d, fs: dy / d, sk: newSkate(agents.length, dx / d, dy / d),
+      vx: 0, vy: 0, fc: dx / d, fs: dy / d,
       maxSpeed: role === 'LD' || role === 'RD' ? 26.8 : 29.5,
       repostX: 0, repostY: 0, repostTimer: 0,
     });
@@ -123,7 +120,7 @@ function makeAgents(pattern: OffensivePattern, side: 1 | -1, rng: Rng): { agents
       id: role, team: 'def', attRole: null, defRole: role,
       hand: nextFloat(rng) < 0.5 ? 'L' : 'R',
       x: clamp(x, BLUE_X + 6, GX - 4), y: clamp(y, -MAX_Y + 3, MAX_Y - 3),
-      vx: 0, vy: 0, fc: dx / d, fs: dy / d, sk: newSkate(agents.length, dx / d, dy / d),
+      vx: 0, vy: 0, fc: dx / d, fs: dy / d,
       maxSpeed: role === 'D_LD' || role === 'D_RD' ? 26.0 : 27.5,
       repostX: 0, repostY: 0, repostTimer: 0,
     });
@@ -460,12 +457,13 @@ export function compileAi5v5(
   const maxPossessionS = difficulty === 'pro' ? 2.8 : difficulty === 'college' ? 3.05 : difficulty === 'junior' ? 3.25 : 3.5;
   const maxTicks = Math.round((maxPossessionS + 0.5) * TICK_HZ);
   const trackBuf = new Float64Array((maxTicks + 1) * n * 4);
-  const gaitBuf = new Float32Array((maxTicks + 1) * n * GAIT_FIELDS);
   const puckBuf = new Float64Array((maxTicks + 1) * 2);
   const holderBuf = new Int8Array(maxTicks + 1);
   const passes: { tick: number; who: number }[] = [];
 
-  const tgt = new Float64Array(2), steer = new Float64Array(2);
+  const tgt = new Float64Array(2);
+  const maxAccel = 30.0; // ft/s^2
+  const slowR = 5.5;
   const passSpeed = cfg.play.passSpeed; // ft/s
 
   let carrier = initCarrier;
@@ -499,7 +497,6 @@ export function compileAi5v5(
       trackBuf[o + i * 4 + 1] = a.y;
       trackBuf[o + i * 4 + 2] = a.fc;
       trackBuf[o + i * 4 + 3] = a.fs;
-      writeGait(a.sk, gaitBuf, (t * n + i) * GAIT_FIELDS);
     }
     puckBuf[t * 2] = pkX;
     puckBuf[t * 2 + 1] = pkY;
@@ -646,10 +643,14 @@ export function compileAi5v5(
 
       // Seek with smooth arrival damping.
       const toX = tgt[0]! - a.x, toY = tgt[1]! - a.y;
+      const toD = Math.sqrt(toX * toX + toY * toY);
       const speedCap = (i === carrier && windupStart >= 0) ? a.maxSpeed * 0.45 : a.maxSpeed;
-      const K = cfg.skating, far = toX * toX + toY * toY > K.sprintFt * K.sprintFt;
-      arrive(a.sk, toX, toY, speedCap, K, steer);
-      let desVx = steer[0]!, desVy = steer[1]!;
+      let desVx = 0, desVy = 0;
+      if (toD > 0.2) {
+        const spd = toD < slowR ? speedCap * (toD / slowR) : speedCap;
+        desVx = (toX / toD) * spd;
+        desVy = (toY / toD) * spd;
+      }
 
       // Separation force (prevent teammate clustering and opponent overlap).
       let sepX = 0, sepY = 0;
@@ -683,27 +684,55 @@ export function compileAi5v5(
         desVy *= speedCap / desSpd;
       }
 
-      // The carrier looks up at the net, everyone else at the puck; chasing far away, the chest turns into the run.
-      const gx = i === carrier ? GX - a.x : pkX - a.x, gy = i === carrier ? -a.y : pkY - a.y;
-      lookWhile(a.sk, gx, gy, i === carrier ? 0.7 : far ? 1.3 : 0.25, K, steer);
-      if (t === 1) setMoving(a.sk, desVx * K.startShare, desVy * K.startShare);
-      stepSkate(a.sk, desVx, desVy, speedCap, steer[0]!, steer[1]!, far || i === passTo, K);
-      a.x = clamp(a.x + a.sk.mx * DT, BLUE_X + 2, MAX_X);
-      a.y = clamp(a.y + a.sk.my * DT, -MAX_Y, MAX_Y);
+      // Clamped smooth acceleration.
+      let ax = (desVx - a.vx) * 4.6;
+      let ay = (desVy - a.vy) * 4.6;
+      const aMag = Math.sqrt(ax * ax + ay * ay);
+      if (aMag > maxAccel) {
+        ax *= maxAccel / aMag;
+        ay *= maxAccel / aMag;
+      }
+      a.vx += ax * DT;
+      a.vy += ay * DT;
+      const vMag = Math.sqrt(a.vx * a.vx + a.vy * a.vy);
+      if (vMag > speedCap) {
+        a.vx *= speedCap / vMag;
+        a.vy *= speedCap / vMag;
+      }
+      a.x = clamp(a.x + a.vx * DT, BLUE_X + 2, MAX_X);
+      a.y = clamp(a.y + a.vy * DT, -MAX_Y, MAX_Y);
       if (clampPointToRink(a.x, a.y, SKATER_WALL_MARGIN, wallTmp)) {
         a.x = wallTmp[0]!;
         a.y = wallTmp[1]!;
-        const vn = a.sk.vx * wallTmp[2]! + a.sk.vy * wallTmp[3]!;
-        if (vn < 0) knock(a.sk, -vn * wallTmp[2]!, -vn * wallTmp[3]!, K);
+        const vn = a.vx * wallTmp[2]! + a.vy * wallTmp[3]!;
+        if (vn < 0) { a.vx -= vn * wallTmp[2]!; a.vy -= vn * wallTmp[3]!; }
       }
       if (clampPointOutsideGoal(a.x, a.y, SKATER_GOAL_MARGIN, wallTmp)) {
         a.x = wallTmp[0]!;
         a.y = wallTmp[1]!;
-        const vn = a.sk.vx * wallTmp[2]! + a.sk.vy * wallTmp[3]!;
-        if (vn < 0) knock(a.sk, -vn * wallTmp[2]!, -vn * wallTmp[3]!, K);
+        const vn = a.vx * wallTmp[2]! + a.vy * wallTmp[3]!;
+        if (vn < 0) { a.vx -= vn * wallTmp[2]!; a.vy -= vn * wallTmp[3]!; }
       }
 
-      a.vx = a.sk.vx; a.vy = a.sk.vy; a.fc = a.sk.fc; a.fs = a.sk.fs;
+      // Smooth facing: carrier faces net/travel, off-puck players face puck/net.
+      let fx: number, fy: number;
+      if (i === carrier) {
+        fx = GX - a.x;
+        fy = -a.y;
+      } else {
+        fx = pkX - a.x;
+        fy = pkY - a.y;
+      }
+      const fl = Math.sqrt(fx * fx + fy * fy);
+      if (fl > 0.5) {
+        const tc = fx / fl, ts = fy / fl;
+        const blend = 5.0 * DT;
+        const nc = a.fc + (tc - a.fc) * blend;
+        const ns = a.fs + (ts - a.fs) * blend;
+        const nl = Math.sqrt(nc * nc + ns * ns) || 1;
+        a.fc = nc / nl;
+        a.fs = ns / nl;
+      }
     }
 
     // Hard body-separation pass so high-speed skaters never overlap or skate through each other.
@@ -717,7 +746,6 @@ export function compileAi5v5(
         if (d < minBodyDist && d > 1e-4) {
           const half = (minBodyDist - d) * 0.5;
           const nx = dx / d, ny = dy / d;
-          bodyContact(a.sk, b.sk, nx, ny, cfg.skating);
           a.x = clamp(a.x + nx * half, BLUE_X + 2, MAX_X);
           a.y = clamp(a.y + ny * half, -MAX_Y, MAX_Y);
           if (clampPointToRink(a.x, a.y, SKATER_WALL_MARGIN, wallTmp)) { a.x = wallTmp[0]!; a.y = wallTmp[1]!; }
@@ -769,7 +797,6 @@ export function compileAi5v5(
 
   // Trim buffers to exact releaseTick + 1.
   const used = releaseTick + 1;
-  gaitBuf.copyWithin(0, n * GAIT_FIELDS, 2 * n * GAIT_FIELDS); // the first tick stands in the stride the second one starts
   const play: CompiledPlay = {
     n,
     ids: agents.map((a) => a.id),
@@ -779,7 +806,6 @@ export function compileAi5v5(
     shooter,
     releaseTick,
     track: trackBuf.slice(0, used * n * 4),
-    gait: gaitBuf.slice(0, used * n * GAIT_FIELDS),
     puck: puckBuf.slice(0, used * 2),
     holder: holderBuf.slice(0, used),
     passes,

@@ -213,9 +213,9 @@ const tied = (seed: number) => {
 };
 
 test('game: a tie goes to 3-on-3 overtime, and a goal there ends the game', async ({ page }) => {
-  // Seed 504: your team has 1 goal, a goalie who never moves lets in the last shot, and your team scores 14 s into overtime.
-  const n = planGame(504, 'pro', 'college').shots.length;
-  await seedStore(page, KEY, { current: saved(504, Array(n - 1).fill('save')), record: { wins: 0, losses: 0 } });
+  // Seed 5: your team has 1 goal, a goalie who never moves lets in the last shot, and your team scores 15 s into overtime.
+  const n = planGame(5, 'pro', 'college').shots.length;
+  await seedStore(page, KEY, { current: saved(5, Array(n - 1).fill('save')), record: { wins: 0, losses: 0 } });
   await page.goto('/');
   await page.getByRole('button', { name: /^Continue game/ }).click();
   await outcome(page);
@@ -240,20 +240,20 @@ test('game: a tie goes to 3-on-3 overtime, and a goal there ends the game', asyn
 
 test('game: overtime without a goal goes to the shootout', async ({ page }) => {
   test.setTimeout(400_000);
-  // Seed 2: nobody scores in overtime in front of a goalie who never moves.
-  await seedStore(page, KEY, { current: saved(2, tied(2), { summary: { home: 7, away: 7, period: 'OT' } }), record: { wins: 0, losses: 0 } });
+  // Seed 21: nobody scores in overtime in front of a goalie who never moves.
+  await seedStore(page, KEY, { current: saved(21, tied(21), { summary: { home: 6, away: 6, period: 'OT' } }), record: { wins: 0, losses: 0 } });
   await page.goto('/');
   // Left halfway, overtime starts again.
-  await page.getByRole('button', { name: 'Continue game (7–7, OT)' }).click();
+  await page.getByRole('button', { name: 'Continue game (6–6, OT)' }).click();
   await expect(page.getByTestId('ot-clock')).toBeVisible();
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Main menu' }).click();
-  await page.getByRole('button', { name: 'Continue game (7–7, OT)' }).click();
+  await page.getByRole('button', { name: 'Continue game (6–6, OT)' }).click();
   await expect(page.getByTestId('ot-clock')).toBeVisible();
   const card = page.getByTestId('game-card');
   await expect(card).toContainText('Shootout', { timeout: 360_000 });
   await expect(page.getByTestId('ot-clock')).toHaveText('0:00');
-  expect((await readSave(page))!.current).toMatchObject({ overtime: { shots: 2, saves: 2 }, shootout: { theirs: [], mine: [] }, summary: { period: 'SO' } });
+  expect((await readSave(page))!.current).toMatchObject({ overtime: { shots: 3, saves: 3 }, shootout: { theirs: [], mine: [] }, summary: { period: 'SO' } });
   await page.getByRole('button', { name: 'Start shootout' }).click();
   await expect(page.getByTestId('ot-scorebug')).toHaveCount(0);
   await expect(page.getByTestId('scoreboard')).toContainText('SO 0–0');

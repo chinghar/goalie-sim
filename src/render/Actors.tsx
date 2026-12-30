@@ -13,7 +13,8 @@ import { gearShapes } from './gear';
 import { makeGoalieLinks } from './goalieLinks';
 import { gearColors, LOOK } from './look';
 import { FABRIC_MAT, GOALIE_GEAR_MAT, GOALIE_MASK_MAT, LOW_MAT } from './materials';
-import { applyPose, handsAt, makeRig, noteBlades, setDetail, solveArmIK } from './rig';
+import { applyPose, makeRig, noteBlades, setDetail, solveArmIK } from './rig';
+import { evaluateStatePose } from './skateController';
 import { skaterDebugRef } from './skaterDebugState';
 import { readShot, shooterBody, skating } from './skating';
 import { BLADE_MAT, bladeGeoL, bladeGeoR, makeHockeyStick, STICK_SPEC } from './stick';
@@ -309,6 +310,7 @@ export function Shooter() {
   const skate = useMemo(() => ({
     rig: makeRig(attackBase, shaped ? FABRIC_MAT : LOW_MAT, 'shooter', attackTrim, attackAcc),
     stick: makeHockeyStick(),
+    showcasePhase: 0,
   }), [shaped, attackBase, attackTrim, attackAcc]);
   const tmp = useMemo(() => ({
     topHand: new THREE.Vector3(), botHand: new THREE.Vector3(),
@@ -348,24 +350,34 @@ export function Shooter() {
     const liftMax = type === 2 ? -1.45 : type === 1 ? -0.62 : -0.28;
     const dragMax = type === 2 ? -0.18 : type === 1 ? -0.32 : -0.68;
     const { load, drive, follow, flex: bend } = readShot(v), flex = bend * maxFlex;
-    const pose = skating[0]!.drawn;
+    let pose = skating[0]!.drawn;
 
-    const { rig, stick } = skate, gait = skating[0]!.gait;
+    const { rig, stick } = skate, ctrl = skating[0]!.ctrl;
     // The puck replay camera sits on the blade, which would fill the view.
     const st = useStore.getState();
     stick.root.visible = !(st.replayActive && st.camera === 'puck');
     const sim = session.sim, tick = sim ? sim.tick : 0;
+    // Optional developer-only ?debugSkater=1 showcase state override so every state can be inspected cleanly.
+    const sc = skaterDebugRef.showcaseState;
+    if (sc) {
+      const demoSpeed = sc === 'idle' ? 0 : sc === 'fast' ? 16 : sc === 'accelerate' ? 9 : sc === 'glide' ? 10 : sc === 'hockeyStop' ? 10 : 11;
+      const demoTurn = sc === 'turnLeft' ? 1.1 : sc === 'turnRight' ? -1.1 : sc === 'crossover' ? 2.1 : 0;
+      const demoTravel = sc === 'backward' ? Math.PI : sc === 'shuffle' ? 1.3 : 0;
+      skate.showcasePhase = (skate.showcasePhase + 0.14) % (Math.PI * 2);
+      ctrl.raw.speed = demoSpeed; ctrl.raw.turn = demoTurn; ctrl.raw.travel = demoTravel;
+      pose = evaluateStatePose(sc, skate.showcasePhase, ctrl.raw, ctrl.targetPose, 0, 0, skate.showcasePhase);
+    }
+
     applyPose(rig, pose);
     noteBlades(0, rig);
 
     // Position the curved L-shaped stick by locking its mid-blade pocket directly to the puck when carrying,
     // solving backward from blade pocket -> butt so the puck never floats detached from the blade.
-    const sway = -pose.chestYaw * 0.25;
-    handsAt(pose, 0.22 - 0.14 * load + 0.22 * drive + 0.26 * follow, 1.2 + 0.16 * drive - 0.18 * follow, tmp.butt);
-    // Bent low, both hands reach out in front of the chest, or the butt end would come up over the back.
-    const low = Math.max(0, Math.min(1, (pose.chestPitch - 0.55) / 0.35));
-    tmp.butt.x = Math.min(tmp.butt.x, 0.95 - 0.5 * pose.back + 0.4 * (drive + follow)); tmp.butt.y = Math.max(tmp.butt.y, 2.6 - 0.25 * low);
-    tmp.butt.z += -hand * (0.36 + 0.2 * low) + sway * 0.3 + ps * (0.12 * drive);
+    const sway = -pose.twist * 0.25;
+    const buttX = 0.95 - 0.14 * load + 0.22 * drive + 0.26 * follow;
+    const buttY = 2.65 - 0.16 * drive + 0.18 * follow;
+    const buttZ = -hand * 0.36 + sway * 0.3 + ps * (0.12 * drive);
+    tmp.butt.set(buttX, buttY, buttZ);
 
     // Transform the interpolated world puck into shooter-local Three.js space:
     // local +X = forward (fc, fs), local +Z = right (fs, -fc), local +Y = up (z).
@@ -413,7 +425,7 @@ export function Shooter() {
 
     stick.update(flex, hand);
     // The puck is carried close in: fit the shaft between it and the hands, or the butt end would run through the chest.
-    const fit = Math.max(0.62, Math.min(1, dLen / stick.pocketLocal.length()));
+    const fit = Math.max(0.68, Math.min(1, dLen / stick.pocketLocal.length()));
     stick.root.scale.set(1, fit, 1);
     stick.root.quaternion.setFromUnitVectors(STICK_DOWN, tmp.dir);
     // Subtle wrist roll on release & follow-through + slapshot windup.
@@ -444,11 +456,14 @@ export function Shooter() {
     // Publish lightweight telemetry for optional ?debugSkater=1 overlay.
     skaterDebugRef.phase = phase;
     skaterDebugRef.prog = prog;
-    skaterDebugRef.speed = gait.speed;
-    skaterDebugRef.edge = gait.edge;
+    skaterDebugRef.speed = ctrl.motion.speed;
+    skaterDebugRef.accel = ctrl.accel;
+    skaterDebugRef.turn = ctrl.motion.turn;
     skaterDebugRef.flex = flex;
-    skaterDebugRef.leg = gait.g[5]!; skaterDebugRef.stride = gait.g[6]!; skaterDebugRef.push = gait.g[7]!;
-    skaterDebugRef.skid = gait.g[8]!; skaterDebugRef.back = gait.g[9]!;
+    skaterDebugRef.stop = ctrl.state === 'hockeyStop' ? 1 : ctrl.state === 'brake' ? 0.5 : 0;
+    skaterDebugRef.strideLen = ctrl.strideLenFt;
+    skaterDebugRef.edgeAngle = ctrl.edgeAngle;
+    skaterDebugRef.skateState = sc ?? ctrl.state;
   });
 
   return (
@@ -490,7 +505,7 @@ function Skater({ slot }: { slot: number }) {
     walk.role = 0;
   }, [figs, walk]);
   const tmp = useMemo(() => ({
-    hands: new THREE.Vector3(), botHand: new THREE.Vector3(), tip: new THREE.Vector3(), dir: new THREE.Vector3(), local: new THREE.Vector3(), free: new THREE.Vector3(),
+    hands: new THREE.Vector3(), botHand: new THREE.Vector3(), tip: new THREE.Vector3(), dir: new THREE.Vector3(), local: new THREE.Vector3(),
   }), []);
   useFrame((state) => {
     const v = session.view;
@@ -520,13 +535,11 @@ function Skater({ slot }: { slot: number }) {
     applyPose(rig, pose);
     noteBlades(slot + 1, rig);
     // Stick: from the top hand (in front of the chest) to the blade heel, offset so the mid-blade pocket
-    // sits on the blade point (skating.ts), which is the puck itself while this player has it.
+    // sits directly on the target puck/blade point (v[o+6..o+8]) with zero visual gap.
     const anim = v[o + 5]!;
     const handSign = slot % 2 === 0 ? 1 : -1;
-    g.updateMatrixWorld();
-    g.localToWorld(handsAt(pose, 0.25 + 0.22 * anim, 0.95 - 0.18 * anim, tmp.hands));
-    const at = skating[slot + 1]!.blade;
-    g.localToWorld(tmp.tip.set(at[0]! + 0.45 * anim, Math.max(0.03, at[1]! + 0.95 * anim), at[2]!));
+    toThree(v[o] + fc * (0.65 + 0.22 * anim), v[o + 1] + fs * (0.65 + 0.22 * anim), 2.95 + 0.18 * anim, tmp.hands);
+    toThree(v[o + 6] + fc * 0.45 * anim, v[o + 7] + fs * 0.45 * anim, Math.max(0.03, v[o + 8] + 0.95 * anim), tmp.tip);
     const bladeRotY = g.rotation.y + (handSign > 0 ? Math.PI / 2 : -Math.PI / 2) + handSign * 0.35 * anim;
     const pocketOff = STICK_SPEC.bladeLen * 0.45;
     // Blade local +X runs in Three.js world (cos(bladeRotY), 0, -sin(bladeRotY)); shift heel back by pocketOff.
@@ -539,13 +552,6 @@ function Skater({ slot }: { slot: number }) {
     solveArmIK(rig, 0, tmp.local);
     tmp.botHand.copy(tmp.hands).lerp(tmp.tip, 0.35);
     rig.torso.worldToLocal(tmp.local.copy(tmp.botHand));
-    // At full stride away from the puck the lower hand lets go and that arm swings, against the leg on its side.
-    if (pose.free > 0.001) {
-      const s = -pose.pump;
-      tmp.free.copy(rig.shoulderR);
-      tmp.free.x += 0.12 + 0.62 * s; tmp.free.y += -0.88 + 0.22 * Math.abs(s) + 0.1 * s; tmp.free.z += 0.22 - 0.2 * s;
-      tmp.local.lerp(tmp.free, pose.free);
-    }
     solveArmIK(rig, 1, tmp.local);
     st.position.addVectors(tmp.hands, tmp.tip).multiplyScalar(0.5);
     st.scale.set(1, len, 1);

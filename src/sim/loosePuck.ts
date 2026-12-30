@@ -6,7 +6,7 @@
 import { DT, MPH_TO_FPS, NET, RINK, TICK_HZ, type SimConfig } from './config';
 import { clamp } from './math';
 import { clampPointOutsideGoal, clampPointToRink, SKATER_GOAL_MARGIN, SKATER_WALL_MARGIN } from './rinkBounds';
-import { arrive, chase, bodyContact, GAIT_FIELDS, knock, lookWhile, newSkate, stepSkate, writeGait, type Skate } from './skate';
+import { blendSkaterFacing, stepSkaterVelocity } from './skaterMove';
 import { createPuckPrediction, findBestIntercept, updatePuckPrediction, type PuckPrediction } from './puckPredict';
 import {
   classifyReboundPass,
@@ -133,11 +133,6 @@ export interface LoosePuckState {
   /** Per-skater smoothed velocity during loose-puck play. */
   vx: Float64Array;
   vy: Float64Array;
-  /** Everyone's skating, and what the renderer needs of it (writeGait). */
-  sk: Skate[];
-  gait: Float64Array;
-  /** False until the skaters have taken their facing from the positions given. */
-  placed: boolean;
   /** Count of role switches (for stability/anti-oscillation verification). */
   roleSwitches: number;
   /** Highest z reached while airborne before settling (ft); resets after a shot or clear. */
@@ -156,7 +151,8 @@ const MIN_X = -RINK.halfLength + SKATER_WALL_MARGIN;
 const MAX_X = RINK.halfLength - 2.5;
 const MAX_Y = RINK.halfWidth - 2.5;
 const wallTmp = new Float64Array(4);
-const steer = new Float64Array(2);
+const velStepTmp = new Float64Array(2);
+const faceStepTmp = new Float64Array(2);
 const COMMIT_TICKS = Math.round(0.22 * TICK_HZ); // 0.22 s commitment window
 const HYSTERESIS_BONUS = 1.9; // new pursuer must be meaningfully better to steal role
 const velTmp = new Float64Array(3);
@@ -331,11 +327,16 @@ function pickBreakoutOutlet(defender: number, px: number, py: number, cp: Compil
   return best;
 }
 
-/** `sk` and `gait` are the skaters as the build-up left them (sim.ts); without them everyone stands still. */
-export function createLoosePuckState(cp: CompiledPlay, sk: Skate[] | null = null, gait: Float64Array | null = null): LoosePuckState {
+export function createLoosePuckState(cp: CompiledPlay, initVel: Float64Array | null): LoosePuckState {
   const n = cp.n;
   const vx = new Float64Array(n);
   const vy = new Float64Array(n);
+  if (initVel) {
+    for (let i = 0; i < n; i++) {
+      vx[i] = initVel[i * 2]!;
+      vy[i] = initVel[i * 2 + 1]!;
+    }
+  }
   const cooldown = new Int32Array(n);
   // Shooter finishes their shot follow-through before they can immediately fire a second shot on their own rebound.
   if (cp.shooter >= 0 && cp.shooter < n) cooldown[cp.shooter] = cp.releaseTick + Math.round(0.85 * TICK_HZ);
@@ -384,9 +385,6 @@ export function createLoosePuckState(cp: CompiledPlay, sk: Skate[] | null = null
     cooldown,
     vx,
     vy,
-    placed: sk !== null,
-    sk: sk ?? Array.from({ length: n }, (_, i) => newSkate(i, 1, 0)),
-    gait: gait ?? new Float64Array(n * GAIT_FIELDS),
     roleSwitches: 0,
     airbornePeakZ: 0,
     settledTicks: 0,
@@ -795,6 +793,7 @@ export function stepLoosePuck(
   computeTargets(cp, pos, st);
 
   const n = cp.n;
+  const slowR = 4.2;
 
   // Detect sudden puck direction/velocity changes (rebounds, pad deflections, board bounces, stick blocks)
   // and assign realistic NHL human reaction latency (0.12..0.22 s, faster when close & facing the play).
@@ -819,11 +818,6 @@ export function stepLoosePuck(
   st.lastPkVy = pk.vy;
   st.hasLastPkVel = true;
 
-  if (!st.placed) {
-    st.placed = true;
-    for (let i = 0; i < n; i++) st.sk[i] = newSkate(i, pos[i * 4 + 2]!, pos[i * 4 + 3]!);
-  }
-
   // 1. Steer every skater along realistic skating arcs toward their assigned tactical target.
   for (let i = 0; i < n; i++) {
     const o = i * 4;
@@ -834,25 +828,20 @@ export function stepLoosePuck(
     const speedCap = isPursuer
       ? (isDef ? P.rebounderSpeed * 0.92 : P.rebounderSpeed)
       : (isDef ? 22.0 : 24.2);
+    const arriveR = isPursuer || i === st.carrier ? 1.2 : slowR;
 
     const reacting = t < st.reactUntil[i]!;
     const toX = st.targetX[i]! - x, toY = st.targetY[i]! - y;
     const toD = Math.sqrt(toX * toX + toY * toY);
-    const K = cfg.skating, sk = st.sk[i]!;
-    let desVx: number, desVy: number;
+    let desVx = 0, desVy = 0;
     if (reacting) {
       // During brief human perception latency, glide along current momentum rather than snapping instantly.
-      desVx = sk.vx * 0.90;
-      desVy = sk.vy * 0.90;
-    } else {
-      arrive(sk, toX, toY, speedCap, K, steer);
-      desVx = steer[0]!; desVy = steer[1]!;
-      if (role === 'primaryPursuer' && st.carrier < 0 && st.controlState !== 'passFlight' && chase(pk.x - x, pk.y - y, pk.vx, pk.vy, speedCap, K, steer)) {
-        desVx = steer[0]!; desVy = steer[1]!;
-      } else if (isPursuer || i === st.carrier) { // no slowing down for a puck someone else wants too
-        const spd = Math.min(speedCap, toD * K.chaseGain);
-        if (toD > 0.2 && spd * spd > desVx * desVx + desVy * desVy) { desVx = (toX / toD) * spd; desVy = (toY / toD) * spd; }
-      }
+      desVx = st.vx[i]! * 0.90;
+      desVy = st.vy[i]! * 0.90;
+    } else if (toD > 0.2) {
+      const spd = toD < arriveR ? speedCap * (toD / arriveR) : speedCap;
+      desVx = (toX / toD) * spd;
+      desVy = (toY / toD) * spd;
     }
 
     // Spatial separation force (prevent teammates & opponents from clustering onto the same point).
@@ -894,36 +883,49 @@ export function stepLoosePuck(
       desVy *= speedCap / desSpd;
     }
 
-    // Where to look: at the pass target, the net, or the puck; in a chase the chest turns into the run.
-    let gx = pk.x - x, gy = pk.y - y, share = 0.25;
-    if (i === st.carrier && st.prepPassTarget >= 0) {
-      gx = pos[st.prepPassTarget * 4]! - x;
-      gy = pos[st.prepPassTarget * 4 + 1]! - y;
-    } else if (i === st.carrier && (st.controlState === 'controlled' || st.controlState === 'corral')) {
-      gx = GX - x; gy = -y; share = 0.7;
-    } else if (isPursuer && gx * gx + gy * gy > 49) share = 1.6;
-    lookWhile(sk, gx, gy, share, K, steer);
-    stepSkate(sk, desVx, desVy, speedCap, steer[0]!, steer[1]!, isPursuer, K);
+    // Shared edge-work braking, acceleration clamping, and top-speed cap (identical across 5v5 & 3v3 OT).
+    stepSkaterVelocity(
+      st.vx[i]!, st.vy[i]!, desVx, desVy, speedCap,
+      isPursuer, isDef, cfg.skating, velStepTmp,
+    );
+    st.vx[i] = velStepTmp[0]!;
+    st.vy[i] = velStepTmp[1]!;
+    const vMag = Math.sqrt(st.vx[i]! * st.vx[i]! + st.vy[i]! * st.vy[i]!);
 
-    let nx = clamp(x + sk.mx * DT, MIN_X, MAX_X);
-    let ny = clamp(y + sk.my * DT, -MAX_Y, MAX_Y);
+    let nx = clamp(x + st.vx[i]! * DT, MIN_X, MAX_X);
+    let ny = clamp(y + st.vy[i]! * DT, -MAX_Y, MAX_Y);
     if (clampPointToRink(nx, ny, SKATER_WALL_MARGIN, wallTmp)) {
       nx = wallTmp[0]!;
       ny = wallTmp[1]!;
-      const vn = sk.vx * wallTmp[2]! + sk.vy * wallTmp[3]!;
-      if (vn < 0) knock(sk, -vn * wallTmp[2]!, -vn * wallTmp[3]!, K);
+      const vn = st.vx[i]! * wallTmp[2]! + st.vy[i]! * wallTmp[3]!;
+      if (vn < 0) { st.vx[i] = st.vx[i]! - vn * wallTmp[2]!; st.vy[i] = st.vy[i]! - vn * wallTmp[3]!; }
     }
     if (clampPointOutsideGoal(nx, ny, SKATER_GOAL_MARGIN, wallTmp)) {
       nx = wallTmp[0]!;
       ny = wallTmp[1]!;
-      const vn = sk.vx * wallTmp[2]! + sk.vy * wallTmp[3]!;
-      if (vn < 0) knock(sk, -vn * wallTmp[2]!, -vn * wallTmp[3]!, K);
+      const vn = st.vx[i]! * wallTmp[2]! + st.vy[i]! * wallTmp[3]!;
+      if (vn < 0) { st.vx[i] = st.vx[i]! - vn * wallTmp[2]!; st.vy[i] = st.vy[i]! - vn * wallTmp[3]!; }
     }
     pos[o] = nx;
     pos[o + 1] = ny;
 
-    pos[o + 2] = sk.fc;
-    pos[o + 3] = sk.fs;
+    // Realistic body orientation: orient toward pass target during prep, travel arc when chasing fast, or puck/net.
+    let fx = pk.x - nx, fy = pk.y - ny;
+    if (i === st.carrier && st.prepPassTarget >= 0) {
+      fx = pos[st.prepPassTarget * 4]! - nx;
+      fy = pos[st.prepPassTarget * 4 + 1]! - ny;
+    } else if (i === st.carrier && (st.controlState === 'controlled' || st.controlState === 'corral')) {
+      fx = GX - nx;
+      fy = -ny;
+    } else if (isPursuer && vMag > 8 && dist(nx, ny, pk.x, pk.y) > 7.0) {
+      // Turn forward into the skating arc instead of skating backward toward a distant loose puck.
+      fx = st.vx[i]!;
+      fy = st.vy[i]!;
+    }
+    const faceRate = i === st.carrier && st.prepPassTarget >= 0 ? cfg.skating.prepFaceBlend : cfg.skating.faceBlend;
+    blendSkaterFacing(pos[o + 2]!, pos[o + 3]!, fx, fy, faceRate, faceStepTmp);
+    pos[o + 2] = faceStepTmp[0]!;
+    pos[o + 3] = faceStepTmp[1]!;
   }
 
   // 2. Hard body separation so skaters never skate through one another.
@@ -937,7 +939,6 @@ export function stepLoosePuck(
       if (d < minBody && d > 1e-4) {
         const half = (minBody - d) * 0.5;
         const ux = dx / d, uy = dy / d;
-        bodyContact(st.sk[i]!, st.sk[j]!, ux, uy, cfg.skating);
         pos[io] = clamp(pos[io]! + ux * half, MIN_X, MAX_X);
         pos[io + 1] = clamp(pos[io + 1]! + uy * half, -MAX_Y, MAX_Y);
         if (clampPointToRink(pos[io]!, pos[io + 1]!, SKATER_WALL_MARGIN, wallTmp)) { pos[io] = wallTmp[0]!; pos[io + 1] = wallTmp[1]!; }
@@ -948,12 +949,6 @@ export function stepLoosePuck(
         if (clampPointOutsideGoal(pos[jo]!, pos[jo + 1]!, SKATER_GOAL_MARGIN, wallTmp)) { pos[jo] = wallTmp[0]!; pos[jo + 1] = wallTmp[1]!; }
       }
     }
-  }
-
-  for (let i = 0; i < n; i++) {
-    const sk = st.sk[i]!;
-    st.vx[i] = sk.vx; st.vy[i] = sk.vy;
-    writeGait(sk, st.gait, i * GAIT_FIELDS);
   }
 
   // 3. Track airborne pop-ups & vertical settling so skaters never snipe mid-air/bouncing deflections.

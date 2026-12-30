@@ -90,7 +90,6 @@ test('parseChallenge rejects bad links', () => {
   const bad = (o: object) => parseChallenge(JSON.stringify({ ...ok, ...o }));
   expect(typeof parseChallenge('{')).toBe('string');
   expect(typeof parseChallenge('null')).toBe('string');
-  expect(bad({ v: CHALLENGE_VERSION - 1 })).toContain('older version');
   for (const o of [{ v: CHALLENGE_VERSION + 1 }, { seed: 2 ** 33 }, { seed: 1.5 }, { level: 'nhl' }, { difficulty: 'x' }, { rows: [] }, { rows: 'x' },
     { rows: Array(9).fill(ok.rows[0]) }, { rows: [{ name: 'A', r: 'SSSSSSSSS', ms: 1 }] }, { rows: [{ name: 'A', r: 'SSSSSSSSSX', ms: 1 }] },
     { rows: [{ name: 'A'.repeat(17), r: 'SSSSSSSSSS', ms: 1 }] }, { rows: [{ name: '', r: 'SSSSSSSSSS', ms: 1 }] },

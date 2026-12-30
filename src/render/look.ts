@@ -118,26 +118,29 @@ const BASE = {
     blueYellow: { suggested: '#36d27a', actual: '#ff5a8a', angle: '#ffb020', guess: '#ff5a8a', puck: '#ffffff', save: '#6fe0a0', goal: '#ff6b9a', zone: ['#9a2a4a', '#4a4a4a', '#1f7f4a'] },
   } as Record<ColorMode, { suggested: string; actual: string; angle: string; guess: string; puck: string; save: string; goal: string; zone: readonly [string, string, string] }>,
   strideJumpFt: 3, // a bigger position change between frames is a seek or restart, not skating
-  // The body over the skating (src/render/gait.ts). Feet, seconds and radians. Tuned against film of the game.
+  strideLengthFt: 6, // distance for one full leg cycle
+  // Skating pose (src/render/skate.ts). Angles in radians, speeds in ft/s. Starting values, tuned against screenshots.
   skate: {
-    maxSpeed: 34, // ft/s: a faster move in one tick is two players being pushed apart
-    // Two feet on the ice: hips behind the balance point (sit), hip height, chest tilt, half the stance width, toes out, one skate ahead.
-    stand: { sit: -0.42, hip: 2.12, pitch: 0.56, width: 0.5, toeOut: 0.16, stagger: 0.12 },
-    bodyLen: 3, hipShare: 0.3, legLen: 2.17, legLow: 1.35, legBehind: 0.8, // height of the balance point; share of the lean the hips take; hip to ankle at full stretch, at the least, and how much more with the skate a foot behind
-    // One stride: how early a skate lands (of a push), where, and how far it reaches at the end of the push.
-    early: 0.16, landAhead: 0.35, startLand: 1.2, landSide: 0.2, reach: 1.62, backReach: 0.5, startReach: 0.8,
-    pushToe: 0.5, swingToe: 0.25, lift: 0.34, liftBack: 0.05, // toe down at the end of a push and in the air; how high the free skate comes
-    crossFrom: 11, crossFull: 21, // turning harder than this (ft/s^2) the skates cross over
-    stepFt: 0.35, stepS: 0.22, stepLift: 0.12, // standing: a foot steps when the body has moved this far off it
-    airTau: 0.08, trackTau: 0.08, leash: 0.9, footSpeed: 13, legSpeed: 25, footSpin: 16, footRate: 8, twistRate: 11, toeIn: 0.35, toeOutMax: 0.95,
-    crouch: 0.3, backCrouch: 0.14, sitBack: 0.16, shift: 0.26, hipSwing: 0.16, hipDrop: 0.1, hipLean: 0.55,
-    pitchGlide: 0.08, pitchDrive: 0.22, pitchBack: 0.2, chestLean: 0.5, chestSway: 0.07, counter: 0.24,
-    nearPuckFt: 3, overPuck: 1.25, // with the puck this near, the figure stands this far behind its spot (pushed by nothing in the simulation)
-    stickFt: 3, stickSide: 0.3, stickTurn: 0.75, tipSpeed: 26, // a free stick: blade ahead of the feet, off to its side (rad), turned at most this far toward the puck; how fast a blade moves
-    headTurn: 1.25, headRate: 6, // the head follows the puck this far and this fast (rad, rad/s)
-    freeSpeed: 15, freePuckFt: 14, // one hand comes off the stick at full stride faster than this and this far from the puck
+    standBelow: 0.5, glideFrom: 2, strideFrom: 6, strideFull: 11, // speed bands: full stand below standBelow, glide from glideFrom, stride from strideFrom, full by strideFull
+    topSpeed: 21, // NHL top skating speed where stride amplitude and lean peak
+    standKnee: 1.02, standFlex: 0.52, standAbduct: 0.14, standAnkle: 0.48,
+    glideKnee: 1.18, glideFlex: 0.58, glideAbduct: 0.14, glideAnkle: 0.56,
+    strideKnee: 1.3, pushKnee: 0.42, // deep weight-leg knee bend, full extension at push release
+    pushAbduct: 0.72, pushBack: 0.46, strideFlex: 0.64, strideAnkle: 0.62, pushAnkle: 0.12, // toe leaves ice last
+    leanStand: 0.44, leanTop: 0.74, // 25-42 deg forward torso lean, head stays up facing net
+    rollMax: 0.36, rollPerSpeedTurn: 0.01, // centripetal turn bank clamped to rollMax
+    crossoverTurn: 1.0, crossoverFull: 2.2, crossAbduct: 0.32, crossPushKeep: 0.58,
+    backFrom: 1.6, backFull: 1.95, backLean: 0.18, backTwist: 0.42, backKnee: 0.22, backPushFwd: 0.1,
+    smoothTau: 0.15, turnTau: 0.58,
+    maxSpeed: 32, // ft/s: a faster move in one tick is two players being pushed apart
+    holdS: 0.14, pivotS: 0.26, // shortest time in one skating state; length of a forward-backward pivot
+    blendTau: 0.085, jointRate: 14, // seconds to blend between states; fastest a joint may turn, radians per second
+    hipMax: 0.9, // radians the hips may turn away from the chest, so the blades follow the way the skater travels
     swingRate: 6, // per second: how fast a shot's or a pass's upper-body swing may build up or fade
     farGoalieTau: 0.45, // seconds: how slowly the far goalie follows the puck across
+    shiftFt: 0.28, twistRad: 0.16,
+    armStretchMin: 0.75, armStretchMax: 1.3,
+    shooterArmStretchMax: 1.6,
   },
 } as const;
 

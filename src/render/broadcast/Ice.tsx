@@ -8,8 +8,7 @@ import { session } from '../../ui/session';
 import { LOOK } from '../look';
 import { perlin, surfaceMap } from '../noise';
 import { roundedRect } from '../Rink';
-import { skating } from '../skating';
-import { skateSprayBuffer, SPRAY_FIELDS, SPRAY_SLOTS } from '../gait';
+import { skateSprayBuffer, SPRAY_FIELDS, SPRAY_SLOTS } from '../skateController';
 import { ICE_LINES } from '../iceLines';
 import { wearStrokes } from './iceWear';
 
@@ -216,7 +215,7 @@ export function Ice({ quality, wearScale = 1, boards }: { quality: 'medium' | 'h
     // Last skater and goalie positions, for blade marks.
     const prevPos = new Float32Array((MAX_SKATERS + 2) * 2);
     prevPos.fill(1e9);
-    return { geometry, wear, noise, material, mirror, uniforms, mesh, ctx: c, k, hl, hw, prevPos, prevFeet: new Float32Array((MAX_SKATERS + 1) * 4).fill(1e9), frame: 0 };
+    return { geometry, wear, noise, material, mirror, uniforms, mesh, ctx: c, k, hl, hw, prevPos, frame: 0 };
   }, [quality, L, wearScale, boards]);
 
   useEffect(() => () => {
@@ -246,7 +245,7 @@ export function Ice({ quality, wearScale = 1, boards }: { quality: 'medium' | 'h
     if (session.mode === 'idle' || session.paused) return;
     if ((++parts.frame & 3) !== 0) return;
     const v = session.view;
-    const { ctx, k, hl, hw, prevPos, prevFeet } = parts;
+    const { ctx, k, hl, hw, prevPos } = parts;
     let dirty = false;
 
     const totalSlots = MAX_SKATERS + 2; // 0 = shooter, 1..MAX_SKATERS = other skaters, MAX_SKATERS+1 = goalie
@@ -271,21 +270,19 @@ export function Ice({ quality, wearScale = 1, boards }: { quality: 'medium' | 'h
       const dx = sx - ox, dy = sy - oy;
       const dist = Math.hypot(dx, dy);
       if (dist > 0.25 && dist < 4.5) {
-        // The goalie's two blades run side by side; everyone else's marks are drawn below, skate by skate.
+        // Perpendicular unit vector for twin parallel skate blades (~0.24 ft stance separation).
         const px = (-dy / dist) * 0.24, py = (dx / dist) * 0.24;
         const x0 = (ox + hl) * k, y0 = (hw - oy) * k;
         const x1 = (sx + hl) * k, y1 = (hw - sy) * k;
         const offX = px * k, offY = -py * k;
 
         ctx.strokeStyle = SCRATCH;
-        if (i === totalSlots - 1) {
-          ctx.lineWidth = 1.35;
-          ctx.globalAlpha = 0.16;
-          ctx.beginPath();
-          ctx.moveTo(x0 - offX, y0 - offY); ctx.lineTo(x1 - offX, y1 - offY);
-          ctx.moveTo(x0 + offX, y0 + offY); ctx.lineTo(x1 + offX, y1 + offY);
-          ctx.stroke();
-        }
+        ctx.lineWidth = i === totalSlots - 1 ? 1.35 : 0.95;
+        ctx.globalAlpha = i === totalSlots - 1 ? 0.16 : 0.13;
+        ctx.beginPath();
+        ctx.moveTo(x0 - offX, y0 - offY); ctx.lineTo(x1 - offX, y1 - offY);
+        ctx.moveTo(x0 + offX, y0 + offY); ctx.lineTo(x1 + offX, y1 + offY);
+        ctx.stroke();
 
         // Localized powdery snow scrape during hard hockey stops or aggressive cuts
         if (stopIntensity > 0.48) {
@@ -306,21 +303,6 @@ export function Ice({ quality, wearScale = 1, boards }: { quality: 'medium' | 'h
         dirty = true;
       }
     }
-    // Every skate cuts its own line, only while it is on the ice.
-    ctx.strokeStyle = SCRATCH;
-    ctx.lineWidth = 0.95;
-    ctx.globalAlpha = 0.17;
-    ctx.beginPath();
-    for (let i = 0; i <= MAX_SKATERS; i++) for (let n = 0; n < 2; n++) {
-      const p = skating[i]!, f = p.gait.feet[n]!, o = i * 4 + n * 2, ox = prevFeet[o]!, oy = prevFeet[o + 1]!;
-      const down = f.z < 0.03 && (i === 0 ? !session.otActive : p.on);
-      prevFeet[o] = down ? f.x : 1e9; prevFeet[o + 1] = f.y;
-      const d = Math.hypot(f.x - ox, f.y - oy);
-      if (!down || d < 0.05 || d > 4.5) continue;
-      ctx.moveTo((ox + hl) * k, (hw - oy) * k); ctx.lineTo((f.x + hl) * k, (hw - f.y) * k);
-      dirty = true;
-    }
-    ctx.stroke();
     if (dirty) parts.wear.needsUpdate = true;
   });
 

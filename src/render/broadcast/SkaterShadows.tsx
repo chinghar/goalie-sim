@@ -7,7 +7,6 @@ import { session } from '../../ui/session';
 import { toThree } from '../coords';
 import { LOOK } from '../look';
 import { bladeSpots } from '../rig';
-import { skating } from '../skating';
 
 const PLAYERS = MAX_SKATERS + 2; // goalie, shooter, other skaters
 const PADS = PLAYERS, BLADES = PADS + 2; // then the tight shadows: under each pad, then each blade
@@ -88,9 +87,8 @@ export function SkaterShadows() {
     // 1: Shooter shadow (offset from carry point to body center)
     const fc = v[S_SHOOTER + 2], fs = v[S_SHOOTER + 3], hand = v[S_SHOOTER + 6];
     const ps = v[S_SHOOTER + 7] === 3 ? -hand : hand;
-    const carry = carryForward + skating[0]!.drawn.back;
-    const sx = v[S_SHOOTER] - fc * carry - fs * ps * carryLateral;
-    const sy = v[S_SHOOTER + 1] - fs * carry + fc * ps * carryLateral;
+    const sx = v[S_SHOOTER] - fc * carryForward - fs * ps * carryLateral;
+    const sy = v[S_SHOOTER + 1] - fs * carryForward + fc * ps * carryLateral;
     toThree(sx, sy, 0.015, p);
     dummy.position.copy(p);
     dummy.scale.set(C.bodyFt, 1, C.bodyFt);
@@ -105,8 +103,7 @@ export function SkaterShadows() {
       if (v[o + 4] === 0) {
         dummy.scale.setScalar(0);
       } else {
-        const back = skating[i + 1]!.drawn.back;
-        toThree(v[o] - v[o + 2] * back, v[o + 1] - v[o + 3] * back, 0.015, p);
+        toThree(v[o], v[o + 1], 0.015, p);
         dummy.position.copy(p);
         dummy.scale.set(C.bodyFt, 1, C.bodyFt);
       }

@@ -2,45 +2,28 @@ import { describe, expect, it } from 'vitest';
 import { createOvertimeSim, stepOvertime, writeOvertimeSnapshot } from '../../src/ot/sim';
 import { DEFAULT_CONFIG } from '../../src/sim/config';
 import { KEY, type InputState } from '../../src/sim/input';
-import { chase, newSkate, stepSkate } from '../../src/sim/skate';
+import { blendSkaterFacing, stepSkaterVelocity } from '../../src/sim/skaterMove';
 import { S_SIZE, S_SKATERS, SKATER_FIELDS } from '../../src/sim/snapshot';
 
 describe('cross-mode skating, shooting, and goalie parity', () => {
-  it('shared skating engine: speed comes from pushes, a reversal takes a stop, and facing stays a unit vector', () => {
-    const K = DEFAULT_CONFIG.skating, k = newSkate(0, 1, 0);
-    let ahead = 0;
-    for (let t = 0; t < 480; t++) {
-      stepSkate(k, 26, 0, 26, 1, 0, true, K);
-      if (t === 24) ahead = k.vx;
-      expect(Math.hypot(k.vx, k.vy)).toBeLessThanOrEqual(26 * K.topOverCap);
-    }
-    expect(ahead).toBeGreaterThan(0);
-    expect(ahead).toBeLessThan(8); // 0.1 s in: still getting going
-    expect(k.vx).toBeGreaterThan(20); // 2 s in: near top speed
+  it('shared skater locomotion helper caps speed, applies braking, and blends facing deterministically', () => {
+    const out = new Float64Array(2);
+    // Acceleration from rest stays strictly within speedCap and moves toward desired direction.
+    stepSkaterVelocity(0, 0, 40, 0, 26, true, false, DEFAULT_CONFIG.skating, out);
+    expect(out[0]!).toBeGreaterThan(0);
+    expect(out[0]!).toBeLessThanOrEqual(26);
+    expect(out[1]!).toBe(0);
 
-    const fast = k.vx;
-    stepSkate(k, -26, 0, 26, -1, 0, false, K);
-    expect(k.vx).toBeGreaterThan(fast - 0.5); // no snapping
-    let ticks = 0;
-    while (k.vx > 0 && ticks < 960) { stepSkate(k, -26, 0, 26, -1, 0, false, K); ticks++; }
-    expect(ticks / 240).toBeGreaterThan(0.4);
-    expect(ticks / 240).toBeLessThan(1.6);
-    expect(Math.hypot(k.fc, k.fs)).toBeCloseTo(1, 8);
-    expect(Math.hypot(k.hc, k.hs)).toBeCloseTo(1, 8);
-  });
+    // Reversing from high speed decelerates smoothly without snapping instantaneously.
+    stepSkaterVelocity(20, 0, -20, 0, 26, false, false, DEFAULT_CONFIG.skating, out);
+    expect(out[0]!).toBeLessThan(20);
+    expect(out[0]!).toBeGreaterThan(18);
 
-  it('a chaser matches the speed of a sliding puck instead of racing past it', () => {
-    const K = DEFAULT_CONFIG.skating, k = newSkate(0, 1, 0), out = new Float64Array(2);
-    let x = 0, puck = 18, near = 99, past = -99;
-    for (let t = 0; t < 960 && near > 3; t++) {
-      if (!chase(puck - x, 0, 15, 0, 27, K, out)) { out[0] = 27; out[1] = 0; }
-      stepSkate(k, out[0]!, out[1]!, 27, 1, 0, true, K);
-      x += k.mx / 240; puck += 15 / 240;
-      near = Math.min(near, Math.abs(puck - x)); past = Math.max(past, x - puck);
-    }
-    expect(near).toBeLessThanOrEqual(3);
-    expect(past).toBeLessThan(0);
-    expect(k.vx - 15).toBeLessThan(13);
+    // Facing blend keeps unit length.
+    blendSkaterFacing(1, 0, 0, 1, DEFAULT_CONFIG.skating.faceBlend, out);
+    const len = Math.hypot(out[0]!, out[1]!);
+    expect(len).toBeCloseTo(1, 8);
+    expect(out[1]!).toBeGreaterThan(0);
   });
 
   it('3-on-3 Overtime exports visible shot/pass follow-through animations (anim > 0) and uses shared config', () => {

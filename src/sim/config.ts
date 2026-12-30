@@ -302,33 +302,22 @@ export const DEFAULT_CONFIG = {
   },
   shooter: {
     readySeconds: 1.0,
-    runUpSeconds: 0.9, // to reach full speed on a breakaway approach
     carryForward: 1.5, // puck ahead of the shooter's skates
     carryLateral: 0.95, // puck to the forehand side
   },
   /** Shared skater locomotion & shot-animation parameters across all live modes (5v5, Drills, 3v3 OT). */
   skating: {
+    maxAccel: 39.0,           // ft/s^2 base skating acceleration
     carrierSpeedFactor: 0.96, // puck carrier top-speed multiplier
-    // Wanted acceleration per ft/s of missing speed; more when racing for a puck.
-    gain: 4.6, hurryGain: 5.6, lookAhead: 0.8,
-    // Arriving: brake at this rate toward the spot; stand still within settleFt and stay until it is leaveFt away.
-    arriveDecel: 17, arriveGain: 4.2, chaseGain: 9, chaseSeconds: 0.8, chaseClose: 5, leadSeconds: 1.6, settleFt: 0.6, leaveFt: 1.7,
-    // Pushes (ft/s^2): full drive from a standstill, falling to nothing at topOverCap x the top speed.
-    drive: 29, topOverCap: 1.12, backDrive: 0.85, backTop: 0.95, drag: 0.7, air: 0.0025,
-    pushStart: 0.22, pushCruise: 0.41, cruiseSpeed: 21, hurryTempo: 0.86, // seconds one push takes, from a standstill and at speed
-    leastPush: 0.35, keepOn: 0.12, setOff: 0.3, pushLag: 0.05, strideIn: 0.1, strideOut: 0.16,
-    swaySpeed: 1.7, // ft/s from side to side over the skates at a full push
-    // Edges (ft/s^2): grip for turning, slow and at speed; a snowplow and a hockey stop.
-    gripSlow: 17, gripFast: 30, gripSpeed: 13, plow: 17, stop: 32,
-    crossSpeed: 6, crossFrom: 9, crossFull: 19, // turning harder than this is done with crossovers
-    skidSpeed: 8, skidNeed: 24, skidIn: 0.12, skidOut: 0.16,
-    sprintFt: 16, startShare: 0.65, // farther than this from the spot is a sprint; a play begins with everyone at this share of the wanted speed
-    leanLag: 0.06, edgeLag: 0.1, followLag: 0.09, softSeconds: 0.12, knockLean: 7,
-    glideOn: 0.88, creaseFt: 6, creasePush: 5, followFt: 16, followIn: 3.5, // after a shot everyone glides on, slowing down, and keeps this far from the goal mouth
-    // Turning the body (rad/s). The hips may be `waist` radians away from the chest.
-    chestGain: 7, chestRate: 7, hipGain: 11, hipRate: 8, turnLag: 0.05, waist: 1.25,
-    stepSpeed: 6.5, stepWant: 10.5, // slower than this and with less than this to do, a skater steps sideways without turning the hips
-    backwardFrom: -0.25, forwardFrom: 0.15, // cosine between travel and gaze where skating backward starts and ends
+    urgentAccelMult: 1.12,    // explosive pursuit / pressure acceleration boost
+    reverseAccelMult: 0.94,   // hockey-stop braking deceleration multiplier
+    defReverseAccelMult: 0.85,
+    steerGain: 5.0,
+    urgentSteerGain: 5.8,
+    reverseSteerGain: 4.8,
+    defReverseSteerGain: 4.0,
+    faceBlend: 6.8,           // facing turn rate blend
+    prepFaceBlend: 11.0,      // faster orientation when prepping a pass or shot
     minBodySep: 2.2,          // hard skater-to-skater separation (ft)
     otSpeedScale: 0.89,       // 3-on-3 OT continuous skating speed scale
     shotAnimSeconds: 0.42,    // duration of visible shot/pass follow-through
@@ -338,11 +327,9 @@ export const DEFAULT_CONFIG = {
   overtime: {
     farGoalieReachFt: 1.1,    // how far to each side the far goalie stops a puck standing up
     farGoalieReactSeconds: 0.25, // after a shot leaves the stick the far goalie holds still this long (longer for slower levels)
-    aimErrPerFt: 0.024,        // extra aim spread (ft) for each foot from the net: long shots are harder to place
+    aimErrPerFt: 0.03,        // extra aim spread (ft) for each foot from the net: long shots are harder to place
     drawTieUpSeconds: 1.5,    // after a faceoff the centers and the losing team can't take the puck this long, so the draw is won cleanly
     ownNetClearFt: 7,         // no pass back along a line that crosses the goal line this close to the middle of the passer's own net
-    rushFps: 12,              // a carrier skating at the net faster than this keeps going
-    regroupFt: 14,            // how far back a carrier turns to regroup
     settleSeconds: 4,         // after the opening faceoff the winners regroup this long before they attack
   },
   /** Scripted plays (Milestone 3): passes, defenders, rebounds, shooter skill. */
