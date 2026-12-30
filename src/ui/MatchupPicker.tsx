@@ -111,13 +111,13 @@ export function MatchupPicker({
           </button>
         </div>
       </div>
+      <p className={ui.note}>Unofficial fan game. Not affiliated with or endorsed by the NHL, its teams or its players.</p>
       <div className={css.dialogBtns}>
         <button type="button" className={ui.secondary} data-back onClick={onCancel}>Cancel</button>
         <button type="button" className={ui.primary} data-primary onClick={go}>
           Play {yourTeam} {youAreHome ? 'vs' : '@'} {oppTeam}
         </button>
       </div>
-      <p className={ui.note}>Unofficial fan game. Not affiliated with or endorsed by the NHL, its teams or its players.</p>
     </div>
   );
 }
