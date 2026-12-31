@@ -1,5 +1,6 @@
 import { DEFAULT_CONFIG, DT, RINK } from '../sim/config';
 import { MAX_SKATERS, S_PUCK, S_SHOOTER, S_SKATERS, SKATER_FIELDS } from '../sim/snapshot';
+import { prefersReducedMotion } from './feedbackConfig';
 import { LOOK } from './look';
 import { newPose, type Pose } from './skate';
 import {
@@ -97,8 +98,26 @@ function spray(slot: number, x: number, y: number, c: SkateController): void {
   publishSkateSpray(slot, x, y, c.sprayIntensity, c.sprayDirX, c.sprayDirY);
 }
 
+/** Seconds of play drawn so far: it stops with a pause and slows with a slow replay. */
+export const playClock = { s: 0 };
+
+/** Height of a little jump for someone in a goal celebration, each in their own time. */
+export function hop(slot: number, mood: number): number {
+  if (mood < 0.95 || prefersReducedMotion()) return 0;
+  const h = Math.sin((playClock.s * LOOK.party.hopHz + slot * 0.37) * Math.PI);
+  return LOOK.party.hopFt * h * h * (mood - 0.95) * 20;
+}
+
+/** 0 to 1: how far the free glove has come down to tap a teammate. */
+export function tap(slot: number, mood: number): number {
+  if (mood < 0.95 || prefersReducedMotion()) return 0;
+  const u = (playClock.s / LOOK.party.tap.everyS + slot * 0.43) % 1;
+  return u < 0.4 ? Math.sin(u / 0.4 * Math.PI) : 0;
+}
+
 /** One sim tick has passed, from snapshot `prev` to `cur`. No allocation. */
 export function tickSkating(prev: Float64Array, cur: Float64Array, goalie?: GoalieSpot): void {
+  playClock.s += DT;
   const p0 = skating[0]!;
   const x1 = shooterBody(cur, 0), y1 = shooterBody(cur, 1);
   stepSkateController(p0.ctrl,

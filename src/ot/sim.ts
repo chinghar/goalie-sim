@@ -6,20 +6,21 @@ import {
   type Catches, type Difficulty, type SimConfig,
 } from '../sim/config';
 import { blendSkaterFacing, stepSkaterVelocity } from '../sim/skaterMove';
-import { clamp } from '../sim/math';
+import { approach, clamp } from '../sim/math';
+import { cheerFor, huddleSpot } from '../sim/playOn';
 import { createGoalie, goalieEye, predictShot, updateGoalie, type GoalieShotContext, type GoalieState } from '../sim/goalie';
 import { KEY, type InputState } from '../sim/input';
 import { boardBounce, integratePuck, launchPuck, makePuck, PUCK_REST_Z, resolveSurfaceCollision, type Puck } from '../sim/puck';
 import {
-  computePassReleaseVelocity, evaluateReceptionQuality, nextDet01, REBOUND_PASS_CFG,
+  computePassReleaseVelocity, evaluateReceptionQuality, nextDet01, passSpeed, REBOUND_PASS_CFG,
 } from '../sim/reboundPass';
 import {
-  clampPointOutsideCrease, clampPointOutsideGoal, clampPointToRink, collidePuckOutsideGoal, containPuckInsideGoal, puckInCrease,
-  SKATER_GOAL_MARGIN, SKATER_WALL_MARGIN,
+  clampPointOutsideBothCreases, clampPointOutsideBothGoals, clampPointToRink, collidePuckOutsideGoal, containPuckInsideGoal, puckInCrease,
+  SKATER_WALL_MARGIN,
 } from '../sim/rinkBounds';
 import { redirectVelocity } from '../sim/shot';
 import {
-  MAX_SKATERS, S_CATCHES_RIGHT, S_EYE, S_GOALIE, S_LOOK, S_PARTS, S_PUCK, S_PUCK_TILT, S_SKATERS, SKATER_FIELDS,
+  MAX_SKATERS, S_CATCHES_RIGHT, S_EYE, S_GOALIE, S_LOOK, S_MOOD, S_PARTS, S_PUCK, S_PUCK_TILT, S_SKATERS, SKATER_FIELDS,
 } from '../sim/snapshot';
 import { boxNormal, sweep } from '../sim/shapes';
 
@@ -49,6 +50,8 @@ export interface OtSkater {
   cooldown: number;
   reactUntil: number;
   anim: number;
+  /** After the winning goal, for drawing: 1 celebrating, -1 beaten. */
+  mood: number;
   animUntil: number;
 }
 
@@ -162,26 +165,6 @@ function segDist(px: number, py: number, ax: number, ay: number, bx: number, by:
   return dist(px, py, ax + dx * u, ay + dy * u);
 }
 
-/** Clamp (x, y) outside BOTH goal cages (+89 and -89). */
-function clampOutsideBothGoals(x: number, y: number, out: Float64Array): boolean {
-  if (x > 0) return clampPointOutsideGoal(x, y, SKATER_GOAL_MARGIN, out);
-  if (clampPointOutsideGoal(-x, y, SKATER_GOAL_MARGIN, out)) {
-    out[0] = -out[0]!;
-    out[2] = -out[2]!;
-    return true;
-  }
-  return false;
-}
-
-/** Keep a skater who moved from (fromX, fromY) out of both creases, as clampPointOutsideCrease does for one. */
-function clampOutsideBothCreases(x: number, y: number, fromX: number, fromY: number, room: number, ease: number, out: Float64Array): boolean {
-  const m = x > 0 ? 1 : -1;
-  if (!clampPointOutsideCrease(x * m, y, fromX * m, fromY, room, ease, out)) return false;
-  out[0] = out[0]! * m;
-  out[2] = out[2]! * m;
-  return true;
-}
-
 /** Attacking direction along X: home attacks -89 (-1), away attacks +89 (+1). */
 const attDir = (team: OtTeam): number => (team === 'away' ? 1 : -1);
 const targetGoalX = (team: OtTeam): number => (team === 'away' ? GX : -GX);
@@ -192,7 +175,7 @@ function makeSkater(idx: number, id: string, team: OtTeam, tendency: OtTendency,
   return {
     idx, id, team, tendency, x, y, vx: 0, vy: 0, fc: dir, fs: 0, maxSpeed: maxSpeed * speedScale,
     role: 'support1', targetX: x, targetY: y, decision: 'faceoff', decisionUntil: 0,
-    cooldown: 0, reactUntil: 0, anim: 0, animUntil: 0,
+    cooldown: 0, reactUntil: 0, anim: 0, mood: 0, animUntil: 0,
   };
 }
 
@@ -430,6 +413,11 @@ function triggerReactionLatency(sim: OvertimeSim): void {
   }
 }
 
+/** Whoever on the winning team touched the puck last, or their center if it went in off the other team. */
+const scorerIdx = (sim: OvertimeSim): number => (
+  sim.lastTouchIdx >= 0 && sim.skaters[sim.lastTouchIdx]!.team === sim.winner ? sim.lastTouchIdx : sim.winner === 'home' ? 0 : 3
+);
+
 function registerGoal(sim: OvertimeSim, scoringTeam: OtTeam): void {
   if (sim.phase === 'goal' || sim.winner) return;
   sim.phase = 'goal';
@@ -438,9 +426,7 @@ function registerGoal(sim: OvertimeSim, scoringTeam: OtTeam): void {
   if (scoringTeam === 'home') sim.scoreHome++;
   else sim.scoreAway++;
   sim.stats.goals++;
-  const scorer = sim.lastTouchIdx >= 0 && sim.skaters[sim.lastTouchIdx]?.team === scoringTeam
-    ? sim.skaters[sim.lastTouchIdx]!.id
-    : (scoringTeam === 'home' ? 'H_C' : 'A_C');
+  const scorer = sim.skaters[scorerIdx(sim)]!.id;
   sim.winningScorer = scorer;
   sim.tacticalPhase = `OT WINNER — ${scoringTeam.toUpperCase()} (${scorer})`;
   sim.events.push({ tick: sim.tick, kind: 'net', strength: 0.9, x: sim.puck.x, y: sim.puck.y });
@@ -455,19 +441,31 @@ function assignRolesAndTargets(sim: OvertimeSim): void {
   const pk = sim.puck, sk = sim.skaters;
 
   if (sim.phase === 'goal') {
-    // Celebration: winning teammates skate toward the scorer; losing team coasts/decelerates.
-    const scIdx = sim.lastTouchIdx >= 0 ? sim.lastTouchIdx : 0;
+    // Celebration: the scorer glides away from the net and the winners gather around them; the losing team coasts.
+    const C = sim.cfg.skating.playOn;
+    const scIdx = scorerIdx(sim);
     const sx = sk[scIdx]!.x, sy = sk[scIdx]!.y;
     for (let i = 0; i < 6; i++) {
       const k = sk[i]!;
       if (k.team === sim.winner) {
-        k.targetX = clamp(sx + (i - scIdx) * 3.5, -MAX_X + 6, MAX_X - 6);
-        k.targetY = clamp(sy + (i % 2 === 0 ? 4 : -4), -MAX_Y + 6, MAX_Y - 6);
+        if (i !== scIdx) {
+          k.mood = approach(k.mood, cheerFor(huddleSpot(k.x, k.y, sx, sy, C.huddleFt, velStepTmp)), C.moodRate * DT);
+          k.targetX = velStepTmp[0]!;
+          k.targetY = velStepTmp[1]!;
+        } else {
+          k.mood = approach(k.mood, 1, C.moodRate * DT);
+          if (k.decision !== 'celebrate') {
+            const m = sx < 0 ? -1 : 1;
+            k.targetX = m * clamp(sx * m - C.celebrateGlideFt, C.celebrateX[0], C.celebrateX[1]);
+            k.targetY = clamp(sy * 0.8, -C.celebrateY, C.celebrateY);
+          }
+        }
         k.decision = 'celebrate';
       } else {
         k.targetX = k.x;
         k.targetY = k.y;
         k.decision = 'dejected';
+        k.mood = approach(k.mood, -1, C.moodRate * DT);
       }
     }
     return;
@@ -736,7 +734,7 @@ function evaluateCarrierAction(sim: OvertimeSim): void {
 function firePass(sim: OvertimeSim, fromIdx: number, toIdx: number, nearestDef: number, isDrop: boolean): void {
   const c = sim.skaters[fromIdx]!, r = sim.skaters[toIdx]!, pk = sim.puck;
   const dPass = dist(pk.x, pk.y, r.x, r.y);
-  const baseFps = isDrop ? 26 * MPH_TO_FPS : clamp(28 + dPass * 0.48, 35, 52) * MPH_TO_FPS;
+  const baseFps = passSpeed(dPass, isDrop);
   const dx = r.x - pk.x, dy = r.y - pk.y;
   const l = Math.sqrt(dx * dx + dy * dy) || 1;
   const faceDot = c.fc * (dx / l) + c.fs * (dy / l);
@@ -851,13 +849,14 @@ export function stepOvertime(sim: OvertimeSim, homeGoalieInput: InputState | nul
   for (let i = 0; i < 6; i++) {
     const k = sim.skaters[i]!;
     k.anim = t < k.animUntil ? clamp((k.animUntil - t) / animSpan, 0, 1) : 0;
-    const reacting = t < k.reactUntil && sim.phase === 'live';
+    const partying = k.decision === 'celebrate';
+    const reacting = (t < k.reactUntil && sim.phase === 'live') || k.decision === 'dejected';
     const toX = k.targetX - k.x, toY = k.targetY - k.y;
     const toD = Math.sqrt(toX * toX + toY * toY);
     const isUrgent = k.role === 'pursuer' || k.role === 'pressure' || i === sim.carrier || i === sim.passTarget;
     const isDef = k.role === 'pressure' || k.role === 'laneCover' || k.role === 'slotSafety';
     const spdCap = i === sim.carrier ? k.maxSpeed * skCfg.carrierSpeedFactor : k.maxSpeed;
-    const arriveR = isUrgent ? 1.2 : 3.2;
+    const arriveR = partying ? 6 : isUrgent ? 1.2 : 3.2;
     let desVx = 0, desVy = 0;
     if (reacting) {
       desVx = k.vx * 0.90;
@@ -875,7 +874,7 @@ export function stepOvertime(sim: OvertimeSim, homeGoalieInput: InputState | nul
       const b = sim.skaters[j]!;
       const dx = k.x - b.x, dy = k.y - b.y;
       const d = Math.sqrt(dx * dx + dy * dy);
-      const minSep = k.team === b.team ? 5.2 : (isUrgent ? 2.6 : 3.4);
+      const minSep = partying && b.decision === 'celebrate' ? 2.4 : k.team === b.team ? 5.2 : (isUrgent ? 2.6 : 3.4);
       if (d < minSep && d > 0.05) {
         const push = ((minSep - d) / minSep) * (k.team === b.team ? 10.0 : 6.5);
         sepX += (dx / d) * push;
@@ -899,12 +898,12 @@ export function stepOvertime(sim: OvertimeSim, homeGoalieInput: InputState | nul
     }
     // Only a player going for a puck in the crease, or carrying it there, may enter it.
     if (!((i === sim.carrier || k.role === 'pursuer') && puckInCrease(Math.abs(pk.x), pk.y))
-      && clampOutsideBothCreases(k.x, k.y, fromX, fromY, skCfg.creaseRoomFt, skCfg.creaseLeaveRate * DT, wallTmp)) {
+      && clampPointOutsideBothCreases(k.x, k.y, fromX, fromY, skCfg.creaseRoomFt, skCfg.creaseLeaveRate * DT, wallTmp)) {
       k.x = wallTmp[0]!; k.y = wallTmp[1]!;
       const vn = k.vx * wallTmp[2]! + k.vy * wallTmp[3]!;
       if (vn < 0) { k.vx -= vn * wallTmp[2]!; k.vy -= vn * wallTmp[3]!; }
     }
-    if (clampOutsideBothGoals(k.x, k.y, wallTmp)) {
+    if (clampPointOutsideBothGoals(k.x, k.y, wallTmp)) {
       k.x = wallTmp[0]!; k.y = wallTmp[1]!;
       const vn = k.vx * wallTmp[2]! + k.vy * wallTmp[3]!;
       if (vn < 0) { k.vx -= vn * wallTmp[2]!; k.vy -= vn * wallTmp[3]!; }
@@ -912,7 +911,10 @@ export function stepOvertime(sim: OvertimeSim, homeGoalieInput: InputState | nul
 
     // Separate facing from velocity: face puck/net when defending or carrying, travel direction when sprinting.
     let fx = pk.x - k.x, fy = pk.y - k.y;
-    if (i === sim.carrier) { fx = targetGoalX(k.team) - k.x; fy = -k.y; }
+    if (partying) { // the group faces the scorer, and the scorer the first to arrive
+      const m = sim.skaters[i === scorerIdx(sim) ? (i - i % 3) + (i + 1) % 3 : scorerIdx(sim)]!;
+      fx = m.x - k.x; fy = m.y - k.y;
+    } else if (i === sim.carrier) { fx = targetGoalX(k.team) - k.x; fy = -k.y; }
     else if (vMag > 11 && dist(k.x, k.y, pk.x, pk.y) > 16 && k.role !== 'pressure' && k.role !== 'laneCover') {
       fx = k.vx; fy = k.vy;
     }
@@ -936,11 +938,11 @@ export function stepOvertime(sim: OvertimeSim, homeGoalieInput: InputState | nul
         a.x += ux * half; a.y += uy * half;
         b.x -= ux * half; b.y -= uy * half;
         if (clampPointToRink(a.x, a.y, SKATER_WALL_MARGIN, wallTmp)) { a.x = wallTmp[0]!; a.y = wallTmp[1]!; }
-        if (clampOutsideBothCreases(a.x, a.y, ax, ay, skCfg.creaseRoomFt, 0, wallTmp)) { a.x = wallTmp[0]!; a.y = wallTmp[1]!; }
-        if (clampOutsideBothGoals(a.x, a.y, wallTmp)) { a.x = wallTmp[0]!; a.y = wallTmp[1]!; }
+        if (clampPointOutsideBothCreases(a.x, a.y, ax, ay, skCfg.creaseRoomFt, 0, wallTmp)) { a.x = wallTmp[0]!; a.y = wallTmp[1]!; }
+        if (clampPointOutsideBothGoals(a.x, a.y, wallTmp)) { a.x = wallTmp[0]!; a.y = wallTmp[1]!; }
         if (clampPointToRink(b.x, b.y, SKATER_WALL_MARGIN, wallTmp)) { b.x = wallTmp[0]!; b.y = wallTmp[1]!; }
-        if (clampOutsideBothCreases(b.x, b.y, bx, by, skCfg.creaseRoomFt, 0, wallTmp)) { b.x = wallTmp[0]!; b.y = wallTmp[1]!; }
-        if (clampOutsideBothGoals(b.x, b.y, wallTmp)) { b.x = wallTmp[0]!; b.y = wallTmp[1]!; }
+        if (clampPointOutsideBothCreases(b.x, b.y, bx, by, skCfg.creaseRoomFt, 0, wallTmp)) { b.x = wallTmp[0]!; b.y = wallTmp[1]!; }
+        if (clampPointOutsideBothGoals(b.x, b.y, wallTmp)) { b.x = wallTmp[0]!; b.y = wallTmp[1]!; }
       }
     }
   }
@@ -1245,6 +1247,7 @@ export function writeOvertimeSnapshot(sim: OvertimeSim, b: Float64Array): void {
   b[S_LOOK] = g.look;
   b[S_PUCK_TILT] = 0; b[S_PUCK_TILT + 1] = 0;
 
+  b.fill(0, S_MOOD);
   // All 6 skaters rendered in S_SKATERS slots 0..5 (role=4 for Home white jersey, role=3 for Away red jersey).
   for (let i = 0; i < MAX_SKATERS; i++) {
     const o = S_SKATERS + i * SKATER_FIELDS;
@@ -1253,6 +1256,7 @@ export function writeOvertimeSnapshot(sim: OvertimeSim, b: Float64Array): void {
     b[o] = k.x; b[o + 1] = k.y; b[o + 2] = k.fc; b[o + 3] = k.fs;
     b[o + 4] = k.team === 'home' ? 4 : 3;
     b[o + 5] = k.anim;
+    b[S_MOOD + 1 + i] = k.mood;
     const dxp = pk.x - k.x, dyp = pk.y - k.y;
     const distPuckSq = dxp * dxp + dyp * dyp;
     const inFront = dxp * k.fc + dyp * k.fs > -0.4;

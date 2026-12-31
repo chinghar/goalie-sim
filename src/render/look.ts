@@ -117,6 +117,15 @@ const BASE = {
     redGreen: { suggested: '#4aa3ff', actual: '#ffb020', angle: '#ffb020', guess: '#ffb020', puck: '#ffffff', save: '#6fb8ff', goal: '#ffa63d', zone: ['#8a4b00', '#4a4a3a', '#1f5f9f'] },
     blueYellow: { suggested: '#36d27a', actual: '#ff5a8a', angle: '#ffb020', guess: '#ff5a8a', puck: '#ffffff', save: '#6fe0a0', goal: '#ff6b9a', zone: ['#9a2a4a', '#4a4a4a', '#1f7f4a'] },
   } as Record<ColorMode, { suggested: string; actual: string; angle: string; guess: string; puck: string; save: string; goal: string; zone: readonly [string, string, string] }>,
+  // After a goal (drawn from S_MOOD). Feet and radians, from the body: x forward, y up, z out to the arm's side.
+  party: {
+    hand: { x: 0.35, y: 6.7, z: 1.25 }, // a raised hand
+    stickTilt: 0.28, // how far the raised stick leans forward, per foot of its length
+    upright: 0.6, // share of the skating lean taken out of a celebrating chest
+    hopFt: 0.2, hopHz: 2.1, // little jumps once in the group (off with reduced motion)
+    tap: { x: 1.7, y: 5.3, everyS: 1.1 }, // the free glove comes down onto a teammate's helmet or shoulder this often
+    headDrop: 0.75, slump: 0.2, // the beaten team
+  },
   strideJumpFt: 3, // a bigger position change between frames is a seek or restart, not skating
   strideLengthFt: 6, // distance for one full leg cycle
   // Skating pose (src/render/skate.ts). Angles in radians, speeds in ft/s. Starting values, tuned against screenshots.

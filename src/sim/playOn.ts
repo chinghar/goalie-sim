@@ -1,0 +1,508 @@
+// What everyone does once a shot's result is set: live hockey after a loose puck, a faceoff lineup after a whistle, or a
+// goal celebration. Same skating, passing and stick work as 3-on-3 overtime (src/ot/sim.ts), with places for five a side.
+// It never changes a result, never shoots, and draws from its own random numbers. No allocations after createPlayOn.
+import { DT, PUCK, RINK, TICK_HZ, type SimConfig } from './config';
+import { separateSkaters } from './loosePuck';
+import { clamp } from './math';
+import type { CompiledPlay } from './play';
+import { launchPuck, PUCK_REST_Z, type Puck } from './puck';
+import { computePassReleaseVelocity, evaluateReceptionQuality, nextDet01, passSpeed, REBOUND_PASS_CFG } from './reboundPass';
+import {
+  clampPointOutsideBothCreases, clampPointOutsideBothGoals, clampPointToRink, collidePuckOutsideGoal, puckInCrease, SKATER_WALL_MARGIN,
+} from './rinkBounds';
+import { blendSkaterFacing, stepSkaterVelocity } from './skaterMove';
+
+export type PlayOnKind = 'live' | 'whistle' | 'goal' | 'leave';
+
+export interface PlayOn {
+  kind: PlayOnKind;
+  start: number;
+  rng: Uint32Array;
+  /** Skater with the puck, or -1. */
+  carrier: number;
+  /** The team with the puck last: 1 attacks the player's net, -1 the other. */
+  side: number;
+  passFrom: number;
+  passTo: number;
+  passTick: number;
+  passUntil: number;
+  passClosest: number;
+  controlFrom: number;
+  /** The carrier's plan: carry on, turn back to regroup, or work the puck around the outside. */
+  plan: 'carry' | 'regroup' | 'cycle';
+  planUntil: number;
+  assignTick: number;
+  scorer: number;
+  /** Where the scorer goes to celebrate, or the faceoff dot. */
+  atX: number;
+  atY: number;
+  puckX: number;
+  /** Per skater: x, y wanted; place in the team's order (-1 none); speed; and ticks. */
+  tx: Float64Array;
+  ty: Float64Array;
+  job: Int8Array;
+  speed: Float64Array;
+  cooldown: Int32Array;
+  reactUntil: Int32Array;
+  animUntil: Int32Array;
+  /** Per skater, for drawing: 1 arms up in celebration, -1 beaten, 0 neither. */
+  mood: Float64Array;
+}
+
+const GX = RINK.goalLineX;
+const MAX_X = RINK.halfLength - 2.5, MAX_Y = RINK.halfWidth - 2.5;
+const DOT_X = 69, DOT_Y = 22;
+const MAX = 16;
+const tmp = new Float64Array(4);
+const vel2 = new Float64Array(2);
+const before = new Float64Array(MAX * 4);
+const spotX = new Float64Array(8), spotY = new Float64Array(8);
+
+const dist = (ax: number, ay: number, bx: number, by: number): number => Math.sqrt((ax - bx) * (ax - bx) + (ay - by) * (ay - by));
+const sign = (v: number): number => (v < 0 ? -1 : 1);
+const teamDir = (cp: CompiledPlay, i: number): number => (cp.teams[i] === 'att' ? 1 : -1);
+
+function segDist(px: number, py: number, ax: number, ay: number, bx: number, by: number): number {
+  const dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy;
+  const u = l2 < 1e-6 ? 0 : clamp(((px - ax) * dx + (py - ay) * dy) / l2, 0, 1);
+  return dist(px, py, ax + dx * u, ay + dy * u);
+}
+
+export function createPlayOn(cfg: SimConfig, cp: CompiledPlay, kind: PlayOnKind, seed: number, t: number, tempo: number, scorer: number, pos: Float64Array, pk: Puck, cleared: boolean): PlayOn {
+  const n = cp.n, C = cfg.skating.playOn;
+  const st: PlayOn = {
+    kind: n < 2 ? 'leave' : kind, start: t, rng: new Uint32Array([(seed ^ 0x51ed270b) >>> 0 || 1]),
+    carrier: -1, side: cleared ? -1 : 1, passFrom: -1, passTo: -1, passTick: -1, passUntil: -1, passClosest: 99, controlFrom: 0,
+    plan: 'carry', planUntil: 0, assignTick: -1, scorer, atX: 0, atY: 0, puckX: pk.x,
+    tx: new Float64Array(n), ty: new Float64Array(n), job: new Int8Array(n).fill(-1), speed: new Float64Array(n),
+    cooldown: new Int32Array(n), reactUntil: new Int32Array(n), animUntil: new Int32Array(n), mood: new Float64Array(n),
+  };
+  const [slow, fast] = C.speedFts, late = kind === 'live' ? C.reactS : C.moodS;
+  for (let i = 0; i < n; i++) {
+    st.speed[i] = (slow + (fast - slow) * nextDet01(st.rng)) * cfg.skating.otSpeedScale * tempo;
+    st.reactUntil[i] = t + Math.round((late[0] + (late[1] - late[0]) * nextDet01(st.rng)) * TICK_HZ);
+  }
+  if (kind === 'goal') {
+    // The scorer glides out to open ice in front of the net, where the goalie sees it.
+    const x = pos[scorer * 4]!, y = pos[scorer * 4 + 1]!;
+    st.atX = clamp(x - C.celebrateGlideFt, C.celebrateX[0], C.celebrateX[1]);
+    st.atY = clamp(y * 0.8, -C.celebrateY, C.celebrateY);
+  } else if (kind === 'whistle') {
+    const y = pk.y > 0.5 || pk.y < -0.5 ? pk.y : pos[cp.shooter * 4 + 1]!;
+    st.atX = DOT_X;
+    st.atY = sign(y) * DOT_Y;
+  }
+  return st;
+}
+
+/** Give a team's skaters its places, most important first: each goes to the nearest free one, and whoever had it is preferred. */
+function assign(st: PlayOn, cp: CompiledPlay, pos: Float64Array, dir: number, spots: number, t: number, first: number): void {
+  for (let i = 0; i < cp.n; i++) if (teamDir(cp, i) === dir && i !== st.carrier && i !== st.passTo) before[i] = 0; else before[i] = 1;
+  if (first >= 0) { before[first] = 1; st.job[first] = 0; }
+  for (let k = first >= 0 ? 1 : 0; k < spots; k++) {
+    let best = -1, bestD = 1e9;
+    for (let i = 0; i < cp.n; i++) {
+      if (before[i] !== 0) continue;
+      const d = dist(pos[i * 4]!, pos[i * 4 + 1]!, spotX[k]!, spotY[k]!) - (st.job[i] === k ? 5 : 0) + (k === 0 && t < st.cooldown[i]! ? 14 : 0);
+      if (d < bestD) { bestD = d; best = i; }
+    }
+    if (best < 0) return;
+    before[best] = 1;
+    st.job[best] = k;
+  }
+}
+
+/** Where skater `i` can meet the loose puck soonest, into spot 0. Returns how long that takes, seconds. */
+function meet(pos: Float64Array, pk: Puck, i: number, speed: number, drag: number): number {
+  const x = pos[i * 4]!, y = pos[i * 4 + 1]!;
+  let px = pk.x, py = pk.y, vx = pk.vx, vy = pk.vy, s = 0;
+  for (; s < 3; s += 0.15) {
+    if (dist(x, y, px, py) - 2 <= speed * s) break;
+    px += vx * 0.15; py += vy * 0.15;
+    if (px > MAX_X || px < -MAX_X) { px = clamp(px, -MAX_X, MAX_X); vx *= -0.4; }
+    if (py > MAX_Y || py < -MAX_Y) { py = clamp(py, -MAX_Y, MAX_Y); vy *= -0.4; }
+    vx *= 1 - drag * 0.15; vy *= 1 - drag * 0.15;
+  }
+  spotX[0] = clamp(px, -MAX_X + 1, MAX_X - 1);
+  spotY[0] = clamp(py, -MAX_Y + 1, MAX_Y - 1);
+  return s < 3 ? s : 3 + dist(x, y, px, py) / speed;
+}
+
+function place(k: number, x: number, y: number): void {
+  spotX[k] = clamp(x, -GX + 8, GX - 8);
+  spotY[k] = clamp(y, -MAX_Y + 4, MAX_Y - 4);
+}
+
+/** The five (or six) places of the team attacking toward `dir`, apart from the puck carrier at (x, y). */
+function attackSpots(dir: number, x: number, y: number): number {
+  const s = sign(y);
+  place(0, x - dir * 10, y - s * 13); // close outlet, toward the middle
+  place(1, x + dir * 14, -s * 22);    // far wing, ahead
+  place(2, x - dir * 25, s * 13);     // high support
+  place(3, x - dir * 34, -s * 11);    // last one back
+  place(4, x + dir * 17, s * 4);      // sixth attacker, toward the net
+  return 5;
+}
+
+/** Places against a carrier at (x, y) going toward `dir`. */
+function defendSpots(dir: number, x: number, y: number): number {
+  const s = sign(y), a = x * dir;
+  place(0, x + dir * 2.1, y * 0.92);                       // on the carrier
+  place(1, dir * Math.min(GX - 17, a + 20), y * 0.3);      // the slot
+  place(2, dir * Math.min(GX - 13, a + 17), -s * 15);      // the far wing's lane
+  place(3, dir * Math.min(GX - 10, a + 28), s * 7);        // in front of the net
+  place(4, x + dir * 6, y - s * 11);                       // second one in, takes the close pass
+  place(5, dir * Math.min(GX - 28, a + 8), -s * 6);
+  return 6;
+}
+
+/** Places of the team attacking toward `dir` while nobody has the puck. */
+function looseSpots(dir: number, x: number, y: number): number {
+  const s = sign(y), own = -dir * GX;
+  place(1, x - dir * 9, y - s * 9);
+  place(2, x + dir * 12, -s * 18);
+  place(3, (x + own) * 0.5, y * 0.35 + s * 5);
+  place(4, x * 0.4 + own * 0.6, -s * 9);
+  place(5, x - dir * 16, -s * 4);
+  return 6;
+}
+
+/** Faceoff places for the team attacking toward `dir` around the dot. */
+function faceoffSpots(dir: number, dx: number, dy: number): number {
+  const s = sign(dy), wide = (MAX_Y - DOT_Y - 1.5) * s;
+  place(0, dx - dir * 3, dy);
+  place(1, dx - dir * 2.6, dy - s * 16.5);
+  spotX[2] = dx - dir * 2.6; spotY[2] = dy + wide;
+  if (dir > 0) { place(3, dx - 20, dy + s * 4); place(4, dx - 21, -s * 5); place(5, dx - 14, dy - s * 24); }
+  else { place(3, dx + 9, dy - s * 7); place(4, GX - 9.5, -s * 5.5); place(5, dx + 1, -s * 8); }
+  return 6;
+}
+
+function follow(st: PlayOn, cp: CompiledPlay, dir: number): void {
+  for (let i = 0; i < cp.n; i++) {
+    if (teamDir(cp, i) !== dir || i === st.carrier || i === st.passTo || st.job[i]! < 0) continue;
+    st.tx[i] = spotX[st.job[i]!]!;
+    st.ty[i] = spotY[st.job[i]!]!;
+  }
+}
+
+function setTargets(cfg: SimConfig, cp: CompiledPlay, pos: Float64Array, pk: Puck, st: PlayOn, t: number): void {
+  const again = t >= st.assignTick;
+  if (again) st.assignTick = t + Math.round(cfg.skating.playOn.assignS * TICK_HZ);
+  const has = st.carrier >= 0 ? st.carrier : st.passTo, drag = cfg.skating.playOn.looseDrag;
+  if (has < 0) {
+    for (let dir = 1; dir >= -1; dir -= 2) {
+      // Whoever can get to the puck first goes for it; the others take places around where it will be.
+      let who = -1;
+      if (again) {
+        let best = 1e9;
+        for (let i = 0; i < cp.n; i++) {
+          if (teamDir(cp, i) !== dir) continue;
+          const s = meet(pos, pk, i, st.speed[i]!, drag) + (t < st.cooldown[i]! ? 0.8 : 0) - (st.job[i] === 0 ? 0.2 : 0);
+          if (s < best) { best = s; who = i; }
+        }
+      } else for (let i = 0; i < cp.n; i++) if (teamDir(cp, i) === dir && st.job[i] === 0) who = i;
+      if (who < 0) continue;
+      meet(pos, pk, who, st.speed[who]!, drag);
+      const k = looseSpots(dir, spotX[0]!, spotY[0]!);
+      if (again) assign(st, cp, pos, dir, k, t, who);
+      follow(st, cp, dir);
+    }
+    return;
+  }
+  const dir = teamDir(cp, has), o = has * 4, x = pos[o]!, y = pos[o + 1]!, s = sign(y);
+  if (st.carrier < 0) { // skate onto the pass
+    st.tx[has] = clamp(pk.x + pk.vx * 0.25, -MAX_X + 2, MAX_X - 2);
+    st.ty[has] = clamp(pk.y + pk.vy * 0.25, -MAX_Y + 2, MAX_Y - 2);
+  } else if (st.plan === 'regroup') {
+    st.tx[has] = clamp(x - dir * 24, -65, 65);
+    st.ty[has] = -s * 18;
+  } else if (st.plan === 'cycle') { // up the boards and around, never at the net
+    st.tx[has] = dir * 48;
+    st.ty[has] = s * 31;
+  } else {
+    // Into open ice toward the circles, away from whoever is close.
+    let tx = x + dir * 24, ty = s * (y * s > 16 ? 14 : 10);
+    for (let d = 0; d < cp.n; d++) {
+      if (teamDir(cp, d) === dir) continue;
+      const ex = x - pos[d * 4]!, ey = y - pos[d * 4 + 1]!, e = Math.sqrt(ex * ex + ey * ey);
+      if (e < 11 && e > 0.1) { const w = (11 - e) / 11 / e; tx += ex * w * 7; ty += ey * w * 9; }
+    }
+    st.tx[has] = clamp(tx, -GX + 14, GX - 14);
+    st.ty[has] = clamp(ty, -MAX_Y + 4, MAX_Y - 4);
+  }
+  let k = attackSpots(dir, x, y);
+  if (again) assign(st, cp, pos, dir, k, t, -1);
+  follow(st, cp, dir);
+  k = defendSpots(dir, x, y);
+  if (again) assign(st, cp, pos, -dir, k, t, -1);
+  follow(st, cp, -dir);
+}
+
+/** A bouncing or stolen puck takes everyone a moment to read. */
+function react(st: PlayOn, cp: CompiledPlay, t: number): void {
+  st.assignTick = t;
+  for (let i = 0; i < cp.n; i++) if (i !== st.carrier) {
+    const until = t + Math.round((0.05 + 0.08 * nextDet01(st.rng)) * TICK_HZ);
+    if (until > st.reactUntil[i]!) st.reactUntil[i] = until;
+  }
+}
+
+function loose(st: PlayOn, cp: CompiledPlay, t: number): void {
+  st.carrier = st.passTo = st.passFrom = -1;
+  react(st, cp, t);
+}
+
+function take(cfg: SimConfig, st: PlayOn, cp: CompiledPlay, pos: Float64Array, i: number, t: number, settleS: number): void {
+  st.carrier = i;
+  st.passTo = st.passFrom = -1;
+  st.side = teamDir(cp, i);
+  st.controlFrom = t + Math.round(settleS * TICK_HZ);
+  const C = cfg.skating.playOn, back = st.side < 0 && pos[i * 4]! < C.regroupX;
+  st.plan = back ? 'regroup' : 'carry';
+  st.planUntil = st.controlFrom + (back ? Math.round(C.regroupS * TICK_HZ) : 0);
+  react(st, cp, t);
+}
+
+/** The carrier passes, carries on, turns back or works it around. Never a shot: the result is already set. */
+function decide(cfg: SimConfig, cp: CompiledPlay, pos: Float64Array, pk: Puck, st: PlayOn, t: number): number {
+  const c = st.carrier, o = c * 4, dir = teamDir(cp, c), x = pos[o]!, y = pos[o + 1]!, C = cfg.skating.playOn;
+  const deep = x * dir > C.turnAwayX;
+  if (deep) st.plan = 'cycle';
+  if (t < st.planUntil) return 0;
+  let press = 99;
+  for (let d = 0; d < cp.n; d++) if (teamDir(cp, d) !== dir) press = Math.min(press, dist(x, y, pos[d * 4]!, pos[d * 4 + 1]!));
+  let mate = -1, best = 1.5;
+  for (let m = 0; m < cp.n; m++) {
+    if (m === c || teamDir(cp, m) !== dir || t < st.cooldown[m]!) continue;
+    const mx = pos[m * 4]!, my = pos[m * 4 + 1]!, d = dist(x, y, mx, my);
+    if (d < 9 || d > 70) continue;
+    // Never across the front of a net, so no pass can end up in one.
+    if (segDist(GX, 0, pk.x, pk.y, mx, my) < C.netClearFt || segDist(-GX, 0, pk.x, pk.y, mx, my) < C.netClearFt) continue;
+    let lane = 99, open = 99;
+    for (let q = 0; q < cp.n; q++) {
+      if (teamDir(cp, q) === dir) continue;
+      lane = Math.min(lane, segDist(pos[q * 4]!, pos[q * 4 + 1]!, x, y, mx, my));
+      open = Math.min(open, dist(mx, my, pos[q * 4]!, pos[q * 4 + 1]!));
+    }
+    if (lane < 2.3) continue;
+    const ahead = (mx - x) * dir;
+    let score = Math.min(12, lane) * 0.9 + Math.min(12, open) * 0.85 + clamp(ahead * 0.2, -3, 6);
+    if (ahead < -4 && (press < 7.5 || deep)) score += 5.5;
+    if (score > best) { best = score; mate = m; }
+  }
+  const roll = nextDet01(st.rng), pressed = press < 7.5;
+  if (mate >= 0 && roll < (pressed || deep ? 0.55 : best > 11 ? 0.42 : 0)) {
+    const mx = pos[mate * 4]!, my = pos[mate * 4 + 1]!, d = dist(pk.x, pk.y, mx, my);
+    const face = (pos[o + 2]! * (mx - pk.x) + pos[o + 3]! * (my - pk.y)) / (d || 1);
+    computePassReleaseVelocity(pk.x, pk.y, mx, my, (st.tx[mate]! - mx) * 0.6, (st.ty[mate]! - my) * 0.6, passSpeed(d, false), press, face, y * my < -12, st.rng, vel2);
+    launchPuck(pk, vel2[0]!, vel2[1]!, 0);
+    st.carrier = -1;
+    st.passFrom = c;
+    st.passTo = mate;
+    st.passTick = t;
+    st.passUntil = t + Math.round(1.6 * TICK_HZ);
+    st.passClosest = d;
+    st.cooldown[c] = t + Math.round(0.55 * TICK_HZ);
+    st.animUntil[c] = t + Math.round(cfg.skating.shotAnimSeconds * TICK_HZ);
+    st.assignTick = t;
+    return 0.45;
+  }
+  if (!deep) st.plan = pressed && roll > 0.72 ? 'regroup' : 'carry';
+  st.planUntil = t + Math.round((pressed ? 0.35 : 0.45) * TICK_HZ);
+  return 0;
+}
+
+/** The puck: carried, passed, picked off, bobbled or picked up. Returns how loud a stick touched it (0 none). */
+function stepPuck(cfg: SimConfig, cp: CompiledPlay, pos: Float64Array, vel: Float64Array, pk: Puck, st: PlayOn, t: number, mayTouch: boolean): number {
+  const c = st.carrier, C = REBOUND_PASS_CFG;
+  if (c >= 0) {
+    const o = c * 4, hand = c % 2 === 0 ? 0.65 : -0.65, fc = pos[o + 2]!, fs = pos[o + 3]!;
+    // Onto the blade quickly, but never in one jump.
+    const bx = clamp(pos[o]! + fc * 1.52 + fs * hand, -MAX_X + 0.5, MAX_X - 0.5) - pk.x;
+    const by = clamp(pos[o + 1]! + fs * 1.52 - fc * hand, -MAX_Y + 0.5, MAX_Y - 0.5) - pk.y;
+    const d = Math.sqrt(bx * bx + by * by), most = cfg.skating.playOn.gatherFts * DT, k = d > most ? most / d : 1;
+    pk.x += bx * k; pk.y += by * k;
+    if (clampPointOutsideBothGoals(pk.x, pk.y, tmp, 0.3)) { pk.x = tmp[0]!; pk.y = tmp[1]!; }
+    pk.z = Math.max(PUCK_REST_Z, pk.z - 8 * DT);
+    pk.vx = vel[c * 2]!; pk.vy = vel[c * 2 + 1]!; pk.vz = 0; pk.onIce = pk.z <= PUCK_REST_Z;
+    for (let i = 0; i < cp.n; i++) {
+      if (teamDir(cp, i) === teamDir(cp, c) || t < st.cooldown[i]!) continue;
+      if (dist(pk.x, pk.y, pos[i * 4]!, pos[i * 4 + 1]!) < 1.85) { // stripped
+        launchPuck(pk, pos[i * 4 + 2]! * 22 + (nextDet01(st.rng) - 0.5) * 12, pos[i * 4 + 3]! * 22 + (nextDet01(st.rng) - 0.5) * 12, 0.5);
+        st.cooldown[c] = t + Math.round(0.55 * TICK_HZ);
+        st.cooldown[i] = t + Math.round(0.22 * TICK_HZ);
+        loose(st, cp, t);
+        return 0.6;
+      }
+    }
+    return t >= st.controlFrom ? decide(cfg, cp, pos, pk, st, t) : 0;
+  }
+  const speed = Math.sqrt(pk.vx * pk.vx + pk.vy * pk.vy);
+  if (st.passTo >= 0) {
+    const d = dist(pk.x, pk.y, pos[st.passTo * 4]!, pos[st.passTo * 4 + 1]!);
+    if (d < st.passClosest) st.passClosest = d;
+    if (t > st.passUntil || (t > st.passTick + 16 && st.passClosest < 8.5 && d > st.passClosest + 0.85 && d > C.reachStretchFt)) loose(st, cp, t);
+  }
+  if (!mayTouch || pk.z > 0.7 || speed > 72) return 0;
+  for (let i = 0; i < cp.n; i++) {
+    if (t < st.cooldown[i]! || i === st.passFrom) continue;
+    const o = i * 4, dx = pk.x - pos[o]!, dy = pk.y - pos[o + 1]!, d = Math.sqrt(dx * dx + dy * dy);
+    const mine = i === st.passTo, theirs = st.passTo >= 0 && teamDir(cp, i) !== teamDir(cp, st.passTo);
+    if (d > (theirs ? C.defInterceptReachFt : 3.15) || (st.passTo >= 0 && !mine && !theirs)) continue;
+    if (theirs && t < st.passTick + 8) continue;
+    if (theirs && d >= 1.85) { // a stick on it
+      launchPuck(pk, -pk.vx * 0.3 + pos[o + 2]! * 14, -pk.vy * 0.3 + pos[o + 3]! * 14, 1);
+      st.cooldown[i] = t + Math.round(0.35 * TICK_HZ);
+      loose(st, cp, t);
+      return 0.4;
+    }
+    let settle = 0.14;
+    if (mine) {
+      const vx = vel[i * 2]!, vy = vel[i * 2 + 1]!, v = Math.sqrt(vx * vx + vy * vy);
+      const q = evaluateReceptionQuality(d, speed, (pos[o + 2]! * dx + pos[o + 3]! * dy) / (d || 1), v, v > 6 && dx * vx + dy * vy < -0.5, st.rng);
+      if (q === 'failedControl') {
+        launchPuck(pk, pk.vx * -0.25 + pos[o + 2]! * 10, pk.vy * -0.25 + (pk.y >= 0 ? -12 : 12), 1.2);
+        st.cooldown[i] = t + Math.round(0.35 * TICK_HZ);
+        loose(st, cp, t);
+        return 0.35;
+      }
+      settle = q === 'imperfect' ? 0.3 : 0.08;
+    }
+    take(cfg, st, cp, pos, i, t, settle);
+    return 0.35;
+  }
+  return 0;
+}
+
+/** Where a teammate skating in to celebrate stops: beside the scorer, on the side they came from. */
+export function huddleSpot(x: number, y: number, scorerX: number, scorerY: number, gapFt: number, out: Float64Array): number {
+  const dx = x - scorerX, dy = y - scorerY, d = Math.sqrt(dx * dx + dy * dy) || 1;
+  out[0] = scorerX + (dx / d) * gapFt;
+  out[1] = scorerY + (dy / d) * gapFt;
+  return d;
+}
+
+/** Arms go up on the way in, all the way up in the group. */
+export const cheerFor = (distFt: number): number => clamp(1.15 - distFt / 40, 0.35, 1);
+
+/** Around the net and the crease instead of straight at them. */
+function skirt(st: PlayOn, i: number, x: number, y: number): void {
+  const e = sign(x), ax = x * e, tx = st.tx[i]! * e, ty = st.ty[i]!;
+  if (ax < GX - 14 || tx < GX - 20 && ax < GX - 7) return;
+  const s = y > 1 || y < -1 ? sign(y) : sign(ty);
+  if ((ax < GX) !== (tx < GX) && y * s < 7.5) { st.tx[i] = e * GX; st.ty[i] = s * 8.5; }
+  else if (ax < GX && tx < GX && ty * y < 0 && segDist(GX, 0, ax, y, tx, ty) < 7) { st.tx[i] = e * (GX - 9); st.ty[i] = 0; }
+}
+
+/**
+ * One tick for every skater and the puck after the result. `vel` is each skater's vx, vy. `mayTouch`: the shot's details are
+ * final, so a stick may take the puck. Returns how loud a stick touched the puck (0 none).
+ */
+export function stepPlayOn(cfg: SimConfig, cp: CompiledPlay, pos: Float64Array, vel: Float64Array, pk: Puck, st: PlayOn, t: number, mayTouch: boolean): number {
+  const n = cp.n, sk = cfg.skating, C = sk.playOn, since = (t - st.start) * DT, left = clamp((C.seconds - since) / C.settleS, 0, 1);
+  let loud = 0;
+  if (st.kind === 'live') {
+    loud = stepPuck(cfg, cp, pos, vel, pk, st, t, mayTouch && left === 1);
+    if (st.carrier < 0) {
+      // Nothing goes in after the result: whatever reaches a goal mouth comes back out, as off the goalie.
+      const far = GX - C.farGoalieOutFt, line = GX - PUCK.radius, y = pk.y, m = sign(pk.x);
+      if (m < 0 && y > -4 && y < 4 && pk.x < -far && st.puckX >= -far) { pk.x = -far; pk.vx *= -0.3; }
+      if (y > -3.4 && y < 3.4 && pk.x * m > line && st.puckX * m <= line) { pk.x = line * m; pk.vx *= -0.3; }
+      collidePuckOutsideGoal(pk, st.puckX, y, pk.z, -1);
+      if (mayTouch && st.passTo < 0) { pk.vx *= 1 - C.looseDrag * DT; pk.vy *= 1 - C.looseDrag * DT; }
+    }
+    st.puckX = pk.x;
+    setTargets(cfg, cp, pos, pk, st, t);
+  } else if (st.kind === 'whistle' && t >= st.assignTick) {
+    st.assignTick = 1e9; // one place each, for good
+    for (let dir = 1; dir >= -1; dir -= 2) { assign(st, cp, pos, dir, faceoffSpots(dir, st.atX, st.atY), t, -1); follow(st, cp, dir); }
+  }
+  const party = st.kind === 'goal' && since < C.celebrateS;
+  const so = st.scorer * 4;
+  before.set(pos);
+  for (let i = 0; i < n; i++) {
+    const o = i * 4, v = i * 2, x = before[o]!, y = before[o + 1]!, dir = teamDir(cp, i);
+    let cap = st.speed[i]!, arrive = 3.2, urgent = false, face = 0, near = 5.2, mood = 0; // face: 0 (lookX, lookY), 1 the way they go
+    let lookX = pk.x, lookY = pk.y;
+    if (st.kind === 'live') {
+      urgent = i === st.carrier || i === st.passTo || st.job[i] === 0;
+      if (urgent) arrive = 1.2;
+      if (i === st.carrier) { cap *= sk.carrierSpeedFactor; lookX = st.tx[i]!; lookY = st.ty[i]!; }
+      else if (dist(x, y, pk.x, pk.y) > 16) face = 1;
+    } else if (st.kind === 'whistle') {
+      cap = C.lineupFts; arrive = 9;
+      if (dist(x, y, st.tx[i]!, st.ty[i]!) > 6) face = 1; else { lookX = st.atX + dir * 6; lookY = y; }
+    } else if (st.kind === 'leave') {
+      st.tx[i] = C.leaveX; st.ty[i] = y * 0.75; cap = C.leaveFts; arrive = 9; face = 1;
+    } else if (dir > 0 && party) {
+      near = 2.4;
+      if (i === st.scorer) {
+        st.tx[i] = st.atX; st.ty[i] = st.atY; cap = C.scorerFts; arrive = 12; mood = 1;
+        // Turns to whoever is closest.
+        let d = 1e9;
+        for (let m = 0; m < n; m++) if (m !== i && teamDir(cp, m) > 0) {
+          const e = dist(x, y, before[m * 4]!, before[m * 4 + 1]!);
+          if (e < d) { d = e; lookX = before[m * 4]!; lookY = before[m * 4 + 1]!; }
+        }
+        if (d > 14) face = 1;
+      } else {
+        const d = huddleSpot(x, y, before[so]!, before[so + 1]!, C.huddleFt, tmp);
+        st.tx[i] = tmp[0]!; st.ty[i] = tmp[1]!; arrive = 5; urgent = d > 12; mood = cheerFor(d);
+        lookX = before[so]!; lookY = before[so + 1]!;
+      }
+    } else {
+      // Slowly back toward center, the beaten team first gliding to a crawl.
+      const s = i % 3 - 1;
+      st.tx[i] = C.leaveX * (dir > 0 ? 0.5 : 1); st.ty[i] = dir > 0 ? clamp(y * 0.6 + s * 6, -26, 26) : -sign(st.atY) * (14 + s * 9); // the beaten team to the other side, out of the way
+      cap = dir > 0 ? C.backFts : C.beatenFts; arrive = 9; face = 1; mood = dir > 0 ? 0 : -1;
+    }
+    skirt(st, i, x, y);
+    const toX = st.tx[i]! - x, toY = st.ty[i]! - y, toD = Math.sqrt(toX * toX + toY * toY);
+    let wx = 0, wy = 0;
+    if (t < st.reactUntil[i]!) { wx = vel[v]! * 0.9; wy = vel[v + 1]! * 0.9; }
+    else if (toD > 0.2) {
+      const go = (toD < arrive ? cap * (toD / arrive) : cap) / toD;
+      wx = toX * go; wy = toY * go;
+    }
+    for (let j = 0; j < n; j++) {
+      if (j === i) continue;
+      const ex = x - before[j * 4]!, ey = y - before[j * 4 + 1]!, e = Math.sqrt(ex * ex + ey * ey);
+      const same = teamDir(cp, j) === dir;
+      // The beaten team gives the celebration a wide berth.
+      const room = same ? near : party ? C.partyRoomFt : urgent ? 2.6 : 3.4;
+      if (e < room && e > 0.05) { const push = ((room - e) / room) * (same ? 10 : 6.5) / e; wx += ex * push; wy += ey * push; }
+    }
+    cap = Math.max(cap, Math.sqrt(vel[v]! * vel[v]! + vel[v + 1]! * vel[v + 1]!)); // faster than that already: brakes, never snaps to it
+    // `left` runs out at the end of play: everyone eases to a stop.
+    stepSkaterVelocity(vel[v]!, vel[v + 1]!, wx * left, wy * left, cap, urgent, false, sk, vel2);
+    vel[v] = vel2[0]!; vel[v + 1] = vel2[1]!;
+    let nx = clamp(x + vel[v]! * DT, -MAX_X, MAX_X), ny = clamp(y + vel[v + 1]! * DT, -MAX_Y, MAX_Y);
+    for (let k = 0; k < 3; k++) {
+      if (k === 1 && (i === st.carrier || (urgent && st.kind === 'live')) && puckInCrease(sign(pk.x) * pk.x, pk.y)) continue; // in for the puck
+      const hit = k === 0 ? clampPointToRink(nx, ny, SKATER_WALL_MARGIN, tmp)
+        : k === 1 ? clampPointOutsideBothCreases(nx, ny, x, y, sk.creaseRoomFt, sk.creaseLeaveRate * DT, tmp)
+          : clampPointOutsideBothGoals(nx, ny, tmp);
+      if (!hit) continue;
+      nx = tmp[0]!; ny = tmp[1]!;
+      const vn = vel[v]! * tmp[2]! + vel[v + 1]! * tmp[3]!;
+      if (vn < 0) { vel[v] = vel[v]! - vn * tmp[2]!; vel[v + 1] = vel[v + 1]! - vn * tmp[3]!; }
+    }
+    pos[o] = nx; pos[o + 1] = ny;
+    const vx = vel[v]!, vy = vel[v + 1]!, fast = vx * vx + vy * vy > 9;
+    if (face === 0 || (face === 1 && fast)) {
+      blendSkaterFacing(pos[o + 2]!, pos[o + 3]!, face === 1 ? vx : lookX - nx, face === 1 ? vy : lookY - ny, sk.faceBlend, vel2);
+      pos[o + 2] = vel2[0]!; pos[o + 3] = vel2[1]!;
+    }
+    if (t >= st.reactUntil[i]! || i === st.scorer) st.mood[i] = st.mood[i]! + clamp(mood - st.mood[i]!, -C.moodRate * DT, C.moodRate * DT);
+  }
+  separateSkaters(cfg, pos, before, n);
+  for (let o = 0; o < n * 4; o += 4) { // a bump on top of a full stride still moves nobody in a jump
+    const d = dist(pos[o]!, pos[o + 1]!, before[o]!, before[o + 1]!);
+    if (d > C.maxStepFt) {
+      pos[o] = before[o]! + (pos[o]! - before[o]!) * C.maxStepFt / d;
+      pos[o + 1] = before[o + 1]! + (pos[o + 1]! - before[o + 1]!) * C.maxStepFt / d;
+    }
+  }
+  return loud;
+}

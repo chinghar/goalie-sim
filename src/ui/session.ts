@@ -257,7 +257,7 @@ class Session {
       this.acc -= DT;
       // Skaters skate on after the result, and the goalie can still move, until everyone has left.
       const over = sim.phase === 'done';
-      const playOn = over && !!sim.shot.play && sim.tick - sim.resolvedTick < sim.cfg.skating.aftermath.seconds * TICK_HZ;
+      const playOn = over && !!sim.shot.play && sim.tick - sim.resolvedTick < sim.cfg.skating.playOn.seconds * TICK_HZ;
       if (over && !playOn) {
         this.prev.set(this.cur); // everything stands still
         if (sim.outcome === 'goal') {

@@ -313,3 +313,21 @@ export function collidePuckOutsideGoal(
   }
   return true;
 }
+
+/** Clamp (x, y) outside both goal cages, as clampPointOutsideGoal does for the one at +89. */
+export function clampPointOutsideBothGoals(x: number, y: number, out: Float64Array, margin = SKATER_GOAL_MARGIN): boolean {
+  const m = x > 0 ? 1 : -1;
+  if (!clampPointOutsideGoal(x * m, y, margin, out)) return false;
+  out[0] = out[0]! * m;
+  out[2] = out[2]! * m;
+  return true;
+}
+
+/** Keep a skater who moved from (fromX, fromY) out of both creases, as clampPointOutsideCrease does for one. */
+export function clampPointOutsideBothCreases(x: number, y: number, fromX: number, fromY: number, room: number, ease: number, out: Float64Array): boolean {
+  const m = x > 0 ? 1 : -1;
+  if (!clampPointOutsideCrease(x * m, y, fromX * m, fromY, room, ease, out)) return false;
+  out[0] = out[0]! * m;
+  out[2] = out[2]! * m;
+  return true;
+}

@@ -3,7 +3,7 @@ import { dcos, dsin } from './math';
 import { goalieEye } from './goalie';
 import { clampPointOutsideGoal, clampPointToRink, SKATER_GOAL_MARGIN, SKATER_WALL_MARGIN } from './rinkBounds';
 import { skaterAt } from './shot';
-import type { Sim } from './sim';
+import { puckCarrier, type Sim } from './sim';
 
 const skaterTmp = new Float64Array(4);
 const snapWallTmp = new Float64Array(4);
@@ -26,7 +26,9 @@ export const MAX_SKATERS = 10; // a play has up to 11 skaters (6v5 empty net); o
 export const SKATER_FIELDS = 9;
 /** 1 when the goalie catches with the right hand, else 0. */
 export const S_CATCHES_RIGHT = S_SKATERS + MAX_SKATERS * SKATER_FIELDS;
-export const S_SIZE = S_CATCHES_RIGHT + 1;
+/** After a goal: 1 celebrating, -1 beaten, 0 neither. The shooter first, then the other skaters' slots. */
+export const S_MOOD = S_CATCHES_RIGHT + 1;
+export const S_SIZE = S_MOOD + 1 + MAX_SKATERS;
 
 /** Indices that hold discrete values and must not be blended. */
 export const S_DISCRETE = [
@@ -70,6 +72,7 @@ export function writeSnapshot(sim: Sim, b: Float64Array): void {
   b[S_SHOOTER + 6] = sh.handedness === 'R' ? 1 : -1;
   b[S_SHOOTER + 7] = TYPE_CODE[sh.type];
   b[S_SHOOTER + 8] = sh.oneTimer ? 0 : 1;
+  b.fill(0, S_MOOD);
   if (sh.play) writePlay(sim, b, t, phase);
   goalieEye(g, b, S_EYE);
   b[S_LOOK] = g.look;
@@ -138,9 +141,10 @@ function writePlay(sim: Sim, b: Float64Array, t: number, phase: number): void {
       b[S_SHOOTER + 5] = 0.6 * (u < 0.5 ? u * 2 : (1 - u) * 2);
     }
   }
-  const lpCarrier = phase === 3 && sim.loosePuck && (sim.loosePuck.controlState === 'corral' || sim.loosePuck.controlState === 'controlled')
-    ? sim.loosePuck.carrier
-    : -1;
+  const lpCarrier = phase === 3 ? puckCarrier(sim) : -1;
+  const after = sim.playOn, span = sim.cfg.skating.shotAnimSeconds / DT;
+  if (after) b[S_MOOD] = after.mood[i]!;
+  if (after && t < after.animUntil[i]!) b[S_SHOOTER + 5] = 1 - (after.animUntil[i]! - t) / span; // a pass: the follow-through again
   let slot = 0;
   for (let k = 0; k < cp.n && slot < MAX_SKATERS; k++) {
     if (k === i) continue;
@@ -152,14 +156,14 @@ function writePlay(sim: Sim, b: Float64Array, t: number, phase: number): void {
     const c = pos[q + 2]!, sn = pos[q + 3]!;
     b[s] = x; b[s + 1] = y; b[s + 2] = c; b[s + 3] = sn;
     b[s + 4] = cp.teams[k] === 'def' ? ROLE_CODE.defender : ROLE_CODE.passer;
+    if (after) b[S_MOOD + 1 + curSlot] = after.mood[k]!;
     let anim = 0, pt = -1;
     for (const ps2 of cp.passes) if (ps2.who === k && t - ps2.tick > -30 && t - ps2.tick < 30) pt = ps2.tick;
     if (pt >= 0) {
       anim = (t - pt + 30) / 60;
-    } else if (phase === 3 && sim.loosePuck && t < sim.loosePuck.animUntil[k]!) {
-      const span = Math.max(1, sim.cfg.skating.shotAnimSeconds / DT);
-      const rem = (sim.loosePuck.animUntil[k]! - t) / span;
-      anim = rem < 0 ? 0 : rem > 1 ? 1 : rem;
+    } else if (phase === 3) {
+      const until = Math.max(sim.loosePuck ? sim.loosePuck.animUntil[k]! : 0, after ? after.animUntil[k]! : 0);
+      if (t < until) anim = Math.min(1, (until - t) / span);
     }
     b[s + 5] = anim;
     const dxp = sim.puck.x - x, dyp = sim.puck.y - y;

@@ -334,8 +334,26 @@ export const DEFAULT_CONFIG = {
     creaseRoomFt: 0.75,       // skaters stay this far outside the painted crease, unless they go in for a puck that is in it
     creaseLeaveRate: 8,       // ft/s a skater still inside after that is moved back out
     bodySepRate: 5,           // skaters already closer than that when a loose puck starts move apart this fast (ft/s)
-    /** After the result (src/sim/aftermath.ts): skaters head up the ice, fast behind a cleared puck and easy after a whistle or a goal. */
-    aftermath: { clearedSpeed: 19, whistleSpeed: 11, accel: 20, faceBlend: 4, toX: -20, roomFt: 4.5, seconds: 20 },
+    /** After the result (src/sim/playOn.ts): live play behind a loose puck, a faceoff lineup after a whistle, a celebration after a goal. */
+    playOn: {
+      seconds: 20, settleS: 1.5,            // how long it lasts, and how long everyone takes to coast to a stop at the end of it
+      speedFts: [29.6, 33.2] as const,      // top speeds, as in overtime (scaled by otSpeedScale and the level's tempo there too)
+      reactS: [0.04, 0.22] as const,        // each skater reads a loose puck this long before turning
+      moodS: [0.15, 0.7] as const,          // the same after a whistle or a goal: they coast first
+      assignS: 0.4,                         // a team's places are given out again this often
+      turnAwayX: 58,                        // a carrier this deep turns up the boards: nobody goes to the net
+      netClearFt: 9,                        // no pass along a line this close to the middle of a net
+      regroupS: 2.2, regroupX: 50,          // the player's team turns back with a puck it wins further out than this, before it breaks out
+      looseDrag: 0.9,                       // a loose puck bounces and rolls: it loses this share of its speed per second, so someone gets to it
+      maxStepFt: 0.15,                      // nobody moves further than this in a tick
+      gatherFts: 34,                        // the puck comes onto the blade no faster than this
+      farGoalieOutFt: 3,                    // the far goalie turns pucks away this far in front of the goal line
+      lineupFts: 15, leaveFts: 11, leaveX: -20,
+      celebrateS: 4.2, celebrateGlideFt: 13, celebrateX: [61, 69] as const, celebrateY: 22,
+      scorerFts: 15, huddleFt: 2.9, partyRoomFt: 12,
+      backFts: 9, beatenFts: 6,             // after it: the scorers skate back, the beaten team drifts
+      moodRate: 2.6,                        // how fast arms go up and heads go down, per second
+    },
     otSpeedScale: 0.89,       // 3-on-3 OT continuous skating speed scale
     shotAnimSeconds: 0.42,    // duration of visible shot/pass follow-through
     otShotPrepSeconds: 0.12,  // brief readable blade load before OT shot release

@@ -11,7 +11,7 @@ import {
   boardBounce, integratePuck, launchPuck, makePuck, PUCK_REST_Z, resolveSurfaceCollision,
   type CollisionTelemetry, type Puck,
 } from './puck';
-import { skateAway } from './aftermath';
+import { createPlayOn, stepPlayOn, type PlayOn } from './playOn';
 import { clampPointOutsideCrease, collidePuckOutsideGoal, containPuckInsideGoal } from './rinkBounds';
 import { createRng, nextFloat, range } from './rng';
 import type { Scenario } from './scenario';
@@ -145,6 +145,10 @@ export interface Sim {
   clearers: number[];
   /** Coordinated team-level loose-puck AI state (null for 1-on-0 shots). */
   loosePuck: LoosePuckState | null;
+  /** Last attacker to shoot or tip the puck (skater index). */
+  lastShooter: number;
+  /** What the skaters do once the result is set (null until then, and without a play). */
+  playOn: PlayOn | null;
   /** Shots taken off rebounds. */
   reboundShots: number;
   /** True while a shot (initial or follow-up rebound) is actively flying toward the net before goalie contact. */
@@ -229,6 +233,8 @@ export function createSim(scenario: Scenario, seed: number, opts: SimOptions = {
     rebounders,
     clearers,
     loosePuck: cp && (rebounders.length > 0 || clearers.length > 0) ? createLoosePuckState(cp, playVel) : null,
+    lastShooter: cp ? cp.shooter : -1,
+    playOn: null,
     reboundShots: 0,
     shotInFlight: false,
     saveKind: null,
@@ -336,6 +342,7 @@ function scramble(sim: Sim, t: number): boolean {
   );
   if (out.action === 'reboundShot') {
     sim.reboundShots++;
+    sim.lastShooter = out.actor;
     sim.shotInFlight = true;
     sim.pendingTick = t;
     sim.events.push({ tick: t, kind: 'stick', strength: 0.6 });
@@ -538,7 +545,7 @@ export function step(sim: Sim, input: InputState, playOn = false): void {
   }
 
   if (!sim.caught) {
-    flightTick(sim, t, continuousPlay);
+    if (!sim.playOn || sim.playOn.carrier < 0) flightTick(sim, t, continuousPlay);
     tryPokeCheck(sim, t, false);
     tryCover(sim, t);
     const activeLoose = continuousPlay && !sim.caught ? scramble(sim, t) : false;
@@ -552,7 +559,13 @@ export function step(sim: Sim, input: InputState, playOn = false): void {
     containPuckInsideGoal(pk, 1);
   }
   if (over && shot.play) {
-    skateAway(cfg, shot.play, sim.playPos!, sim.lastVel!, sim.goalie.x, sim.goalie.y, sim.clearedByDefender || pk.x < 25);
+    sim.playOn ??= createPlayOn(
+      cfg, shot.play, sim.caught ? 'whistle' : sim.outcome === 'goal' ? 'goal' : 'live', sim.seed, t,
+      cfg.difficulty[sim.scenario.difficulty].tempoScale, sim.lastShooter, sim.playPos!, pk, sim.clearedByDefender,
+    );
+    // Until the shot is done, a puck still in the zone could yet touch the goalie or a skater and change its details: hands off.
+    const loud = stepPlayOn(cfg, shot.play, sim.playPos!, sim.lastVel!, pk, sim.playOn, t, sim.phase === 'done' || pk.x < 25);
+    if (loud > 0) sim.events.push({ tick: t, kind: 'stick', strength: loud });
   }
 
   if (sim.phase === 'flight') {
@@ -581,6 +594,23 @@ function firstTouch(sim: Sim, kind: 'save' | 'post' | 'crossbar', t: number): vo
   sim.pendingTick = t;
 }
 
+function nearestAttacker(sim: Sim, x: number, y: number): number {
+  const cp = sim.shot.play!, pos = sim.playPos!;
+  let best = cp.shooter, bestD = 1e9;
+  for (let i = 0; i < cp.n; i++) {
+    const dx = pos[i * 4]! - x, dy = pos[i * 4 + 1]! - y, d = dx * dx + dy * dy;
+    if (cp.teams[i] === 'att' && d < bestD) { bestD = d; best = i; }
+  }
+  return best;
+}
+
+/** The skater with the puck on their stick after the release, or -1. */
+export function puckCarrier(sim: Sim): number {
+  if (sim.playOn) return sim.playOn.carrier;
+  const lp = sim.loosePuck;
+  return lp && (lp.controlState === 'corral' || lp.controlState === 'controlled') ? lp.carrier : -1;
+}
+
 /**
  * Move the puck one tick and handle the earliest contact along its path. Runs after the result too
  * (the puck keeps bouncing for the replay); resolve() ignores outcomes once one is set.
@@ -599,7 +629,7 @@ function flightTick(sim: Sim, t: number, continuousPlay = false): void {
   const x1 = pk.x, y1 = pk.y, z1 = pk.z;
   const gx = RINK.goalLineX;
 
-  if (sim.lineCrossTick < 0 && x0 < gx && x1 >= gx) {
+  if (sim.lineCrossTick < 0 && !done && x0 < gx && x1 >= gx) {
     const f = (gx - x0) / (x1 - x0);
     sim.lineCrossTick = t + f;
     sim.crossY = y0 + (y1 - y0) * f;
@@ -632,7 +662,7 @@ function flightTick(sim: Sim, t: number, continuousPlay = false): void {
     const tt = sweep(sim.frame[i], x0, y0, z0, x1, y1, z1, R);
     if (tt >= 0 && tt < bestT) { bestT = tt; bestKind = 2; bestIdx = i; }
   }
-  for (let i = 0; i < sim.bodies.length; i++) {
+  for (let i = 0; i < sim.bodies.length && !done; i++) { // where skaters stood at the release: they have moved on since
     const tt = sweep(sim.bodies[i], x0, y0, z0, x1, y1, z1, R);
     if (tt >= 0 && tt < bestT) { bestT = tt; bestKind = 5; bestIdx = i; }
   }
@@ -682,6 +712,7 @@ function flightTick(sim: Sim, t: number, continuousPlay = false): void {
     if (pk.z > PUCK_REST_Z + 1e-6) pk.onIce = false;
     sim.redirected = true;
     sim.redirectTick = t;
+    if (sim.shot.play) sim.lastShooter = nearestAttacker(sim, cx, cy);
     sim.events.push({ tick: t, kind: 'stick', strength: 0.3 });
     return;
   }

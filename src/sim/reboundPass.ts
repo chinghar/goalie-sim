@@ -2,6 +2,7 @@
 // Models release execution variance, velocity-led trajectories, independent puck flight,
 // defender interceptions/deflections, slipped passes, bobbles, and failed blade control.
 // Pure, deterministic (seeded LCG, zero Math.random), zero per-tick allocations.
+import { MPH_TO_FPS } from './config';
 import { clamp, dcos, dsin } from './math';
 
 export type ReboundPassOutcome = 'clean' | 'imperfect' | 'deflected' | 'slipped' | 'failedControl';
@@ -38,6 +39,9 @@ export const REBOUND_PASS_CFG = {
   /** Extra corral settling time (s) when an imperfect reception is retained. */
   bobbleCorralExtraS: 0.24,
 } as const;
+
+/** How hard (ft/s) a pass over this distance is sent. */
+export const passSpeed = (distFt: number, isDrop: boolean): number => (isDrop ? 26 : clamp(28 + distFt * 0.48, 35, 52)) * MPH_TO_FPS;
 
 /** Deterministic LCG step returning a float in [0, 1). Mutates `box[0]` in-place. */
 export function nextDet01(box: Uint32Array): number {

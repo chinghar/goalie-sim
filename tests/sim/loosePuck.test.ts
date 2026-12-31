@@ -125,7 +125,7 @@ describe('coordinated team-level loose-puck AI', () => {
     expect(worst).toBeLessThan(most);
   });
 
-  it('skates everyone up the ice after the result, and changes no result', () => {
+  it('keeps the skaters moving after the result only when asked to, and changes no result', () => {
     const none: InputState = { keys: 0, aimLat: 0, aimH: 0 };
     for (const s of planGame(23760, 'pro', 'junior').shots) {
       const sc = { ...s.scenario, goalieHeightFt: DEFAULT_CONFIG.goalie.heightFt } as Scenario;
@@ -134,9 +134,10 @@ describe('coordinated team-level loose-puck AI', () => {
       const result = JSON.stringify(getResult(sim)), tick = sim.tick;
       step(sim, none);
       expect(sim.tick).toBe(tick); // without playOn a finished shot stands still, as it always has
+      const was = sim.playPos!.slice();
       for (let t = 0; t < 7 * 240; t++) step(sim, none, true);
       expect(JSON.stringify(getResult(sim))).toBe(result);
-      for (let o = 0; o < sim.playPos!.length; o += 4) expect(sim.playPos![o]).toBeLessThan(60);
+      for (let o = 0; o < was.length; o += 4) expect(Math.hypot(sim.playPos![o]! - was[o]!, sim.playPos![o + 1]! - was[o + 1]!)).toBeGreaterThan(1); // where to: playOn.test.ts
     }
   });
 });

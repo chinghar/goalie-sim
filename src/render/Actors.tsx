@@ -2,7 +2,8 @@ import { useFrame } from '@react-three/fiber';
 import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { DEFAULT_CONFIG, DT, GLOVE, HEAD, PART_COUNT, TORSO, PART_NAMES, PUCK, RINK, type PartName } from '../sim/config';
-import { MAX_SKATERS, S_CATCHES_RIGHT, S_GOALIE, S_PARTS, S_PUCK, S_PUCK_TILT, S_SHOOTER, S_SKATERS, SKATER_FIELDS } from '../sim/snapshot';
+import { puckCarrier } from '../sim/sim';
+import { MAX_SKATERS, S_CATCHES_RIGHT, S_GOALIE, S_MOOD, S_PARTS, S_PUCK, S_PUCK_TILT, S_SHOOTER, S_SKATERS, SKATER_FIELDS } from '../sim/snapshot';
 import { session } from '../ui/session';
 import { useStore } from '../ui/store';
 import { onMenuCam, toThree } from './coords';
@@ -13,10 +14,10 @@ import { gearShapes } from './gear';
 import { makeGoalieLinks } from './goalieLinks';
 import { gearColors, LOOK } from './look';
 import { FABRIC_MAT, GOALIE_GEAR_MAT, GOALIE_MASK_MAT, LOW_MAT } from './materials';
-import { applyPose, makeRig, noteBlades, setDetail, solveArmIK } from './rig';
+import { applyMood, applyPose, makeRig, noteBlades, setDetail, solveArmIK } from './rig';
 import { evaluateStatePose } from './skateController';
 import { skaterDebugRef } from './skaterDebugState';
-import { readShot, shooterBody, skating } from './skating';
+import { hop, readShot, shooterBody, skating, tap } from './skating';
 import { BLADE_MAT, bladeGeoL, bladeGeoR, makeHockeyStick, STICK_SPEC } from './stick';
 
 /** Low draws every player in one plain material. */
@@ -370,7 +371,10 @@ export function Shooter() {
       pose = evaluateStatePose(sc, skate.showcasePhase, ctrl.raw, ctrl.targetPose, 0, 0, skate.showcasePhase);
     }
 
+    const mood = v[S_MOOD], cheer = Math.max(0, mood), P = LOOK.party;
+    g.position.y = hop(0, mood);
     applyPose(rig, pose);
+    if (mood !== 0) applyMood(rig, pose, mood);
     noteBlades(0, rig);
 
     // Position the curved L-shaped stick by locking its mid-blade pocket directly to the puck when carrying,
@@ -391,9 +395,7 @@ export function Shooter() {
 
     const cp = sim?.shot.play;
     const ttPlay = cp ? Math.min(tick, cp.releaseTick) : 0;
-    const lpCarrier = phase === 3 && sim?.loosePuck && (sim.loosePuck.controlState === 'corral' || sim.loosePuck.controlState === 'controlled')
-      ? sim.loosePuck.carrier
-      : -1;
+    const lpCarrier = phase === 3 && sim ? puckCarrier(sim) : -1;
     const shooterCarrying = cp
       ? (phase < 3 ? cp.holder[ttPlay] === cp.shooter : lpCarrier === cp.shooter)
       : (phase < 3 && v[S_SHOOTER + 8] === 1);
@@ -418,6 +420,11 @@ export function Shooter() {
       pktZ += (pLocZ - pktZ) * blend;
     }
     tmp.pocket.set(pktX, pktY, pktZ);
+    if (cheer > 0) { // the stick goes up in the top hand
+      const len = stick.pocketLocal.length();
+      tmp.butt.lerp(tmp.topHand.set(P.hand.x, P.hand.y - 0.3, -hand * P.hand.z), cheer);
+      tmp.pocket.lerp(tmp.topHand.set(P.hand.x + P.stickTilt * len, P.hand.y - 0.3 + len * 0.95, -hand * P.hand.z), cheer);
+    }
 
     // Orient shaft from desired butt toward target blade pocket, then anchor root so pocketLocal lands on tmp.pocket.
     tmp.dir.subVectors(tmp.pocket, tmp.butt);
@@ -450,6 +457,11 @@ export function Shooter() {
     rig.torso.worldToLocal(tmp.topHand);
     tmp.botHand.copy(stick.bottomHand);
     stick.root.localToWorld(tmp.botHand);
+    if (cheer > 0) {
+      const down = tap(0, mood);
+      tmp.dir.set(P.hand.x + (P.tap.x - P.hand.x) * down, P.hand.y + (P.tap.y - P.hand.y) * down, hand * P.hand.z * (1 - down * 0.6));
+      tmp.botHand.lerp(g.localToWorld(tmp.dir), cheer);
+    }
     rig.torso.worldToLocal(tmp.botHand);
 
     solveArmIK(rig, topArmIdx, tmp.topHand);
@@ -534,7 +546,10 @@ function Skater({ slot }: { slot: number }) {
       rig.legL.thighMesh.geometry = rig.legR.thighMesh.geometry = set.thigh;
       rig.legL.shinMesh.geometry = rig.legR.shinMesh.geometry = set.shin;
     }
+    const mood = v[S_MOOD + 1 + slot], cheer = Math.max(0, mood), P = LOOK.party;
+    g.position.y = hop(slot + 1, mood);
     applyPose(rig, pose);
+    if (mood !== 0) applyMood(rig, pose, mood);
     noteBlades(slot + 1, rig);
     // Stick: from the top hand (in front of the chest) to the blade heel, offset so the mid-blade pocket
     // sits directly on the target puck/blade point (v[o+6..o+8]) with zero visual gap.
@@ -547,12 +562,25 @@ function Skater({ slot }: { slot: number }) {
     // Blade local +X runs in Three.js world (cos(bladeRotY), 0, -sin(bladeRotY)); shift heel back by pocketOff.
     tmp.tip.x -= Math.cos(bladeRotY) * pocketOff;
     tmp.tip.z += Math.sin(bladeRotY) * pocketOff;
+    if (cheer > 0) { // the stick goes up in the top hand
+      tmp.dir.subVectors(tmp.tip, tmp.hands);
+      const len = tmp.dir.length();
+      g.localToWorld(tmp.local.set(P.hand.x, P.hand.y - 0.3, -P.hand.z));
+      tmp.hands.lerp(tmp.local, cheer);
+      g.localToWorld(tmp.local.set(P.hand.x + P.stickTilt * len, P.hand.y - 0.3 + len * 0.95, -P.hand.z));
+      tmp.tip.lerp(tmp.local, cheer);
+    }
     tmp.dir.subVectors(tmp.tip, tmp.hands);
     const len = tmp.dir.length();
     // Top hand at butt end, bottom hand ~35% down the shaft solved via 2-bone arm IK.
     rig.torso.worldToLocal(tmp.local.copy(tmp.hands));
     solveArmIK(rig, 0, tmp.local);
     tmp.botHand.copy(tmp.hands).lerp(tmp.tip, 0.35);
+    if (cheer > 0) {
+      const down = tap(slot + 1, mood);
+      tmp.local.set(P.hand.x + (P.tap.x - P.hand.x) * down, P.hand.y + (P.tap.y - P.hand.y) * down, P.hand.z * (1 - down * 0.6));
+      tmp.botHand.lerp(g.localToWorld(tmp.local), cheer);
+    }
     rig.torso.worldToLocal(tmp.local.copy(tmp.botHand));
     solveArmIK(rig, 1, tmp.local);
     st.position.addVectors(tmp.hands, tmp.tip).multiplyScalar(0.5);

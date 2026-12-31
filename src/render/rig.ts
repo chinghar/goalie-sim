@@ -153,6 +153,19 @@ export function applyPose(rig: Rig, pose: Pose): void {
   rig.pelvis.updateMatrixWorld(true);
 }
 
+/** After applyPose: a chest held up in celebration (mood 1), or a slumped back and a dropped head (mood -1). */
+export function applyMood(rig: Rig, pose: Pose, mood: number): void {
+  const P = LOOK.party;
+  if (mood > 0) {
+    rig.torso.rotation.z += pose.lean * P.upright * mood;
+    rig.helmet.rotation.z -= pose.lean * P.upright * 0.6 * mood;
+  } else {
+    rig.torso.rotation.z += P.slump * mood;
+    rig.helmet.rotation.z += P.headDrop * mood;
+  }
+  rig.torso.updateMatrixWorld(true);
+}
+
 /** Where each skater's two blades are, for their contact shadows: x and z from the body, height, and yaw. Slot 0 is the shooter. */
 export const bladeSpots = new Float32Array((MAX_SKATERS + 1) * 8);
 export function noteBlades(slot: number, rig: Rig): void {
