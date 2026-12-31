@@ -1,6 +1,7 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { TICK_HZ } from '../../src/sim/config';
-import { getResult } from '../../src/sim/sim';
+import { DEFAULT_CONFIG, RINK, TICK_HZ } from '../../src/sim/config';
+import { KEY } from '../../src/sim/input';
+import { createSim, getResult } from '../../src/sim/sim';
 import { runReplay } from '../../src/sim/replay';
 import { makeScenario } from '../../src/sim/scenario';
 import { planGame } from '../../src/fullgame/plan';
@@ -41,6 +42,61 @@ it('plays on after the result, and the replay still gives that result', () => {
     const again = runReplay(log);
     expect([again.sim.outcome, again.sim.resolvedTick, again.result]).toEqual([sim.outcome, sim.resolvedTick, getResult(sim)]);
   }
+});
+
+describe('fast forward to the next shot of a full game', () => {
+  const HOLD = DEFAULT_CONFIG.skating.playOn.shotAfterS * TICK_HZ;
+  const shots = planGame(11, 'pro', 'college').shots.map((x) => ({ seed: x.seed, scenario: { ...x.scenario, goalieHeightFt: 6 } }));
+  /** Face shot `k` and lead into the next one; `wait` seconds later the button is pressed. Returns the tick control came back. */
+  const press = (k: number, wait: number, jump: boolean): number => {
+    session.startShot(shots[k]!.scenario, shots[k]!.seed);
+    session.setStart(0);
+    while (!session.sim!.outcome) run(1 / 60);
+    expect(session.leadInto(shots[k + 1]!.scenario, shots[k + 1]!.seed)).toBe(true);
+    for (let i = 0; i < wait * 60 && !session.sim!.playOn?.ready; i++) run(1 / 60);
+    session.fastForward(8, jump);
+    while (!session.forwarded) run(1 / 60);
+    run(1 / 60);
+    expect(session.forward).toBe(1);
+    return session.sim!.lead!.resumeAt;
+  };
+  beforeEach(() => { store.getState().set({ screen: 'play', panel: null, tutorialStep: null }); });
+
+  it('gives the goalie back at least 3 seconds before the release, pressed early, late or twice', () => {
+    const waits: number[] = [];
+    for (let k = 0; k + 1 < shots.length; k++) {
+      const back = press(k, [0, 5, 60][k % 3]!, k % 2 === 1), sim = session.sim!;
+      expect(sim.tick - back).toBeLessThan(10); // it stops there, not some frames of fast forward later
+      const again = sim.lead!.resumeAt;
+      session.fastForward(8, true); // a third press changes nothing
+      expect([sim.lead!.resumeAt, session.forward]).toEqual([again, 1]);
+      while (!sim.playOn!.ready) session.advance(1 / 240, 1);
+      waits.push(sim.tick - back + createSim(shots[k + 1]!.scenario, shots[k + 1]!.seed).shot.releaseTick);
+    }
+    expect(waits.length).toBeGreaterThan(14);
+    expect(Math.min(...waits)).toBeGreaterThanOrEqual(HOLD);
+    expect(waits.filter((w) => w > HOLD + 2).length).toBeLessThan(waits.length / 2); // and no longer, unless the shot itself takes longer
+  });
+
+  it('starts the shot with the goalie where the player has them, and its replay gives the same result', () => {
+    let moved = 0;
+    for (let k = 0; k + 1 < shots.length; k++) {
+      press(k, 0, k % 2 === 0);
+      const home = { x: session.sim!.goalie.x, y: session.sim!.goalie.y };
+      expect(Math.hypot(home.x - (RINK.goalLineX - DEFAULT_CONFIG.goalie.startDepth), home.y)).toBeLessThan(0.1); // back in the usual place first, wherever the last shot left them
+      session.keys = k % 2 ? KEY.LEFT : KEY.RIGHT;
+      while (!session.sim!.playOn!.ready) session.advance(1 / 240, 1);
+      const { x, y } = session.sim!.goalie, lead = session.sim!.lead!;
+      expect(session.startShot(shots[k + 1]!.scenario, shots[k + 1]!.seed)).toBe(true);
+      expect([session.sim!.goalie.x, session.sim!.goalie.y]).toEqual([x, y]);
+      if (lead.readyFrom - lead.resumeAt > 0.5 * TICK_HZ) { expect(Math.hypot(x - home.x, y - home.y)).toBeGreaterThan(1); moved++; } // a shot that takes 3 s by itself leaves no time before it
+      session.keys = k % 2 ? KEY.RIGHT : KEY.LEFT;
+      while (session.sim!.phase !== 'done') run(1 / 60);
+      session.keys = 0;
+      expect(runReplay(session.lastReplay!).result).toEqual(getResult(session.sim!));
+    }
+    expect(moved).toBeGreaterThan(4);
+  });
 });
 
 describe('the count before play', () => {

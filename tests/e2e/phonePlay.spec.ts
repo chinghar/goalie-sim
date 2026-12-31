@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { PLAN_VERSION, planGame } from '../../src/fullgame/plan';
+import { createSim } from '../../src/sim/sim';
 import { openMode } from './menu';
 
 // Every mode can be played on a phone: the stick and the buttons are all in reach, and the help names what is there.
@@ -129,6 +130,31 @@ test('320x568: the start button of a full game fits its box', async ({ page }) =
   const over = await page.getByRole('button', { name: /^Play [A-Z]{3} vs/i }).evaluate((b) => b.getBoundingClientRect().right - b.closest('dialog')!.getBoundingClientRect().right);
   expect(over).toBeLessThan(0);
 });
+
+for (const [width, height] of [[667, 375], [390, 664]] as const) {
+  test(`${width}x${height}: after a fast forward the goalie's controls are back before the next shot`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    let seed = 1; // a next shot that comes soon after it starts
+    for (;; seed++) {
+      const [, b] = planGame(seed, 'pro', 'college').shots;
+      if (b!.period === 1 && createSim({ ...b!.scenario, goalieHeightFt: 6 }, b!.seed).shot.releaseTick < 1.5 * 240) break;
+    }
+    await page.addInitScript((v) => localStorage.setItem('goalie-sim-game', v), JSON.stringify({
+      current: { planVersion: PLAN_VERSION, seed, level: 'pro', difficulty: 'college', outcomes: [], shootout: null, summary: { home: 0, away: 0, period: 1 } },
+      record: { wins: 0, losses: 0 },
+    }));
+    await page.goto('/');
+    await page.getByRole('button', { name: /^Continue game/ }).tap();
+    await expect(page.getByTestId('outcome')).toBeVisible({ timeout: 25_000 });
+    await expect(page.getByRole('button', { name: 'Butterfly' })).toHaveCount(0);
+    await page.getByTestId('result').getByRole('button', { name: /^Fast forward/ }).tap();
+    await expect(page.getByRole('button', { name: 'Butterfly' })).toBeVisible({ timeout: 15_000 });
+    const back = Date.now();
+    await expect(page.getByTestId('result')).toHaveCount(0);
+    await expect(page.getByTestId('outcome')).toBeVisible({ timeout: 25_000 });
+    expect(Date.now() - back).toBeGreaterThan(3000);
+  });
+}
 
 for (const [width, height] of [[568, 320], [667, 375], [390, 664], [820, 1180]] as const) {
   test(`${width}x${height}: nothing covers the buttons of a full game's card`, async ({ page }) => {

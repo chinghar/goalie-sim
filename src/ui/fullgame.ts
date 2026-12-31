@@ -32,7 +32,7 @@ let card: GameCard | null = null;
  * The break after a shot, with the game clock running on. Play goes on until it arrives at the next shot (`flows`);
  * at the end of a period and in the shootout there is none to arrive at, and the break lasts `left` seconds.
  */
-let gap: { from: number; to: number; left: number; flows: boolean } | null = null;
+let gap: { from: number; to: number; left: number; flows: boolean; jumped: boolean } | null = null;
 const GAP_S = 7, CLOCK_S = 5; // length of a break that leads nowhere, and how many seconds of it the clock takes
 const HORN_S = 6; // play goes on for longer than the horn should
 const FORWARD = 8; // how many times faster fast forward is
@@ -70,8 +70,8 @@ function goalNote(after: number, until: number): string | null {
 /** Run the break after a result. Pausing holds it. Watching a replay ends it: the next shot then waits for the button. */
 function startGap(from: number, to: number, note: string | null, next: GameShot | null = null): void {
   const flows = !!next && session.leadInto({ ...next.scenario, ...yourGoalie(useStore.getState().settings) }, next.seed);
-  const mine = gap = { from, to, left: GAP_S, flows };
-  let last = performance.now(), said: string | null = null, speed = 0, horn = HORN_S;
+  const mine = gap = { from, to, left: GAP_S, flows, jumped: false };
+  let last = performance.now(), said: string | null = null, was = '', horn = HORN_S;
   const frame = (now: number) => {
     if (gap !== mine) return;
     const st = useStore.getState(), dt = Math.min(0.1, (now - last) / 1000);
@@ -85,11 +85,12 @@ function startGap(from: number, to: number, note: string | null, next: GameShot 
     if (flows ? session.sim!.playOn?.ready : mine.left <= 0) { nextGameStep(); return; }
     if (horn > 0 && !session.paused && (horn -= dt * session.forward) <= 0) stopGoalHorn();
     const scored = goalNote(from, gapTime()!);
-    if (scored !== said || speed !== session.forward) {
+    const forward = session.forwarded ? 'soon' : session.forward > 1 ? 'fast' : 'play';
+    if (scored !== said || was !== forward) {
       if (scored !== said) { horn = HORN_S; startGoalHorn(); pushCaption('[goal horn]', now); }
       said = scored;
-      speed = session.forward;
-      st.set({ game: { card: null, note: [note, scored].filter(Boolean).join(' · ') || null, forward: speed > 1 ? 'fast' : 'play' } });
+      was = forward;
+      st.set({ game: { card: null, note: [note, scored].filter(Boolean).join(' · ') || null, forward, cut: forward === 'soon' && mine.jumped } });
     }
     requestAnimationFrame(frame);
   };
@@ -121,9 +122,9 @@ function face(scenario: GameScenario, seed: number, onResult: (r: ShotResult) =>
   session.script = null;
   session.onFreeze = null;
   session.onLiveResult = onResult;
-  session.startShot({ ...scenario, ...yourGoalie(st.settings) }, seed, 'Full game');
+  const flows = session.startShot({ ...scenario, ...yourGoalie(st.settings) }, seed, 'Full game');
   card = null;
-  st.set({ screen: 'play', panel: null, game: { card: null, note: null }, shootout: null, prompt: null, guess: null, choice: null,
+  st.set({ screen: 'play', panel: null, game: { card: null, note: null, cut: !flows }, shootout: null, prompt: null, guess: null, choice: null,
     blackout: false, trackPct: null, tutorialStep: null, shotCount: st.shotCount + 1 });
 }
 
@@ -189,9 +190,17 @@ function finish(won: boolean, by: 'OT' | 'SO' | null): void {
   show({ kind: 'final', won, home: st.home + (by && won ? 1 : 0), away: st.away + (by && !won ? 1 : 0), by, shots: st.shots + ot.shots, saves: st.saves + ot.saves, best: !!best, difficulty, homeAbbr, awayAbbr });
 }
 
-/** The Next control. During a break it fast-forwards, and pressed again it skips the rest. */
+/** The Next control. During a break it fast-forwards, and pressed again it skips the rest: up to a few seconds before the next shot, if there is one. */
 export function gameForward(): void {
-  if (gap && session.forward === 1 && !session.paused && !prefersReducedMotion()) { session.forward = FORWARD; stopGoalHorn(); } else nextGameStep();
+  const jump = session.forward > 1 || session.paused || prefersReducedMotion();
+  if (gap?.flows) {
+    session.paused = false;
+    useStore.getState().set({ panel: null });
+    if (session.forwarded) return;
+    session.fastForward(FORWARD, jump);
+    gap.jumped = jump;
+    stopGoalHorn();
+  } else if (gap && !jump) { session.forward = FORWARD; stopGoalHorn(); } else nextGameStep();
 }
 
 /** Move the game on: from a result or a card's button. */

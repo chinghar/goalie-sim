@@ -1,3 +1,4 @@
+import type { GoalieState } from './goalie';
 import type { InputFrame, InputState } from './input';
 import { sameInput } from './input';
 import type { Scenario } from './scenario';
@@ -9,6 +10,15 @@ export interface Replay {
   seed: number;
   scenario: Scenario;
   inputs: InputFrame[];
+  /** Full game: where the goalie was as the shot began. Missing: the usual place. */
+  goalie?: GoalieState;
+}
+
+/** The sim a replay runs in, at its first tick. */
+export function replaySim(replay: Replay, opts?: SimOptions): Sim {
+  const sim = createSim(replay.scenario, replay.seed, opts);
+  if (replay.goalie) sim.goalie = structuredClone(replay.goalie);
+  return sim;
 }
 
 /** Append `input` for `tick` if it differs from the last recorded frame. */
@@ -40,7 +50,7 @@ export function inputAt(c: InputCursor, tick: number): InputState {
 
 /** Re-run a replay to the end. */
 export function runReplay(replay: Replay, opts?: SimOptions): { sim: Sim; result: ShotResult | null } {
-  const sim = createSim(replay.scenario, replay.seed, opts);
+  const sim = replaySim(replay, opts);
   const cur = createCursor(replay.inputs);
   const maxTicks = sim.shot.releaseTick + 240 * 10;
   while (sim.phase !== 'done' && sim.tick < maxTicks) step(sim, inputAt(cur, sim.tick));

@@ -56,7 +56,7 @@ export function ResultPanel() {
   const mode = useStore((s) => s.settings.mode);
   const routineDone = useStore((s) => s.drill.finished) && isRoutine(mode) && drills;
   const compact = useMedia(PHONE) && touch;
-  if (!result || tutorial !== null || game?.card || challenge?.card) return null;
+  if (!result || tutorial !== null || game?.card || game?.forward === 'soon' || challenge?.card) return null;
   let reaction = 'No reaction';
   if (result.reactionTicks !== null) {
     const ms = (result.reactionTicks / 240) * 1000 - lagMs * scale;

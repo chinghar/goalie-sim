@@ -65,6 +65,10 @@ test('game: fast forward runs the break quickly, and pressed again skips the res
   await page.keyboard.press('n');
   await page.keyboard.press('n');
   await expect(page.getByTestId('outcome')).toHaveCount(0, { timeout: 1000 });
+  const back = Date.now(); // the player has the goalie again: 3 seconds before the shot
+  await page.keyboard.press('n'); // no hurrying those
+  await outcome(page);
+  expect(Date.now() - back).toBeGreaterThan(3000);
 });
 
 test('game: with the setting off, or after a replay, the next shot waits for you', async ({ page }) => {

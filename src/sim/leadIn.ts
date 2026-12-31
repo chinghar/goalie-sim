@@ -1,6 +1,7 @@
 import { DEFAULT_CONFIG, DT, RINK, TICK_HZ } from './config';
 import { MAX_SKATERS, S_EYE, S_PUCK_TILT, S_SHOOTER, S_SIZE, S_SKATERS, SKATER_FIELDS } from './snapshot';
-import type { Sim } from './sim';
+import type { InputState } from './input';
+import { step, type Sim } from './sim';
 
 // Full game: play after a result works its way into the next shot's opening places (src/sim/playOn.ts), and what little is
 // left between the two is glided over in the drawing. Neither shot's result knows about it.
@@ -16,6 +17,11 @@ export interface LeadIn {
   who: Int8Array;
   /** Who starts the next shot with the puck. */
   holder: number;
+  /** Ticks from the next shot's start to its release. */
+  releaseTick: number;
+  /** The next shot starts no sooner than this tick, and a fast forward ends at that one (Infinity: none asked for). */
+  readyFrom: number;
+  resumeAt: number;
 }
 
 /** Who goes where: the same place in the team's list. Someone sent off skates to the penalty box. Null for a shot without teams. */
@@ -33,7 +39,21 @@ export function createLeadIn(sim: Sim, next: Sim): LeadIn | null {
     }
   }
   const h = who[b.holder[0]! >= 0 ? b.holder[0]! : b.shooter]!;
-  return h < 0 ? null : { seed: next.seed, at, from, who, holder: h };
+  return h < 0 ? null : { seed: next.seed, at, from, who, holder: h, releaseTick: next.shot.releaseTick, readyFrom: 0, resumeAt: Infinity };
+}
+
+export const IDLE: InputState = { keys: 0, aimLat: 0, aimH: 0 };
+/**
+ * Set where a fast forward ends: `shotAfterS` before the next shot's release. `ahead`, a copy of `sim`, is played on to find out
+ * when that is; asked for later than that, everyone waits in the next shot's places until the time is up.
+ */
+export function planForward(sim: Sim, ahead: Sim): void {
+  const lead = sim.lead!, most = sim.tick + 60 * TICK_HZ;
+  while (!ahead.playOn?.ready && ahead.tick < most) step(ahead, IDLE, true);
+  const hold = Math.max(0, Math.round(sim.cfg.skating.playOn.shotAfterS * TICK_HZ) - lead.releaseTick);
+  lead.readyFrom = Math.max(ahead.tick, sim.tick + hold);
+  lead.resumeAt = lead.readyFrom - hold;
+  if (sim.playOn) sim.playOn.ready = false; // pressed as the shot was about to start: it waits too
 }
 
 /** Where skater `i` is in a snapshot: 0 the shooter's place, else a slot + 1. */

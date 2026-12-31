@@ -90,8 +90,8 @@ export function Hud() {
     : null;
   return (
     <>
-      {/* A new shot fades in: it starts from new places. */}
-      {game && !result && <div key={shotCount} className={css.cut} aria-hidden="true" />}
+      {/* A shot that starts from new places fades in. */}
+      {game?.cut && <div key={`${shotCount}-${game.forward}`} className={css.cut} aria-hidden="true" />}
       {flashClass && <div key={`${shotCount}-${result?.outcome}`} className={flashClass} aria-hidden="true" />}
       <div className={css.hudTop} hidden={tutorial !== null}>
         <span>

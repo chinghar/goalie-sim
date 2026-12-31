@@ -10,10 +10,10 @@ let analyzeShotFn: ((sim: Sim) => Analysis | null) | null = null;
 const loadAnalysis = () => import('../sim/analysis').then((m) => (analyzeShotFn = m.analyzeShot));
 import { AIM_PLANE_DIST, FP_FOV, FP_PITCH } from '../render/coords';
 import { AIM_UNITS_PER_FT, DT, TICK_HZ } from '../sim/config';
-import { goalieEye } from '../sim/goalie';
+import { createGoalie, goalieEye } from '../sim/goalie';
 import { KEY, type InputFrame, type InputState } from '../sim/input';
-import { createCursor, inputAt, recordInput, type InputCursor, type Replay } from '../sim/replay';
-import { createLeadIn, drawnAs, easeGap, pictureGap } from '../sim/leadIn';
+import { createCursor, inputAt, recordInput, replaySim, type InputCursor, type Replay } from '../sim/replay';
+import { createLeadIn, drawnAs, easeGap, IDLE, pictureGap, planForward } from '../sim/leadIn';
 import type { Scenario } from '../sim/scenario';
 import { createSim, getResult, step, type ShotResult, type Sim } from '../sim/sim';
 import { addRecord, sessionFor } from './history';
@@ -75,6 +75,7 @@ class Session {
   forward = 1;
   /** What is left between the last picture of the play before and this shot's own; null once it is gone. */
   private gap: Float64Array | null = null;
+  private gapFrom = 0;
   /** Continuous 3-on-3 sudden-death overtime hook (set lazily by src/ui/overtime.ts). */
   otActive = false;
   otTick: ((dt: number) => void) | null = null;
@@ -111,7 +112,8 @@ class Session {
     this.reset();
   }
 
-  startShot(scenario: Scenario, seed: number, recordAs: string | null = null): void {
+  /** True if play carries on into it, without a cut. */
+  startShot(scenario: Scenario, seed: number, recordAs: string | null = null): boolean {
     this.recordAs = recordAs;
     this.held = false;
     this.track.on = 0;
@@ -122,9 +124,15 @@ class Session {
     this.mode = 'live';
     this.log = [];
     this.lastReplay = { version: 1, seed: this.sim.seed, scenario, inputs: this.log };
+    // After a fast forward the goalie stays where the player has them, unless Settings gave them another height or catching hand since.
+    if (was && old!.lead!.resumeAt < Infinity && old!.goalie.s === this.sim.goalie.s && old!.goalie.catches === this.sim.goalie.catches) {
+      this.sim.goalie = old!.goalie;
+      this.lastReplay.goalie = structuredClone(old!.goalie);
+    }
     this.reset(!!was);
     if (was) this.flowFrom(old!, was);
     useStore.getState().set({ result: null, analysis: null, replayActive: false, replayResult: null, camera: 'goalie', clip: 'idle', clipFile: null });
+    return !!was;
   }
 
   /** Play after this result works its way into that shot, which then starts from it without a cut. */
@@ -132,6 +140,34 @@ class Session {
     const sim = this.sim;
     if (sim && this.mode === 'live') sim.lead = createLeadIn(sim, createSim(scenario, seed));
     return !!sim?.lead;
+  }
+
+  /** Hurry to a few seconds before the next shot, `speed` times faster or (`jump`) at once. Does nothing once there. */
+  fastForward(speed: number, jump: boolean): void {
+    const sim = this.sim!, lead = sim.lead!;
+    if (lead.resumeAt === Infinity) {
+      // The goalie glides back to the usual place first, and is not played until the hurry is over.
+      const was = this.cur.slice();
+      sim.goalie = createGoalie(sim.cfg, sim.scenario.goalieHeightFt, sim.scenario.goalieCatches);
+      writeSnapshot(sim, this.cur);
+      this.gap = was.map((v, k) => v - this.cur[k]!);
+      this.gapFrom = sim.tick;
+      this.cur.set(was);
+      planForward(sim, structuredClone(sim));
+    }
+    if (sim.tick >= lead.resumeAt) return;
+    this.forward = speed;
+    if (!jump) return;
+    while (sim.tick < lead.resumeAt) step(sim, IDLE, true);
+    this.reset();
+    this.eventIdx = sim.events.length;
+    this.notified = true;
+  }
+
+  /** The fast forward is over (or was not needed): the player has the goalie until the next shot. */
+  get forwarded(): boolean {
+    const sim = this.sim;
+    return this.mode === 'live' && !!sim?.lead && sim.tick >= sim.lead.resumeAt;
   }
 
   /** The shot just started carries on from `old`, last seen as `was`: same places, same strides. */
@@ -152,7 +188,7 @@ class Session {
     const r = this.lastReplay;
     const ready = !!this.sim && (this.sim.outcome !== null || this.sim.phase === 'done' || (restart && this.mode === 'replay'));
     if (!r || !ready || this.mode === 'idle') return false;
-    const sim = createSim(r.scenario, r.seed);
+    const sim = replaySim(r);
     const cursor = createCursor(r.inputs);
     // Start 1.5 s before release.
     const from = Math.max(0, sim.shot.releaseTick - Math.round(1.5 * TICK_HZ));
@@ -182,6 +218,7 @@ class Session {
     this.acc = 0;
     this.forward = 1;
     this.gap = null;
+    this.gapFrom = 0;
     this.fresh = 0;
     this.eventIdx = 0;
     this.notified = false;
@@ -283,6 +320,7 @@ class Session {
     const scale = this.mode === 'replay' ? this.replaySpeed : liveScale * (sim.outcome ? this.forward : 1);
     this.acc += dt * scale;
     while (this.acc >= DT) {
+      if (this.forward > 1 && this.forwarded) { this.forward = 1; this.acc = 0; break; } // the player has the goalie again
       this.acc -= DT;
       // Skaters skate on after the result, and the goalie can still move, until everyone has left.
       const over = sim.phase === 'done';
@@ -300,12 +338,13 @@ class Session {
       if (this.mode === 'live') {
         inp = this.playerInput(sim.goalie);
         if (this.script) this.script(sim, inp);
+        if (this.forward > 1 && sim.lead) inp = IDLE;
         if (!over) recordInput(this.log, sim.tick, inp);
       } else inp = inputAt(this.cursor!, sim.tick);
       this.prev.set(this.cur);
       step(sim, inp, playOn);
       writeSnapshot(sim, this.cur);
-      if (this.gap && !easeGap(this.cur, this.gap, sim.tick)) this.gap = null;
+      if (this.gap && !easeGap(this.cur, this.gap, sim.tick - this.gapFrom)) this.gap = null;
       tickSkating(this.prev, this.cur);
       if (this.mode === 'live') {
         if (this.track.active && sim.tick > sim.shot.readyTicks && !sim.outcome) this.trackTick(sim);

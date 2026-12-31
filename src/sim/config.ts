@@ -354,6 +354,7 @@ export const DEFAULT_CONFIG = {
       dropFt: 3.2, dropS: 0.4,              // the puck falls from this high; the draw is won this long after it leaves the hand
       leadAfterS: 7, leadAfterDrawS: 2, leadWaitS: 2.5, leadMostS: 12, // full game: play heads into the next shot after this long, once the attackers have the puck, and takes this long at most
       leadAheadFt: [18, 34] as const,       // how far ahead of the puck attackers and defenders go on the way
+      shotAfterS: 3,                        // full game: after a fast forward the next shot is released no sooner than this
       leaveFts: 11, leaveX: -20,
       celebrateS: 6, celebrateGlideFt: 14, celebrateX: [56, 64] as const, celebrateY: 37, // by the side boards
       scorerFts: 23, huddleFt: 3.2, partyRoomFt: 12,

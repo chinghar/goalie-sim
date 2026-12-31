@@ -606,7 +606,7 @@ export function stepPlayOn(cfg: SimConfig, cp: CompiledPlay, pos: Float64Array, 
     }
     if (t >= st.reactUntil[i]! || i === st.scorer) st.mood[i] = st.mood[i]! + clamp(mood - st.mood[i]!, -C.moodRate * DT, C.moodRate * DT);
   }
-  if (there || (st.kind === 'lead' && since > C.leadMostS)) st.ready = true;
+  if (st.kind === 'lead' && (there || since > C.leadMostS) && t + 1 >= lead!.readyFrom) st.ready = true;
   separateSkaters(cfg, pos, before, n);
   for (let o = 0; o < n * 4; o += 4) { // a bump on top of a full stride still moves nobody in a jump
     const d = dist(pos[o]!, pos[o + 1]!, before[o]!, before[o + 1]!);

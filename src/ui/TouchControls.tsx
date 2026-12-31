@@ -103,7 +103,7 @@ export function TouchControls() {
   const upright = useMedia(PHONE_UPRIGHT);
   const phone = useMedia(PHONE);
   // The result sheet (upright phone) and drill prompts take the bottom of the screen; their own buttons cover what is needed then.
-  const resultShown = useStore((s) => s.result !== null && s.tutorialStep === null);
+  const resultShown = useStore((s) => s.result !== null && s.tutorialStep === null && s.game?.forward !== 'soon');
   const prompt = useStore((s) => s.prompt);
   const embed = useStore((s) => s.embed);
   const ot = useStore((s) => s.ot);
