@@ -75,19 +75,19 @@ test('game: fast forward runs the break quickly, and pressed again skips the res
   expect(Date.now() - back).toBeGreaterThan(3000);
 });
 
-test('game: the next shot waits for you unless continuous play is turned on, and comes 3 seconds after the button', async ({ page }) => {
+test('game: the next shot waits for you unless continuous play is turned on, and then comes 3 seconds after the button', async ({ page }) => {
   await seedStore(page, KEY, { current: saved(2, []), record: { wins: 0, losses: 0 } }); // no goal of yours in these breaks: it would bring the last result back
   await page.goto('/');
   await page.getByRole('button', { name: /^Continue game/ }).click();
   await outcome(page);
   await page.waitForTimeout(8500); // longer than a break
   await expect(page.getByRole('button', { name: /^Next shot/ })).toBeVisible();
-  const next = async () => {
+  const next = async (least = 0) => {
     await page.keyboard.press('n');
     const back = Date.now();
     await expect(page.getByTestId('result')).toHaveCount(0);
     await outcome(page);
-    expect(Date.now() - back).toBeGreaterThan(3000);
+    expect(Date.now() - back).toBeGreaterThan(least);
   };
   await next();
   await page.keyboard.press('r');
@@ -98,7 +98,7 @@ test('game: the next shot waits for you unless continuous play is turned on, and
   await page.locator('div', { hasText: /^Continuous play/ }).last().getByRole('button', { name: 'On' }).click();
   await page.keyboard.press('Escape'); // straight back to play
   await expect(page.getByTestId('settings')).toHaveCount(0);
-  await next();
+  await next(3000);
   await expect(page.getByRole('button', { name: /^Fast forward/ })).toBeVisible();
   await page.keyboard.press('r'); // a replay stops play from running on
   await expect(page.getByTestId('replay-badge')).toBeVisible();

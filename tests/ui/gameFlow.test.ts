@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { planGame, type GamePlan } from '../../src/fullgame/plan';
 import { PLAN_VERSION } from '../../src/fullgame/version';
 import { TICK_HZ } from '../../src/sim/config';
+import { createSim } from '../../src/sim/sim';
 import { MAX_SKATERS, S_PUCK, S_SHOOTER, S_SKATERS, SKATER_FIELDS } from '../../src/sim/snapshot';
 
 // Whole games played without a browser, looked at after every frame.
@@ -39,6 +40,13 @@ function open(seed: number, on: boolean, faced: number, outcomes = Array<string>
   F.continueGame();
 }
 
+/** The shot on the ice has just begun, from its own first moment: nothing led into it. */
+const fresh = (): boolean => {
+  const s = session.sim!, own = createSim(s.scenario, s.seed);
+  return s.tick <= 0.05 * TICK_HZ && !session.lastReplay!.goalie && !store.getState().game!.cut && s.shot.releaseTick === own.shot.releaseTick
+    && s.playPos!.every((v, i) => Math.abs(v - own.playPos![i]!) < 1) && Math.abs(s.goalie.x - own.goalie.x) + Math.abs(s.goalie.y - own.goalie.y) < 0.1;
+};
+
 const spots = (): number[][] => {
   const v = session.cur, out: number[][] = [[v[S_SHOOTER]!, v[S_SHOOTER + 1]!]];
   for (let o = S_SKATERS; o < S_SKATERS + MAX_SKATERS * SKATER_FIELDS; o += SKATER_FIELDS) if (v[o + 4]) out.push([v[o]!, v[o + 1]!]);
@@ -70,7 +78,12 @@ async function play(seed: number, on: boolean, press: Press, o: { tie?: boolean;
       since = 0;
     }
     card = kind;
-    if (c) { since += dt; if (since > 1.5) { F.nextGameStep(); since = 0; card = null; clock = F.gameClock(); sim = session.sim; was = spots(); control = 0; } continue; }
+    if (c) { since += dt; if (since > 1.5) { F.nextGameStep(); since = 0; card = null; clock = F.gameClock();
+        if (sim !== session.sim && !session.otActive && !F.currentGame()?.shootout) { // continuous play off: the period opens on its first shot
+          a.faced++;
+          if (on || !fresh() || session.sim!.seed !== plan.shots[F.currentGame()!.outcomes.length]!.seed) say('a period that does not open on its first shot');
+        }
+        sim = session.sim; was = spots(); control = 0; } continue; }
     if (session.otActive || g?.shootout) { // overtime has its own clock; the shootout none
       since += dt;
       if (g?.shootout && s.outcome && st.result && since > 1) { F.gameForward(); since = 0; }
@@ -105,14 +118,15 @@ async function play(seed: number, on: boolean, press: Press, o: { tie?: boolean;
     }
     was = here;
     if (!Number.isFinite(session.cur[S_PUCK]!)) say('puck lost');
-    // Shots: each one once and in order, with 3 seconds of the goalie before it.
+    // Shots: each one once and in order. With continuous play on there are 3 seconds of the goalie before it; off, it starts from its own beginning.
     if (session.forwarded || jump) { if (jump || !control) control = a.secondsPlayed; }
     if (sim !== s) {
       const shot = plan.shots[g!.outcomes.length];
       if (!shot || s.seed !== shot.seed) say('not the planned shot');
       a.faced++;
       const wait = a.secondsPlayed - control + s.shot.releaseTick / TICK_HZ;
-      if (control) a.shortest = Math.min(a.shortest, wait); else if (a.faced > 1) say('a shot without warning');
+      if (!on) { if (!fresh()) say('a shot that does not start from its beginning'); }
+      else if (control) a.shortest = Math.min(a.shortest, wait); else if (a.faced > 1) say('a shot without warning');
       const late = Math.abs((plan.shots[g!.outcomes.length]?.t ?? 0) - (at.period * 1200 - at.left));
       if (late > 12) say(`shot ${late.toFixed(1)} s from its time`);
       control = 0;
@@ -140,7 +154,7 @@ async function play(seed: number, on: boolean, press: Press, o: { tie?: boolean;
 
 describe('a full game', () => {
   it.each([[true, 'never'], [true, 'at once'], [false, 'at once'], [false, 'late'], [false, 'twice']] as [boolean, Press][])('makes sense from start to end, continuous play %s, pressed %s', { timeout: 60000 }, async (on, press) => {
-    for (const seed of [2, 6]) { const a = await play(seed, on, press); expect(a.problems).toEqual([]); expect(a.cards.slice(0, 2)).toEqual(['intermission1', 'intermission2']); }
+    for (const seed of [2, 6]) { const a = await play(seed, on, press); expect(a.problems).toEqual([]); expect(a.cards.slice(0, 2)).toEqual(['intermission1', 'intermission2']); if (on) expect(a.shortest).toBeGreaterThan(2.9); }
   });
 
   it('starts with continuous play off', () => {
@@ -151,7 +165,8 @@ describe('a full game', () => {
     for (let k = 0; k < 200; k++) {
       open(1 + Math.floor(k / 12), false, k % 12);
       while (!session.sim!.outcome) frame(1 / 60);
-      if (session.sim!.outcome === want) break;
+      const { shots, goals } = F.currentPlan()!, n = F.currentGame()!.outcomes.length; // none of your goals before the next shot, which is in the same period
+      if (session.sim!.outcome === want && shots[n]?.period === shots[n - 1]!.period && !goals.some((g) => g.t > shots[n - 1]!.t && g.t < shots[n]!.t)) break;
       F.leaveGame();
     }
     expect(session.sim!.outcome).toBe(want);
@@ -165,9 +180,8 @@ describe('a full game', () => {
     expect(session.sim).toBe(sim);
     F.gameForward();
     frame(1 / 60);
-    const before = spots();
-    for (let i = 0; i < 12; i++) frame(1 / 60);
-    expect(Math.max(...spots().map((p, i) => Math.hypot(p[0]! - before[i]![0]!, p[1]! - before[i]![1]!)))).toBeGreaterThan(1);
+    expect(session.sim!.seed).toBe(F.currentPlan()!.shots[F.currentGame()!.outcomes.length]!.seed); // the next shot, at once
+    expect(fresh()).toBe(true);
     F.leaveGame();
   });
 

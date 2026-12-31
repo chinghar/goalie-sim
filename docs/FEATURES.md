@@ -201,9 +201,13 @@ The mode replayed segments of real NHL games. The owner removed it on 2026-12-28
   - The speed they come in with carries over into the play, which opens from a standstill. Fast forward with continuous play on ends the same way.
 - [x] Continuous play off stops play (part 78), asked for by the owner. No shot result changes.
   - Off (the default for new players), in every mode: after a save, goal or miss the skaters glide to a stop within a second and stand still, as they did before part 69. The game clock stops too. Nothing moves until the player goes on to the next shot.
-  - Next shot in a full game is unchanged: everyone is moving at once, your team's goals still to come are shown first, and the shot comes about 3 seconds later.
+  - Your team's goals still to come are shown after the Next shot button.
   - On: the skaters play on, line up or celebrate, and a full game carries on into the next shot.
   - After the last whistle of a period or game everyone still goes to the bench.
+- [x] The old start of a shot with continuous play off (part 79), asked for by the owner. No shot result changes.
+  - Off: Next shot goes straight to the first moment of the next play, as before part 69. No lead-in, no 3-second wait and no fade from black. The goalie starts in the usual place.
+  - Your team's goals are still scored on the ice first (part 75), and the next shot then starts the same way.
+  - On: unchanged. The lead-in, the 3 seconds with the goalie and Fast forward (parts 72, 73, 76 and 77) belong to continuous play only.
 - [~] Youth, junior, and pro presets, plus outdoor, ball, and roller hockey: a Level setting (main menu and Settings) makes shooters Youth, Junior or Pro, scaling shot speed, windup and aim on top of difficulty; Daily Shootout and the Daily challenge drill stay Pro. Outdoor, ball and roller hockey are not built (owner plays indoor ice only).
 - [x] Spatial audio, crowd noise, teammate callouts: hits are panned, quieter with distance and muffled from behind; a synthesized home crowd murmurs, swells as a shot builds and cheers, groans or gasps at the result; teammates call "Screen!", "Pass!" and "Rebound!" with the browser's built-in speech (the voice depends on the computer). Volume, crowd and callouts are in Settings; callouts are captioned.
 - [x] VR with tracked hands, experimental webcam body tracking: Enter VR (main menu, shown only when the browser supports WebXR `immersive-vr`) opens a browser-only stereo WebXR session in the crease at 1:1 physical scale, maps tracked left/right hands/controllers to glove and blocker aim, and maps controller thumbsticks/triggers/buttons to shuffle, butterfly, next shot and replay. Experimental webcam head tracking (camera look & lean, browser-only, zero-dependency) is in Settings.
