@@ -262,7 +262,7 @@ export const DEFAULT_CONFIG = {
   },
   goalie: {
     heightFt: REFERENCE_HEIGHT_FT,
-    minHeightFt: 5.5,
+    minHeightFt: 5,
     maxHeightFt: 6 + 8 / 12,
     startDepth: 3, // ft in front of the goal line
     minDepth: 0.5,

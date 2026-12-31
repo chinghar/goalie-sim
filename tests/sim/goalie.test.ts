@@ -25,10 +25,11 @@ describe('goalie', () => {
     expect(e.postL).toBeGreaterThan(e.butterfly);
     expect(e.postL).toBeCloseTo(e.postR, 6);
   });
-  it('eye height scales with goalie height from 5\'6" to 6\'8"', () => {
-    const lo = eyeZ(KEY.STAND, 5.5), hi = eyeZ(KEY.STAND, 6 + 8 / 12);
-    expect(hi / lo).toBeCloseTo((6 + 8 / 12) / 5.5, 6);
+  it('eye height scales with goalie height from 5\'0" to 6\'8"', () => {
+    const lo = eyeZ(KEY.STAND, 5), hi = eyeZ(KEY.STAND, 6 + 8 / 12);
+    expect(hi / lo).toBeCloseTo((6 + 8 / 12) / 5, 6);
     expect(eyeZ(KEY.STAND, 9)).toBeCloseTo(hi, 9); // clamped
+    expect(eyeZ(KEY.STAND, 3)).toBeCloseTo(lo, 9);
   });
   it('butterfly seals the ice: pads drop to the ice', () => {
     const g = settle(KEY.BUTTERFLY);

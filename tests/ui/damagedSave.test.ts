@@ -19,7 +19,7 @@ test('any one damaged setting falls back to a value the game can open with', () 
       expect(['low', 'medium', 'high'], what).toContain(s.quality);
       expect([1, 0.5, 0.25], what).toContain(s.timeScale);
       expect(['point', 'slot', 'breakaway', 'oneTimer'], what).toContain(s.preset);
-      expect(s.heightFt >= 5.5 && s.heightFt <= 6.67, what).toBe(true);
+      expect(s.heightFt >= 5 && s.heightFt <= 6.67, what).toBe(true);
       expect(Number.isFinite(s.lagMs), what).toBe(true);
     }
   }
@@ -32,7 +32,7 @@ test('any one damaged shot setup choice falls back to automatic', () => {
 });
 
 test('good saved settings and shot setup are kept', () => {
-  const settings = { ...start.settings, mode: 'imported', quality: 'high', timeScale: 0.25, preset: 'oneTimer', readingStyle: 'blackout', touchControls: 'off', heightFt: 5.5, lagMs: 42 };
+  const settings = { ...start.settings, mode: 'imported', quality: 'high', timeScale: 0.25, preset: 'oneTimer', readingStyle: 'blackout', touchControls: 'off', heightFt: 62 / 12, lagMs: 42 };
   const setup = { shotType: 'slap', speedMph: 90, release: { x: 60, y: -10 }, target: { y: 1, z: 3 }, handedness: 'L', traffic: 'tip', puckMotion: 'knuckle' };
   const s = load({ settings, setup });
   expect(s.settings).toEqual(settings);

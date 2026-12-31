@@ -4,7 +4,7 @@ Checklist of every planned feature, grouped by milestone. Milestone 1 is built. 
 
 ## Milestone 1: Core Simulator (built)
 
-- [x] First-person camera at eye height, with goalie height adjustable from 5'6" to 6'8"
+- [x] First-person camera at eye height, with goalie height adjustable from 5'0" to 6'8" (the camera behind the goalie never sits lower than for 6'1", so the crossbar stays clear of a short goalie)
 - [x] Stances: standing, crouch, butterfly, post play. Each changes eye level and net coverage.
 - [x] Regulation rink, lines, crease, net, and boards
 - [x] Visible pads, glove, blocker, and stick, built from simple geometry

@@ -318,7 +318,7 @@ export const useStore = create<UIState>()(
         const ps = p.settings;
         const settings = {
           ...cur.settings, ...ps,
-          heightFt: ok(ps?.heightFt, 5.5, 6 + 8 / 12) ? ps!.heightFt : cur.settings.heightFt,
+          heightFt: ok(ps?.heightFt, DEFAULT_CONFIG.goalie.minHeightFt, DEFAULT_CONFIG.goalie.maxHeightFt) ? ps!.heightFt : cur.settings.heightFt,
           catches: oneOf(ps?.catches, ['L', 'R'], cur.settings.catches),
           quality: oneOf(ps?.quality, ['low', 'medium', 'high'], cur.settings.quality),
           paced: ps?.paced === true,

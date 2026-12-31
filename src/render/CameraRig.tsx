@@ -132,7 +132,9 @@ export function CameraRig() {
         const ca = Math.cos(a), sa = Math.sin(a);
         const cx = Math.min(RINK.halfLength - 1.5, v[S_GOALIE] + ca * C.backFt - (h ? sa * h.leanY : 0));
         const cy = v[S_GOALIE + 1] + sa * C.backFt + (h ? ca * h.leanY : 0);
-        toThree(cx, cy, e[2] + C.upFt + (h ? h.leanZ : 0), camera.position);
+        // Never lower than behind a goalie of the reference height: the crossbar would hide a short goalie and the play. (Overtime's goalie is that height.)
+        const eyeZ = e[2] / Math.min(1, session.otActive ? 1 : session.sim?.goalie.s ?? 1);
+        toThree(cx, cy, eyeZ + C.upFt + (h ? h.leanZ : 0), camera.position);
         // Subtle puck-aware look bias (+/- 1.2 ft) for natural sports-broadcast framing without interfering with aim.
         const puckBiasY = !st.settings.a11y.steadyCamera && !prefersReducedMotion()
           ? Math.max(-1.2, Math.min(1.2, (v[S_PUCK + 1] - v[S_GOALIE + 1]) * 0.08))
