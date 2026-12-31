@@ -485,6 +485,42 @@ function giveTo(st: PlayOn, kind: 'lead' | 'rush', h: number, pos: Float64Array,
   return 0.45;
 }
 
+/** A cut to everyone on their way into the next shot's places: `h` has the puck, and what went before is over. */
+export function openLead(st: PlayOn, pk: Puck, pos: Float64Array, h: number, t: number): void {
+  enter(st, 'lead', t);
+  st.liveFrom = t;
+  st.dropped = true;
+  st.inFar = st.ready = false;
+  st.carrier = h; st.side = 1;
+  st.passTo = st.passFrom = st.shotAt = -1;
+  st.mood.fill(0); st.animUntil.fill(0); st.reactUntil.fill(0);
+  const o = h * 4, hand = h % 2 === 0 ? 0.65 : -0.65;
+  launchPuck(pk, 0, 0, 0);
+  pk.x = st.puckX = st.watchX = pos[o]! + pos[o + 2]! * 1.52 + pos[o + 3]! * hand;
+  pk.y = st.watchY = pos[o + 1]! + pos[o + 3]! * 1.52 - pos[o + 2]! * hand;
+  pk.z = PUCK_REST_Z; pk.onIce = true;
+}
+
+/** After a fast forward: tick by tick along the way into the next shot's places, so they get there as it starts. */
+function followPath(lead: LeadIn, n: number, pos: Float64Array, vel: Float64Array, t: number, faceBlend: number): void {
+  const path = lead.path!, ticks = lead.readyFrom - lead.resumeAt, left = clamp(lead.readyFrom - t - 1, 0, ticks), a = left * n * 2, was = (left + 1) * n * 2;
+  if (!lead.off) {
+    lead.off = new Float64Array(n * 2);
+    for (let i = 0; i < n; i++) for (let c = 0; c < 2; c++) lead.off[i * 2 + c] = pos[i * 4 + c]! - path[(ticks * n + i) * 2 + c]!;
+  }
+  const u = ticks > 0 ? 1 - left / ticks : 1, w = 1 - u * u * (3 - 2 * u);
+  for (let i = 0; i < n; i++) {
+    for (let c = 0; c < 2; c++) {
+      const k = i * 2 + c;
+      pos[i * 4 + c] = path[a + k]! + lead.off[k]! * w;
+      if (left < ticks) vel[k] = (path[a + k]! - path[was + k]!) * TICK_HZ;
+      else if (ticks === 0) vel[k] = lead.vel[k]!; // a long play starts at once: already moving
+    }
+    blendSkaterFacing(pos[i * 4 + 2]!, pos[i * 4 + 3]!, lead.at[i * 4 + 2]!, lead.at[i * 4 + 3]!, faceBlend, vel2);
+    pos[i * 4 + 2] = vel2[0]!; pos[i * 4 + 3] = vel2[1]!;
+  }
+}
+
 /** The player's team goes to score: whoever has the puck, or gets to it first. */
 function startRush(cfg: SimConfig, cp: CompiledPlay, st: PlayOn, pos: Float64Array, vel: Float64Array, pk: Puck, t: number): number {
   let h = st.carrier >= 0 && teamDir(cp, st.carrier) < 0 ? st.carrier : -1, best = 1e9;
@@ -615,10 +651,11 @@ export function stepPlayOn(cfg: SimConfig, cp: CompiledPlay, pos: Float64Array, 
       setTargets(cfg, cp, pos, pk, st, t);
       if (st.kind === 'rush') loud = Math.max(loud, rush(cfg, cp, st, pos, pk, t));
     } else {
-      const h = lead!.holder;
+      const h = lead!.holder, path = lead!.path, last = path ? path.length - n * 2 : 0;
       for (let i = 0; i < n; i++) { // up the ice together, not ahead to stand and wait
-        st.tx[i] = pk.x > lead!.at[h * 4]! - 30 ? lead!.at[i * 4]! : Math.min(lead!.at[i * 4]!, pk.x + C.leadAheadFt[teamDir(cp, i) > 0 ? 0 : 1]!);
-        st.ty[i] = lead!.at[i * 4 + 1]!;
+        const x = path ? path[last + i * 2]! : lead!.at[i * 4]!;
+        st.tx[i] = pk.x > lead!.at[h * 4]! - 30 ? x : Math.min(x, pk.x + C.leadAheadFt[teamDir(cp, i) > 0 ? 0 : 1]!);
+        st.ty[i] = path ? path[last + i * 2 + 1]! : lead!.at[i * 4 + 1]!;
       }
       if (st.carrier !== h) { meet(pos, pk, h, st.speed[h]!, C.looseDrag); st.tx[h] = spotX[0]!; st.ty[h] = spotY[0]!; }
     }
@@ -642,6 +679,11 @@ export function stepPlayOn(cfg: SimConfig, cp: CompiledPlay, pos: Float64Array, 
   const seen = 1 - C.watchEase * DT, eyeX = st.liveFrom >= 0 ? pk.x : st.kind === 'goal' ? pos[st.scorer * 4]! : st.atX, eyeY = st.liveFrom >= 0 ? pk.y : st.kind === 'goal' ? pos[st.scorer * 4 + 1]! : st.atY;
   st.watchX = eyeX + (st.watchX - eyeX) * seen; st.watchY = eyeY + (st.watchY - eyeY) * seen;
   if (st.far && n > 1) stepFarGoalie(st.far, pk, st.shotAt >= 0);
+  if (st.kind === 'lead' && t >= lead!.resumeAt) {
+    followPath(lead!, n, pos, vel, t, sk.faceBlend);
+    if (t + 1 >= lead!.readyFrom) st.ready = true;
+    return loud;
+  }
   const party = st.kind === 'goal', partyDir = teamDir(cp, st.scorer);
   const so = st.scorer * 4;
   before.set(pos);

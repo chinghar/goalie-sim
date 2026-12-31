@@ -108,7 +108,7 @@ function startGap(from: number, to: number, o: { goals?: TeamGoal[]; flows?: boo
     const coming = mine.done < mine.due;
     if (mine.hurry && mine.hold > 0 && (mine.hold -= dt) <= 0) {
       if (coming) session.toOurs(FORWARD, mine.jumped);
-      else if (mine.flows) session.fastForward(FORWARD, mine.jumped);
+      else if (mine.flows) mine.jumped = session.fastForward(FORWARD, mine.jumped);
       else { nextGameStep(); return; }
       if (mine.jumped) cuts++;
       was = '';
@@ -268,9 +268,8 @@ export function gameForward(): void {
     session.paused = false;
     useStore.getState().set({ panel: null });
     if (session.forwarded) return;
-    session.fastForward(FORWARD, jump);
-    gap.jumped = jump;
-    if (jump) cuts++;
+    gap.jumped = session.fastForward(FORWARD, jump);
+    if (gap.jumped) cuts++;
     stopGoalHorn();
   } else if (gap && !jump) { session.forward = FORWARD; stopGoalHorn(); } else nextGameStep();
 }

@@ -13,7 +13,7 @@ import { AIM_UNITS_PER_FT, DT, TICK_HZ } from '../sim/config';
 import { createGoalie, goalieEye } from '../sim/goalie';
 import { KEY, type InputFrame, type InputState } from '../sim/input';
 import { createCursor, inputAt, recordInput, replaySim, type InputCursor, type Replay } from '../sim/replay';
-import { createLeadIn, drawnAs, easeGap, IDLE, pictureGap, planForward } from '../sim/leadIn';
+import { createLeadIn, drawnAs, cutForward, easeGap, IDLE, pictureGap, planForward } from '../sim/leadIn';
 import type { Scenario } from '../sim/scenario';
 import { createSim, getResult, playsOn, step, type ShotResult, type Sim } from '../sim/sim';
 import { addRecord, sessionFor } from './history';
@@ -201,10 +201,12 @@ class Session {
     return this.mode === 'live' && !!this.sim && this.sim.tick >= this.goalAt;
   }
 
-  /** Hurry to a few seconds before the next shot, `speed` times faster or (`jump`) at once. Does nothing once there. */
-  fastForward(speed: number, jump: boolean): void {
+  /** Hurry to a few seconds before the next shot, `speed` times faster or (`jump`, or play is on its way into it already) at once. Does nothing once there. Returns whether it cut. */
+  fastForward(speed: number, jump: boolean): boolean {
     const sim = this.sim!, lead = sim.lead!;
     this.goalAt = Infinity;
+    if (sim.tick >= lead.resumeAt) return false;
+    const cut = jump || (lead.resumeAt === Infinity && sim.playOn?.kind === 'lead');
     if (lead.resumeAt === Infinity) {
       // The goalie glides back to the usual place first, and is not played until the hurry is over.
       const was = this.cur.slice();
@@ -213,15 +215,14 @@ class Session {
       this.gap = was.map((v, k) => v - this.cur[k]!);
       this.gapFrom = sim.tick;
       this.cur.set(was);
-      planForward(sim, structuredClone(sim));
+      if (!cut) planForward(sim, structuredClone(sim));
     }
-    if (sim.tick >= lead.resumeAt) return;
-    this.forward = speed;
-    if (!jump) return;
-    while (sim.tick < lead.resumeAt) step(sim, IDLE, true);
+    if (!cut) { this.forward = speed; return false; }
+    cutForward(sim);
     this.reset();
     this.eventIdx = sim.events.length;
     this.notified = true;
+    return true;
   }
 
   /** The fast forward is over (or was not needed): the player has the goalie until the next shot. */

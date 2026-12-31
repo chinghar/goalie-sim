@@ -5,6 +5,7 @@ import { createSim, getResult } from '../../src/sim/sim';
 import { runReplay } from '../../src/sim/replay';
 import { makeScenario } from '../../src/sim/scenario';
 import { planGame } from '../../src/fullgame/plan';
+import { MAX_SKATERS, S_PUCK, S_SHOOTER, S_SKATERS, SKATER_FIELDS } from '../../src/sim/snapshot';
 import { LOOK } from '../../src/render/look';
 
 type S = typeof import('../../src/ui/session')['session'];
@@ -76,6 +77,39 @@ describe('fast forward to the next shot of a full game', () => {
     expect(waits.length).toBeGreaterThan(14);
     expect(Math.min(...waits)).toBeGreaterThanOrEqual(HOLD);
     expect(waits.filter((w) => w > HOLD + 2).length).toBeLessThan(waits.length / 2); // and no longer, unless the shot itself takes longer
+  });
+
+  it('has everyone skating from the first moment, and on into the shot without a stop or a jump', () => {
+    const spots = (): number[][] => {
+      // The shooter is stored as the point where the puck is carried.
+      const v = session.cur, S = S_SHOOTER, c = v[S + 2]!, n = v[S + 3]!, { carryForward: F, carryLateral: L } = DEFAULT_CONFIG.shooter;
+      const side = v[S + 7] === 3 ? -v[S + 6]! : v[S + 6]!, out = [[v[S]! - c * F - n * side * L, v[S + 1]! - n * F + c * side * L]];
+      for (let o = S_SKATERS; o < S_SKATERS + MAX_SKATERS * SKATER_FIELDS; o += SKATER_FIELDS) if (v[o + 4]) out.push([v[o]!, v[o + 1]!]);
+      return out;
+    };
+    let ticks = 0, close = 0, slowest = 99;
+    for (let k = 0; k + 1 < shots.length; k++) {
+      const next = shots[k + 1]!, uneven = createSim(shots[k]!.scenario, 1).shot.play!.n !== createSim(next.scenario, 1).shot.play!.n;
+      press(k, [0, 2, 9][k % 3]!, k % 4 !== 1);
+      if (uneven) continue; // someone comes on or leaves
+      let was = spots(), t = 0, carried = session.cur[S_PUCK]!;
+      const speeds: number[] = [];
+      for (; t < 2.6 * TICK_HZ && !(session.sim!.lead === null && session.sim!.tick >= session.sim!.shot.releaseTick - 1); t++) {
+        if (session.sim!.playOn?.ready) expect(session.startShot(next.scenario, next.seed)).toBe(true);
+        session.advance(1 / 240, 1);
+        const now = spots();
+        // Who is drawn in which place changes with the shot: each is matched to the nearest a tick ago.
+        const moved = now.map((a) => Math.min(...was.map((b) => Math.hypot(a[0]! - b[0]!, a[1]! - b[1]!))));
+        expect(Math.max(...moved)).toBeLessThan(0.16);
+        expect(Math.abs(session.cur[S_PUCK]! - carried)).toBeLessThan(0.5);
+        speeds.push(moved.reduce((a, b) => a + b, 0) / moved.length * 240);
+        if (session.sim!.lead) for (let i = 1; i < now.length; i++) for (let j = 0; j < i; j++) if (Math.hypot(now[i]![0]! - now[j]![0]!, now[i]![1]! - now[j]![1]!) < 1.5) close++;
+        was = now; carried = session.cur[S_PUCK]!; if (session.sim!.lead) ticks++;
+      }
+      for (let i = 2; i + 24 < Math.min(speeds.length, 1.2 * TICK_HZ); i += 24) slowest = Math.min(slowest, speeds.slice(i, i + 24).reduce((a, b) => a + b, 0) / 24);
+    }
+    expect(slowest).toBeGreaterThan(4); // feet per second on average over a tenth of a second: nobody waits for the play
+    expect(close / ticks).toBeLessThan(0.02);
   });
 
   it('starts the shot with the goalie where the player has them, and its replay gives the same result', () => {
