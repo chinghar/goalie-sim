@@ -116,10 +116,10 @@ function SettingsPanel() {
         <Segmented value={s.timeScale} options={SPEEDS} onChange={(timeScale) => setSettings({ timeScale })} />
       </div>
       <div className={css.switch}>
-        <span className={css.label}>Full game: next shot by itself</span>
-        <Segmented value={s.autoNext ? 'on' : 'off'} options={ON_OFF} onChange={(v) => setSettings({ autoNext: v === 'on' })} />
+        <span className={css.label}>Full game: continuous play</span>
+        <Segmented value={s.continuousPlay ? 'on' : 'off'} options={ON_OFF} onChange={(v) => setSettings({ continuousPlay: v === 'on' })} />
       </div>
-      <p className={css.note}>On: the game clock runs on for a few seconds after a save or goal, then the next shot starts. Off: it waits for you.</p>
+      <p className={css.note}>On: after a save or goal, play and the game clock carry on into the next shot, and Fast forward hurries it. Off: the next shot waits for you.</p>
       <p className={css.note}>Height, catching hand, difficulty and mode apply from the next shot.</p>
       <button type="button" className={css.secondary} onClick={() => set({ panel: 'gear' })}>Gear…</button>
       <h3>Picture</h3>

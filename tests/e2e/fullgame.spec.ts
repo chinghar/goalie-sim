@@ -12,6 +12,8 @@ const saved = (seed: number, outcomes: string[], over: object = {}) => ({
 const seedStore = (page: Page, key: string, value: object) => page.addInitScript(([k, v]) => {
   if (!sessionStorage.getItem(`seeded-${k}`)) { localStorage.setItem(k, v); sessionStorage.setItem(`seeded-${k}`, '1'); }
 }, [key, JSON.stringify(value)] as const);
+/** Continuous play is off until the player turns it on. */
+const continuous = (page: Page) => seedStore(page, 'goalie-sim', { state: { settings: { continuousPlay: true } }, version: 5 });
 const readSave = (page: Page) => page.evaluate((k) => JSON.parse(localStorage.getItem(k) ?? 'null') as Save | null, KEY);
 /** Pick the default matchup and start. */
 const playMatchup = (page: Page) => page.getByRole('button', { name: 'Play EDM vs FLA' }).click();
@@ -25,10 +27,11 @@ test('game: start and face a shot', async ({ page }) => {
   await playMatchup(page);
   await expect(page.getByTestId('scoreboard')).toHaveText(FRESH);
   await outcome(page);
-  await expect(page.getByRole('button', { name: /^Fast forward/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Next shot/ })).toBeVisible();
 });
 
 test('game: the clock runs on after a shot, your goals count, and the next shot starts by itself', async ({ page }) => {
+  await continuous(page);
   let seed = 1; // your team scores between the first two shots
   for (;; seed++) {
     const { shots: [a, b], goals } = planGame(seed, 'pro', 'college');
@@ -54,6 +57,7 @@ test('game: the clock runs on after a shot, your goals count, and the next shot 
 });
 
 test('game: fast forward runs the break quickly, and pressed again skips the rest', async ({ page }) => {
+  await continuous(page);
   await page.goto('/');
   await openMode(page, 'Full game');
   await playMatchup(page);
@@ -71,25 +75,34 @@ test('game: fast forward runs the break quickly, and pressed again skips the res
   expect(Date.now() - back).toBeGreaterThan(3000);
 });
 
-test('game: with the setting off, or after a replay, the next shot waits for you', async ({ page }) => {
+test('game: the next shot waits for you unless continuous play is turned on, and comes 3 seconds after the button', async ({ page }) => {
   await page.goto('/');
   await openMode(page, 'Full game');
   await playMatchup(page);
   await outcome(page);
+  await page.waitForTimeout(8500); // longer than a break
+  await expect(page.getByRole('button', { name: /^Next shot/ })).toBeVisible();
+  const next = async () => {
+    await page.keyboard.press('n');
+    const back = Date.now();
+    await expect(page.getByTestId('result')).toHaveCount(0);
+    await outcome(page);
+    expect(Date.now() - back).toBeGreaterThan(3000);
+  };
+  await next();
   await page.keyboard.press('r');
   await expect(page.getByTestId('replay-badge')).toBeVisible();
-  await page.waitForTimeout(8500); // longer than the break
-  await expect(page.getByTestId('replay-badge')).toBeVisible();
-  await expect(page.getByRole('button', { name: /^Next shot/ })).toBeVisible();
+  await next(); // from a replay too
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Settings' }).click();
-  await page.locator('div', { hasText: /^Full game: next shot by itself/ }).last().getByRole('button', { name: 'Off' }).click();
+  await page.locator('div', { hasText: /^Full game: continuous play/ }).last().getByRole('button', { name: 'On' }).click();
   await page.keyboard.press('Escape'); // straight back to play
   await expect(page.getByTestId('settings')).toHaveCount(0);
-  await page.keyboard.press('n');
-  await expect(page.getByTestId('outcome')).toHaveCount(0);
-  await outcome(page);
-  await page.waitForTimeout(1500);
+  await next();
+  await expect(page.getByRole('button', { name: /^Fast forward/ })).toBeVisible();
+  await page.keyboard.press('r'); // a replay stops play from running on
+  await expect(page.getByTestId('replay-badge')).toBeVisible();
+  await page.waitForTimeout(8500);
   await expect(page.getByRole('button', { name: /^Next shot/ })).toBeVisible();
 });
 
@@ -117,7 +130,7 @@ test('game: intermission card', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: /^Continue game/ }).click();
   await outcome(page);
-  await page.getByRole('button', { name: /^Fast forward/ }).click();
+  await page.getByRole('button', { name: /^Next shot/ }).click();
   await expect(page.getByTestId('game-card')).toContainText('End of 1st');
   await page.getByRole('button', { name: 'Start 2nd period' }).click();
   await expect(page.getByTestId('scoreboard')).toContainText('2nd');
@@ -140,7 +153,7 @@ test('game: Rematch keeps the level of the game just played', async ({ page }) =
   await page.goto('/');
   await page.getByRole('button', { name: /^Continue game/ }).click();
   await outcome(page);
-  await page.getByRole('button', { name: /^Fast forward/ }).click();
+  await page.getByRole('button', { name: /^Next shot/ }).click();
   await expect(page.getByTestId('game-card')).toContainText('LOSS');
   await page.getByRole('button', { name: 'Rematch' }).click();
   await expect(page.getByTestId('game-card')).toHaveCount(0);
@@ -156,7 +169,7 @@ test('game: final screen and record', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: /^Continue game/ }).click();
   await outcome(page);
-  await page.getByRole('button', { name: /^Fast forward/ }).click();
+  await page.getByRole('button', { name: /^Next shot/ }).click();
   await expect(page.getByTestId('game-card')).toContainText('WIN');
   await expect(page.getByTestId('game-card')).toContainText('College'); // the game's own level, not the Junior in the settings
   await page.getByRole('button', { name: 'Main menu' }).click();
@@ -204,7 +217,7 @@ test('game: watch best save plays and the final card comes back', async ({ page 
   await page.getByRole('button', { name: /^Continue game/ }).click();
   await outcome(page);
   // The best save is one made this visit: only offered if the last shot was saved, so drive until the card shows.
-  await page.getByRole('button', { name: /^Fast forward/ }).click();
+  await page.getByRole('button', { name: /^Next shot/ }).click();
   await expect(page.getByTestId('game-card')).toContainText('WIN');
   const watch = page.getByRole('button', { name: 'Watch best save' });
   test.skip(!(await watch.isVisible()), 'last shot was not saved in this run');
@@ -223,7 +236,7 @@ test('game: intermission score leaves out goals from the next period', async ({ 
   await page.goto('/');
   await page.getByRole('button', { name: /^Continue game/ }).click();
   await outcome(page);
-  await page.getByRole('button', { name: /^Fast forward/ }).click();
+  await page.getByRole('button', { name: /^Next shot/ }).click();
   await expect(page.getByTestId('game-card')).toContainText(`HOME ${home} – `);
 });
 
@@ -250,7 +263,7 @@ test('game: the strip above agrees with the intermission card', async ({ page })
   await page.goto('/');
   await page.getByRole('button', { name: /^Continue game/ }).click();
   await outcome(page);
-  await page.getByRole('button', { name: /^Fast forward/ }).click();
+  await page.getByRole('button', { name: /^Next shot/ }).click();
   await expect(page.getByTestId('game-card')).toContainText('End of 1st');
   await expect(page.getByTestId('scoreboard')).toContainText(`HOME ${home} – `);
   await expect(page.getByTestId('scoreboard')).toContainText('End of 1st');
@@ -284,7 +297,7 @@ test('game: a tie goes to 3-on-3 overtime, and a goal there ends the game', asyn
   await page.goto('/');
   await page.getByRole('button', { name: /^Continue game/ }).click();
   await outcome(page);
-  await page.getByRole('button', { name: /^Fast forward/ }).click();
+  await page.getByRole('button', { name: /^Next shot/ }).click();
   const card = page.getByTestId('game-card');
   await expect(card).toContainText('Overtime');
   await expect(card).toContainText('2 minutes, 3-on-3');

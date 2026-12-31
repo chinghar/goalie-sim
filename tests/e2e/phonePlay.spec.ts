@@ -139,6 +139,7 @@ for (const [width, height] of [[667, 375], [390, 664]] as const) {
       const [, b] = planGame(seed, 'pro', 'college').shots;
       if (b!.period === 1 && createSim({ ...b!.scenario, goalieHeightFt: 6 }, b!.seed).shot.releaseTick < 1.5 * 240) break;
     }
+    await page.addInitScript(() => localStorage.setItem('goalie-sim', JSON.stringify({ state: { settings: { continuousPlay: true } }, version: 5 })));
     await page.addInitScript((v) => localStorage.setItem('goalie-sim-game', v), JSON.stringify({
       current: { planVersion: PLAN_VERSION, seed, level: 'pro', difficulty: 'college', outcomes: [], shootout: null, summary: { home: 0, away: 0, period: 1 } },
       record: { wins: 0, losses: 0 },
@@ -168,7 +169,7 @@ for (const [width, height] of [[568, 320], [667, 375], [390, 664], [820, 1180]] 
     await page.goto('/');
     await page.getByRole('button', { name: /^Continue game/ }).tap();
     await expect(page.getByTestId('outcome')).toBeVisible({ timeout: 25_000 });
-    await page.getByTestId('result').getByRole('button', { name: /^Fast forward/ }).tap();
+    await page.getByTestId('result').getByRole('button', { name: /^Next shot/ }).tap();
     await expect(page.getByTestId('game-card')).toBeVisible();
     const covered = await page.getByTestId('game-card').getByRole('button').evaluateAll((els) => els.filter((b) => {
       const r = b.getBoundingClientRect();

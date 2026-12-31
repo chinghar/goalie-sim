@@ -135,11 +135,19 @@ class Session {
     return !!was;
   }
 
-  /** Play after this result works its way into that shot, which then starts from it without a cut. */
+  /** Play after this result, or after the replay on screen, works its way into that shot, which then starts from it without a cut. */
   leadInto(scenario: Scenario, seed: number): boolean {
-    const sim = this.sim;
-    if (sim && this.mode === 'live') sim.lead = createLeadIn(sim, createSim(scenario, seed));
-    return !!sim?.lead;
+    const sim = this.sim, replay = this.mode === 'replay';
+    if (!sim || this.mode === 'idle' || this.otActive || (!replay && !sim.outcome)) return false;
+    const lead = createLeadIn(sim, createSim(scenario, seed));
+    if (!lead) return false;
+    if (replay) {
+      while (!sim.outcome) step(sim, inputAt(this.cursor!, sim.tick));
+      this.mode = 'live';
+      useStore.getState().set({ replayActive: false, replayResult: null, camera: 'goalie', clip: 'idle', clipFile: null });
+    }
+    sim.lead = lead;
+    return true;
   }
 
   /** Hurry to a few seconds before the next shot, `speed` times faster or (`jump`) at once. Does nothing once there. */

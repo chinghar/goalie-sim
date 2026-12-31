@@ -61,8 +61,8 @@ export interface Settings {
   /** Gear designer: colours of the player's pads, glove, blocker, mask and chest (palette keys). */
   gear: GearSetting;
   challengeName: string;
-  /** Full game: the next shot starts by itself after a short break. */
-  autoNext: boolean;
+  /** Full game: play carries on after a result into the next shot, instead of waiting for a button. */
+  continuousPlay: boolean;
   /** The list of controls on screen during play (keyboard and gamepad). */
   showControls: boolean;
   a11y: A11y;
@@ -227,7 +227,7 @@ export const useStore = create<UIState>()(
         headTrackStrength: 0.7,
         gear: { ...GEAR_CLASSIC },
         challengeName: '',
-        autoNext: true,
+        continuousPlay: false,
         showControls: true,
         a11y: defaultA11y(prefersReduce()),
       },
@@ -342,7 +342,7 @@ export const useStore = create<UIState>()(
           level: 'pro' as Level,
           gear: sanitizeGear(ps?.gear),
           challengeName: typeof ps?.challengeName === 'string' ? ps.challengeName : cur.settings.challengeName,
-          autoNext: ps?.autoNext !== false,
+          continuousPlay: ps?.continuousPlay === true,
           showControls: ps?.showControls !== false,
           arena: ps?.arena === 'rotate' || ARENA_IDS.includes(ps?.arena as ArenaId) ? ps!.arena! : 'pro',
           a11y: sanitizeA11y(ps?.a11y, prefersReduce()),

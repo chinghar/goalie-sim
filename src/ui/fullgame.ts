@@ -31,8 +31,9 @@ let card: GameCard | null = null;
 /**
  * The break after a shot, with the game clock running on. Play goes on until it arrives at the next shot (`flows`);
  * at the end of a period and in the shootout there is none to arrive at, and the break lasts `left` seconds.
+ * `jumped`: the picture was cut to a later moment of it. `cut`: all of it was skipped, and the clock with it.
  */
-let gap: { from: number; to: number; left: number; flows: boolean; jumped: boolean } | null = null;
+let gap: { from: number; to: number; left: number; flows: boolean; jumped: boolean; cut: boolean } | null = null;
 const GAP_S = 7, CLOCK_S = 5; // length of a break that leads nowhere, and how many seconds of it the clock takes
 const HORN_S = 6; // play goes on for longer than the horn should
 const FORWARD = 8; // how many times faster fast forward is
@@ -57,7 +58,7 @@ function show(c: GameCard | null, note: string | null = null): void {
 }
 
 /** Game time (seconds from the opening faceoff) shown during a break, or null outside one. */
-export const gapTime = (): number | null => (gap
+export const gapTime = (): number | null => (gap && !gap.cut
   ? gap.from + (gap.to - gap.from) * (gap.flows ? leadProgress(session.sim!) : Math.min(1, (GAP_S - gap.left) / CLOCK_S)) : null);
 
 /** Your team's goals from `after` to `until`, one line each. */
@@ -68,9 +69,8 @@ function goalNote(after: number, until: number): string | null {
 }
 
 /** Run the break after a result. Pausing holds it. Watching a replay ends it: the next shot then waits for the button. */
-function startGap(from: number, to: number, note: string | null, next: GameShot | null = null): void {
-  const flows = !!next && session.leadInto({ ...next.scenario, ...yourGoalie(useStore.getState().settings) }, next.seed);
-  const mine = gap = { from, to, left: GAP_S, flows, jumped: false };
+function startGap(from: number, to: number, note: string | null, flows = false, cut = false): void {
+  const mine = gap = { from, to, left: GAP_S, flows, jumped: cut, cut };
   let last = performance.now(), said: string | null = null, was = '', horn = HORN_S;
   const frame = (now: number) => {
     if (gap !== mine) return;
@@ -82,9 +82,15 @@ function startGap(from: number, to: number, note: string | null, next: GameShot 
       return;
     }
     if (!session.paused && !st.panel) mine.left -= dt * session.forward;
-    if (flows ? session.sim!.playOn?.ready : mine.left <= 0) { nextGameStep(); return; }
+    if (flows && session.sim!.playOn?.ready) {
+      gap = null;
+      stopGoalHorn();
+      faceRegulation(true, mine.jumped && was !== 'soon');
+      return;
+    }
+    if (!flows && mine.left <= 0) { nextGameStep(); return; }
     if (horn > 0 && !session.paused && (horn -= dt * session.forward) <= 0) stopGoalHorn();
-    const scored = goalNote(from, gapTime()!);
+    const scored = cut ? null : goalNote(from, gapTime()!);
     const forward = session.forwarded ? 'soon' : session.forward > 1 ? 'fast' : 'play';
     if (scored !== said || was !== forward) {
       if (scored !== said) { horn = HORN_S; startGoalHorn(); pushCaption('[goal horn]', now); }
@@ -111,7 +117,7 @@ function clearOvertime(): void {
   useStore.getState().set({ ot: null });
 }
 
-function face(scenario: GameScenario, seed: number, onResult: (r: ShotResult) => void): void {
+function face(scenario: GameScenario, seed: number, onResult: (r: ShotResult) => void, cut = false): void {
   unlockAudio();
   clearOvertime();
   liveShotBaseOutcomes = game ? game.outcomes.length : -1;
@@ -124,24 +130,39 @@ function face(scenario: GameScenario, seed: number, onResult: (r: ShotResult) =>
   session.onLiveResult = onResult;
   const flows = session.startShot({ ...scenario, ...yourGoalie(st.settings) }, seed, 'Full game');
   card = null;
-  st.set({ screen: 'play', panel: null, game: { card: null, note: null, cut: !flows }, shootout: null, prompt: null, guess: null, choice: null,
+  st.set({ screen: 'play', panel: null, game: { card: null, note: null, cut: cut || !flows }, shootout: null, prompt: null, guess: null, choice: null,
     blackout: false, trackPct: null, tutorialStep: null, shotCount: st.shotCount + 1 });
 }
 
-function faceRegulation(): void {
+const leadInto = (next: GameShot): boolean => session.leadInto({ ...next.scenario, ...yourGoalie(useStore.getState().settings) }, next.seed);
+
+/**
+ * The next shot. Unless play has already `arrived` at it, it opens a few seconds early on play leading into it, so it never
+ * comes right after a button. Not possible for a shot from the menu (which has its own count) or a shot faced again.
+ */
+function faceRegulation(arrived = false, cut = false): void {
   const g = game!, k = g.outcomes.length, shot = plan!.shots[k]!;
+  if (!arrived && useStore.getState().screen === 'play' && leadInto(shot)) {
+    session.paused = false;
+    card = null;
+    liveShotBaseOutcomes = -1; // the shot still on the ice is in the score already, or in a game that is over
+    session.fastForward(FORWARD, true);
+    startGap(shot.t, shot.t, null, true, true);
+    useStore.getState().set({ panel: null, game: { card: null, note: null, forward: 'soon', cut: true } });
+    return;
+  }
   face(shot.scenario, shot.seed, (r) => {
     if (game !== g || g.outcomes.length !== k) return; // a stale shot (left or restarted)
     game = { ...g, outcomes: [...g.outcomes, toShot(r.outcome)] };
     if (r.outcome === 'save' && session.lastReplay && r.speedMph > (best?.mph ?? -1)) best = { replay: session.lastReplay, mph: r.speedMph };
     save();
     const until = plan!.shots[k + 1]?.t ?? Infinity;
-    if (!useStore.getState().settings.autoNext) { show(null, goalNote(shot.t, until)); return; }
+    if (!useStore.getState().settings.continuousPlay) { show(null, goalNote(shot.t, until)); return; }
     const to = Math.min(until, shot.period * FULL_GAME.periodS);
     show(null);
     const next = plan!.shots[k + 1];
-    startGap(Math.min(to, shot.t + session.sim!.tick / TICK_HZ), to, null, next?.period === shot.period ? next : null);
-  });
+    startGap(Math.min(to, shot.t + session.sim!.tick / TICK_HZ), to, null, next?.period === shot.period && leadInto(next));
+  }, cut);
 }
 
 function faceShootout(): void {
@@ -155,7 +176,7 @@ function faceShootout(): void {
     const hName = homeAbbrOf(game);
     const note = mine.length > so.mine.length ? `${hName} shooter ${att.homeScores ? 'scores' : 'is stopped'}` : null;
     show(null, note);
-    if (useStore.getState().settings.autoNext) startGap(0, 0, note);
+    if (useStore.getState().settings.continuousPlay) startGap(0, 0, note);
   });
 }
 
