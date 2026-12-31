@@ -178,8 +178,8 @@ The mode replayed segments of real NHL games. The owner removed it on 2026-12-28
   - The goalie glides back in front of the net as the fast forward begins. What the player then does with those seconds is kept as the shot starts, and in its replay.
   - The last result leaves the screen for those seconds, so a phone shows the goalie's controls.
   - The picture no longer fades in from black where play runs on into the next shot, only where it is cut.
-- [x] Continuous play is a choice (part 74), asked for by the owner: Settings has "Full game: continuous play", off for everyone until they turn it on. It replaces "next shot by itself" from part 69.
-  - Off: after a save or goal the next shot waits for the Next shot button (N). The skaters still play on, line up or celebrate meanwhile.
+- [x] Continuous play is a choice (part 74), asked for by the owner: Settings has "Continuous play", off for everyone until they turn it on. It replaces "next shot by itself" from part 69.
+  - Off: after a save or goal the next shot waits for the Next shot button (N). Since part 78 everything also stops meanwhile.
   - On: play carries on into the next shot, with Fast forward, as in parts 72 and 73.
   - Either way the shot comes at least 3 seconds after the button: pressed after a result, a replay or a period break, it opens on play leading into the shot. A shot from the menu keeps its 3, 2, 1.
 - [x] Your team's goals on the ice, and the walk to the bench (part 75), asked for by the owner. No result changes: when your team scores is still decided by the game's plan.
@@ -190,7 +190,7 @@ The mode replayed segments of real NHL games. The owner removed it on 2026-12-28
   - After any goal, in every mode, the horn ends after 4 seconds and the crowd settles down slowly until nobody is celebrating after 5.
 - [x] Clock, periods and normal speed after Next shot (part 77), asked for by the owner after an audit of whole games. No shot result changes.
   - After Next shot everyone skates at normal speed (about 20 ft/s, before 8 to 11) and the puck is carried and passed. The shot still comes about 3 seconds later.
-  - Continuous play off and nobody pressing: play used to stop for good after about 20 seconds. Now it goes on, the clock runs one second per second while the puck is in play, and your team's goals and the next shot come when the clock gets to them.
+  - Continuous play off and nobody pressing: play went on to the next shot by itself. Part 78 took this out again.
   - Continuous play on: the clock runs faster, stops with play, and never goes back.
   - At 0:00 the period is over, even in the middle of a shot (that shot has no result): a whistle, everyone goes to the bench, and a card with a button to go on.
   - Watching a replay holds the clock and play until the button is pressed.
@@ -199,6 +199,11 @@ The mode replayed segments of real NHL games. The owner removed it on 2026-12-28
   - The Next shot button cuts to everyone already skating into the zone, so they reach their places as the play opens. Before, they stood there for up to 2 seconds.
   - The shot still comes about 3 seconds after the button (`shotAfterS`), or a little later when the play itself takes longer.
   - The speed they come in with carries over into the play, which opens from a standstill. Fast forward with continuous play on ends the same way.
+- [x] Continuous play off stops play (part 78), asked for by the owner. No shot result changes.
+  - Off (the default for new players), in every mode: after a save, goal or miss the skaters glide to a stop within a second and stand still, as they did before part 69. The game clock stops too. Nothing moves until the player goes on to the next shot.
+  - Next shot in a full game is unchanged: everyone is moving at once, your team's goals still to come are shown first, and the shot comes about 3 seconds later.
+  - On: the skaters play on, line up or celebrate, and a full game carries on into the next shot.
+  - After the last whistle of a period or game everyone still goes to the bench.
 - [~] Youth, junior, and pro presets, plus outdoor, ball, and roller hockey: a Level setting (main menu and Settings) makes shooters Youth, Junior or Pro, scaling shot speed, windup and aim on top of difficulty; Daily Shootout and the Daily challenge drill stay Pro. Outdoor, ball and roller hockey are not built (owner plays indoor ice only).
 - [x] Spatial audio, crowd noise, teammate callouts: hits are panned, quieter with distance and muffled from behind; a synthesized home crowd murmurs, swells as a shot builds and cheers, groans or gasps at the result; teammates call "Screen!", "Pass!" and "Rebound!" with the browser's built-in speech (the voice depends on the computer). Volume, crowd and callouts are in Settings; callouts are captioned.
 - [x] VR with tracked hands, experimental webcam body tracking: Enter VR (main menu, shown only when the browser supports WebXR `immersive-vr`) opens a browser-only stereo WebXR session in the crease at 1:1 physical scale, maps tracked left/right hands/controllers to glove and blocker aim, and maps controller thumbsticks/triggers/buttons to shuffle, butterfly, next shot and replay. Experimental webcam head tracking (camera look & lean, browser-only, zero-dependency) is in Settings.

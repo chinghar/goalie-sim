@@ -159,6 +159,8 @@ export interface Sim {
   leaving: boolean;
   /** Full game: play after the result goes on until something ends it. */
   endless: boolean;
+  /** Continuous play is off: the skaters glide to a stop at the result, unless one of the above has them play on. */
+  stops: boolean;
   /** Shots taken off rebounds. */
   reboundShots: number;
   /** True while a shot (initial or follow-up rebound) is actively flying toward the net before goalie contact. */
@@ -249,6 +251,7 @@ export function createSim(scenario: Scenario, seed: number, opts: SimOptions = {
     ours: [],
     leaving: false,
     endless: false,
+    stops: false,
     reboundShots: 0,
     shotInFlight: false,
     saveKind: null,
@@ -489,6 +492,7 @@ export function step(sim: Sim, input: InputState, playOn = false): void {
   }
 
   const over = sim.outcome !== null; // decided on an earlier tick: this one only plays on
+  const still = over && sim.stops && !toCome(sim);
   if (sim.playPos && !over) {
     const p = sim.playPos, was = sim.lastPos!, v = sim.lastVel!;
     for (let k = 0; k < v.length; k++) {
@@ -570,8 +574,9 @@ export function step(sim: Sim, input: InputState, playOn = false): void {
     tryPokeCheck(sim, t, false);
     tryCover(sim, t);
     const activeLoose = continuousPlay && !sim.caught ? scramble(sim, t) : false;
-    if (shot.play && t > shot.releaseTick && !activeLoose && !over) playGlide(sim, t);
+    if (shot.play && t > shot.releaseTick && !activeLoose && (!over || still)) playGlide(sim, t);
   } else {
+    if (still && shot.play) playGlide(sim, t);
     // Caught: the puck rides in the glove.
     const g = sim.goalie;
     pk.x = g.world[GLOVE * 3]; pk.y = g.world[GLOVE * 3 + 1]; pk.z = g.world[GLOVE * 3 + 2];
@@ -579,7 +584,7 @@ export function step(sim: Sim, input: InputState, playOn = false): void {
   if (sim.outcome === 'goal' && !dropped) {
     containPuckInsideGoal(pk, 1);
   }
-  if (over && shot.play) {
+  if (over && !still && shot.play) {
     sim.playOn ??= createPlayOn(
       cfg, shot.play, sim.caught ? 'whistle' : sim.outcome === 'goal' ? 'goal' : 'live', sim.seed, t,
       cfg.difficulty[sim.scenario.difficulty].tempoScale, sim.lastShooter, sim.playPos!, pk, sim.clearedByDefender,
@@ -629,12 +634,13 @@ function nearestAttacker(sim: Sim, x: number, y: number): number {
 
 const IDLE_INPUT: InputState = { keys: 0, aimLat: 0, aimH: 0 };
 
+/** Something is still to come on the ice after the result. */
+const toCome = (sim: Sim): boolean => !!sim.lead || sim.leaving || sim.endless || sim.ours.length > (sim.playOn?.done ?? 0);
+
 /** Skaters go on after the shot is done: until the next shot or their team's goals have come, else for a while. */
 export function playsOn(sim: Sim): boolean {
   if (sim.phase !== 'done' || !sim.shot.play) return false;
-  const st = sim.playOn;
-  return !!sim.lead || sim.leaving || sim.endless || sim.ours.length > (st?.done ?? 0)
-    || sim.tick - Math.max(sim.resolvedTick, st?.doneTick ?? -1) < sim.cfg.skating.playOn.seconds * TICK_HZ;
+  return toCome(sim) || (!sim.stops && sim.tick - Math.max(sim.resolvedTick, sim.playOn?.doneTick ?? -1) < sim.cfg.skating.playOn.seconds * TICK_HZ);
 }
 
 /** The skater with the puck on their stick after the release, or -1. */

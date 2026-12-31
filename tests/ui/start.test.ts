@@ -29,8 +29,8 @@ beforeAll(async () => {
 });
 beforeEach(() => { store.getState().set({ screen: 'menu', sceneReady: true }); });
 
-it('plays on after the result, and the replay still gives that result', () => {
-  store.getState().set({ screen: 'play', panel: null, tutorialStep: null });
+it.each([true, false])('after the result play goes on with continuous play %s, and the replay still gives that result', (on) => {
+  store.getState().set({ screen: 'play', panel: null, tutorialStep: null, settings: { ...store.getState().settings, continuousPlay: on } });
   for (const shot of planGame(11, 'pro', 'junior').shots.slice(0, 12)) {
     session.startShot(shot.scenario as Parameters<S['startShot']>[0], shot.seed);
     session.setStart(0);
@@ -38,7 +38,8 @@ it('plays on after the result, and the replay still gives that result', () => {
     session.keys = 0;
     const sim = session.sim!, log = session.lastReplay!;
     expect(sim.phase).toBe('done');
-    expect(sim.tick).toBeGreaterThan(sim.resolvedTick + 5 * TICK_HZ);
+    if (on) expect(sim.tick).toBeGreaterThan(sim.resolvedTick + 5 * TICK_HZ);
+    else expect(sim.tick).toBeLessThan(sim.resolvedTick + 2 * TICK_HZ); // everything has stopped
     expect(log.inputs.at(-1)!.tick).toBeLessThan(sim.resolvedTick + 2 * TICK_HZ); // nothing after the shot is recorded
     const again = runReplay(log);
     expect([again.sim.outcome, again.sim.resolvedTick, again.result]).toEqual([sim.outcome, sim.resolvedTick, getResult(sim)]);

@@ -61,7 +61,7 @@ export interface Settings {
   /** Gear designer: colours of the player's pads, glove, blocker, mask and chest (palette keys). */
   gear: GearSetting;
   challengeName: string;
-  /** Full game: play carries on after a result into the next shot, instead of waiting for a button. */
+  /** Play carries on after a result, in a full game into the next shot, instead of stopping until a button is pressed. */
   continuousPlay: boolean;
   /** The list of controls on screen during play (keyboard and gamepad). */
   showControls: boolean;

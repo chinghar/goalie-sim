@@ -29,11 +29,11 @@ let card: GameCard | null = null;
 /**
  * The break after a shot, with the game clock running on. Your team's goals come on the ice, in order (`goals`; in a shootout,
  * your team's attempt), counted off as they are decided. Then comes the `next` shot of the period, or its end.
- * `waits`: continuous play is off, so the clock runs one second per second and everything comes when it gets there. On, it runs
- * faster, by `rate`, and everything is under way at once. `hurry`: the button was pressed, and `hold` seconds after the last goal
+ * `waits`: continuous play is off, so play and the clock have stopped until the button is pressed. On, the clock runs
+ * fast, by `rate`, and everything is under way at once. `hurry`: the button was pressed, and `hold` seconds after the last goal
  * it goes on. `jumped`: the picture was cut to a later moment. `left`: seconds left of a break in the shootout, which has no clock.
  */
-let gap: { goals: TeamGoal[]; next: GameShot | null; due: number; asked: number; done: number; base: number; left: number; hold: number; tick: number; rate: number; waits: boolean; hurry: boolean; jumped: boolean } | null = null;
+let gap: { goals: TeamGoal[]; next: GameShot | null; due: number; asked: boolean; done: number; base: number; left: number; hold: number; tick: number; rate: number; waits: boolean; hurry: boolean; jumped: boolean } | null = null;
 /** The game clock, in seconds from the opening faceoff, and when the shot being played began by it. */
 let clock = 0, shotFrom = 0;
 let period: 1 | 2 | 3 = 1;
@@ -82,12 +82,14 @@ function goalNote(after: number): string | null {
 /** Your team's goals before game time `until` that nobody has seen yet. */
 const goalsDue = (until: number): TeamGoal[] => plan!.goals.slice(shown).filter((g) => g.t < until);
 
-/** Ask for what is still to come on the ice: all of it, or (`one`) only what is next. */
-function ask(g: NonNullable<typeof gap>, one: boolean): void {
-  if (attempt) return; // asked for already
-  const upto = one ? Math.min(g.goals.length, g.done + 1) : g.goals.length;
-  if (upto > g.asked) { session.showOurs(g.goals.slice(g.done, upto).map(() => 'goal')); g.asked = upto; }
-  if (g.next && (!one || g.done >= g.due) && !session.sim!.lead) leadInto(g.next);
+/** Play goes on, to everything that is still to come. */
+function ask(g: NonNullable<typeof gap>): void {
+  if (g.asked) return;
+  g.asked = true;
+  if (!game!.shootout || g.hurry) session.goOn();
+  if (attempt) { session.showOurs([attempt]); return; }
+  if (g.goals.length) session.showOurs(g.goals.map(() => 'goal'));
+  if (g.next) leadInto(g.next);
 }
 
 /** Move the clock on by `dt` seconds of play. It never runs past what has yet to come, and never back. */
@@ -95,11 +97,9 @@ function runClock(g: NonNullable<typeof gap>, dt: number): void {
   const end = period * FULL_GAME.periodS, goal = g.goals[g.done], to = goal?.t ?? g.next?.t ?? end, togo = to - clock, soon = session.arrivesIn;
   if (dt > 0 && session.sim!.playOn!.liveFrom >= 0) {
     if (!g.rate) g.rate = !useStore.getState().settings.continuousPlay ? 1 : Math.max(1, togo / (goal || g.next ? FAST_S : END_S));
-    const rate = g.waits && !g.hurry ? 1 : soon >= 0 ? Math.max(1, togo / (soon + dt)) : togo > 2 || !(goal || g.next) ? g.rate : 1;
+    const rate = soon >= 0 ? Math.max(1, togo / (soon + dt)) : togo > 2 || !(goal || g.next) ? g.rate : 1;
     clock = Math.max(clock, Math.min(clock + dt * rate, end - (goal ? 1 : g.next ? FULL_GAME.edgeS : 0)));
   }
-  const D = DEFAULT_CONFIG.skating;
-  if (g.waits && (goal || g.next) && to - clock <= (goal ? D.ours.dueS : D.playOn.leadDueS)) ask(g, true);
 }
 
 /** After a jump the clock reads what is left until it comes. */
@@ -112,9 +112,8 @@ function clockAfterCut(g: NonNullable<typeof gap>): void {
 /** Run the break after a result. Pausing holds it. Watching a replay ends it: what is left of it then waits for the button. */
 function startGap(o: { goals?: TeamGoal[]; next?: GameShot | null; hurry?: boolean; waits?: boolean } = {}): void {
   const goals = o.goals ?? [], due = attempt ? 1 : goals.length, after = plan!.shots[game!.outcomes.length - 1]?.t ?? 0;
-  const mine = gap = { goals, next: o.next ?? null, due, asked: 0, done: 0, base: session.oursDone, left: GAP_S, hold: 0, tick: session.sim!.tick, rate: 0, waits: !!o.waits, hurry: !!o.hurry, jumped: !!o.hurry };
-  if (!game!.shootout) session.goOn();
-  if (!mine.waits || mine.hurry) ask(mine, false);
+  const mine = gap = { goals, next: o.next ?? null, due, asked: false, done: 0, base: session.oursDone, left: GAP_S, hold: 0, tick: session.sim!.tick, rate: 0, waits: !!o.waits, hurry: !!o.hurry, jumped: !!o.hurry };
+  if (!mine.waits || mine.hurry) ask(mine);
   let last = performance.now(), note: string | null = null, was = '';
   const frame = (now: number) => {
     if (gap !== mine) return;
@@ -125,13 +124,14 @@ function startGap(o: { goals?: TeamGoal[]; next?: GameShot | null; hurry?: boole
       if (st.game) st.set({ game: { card: null, note } });
       return;
     }
+    if (mine.waits && st.settings.continuousPlay) { mine.waits = false; ask(mine); } // just turned on
     if (session.oursDone - mine.base > mine.done) {
       const t = goals[mine.done]?.t;
       mine.done++;
       mine.rate = 0;
       mine.hold = DEFAULT_CONFIG.skating.ours.holdS;
       if (attempt) { note = `${homeAbbrOf(game)} shooter ${attempt === 'goal' ? 'scores' : 'is stopped'}`; attempt = null; }
-      else { if (!mine.waits || mine.hurry) clock = Math.max(clock, t!); shownAt[shown++] = clock; note = goalNote(after); }
+      else { clock = Math.max(clock, t!); shownAt[shown++] = clock; note = goalNote(after); }
       mine.tick = session.sim!.tick;
     }
     const tick = session.sim!.tick, clocked = !game!.shootout && !!session.sim!.playOn;
@@ -271,7 +271,7 @@ function faceShootout(): void {
     game = { ...g, shootout: { theirs, mine } };
     save();
     attempt = mine.length > so.mine.length ? (att.homeScores ? 'goal' : 'stop') : null;
-    if (attempt && !session.showOurs([attempt])) attempt = null;
+    if (attempt && !session.showOurs([])) attempt = null; // nobody on the ice to take it
     show(null);
     const on = useStore.getState().settings.continuousPlay;
     if (on || attempt) startGap({ waits: !on });
@@ -317,7 +317,7 @@ export function gameForward(): void {
     session.paused = false;
     gap.hurry = true;
     gap.jumped = jump;
-    ask(gap, false);
+    ask(gap);
     if (!session.nearOurs) { session.toOurs(FORWARD, jump); if (jump) { cuts++; if (!attempt) clockAfterCut(gap); } }
     useStore.getState().set({ panel: null });
   } else if (gap?.hurry && gap.hold > 0) {
@@ -328,7 +328,7 @@ export function gameForward(): void {
     session.paused = false;
     useStore.getState().set({ panel: null });
     if (session.forwarded) return;
-    ask(gap, false);
+    ask(gap);
     gap.jumped = session.fastForward(FORWARD, jump);
     if (gap.jumped) { cuts++; clockAfterCut(gap); }
     stopGoalHorn();

@@ -359,7 +359,6 @@ export const DEFAULT_CONFIG = {
       leadRoomFt: 5, leadRoomFts: 14,       // closer than this they move apart on that way, this fast at most
       leadCatchFts: 10,                      // whoever is this many feet off, for each second of that way, can still catch up on it
       leadPassFt: [10, 45] as const, leadPassFts: 62, leadPassEndS: 0.2, // on the way the puck is passed to whoever opens the play
-      leadDueS: 9,                          // full game, nobody pressing: play heads into the next shot this long before the clock gets to it
       shotAfterS: 3,                        // full game: after a fast forward the next shot is released no sooner than this
       leaveFts: 11, leaveX: -20,
       celebrateS: 6, celebrateGlideFt: 14, celebrateX: [56, 64] as const, celebrateY: 37, // by the side boards
@@ -373,7 +372,6 @@ export const DEFAULT_CONFIG = {
       passX: -28, laneY: 17,                // past this the puck goes to a teammate, who shoots
       shootFt: 30, shootY: 17, slotFt: 18, settleS: 0.2, mostS: 12, shotFts: 105, // how far out and how wide a shot may be; after mostS from anywhere past center
       showS: 3, holdS: 4,                   // a button shows it from this long before it is decided, and the game moves on this long after
-      dueS: 12,                             // nobody pressing: they start this long before the clock gets to the goal
       soloAfterS: 2, soloFts: 25, soloShotFt: 20,
     },
     /** The end of a game: places at the bench, feet from center ice, and how fast everyone goes there. */

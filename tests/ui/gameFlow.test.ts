@@ -32,6 +32,13 @@ function frame(dt: number): void {
   for (const f of l) f(now);
 }
 
+function open(seed: number, on: boolean, faced: number, outcomes = Array<string>(faced).fill('save')): void {
+  queue = [];
+  localStorage.setItem('goalie-sim-game', JSON.stringify({ current: { planVersion: PLAN_VERSION, seed, level: 'pro', difficulty: 'college', outcomes, shootout: null, summary: { home: 0, away: 0, period: 1 } }, record: { wins: 0, losses: 0 } }));
+  store.getState().set({ settings: { ...store.getState().settings, continuousPlay: on } });
+  F.continueGame();
+}
+
 const spots = (): number[][] => {
   const v = session.cur, out: number[][] = [[v[S_SHOOTER]!, v[S_SHOOTER + 1]!]];
   for (let o = S_SKATERS; o < S_SKATERS + MAX_SKATERS * SKATER_FIELDS; o += SKATER_FIELDS) if (v[o + 4]) out.push([v[o]!, v[o + 1]!]);
@@ -44,10 +51,7 @@ async function play(seed: number, on: boolean, press: Press, o: { tie?: boolean;
   const plan = planGame(seed, 'pro', 'college'), dt = o.dt ?? 1 / 60, faced = o.faced ?? 0;
   const a: Audit = { problems: [], cards: [], faced: 0, plan, shortest: 99, secondsPlayed: 0, longestStill: 0, clockHeld: 0 };
   const say = (s: string) => { if (a.problems.length < 40) a.problems.push(`${s} | shot ${F.currentGame()?.outcomes.length} at ${F.gameClock().period}/${F.gameClock().left.toFixed(1)} ${session.sim?.playOn?.kind ?? 'shot'}`); };
-  queue = [];
-  localStorage.setItem('goalie-sim-game', JSON.stringify({ current: { planVersion: PLAN_VERSION, seed, level: 'pro', difficulty: 'college', outcomes: o.tie ? plan.shots.slice(0, -2).map((_, i) => (i < plan.goals.length - 1 ? 'goal' : 'save')) : Array(faced).fill('save'), shootout: null, summary: { home: 0, away: 0, period: 1 } }, record: { wins: 0, losses: 0 } }));
-  store.getState().set({ settings: { ...store.getState().settings, continuousPlay: on } });
-  F.continueGame();
+  open(seed, on, faced, o.tie ? plan.shots.slice(0, -2).map((_, i) => (i < plan.goals.length - 1 ? 'goal' : 'save')) : undefined);
   let sim = session.sim, clock = F.gameClock(), score = [F.goalsShown(), F.currentGame()!.outcomes.filter((x) => x === 'goal').length], pressed = 0, since = 0, was = spots(), still = 0, held = 0, control = 0, cut = 0, card: string | null = null;
   let hurried = 1;
   for (;;) {
@@ -95,7 +99,7 @@ async function play(seed: number, on: boolean, press: Press, o: { tie?: boolean;
       const step = here.map((p, i) => Math.hypot(p[0]! - was[i]![0]!, p[1]! - was[i]![1]!));
       if (Math.max(...step) > 45 * dt + 0.1) say(`a skater jumps ${Math.max(...step).toFixed(1)} ft`);
       const mean = step.reduce((x, y) => x + y, 0) / step.length / dt;
-      if (mean < 2 && (!s.playOn || s.playOn.liveFrom >= 0) && s.phase !== 'resolved') still += dt; else still = 0;
+      if (mean < 2 && !(!on && s.outcome && !st.game?.forward) && (!s.playOn || s.playOn.liveFrom >= 0) && s.phase !== 'resolved') still += dt; else still = 0;
       a.longestStill = Math.max(a.longestStill, still);
       if (still > 1.5) { say('everyone stands still'); still = 0; }
     }
@@ -139,12 +143,32 @@ describe('a full game', () => {
     for (const seed of [2, 6]) { const a = await play(seed, on, press); expect(a.problems).toEqual([]); expect(a.cards.slice(0, 2)).toEqual(['intermission1', 'intermission2']); }
   });
 
-  it('comes to every shot by itself with continuous play off and nobody pressing', { timeout: 60000 }, async () => {
-    const a = await play(3, false, 'never', { until: 'intermission1', dt: 1 / 30 });
-    expect(a.problems).toEqual([]);
-    expect(a.cards).toEqual(['intermission1']);
-    expect(a.faced + 1).toBe(a.plan.shots.filter((s) => s.period === 1).length);
-    expect(a.secondsPlayed).toBeGreaterThan(900);
+  it('starts with continuous play off', () => {
+    expect(store.getInitialState().settings.continuousPlay).toBe(false);
+  });
+
+  it.each(['save', 'goal'])('stops after a %s with continuous play off, until the button is pressed', { timeout: 60000 }, async (want) => {
+    for (let k = 0; k < 200; k++) {
+      open(1 + Math.floor(k / 12), false, k % 12);
+      while (!session.sim!.outcome) frame(1 / 60);
+      if (session.sim!.outcome === want) break;
+      F.leaveGame();
+    }
+    expect(session.sim!.outcome).toBe(want);
+    const sim = session.sim, start = F.gameClock().left;
+    for (let i = 0; i < 75; i++) { frame(1 / 60); await Promise.resolve(); }
+    const was = session.cur.slice(), left = F.gameClock().left;
+    expect(start - left).toBeLessThan(0.1);
+    for (let i = 0; i < 60 * 60; i++) frame(1 / 60);
+    expect(session.cur).toEqual(was);
+    expect(F.gameClock().left).toBe(left);
+    expect(session.sim).toBe(sim);
+    F.gameForward();
+    frame(1 / 60);
+    const before = spots();
+    for (let i = 0; i < 12; i++) frame(1 / 60);
+    expect(Math.max(...spots().map((p, i) => Math.hypot(p[0]! - before[i]![0]!, p[1]! - before[i]![1]!)))).toBeGreaterThan(1);
+    F.leaveGame();
   });
 
   it('goes to overtime when it is tied after three periods', { timeout: 60000 }, async () => {

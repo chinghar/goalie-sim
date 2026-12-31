@@ -171,7 +171,7 @@ class Session {
     if (!this.afterResult()) return false;
     const sim = this.sim!;
     if (sim.leaving) { // the next period
-      while (!sim.playOn) step(sim, IDLE);
+      while (!sim.playOn) step(sim, IDLE, true);
       sim.leaving = false;
       sim.goalie = createGoalie(sim.cfg, sim.scenario.goalieHeightFt, sim.scenario.goalieCatches);
       openPeriod(sim.cfg, sim.playOn, sim.playPos!, sim.tick);
@@ -410,6 +410,7 @@ class Session {
       this.volume = settings.volume;
       setVolume(settings.volume);
     }
+    if (sim) sim.stops = !settings.continuousPlay;
     const ph = sim && !this.paused ? sim.phase : 'done';
     const crowdLoud = LOOK.arenas[currentArena()].crowdNoise;
     const pos = sim?.scenario.possession;
