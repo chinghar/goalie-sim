@@ -1,0 +1,166 @@
+import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { planGame, type GamePlan } from '../../src/fullgame/plan';
+import { PLAN_VERSION } from '../../src/fullgame/version';
+import { TICK_HZ } from '../../src/sim/config';
+import { MAX_SKATERS, S_PUCK, S_SHOOTER, S_SKATERS, SKATER_FIELDS } from '../../src/sim/snapshot';
+
+// Whole games played without a browser, looked at after every frame.
+type Press = 'at once' | 'late' | 'twice' | 'never';
+let F: typeof import('../../src/ui/fullgame'), session: typeof import('../../src/ui/session')['session'], store: typeof import('../../src/ui/store')['useStore'];
+let now = 0, queue: ((t: number) => void)[] = [];
+
+beforeAll(async () => {
+  vi.resetModules();
+  const mem = new Map<string, string>();
+  const localStorage = { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => { mem.set(k, v); }, removeItem: (k: string) => { mem.delete(k); } };
+  vi.stubGlobal('localStorage', localStorage);
+  vi.stubGlobal('window', { localStorage, matchMedia: () => ({ matches: false }) });
+  vi.stubGlobal('matchMedia', () => ({ matches: false }));
+  vi.stubGlobal('requestAnimationFrame', (f: (t: number) => void) => queue.push(f));
+  vi.spyOn(performance, 'now').mockImplementation(() => now);
+  ({ session } = await import('../../src/ui/session'));
+  ({ useStore: store } = await import('../../src/ui/store'));
+  F = await import('../../src/ui/fullgame');
+  await import('../../src/sim/analysis');
+});
+
+function frame(dt: number): void {
+  now += dt * 1000;
+  session.advance(dt, 1);
+  const l = queue;
+  queue = [];
+  for (const f of l) f(now);
+}
+
+const spots = (): number[][] => {
+  const v = session.cur, out: number[][] = [[v[S_SHOOTER]!, v[S_SHOOTER + 1]!]];
+  for (let o = S_SKATERS; o < S_SKATERS + MAX_SKATERS * SKATER_FIELDS; o += SKATER_FIELDS) if (v[o + 4]) out.push([v[o]!, v[o + 1]!]);
+  return out;
+};
+
+export interface Audit { problems: string[]; cards: string[]; faced: number; plan: GamePlan; shortest: number; secondsPlayed: number; longestStill: number; clockHeld: number; last?: string | null; lastAt?: number }
+
+async function play(seed: number, on: boolean, press: Press, o: { tie?: boolean; faced?: number; until?: string; dt?: number } = {}): Promise<Audit> {
+  const plan = planGame(seed, 'pro', 'college'), dt = o.dt ?? 1 / 60, faced = o.faced ?? 0;
+  const a: Audit = { problems: [], cards: [], faced: 0, plan, shortest: 99, secondsPlayed: 0, longestStill: 0, clockHeld: 0 };
+  const say = (s: string) => { if (a.problems.length < 40) a.problems.push(`${s} | shot ${F.currentGame()?.outcomes.length} at ${F.gameClock().period}/${F.gameClock().left.toFixed(1)} ${session.sim?.playOn?.kind ?? 'shot'}`); };
+  queue = [];
+  localStorage.setItem('goalie-sim-game', JSON.stringify({ current: { planVersion: PLAN_VERSION, seed, level: 'pro', difficulty: 'college', outcomes: o.tie ? plan.shots.slice(0, -2).map((_, i) => (i < plan.goals.length - 1 ? 'goal' : 'save')) : Array(faced).fill('save'), shootout: null, summary: { home: 0, away: 0, period: 1 } }, record: { wins: 0, losses: 0 } }));
+  store.getState().set({ settings: { ...store.getState().settings, continuousPlay: on } });
+  F.continueGame();
+  let sim = session.sim, clock = F.gameClock(), score = [F.goalsShown(), F.currentGame()!.outcomes.filter((x) => x === 'goal').length], pressed = 0, since = 0, was = spots(), still = 0, held = 0, control = 0, cut = 0, card: string | null = null;
+  let hurried = 1;
+  for (;;) {
+    hurried = session.forward;
+    frame(dt);
+    a.secondsPlayed += dt;
+    if (a.secondsPlayed > 7200) { say('the game does not end'); break; }
+    const st = store.getState(), g = F.currentGame(), c = st.game?.card ?? null, s = session.sim!, at = F.gameClock();
+    if (s.outcome && !st.result && !c) await Promise.resolve();
+    // Cards.
+    const kind = c ? c.kind + (c.kind === 'intermission' ? c.period : '') : null;
+    if (kind && kind !== card) {
+      a.cards.push(kind);
+      if (kind === 'intermission1' || kind === 'intermission2' || kind === 'overtime' || (c!.kind === 'final' && !c!.by)) { if (at.left !== 0) say(`${kind} with time left`); }
+      if (kind === o.until || c!.kind === 'final') { if (c!.kind === 'final') score = [c!.home, c!.away]; break; }
+      since = 0;
+    }
+    card = kind;
+    if (c) { since += dt; if (since > 1.5) { F.nextGameStep(); since = 0; card = null; clock = F.gameClock(); sim = session.sim; was = spots(); control = 0; } continue; }
+    if (session.otActive || g?.shootout) { // overtime has its own clock; the shootout none
+      since += dt;
+      if (g?.shootout && s.outcome && st.result && since > 1) { F.gameForward(); since = 0; }
+      continue;
+    }
+    // The clock.
+    const jump = !!st.game?.cut && st.game.cut !== cut;
+    if (jump) cut = st.game!.cut as number;
+    if (at.period === clock.period) {
+      if (at.left > clock.left + 1e-6) say(`clock back ${clock.left.toFixed(2)} -> ${at.left.toFixed(2)}`);
+      const ran = clock.left - at.left, live = !s.outcome || (s.playOn && s.playOn.liveFrom >= 0);
+      if (ran > 1e-6 && !live && !jump && sim === s && session.oursDone === 0) say(`clock runs ${ran.toFixed(2)} while play is stopped`);
+      if (!on && !jump && ran > dt * 1.8 + 0.01 && sim === s) say(`clock too fast ${ran.toFixed(2)}`);
+      if (live && s.phase === 'done' && ran < 1e-6 && !jump) held += dt; else held = 0;
+      a.clockHeld = Math.max(a.clockHeld, held);
+    }
+    clock = at;
+    // The score.
+    const now2 = [F.goalsShown(), g!.outcomes.filter((x) => x === 'goal').length];
+    if (now2[0]! < score[0]! || now2[1]! < score[1]!) say(`score back ${score} -> ${now2}`);
+    if (now2[0]! > score[0]! + 1) say(`two goals at once ${score} -> ${now2}`);
+    score = now2;
+    // Skaters: nobody jumps but at a cut, and they do not all stand still while the puck is in play.
+    const here = spots();
+    if (sim === s && !jump && here.length === was.length && hurried === 1 && session.startIn <= 0) {
+      const step = here.map((p, i) => Math.hypot(p[0]! - was[i]![0]!, p[1]! - was[i]![1]!));
+      if (Math.max(...step) > 45 * dt + 0.1) say(`a skater jumps ${Math.max(...step).toFixed(1)} ft`);
+      const mean = step.reduce((x, y) => x + y, 0) / step.length / dt;
+      if (mean < 2 && (!s.playOn || s.playOn.liveFrom >= 0) && s.phase !== 'resolved') still += dt; else still = 0;
+      a.longestStill = Math.max(a.longestStill, still);
+      if (still > 1.5) { say('everyone stands still'); still = 0; }
+    }
+    was = here;
+    if (!Number.isFinite(session.cur[S_PUCK]!)) say('puck lost');
+    // Shots: each one once and in order, with 3 seconds of the goalie before it.
+    if (session.forwarded || jump) { if (jump || !control) control = a.secondsPlayed; }
+    if (sim !== s) {
+      const shot = plan.shots[g!.outcomes.length];
+      if (!shot || s.seed !== shot.seed) say('not the planned shot');
+      a.faced++;
+      const wait = a.secondsPlayed - control + s.shot.releaseTick / TICK_HZ;
+      if (control) a.shortest = Math.min(a.shortest, wait); else if (a.faced > 1) say('a shot without warning');
+      const late = Math.abs((plan.shots[g!.outcomes.length]?.t ?? 0) - (at.period * 1200 - at.left));
+      if (late > 12) say(`shot ${late.toFixed(1)} s from its time`);
+      control = 0;
+      sim = s; pressed = 0; since = 0;
+    }
+    // The button.
+    if (s.outcome && st.result) {
+      since += dt;
+      if (press === 'at once' && !pressed) { F.gameForward(); pressed = 1; }
+      if (press === 'late' && !pressed && since > 6) { F.gameForward(); pressed = 1; }
+      if (press === 'twice' && pressed < 2 && since > 0.5 + pressed * 0.4) { F.gameForward(); pressed++; }
+      if (since > 40 && press !== 'never') { F.gameForward(); since = 0; }
+    }
+  }
+  a.last = session.sim!.outcome; a.lastAt = session.sim!.resolvedTick / TICK_HZ;
+  const last = store.getState().game?.card;
+  if (last?.kind === 'final') {
+    const extra = last.by && last.won ? 1 : 0;
+    if (last.home - extra !== plan.goals.length) a.problems.push(`final score ${last.home} but ${plan.goals.length} goals planned`);
+    if (!o.tie && a.faced + 1 < plan.shots.length - faced) a.problems.push(`only ${a.faced + 1} of ${plan.shots.length - faced} shots`);
+  }
+  F.leaveGame();
+  return a;
+}
+
+describe('a full game', () => {
+  it.each([[true, 'never'], [true, 'at once'], [false, 'at once'], [false, 'late'], [false, 'twice']] as [boolean, Press][])('makes sense from start to end, continuous play %s, pressed %s', { timeout: 60000 }, async (on, press) => {
+    for (const seed of [2, 6]) { const a = await play(seed, on, press); expect(a.problems).toEqual([]); expect(a.cards.slice(0, 2)).toEqual(['intermission1', 'intermission2']); }
+  });
+
+  it('comes to every shot by itself with continuous play off and nobody pressing', { timeout: 60000 }, async () => {
+    const a = await play(3, false, 'never', { until: 'intermission1', dt: 1 / 30 });
+    expect(a.problems).toEqual([]);
+    expect(a.cards).toEqual(['intermission1']);
+    expect(a.faced + 1).toBe(a.plan.shots.filter((s) => s.period === 1).length);
+    expect(a.secondsPlayed).toBeGreaterThan(900);
+  });
+
+  it('goes to overtime when it is tied after three periods', { timeout: 60000 }, async () => {
+    const a = await play(13, false, 'at once', { tie: true });
+    expect(a.problems).toEqual([]);
+    expect(a.cards[0]).toBe('overtime');
+  });
+
+  it('ends the period at 0:00 in the middle of a shot, without a result', { timeout: 60000 }, async () => {
+    // The one shot in thousands that is still going on at the buzzer.
+    const shots = planGame(280, 'pro', 'college').shots, k = shots.findIndex((s, i) => s.period * 1200 - s.t <= 8.5 && i < shots.length);
+    expect(k).toBeGreaterThan(-1);
+    const a = await play(280, false, 'at once', { faced: k, until: shots[k]!.period < 3 ? `intermission${shots[k]!.period}` : 'final' });
+    expect(a.problems).toEqual([]);
+    expect(a.faced).toBe(0);
+    expect(a.last).toBe('miss');
+    expect(a.lastAt).toBeCloseTo(3600 - shots[k]!.t, 1);
+  });
+});

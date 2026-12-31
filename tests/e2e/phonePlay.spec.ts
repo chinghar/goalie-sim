@@ -149,11 +149,12 @@ for (const [width, height] of [[667, 375], [390, 664]] as const) {
     await expect(page.getByTestId('outcome')).toBeVisible({ timeout: 25_000 });
     await expect(page.getByRole('button', { name: 'Butterfly' })).toHaveCount(0);
     await page.getByTestId('result').getByRole('button', { name: /^Fast forward/ }).tap();
-    await expect(page.getByRole('button', { name: 'Butterfly' })).toBeVisible({ timeout: 15_000 });
-    const back = Date.now();
+    // Timed in the page, on every frame: looking from outside can be half a second late.
+    const seen = async (outcome: boolean) => (await page.waitForFunction((o) => (!!document.querySelector('[data-testid=outcome]') === o ? performance.now() : 0), outcome, { polling: 'raf', timeout: 25_000 })).jsonValue();
+    const back = await seen(false);
+    await expect(page.getByRole('button', { name: 'Butterfly' })).toBeVisible();
     await expect(page.getByTestId('result')).toHaveCount(0);
-    await expect(page.getByTestId('outcome')).toBeVisible({ timeout: 25_000 });
-    expect(Date.now() - back).toBeGreaterThan(3000);
+    expect(await seen(true) - back).toBeGreaterThan(3000);
   });
 }
 

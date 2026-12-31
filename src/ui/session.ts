@@ -15,7 +15,8 @@ import { KEY, type InputFrame, type InputState } from '../sim/input';
 import { createCursor, inputAt, recordInput, replaySim, type InputCursor, type Replay } from '../sim/replay';
 import { createLeadIn, drawnAs, cutForward, easeGap, IDLE, pictureGap, planForward } from '../sim/leadIn';
 import type { Scenario } from '../sim/scenario';
-import { createSim, getResult, playsOn, step, type ShotResult, type Sim } from '../sim/sim';
+import { openPeriod } from '../sim/playOn';
+import { blowDead, createSim, getResult, playsOn, step, type ShotResult, type Sim } from '../sim/sim';
 import { addRecord, sessionFor } from './history';
 import { makeRecord } from './stats';
 import { S_DISCRETE, S_EYE, S_GOALIE, S_SIZE, writeSnapshot } from '../sim/snapshot';
@@ -73,8 +74,9 @@ class Session {
   crowdEnergy = 0;
   /** Full game: how many times faster play runs after a result (fast forward). */
   forward = 1;
-  /** Full game: the tick a hurry to the player's team's goal ends at (Infinity: none). */
+  /** Full game: the tick a hurry to the player's team's goal ends at (Infinity: none), and the tick that goal comes (-1 not worked out). */
   private goalAt = Infinity;
+  private oursAt = -1;
   /** The game is over and the goalie is on the way to the bench: the camera stays. */
   gone = false;
   /** What is left between the last picture of the play before and this shot's own; null once it is gone. */
@@ -168,30 +170,66 @@ class Session {
   showOurs(what: readonly ('goal' | 'stop')[]): boolean {
     if (!this.afterResult()) return false;
     const sim = this.sim!;
+    if (sim.leaving) { // the next period
+      while (!sim.playOn) step(sim, IDLE);
+      sim.leaving = false;
+      sim.goalie = createGoalie(sim.cfg, sim.scenario.goalieHeightFt, sim.scenario.goalieCatches);
+      openPeriod(sim.cfg, sim.playOn, sim.playPos!, sim.tick);
+    }
     sim.ours = [...sim.ours.slice(0, this.oursDone), ...what];
     return true;
   }
 
-  /** The game is over: everyone goes to the bench. */
+  /** The period or the game is over: everyone goes to the bench. */
   leave(): void {
     if (this.afterResult()) this.sim!.leaving = true;
+  }
+
+  /** Time is up in the middle of the shot: play stops, and it has no result. */
+  timeUp(): void {
+    this.notified = true;
+    blowDead(this.sim!);
+  }
+
+  /** Play after this result does not run out. */
+  goOn(): void {
+    if (this.sim) this.sim.endless = true;
+  }
+
+  /** The tick at which the player's team's next goal comes. */
+  private whenOurs(): number {
+    if (this.oursAt < 0) {
+      const ahead = structuredClone(this.sim!), was = this.oursDone, most = ahead.tick + 60 * TICK_HZ;
+      while ((ahead.playOn?.done ?? 0) === was && ahead.tick < most) step(ahead, IDLE, true);
+      this.oursAt = ahead.tick;
+    }
+    return this.oursAt;
+  }
+
+  /** Seconds until the player's team's goal or the next shot, once play is on its way there; else -1. */
+  get arrivesIn(): number {
+    const sim = this.sim, kind = this.mode === 'live' ? sim?.playOn?.kind : null;
+    if (!sim || (kind !== 'rush' && kind !== 'lead' && this.oursAt < 0)) return -1;
+    if (kind !== 'lead') return Math.max(0, this.whenOurs() - sim.tick) * DT;
+    if (sim.lead!.resumeAt === Infinity) planForward(sim, structuredClone(sim));
+    return Math.max(0, sim.lead!.readyFrom - sim.tick) * DT;
   }
 
   /** Hurry to a few seconds before the player's team's next goal or attempt is decided. Does nothing once there. */
   toOurs(speed: number, jump: boolean): void {
     const sim = this.sim!;
     if (this.goalAt === Infinity) {
-      const ahead = structuredClone(sim), was = this.oursDone, most = sim.tick + 60 * TICK_HZ;
-      while ((ahead.playOn?.done ?? 0) === was && ahead.tick < most) step(ahead, IDLE, true);
-      this.goalAt = Math.max(sim.tick, ahead.tick - sim.cfg.skating.ours.showS * TICK_HZ);
+      this.goalAt = Math.max(sim.tick, this.whenOurs() - sim.cfg.skating.ours.showS * TICK_HZ);
     }
     const until = this.goalAt;
     if (sim.tick >= until) return;
     this.forward = speed;
     if (!jump) return;
     while (sim.tick < until) step(sim, IDLE, true);
+    const at = this.oursAt;
     this.reset();
     this.goalAt = until;
+    this.oursAt = at;
     this.eventIdx = sim.events.length;
     this.notified = true;
   }
@@ -206,8 +244,9 @@ class Session {
     const sim = this.sim!, lead = sim.lead!;
     this.goalAt = Infinity;
     if (sim.tick >= lead.resumeAt) return false;
-    const cut = jump || (lead.resumeAt === Infinity && sim.playOn?.kind === 'lead');
-    if (lead.resumeAt === Infinity) {
+    const cut = jump || (this.forward === 1 && sim.playOn?.kind === 'lead');
+    if (cut) sim.goalie = createGoalie(sim.cfg, sim.scenario.goalieHeightFt, sim.scenario.goalieCatches);
+    else if (lead.resumeAt === Infinity) {
       // The goalie glides back to the usual place first, and is not played until the hurry is over.
       const was = this.cur.slice();
       sim.goalie = createGoalie(sim.cfg, sim.scenario.goalieHeightFt, sim.scenario.goalieCatches);
@@ -215,7 +254,7 @@ class Session {
       this.gap = was.map((v, k) => v - this.cur[k]!);
       this.gapFrom = sim.tick;
       this.cur.set(was);
-      if (!cut) planForward(sim, structuredClone(sim));
+      planForward(sim, structuredClone(sim));
     }
     if (!cut) { this.forward = speed; return false; }
     cutForward(sim);
@@ -279,6 +318,7 @@ class Session {
     this.acc = 0;
     this.forward = 1;
     this.goalAt = Infinity;
+    this.oursAt = -1;
     this.gone = false;
     this.gap = null;
     this.gapFrom = 0;
@@ -478,6 +518,7 @@ class Session {
   /** The player's team has scored at the far net, or been stopped in a shootout. */
   private oursDecided(sim: Sim): void {
     this.goalAt = Infinity;
+    this.oursAt = -1;
     const loud = LOOK.arenas[currentArena()].crowdNoise, away = useStore.getState().teamColors?.your.isWhite;
     if (!sim.playOn!.inFar) { if (loud > 0) crowdReact('post', loud); return; }
     triggerFeedback('goal', sim.puck.x, sim.puck.y, sim.puck.z, away ? 'away' : 'home');

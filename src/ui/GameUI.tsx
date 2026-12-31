@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
-import { FULL_GAME, TICK_HZ } from '../sim/config';
+import { FULL_GAME } from '../sim/config';
 import { gameState, savePct } from '../fullgame/plan';
 import css from './app.module.css';
-import { type GameCard as Card, clockText, currentGame, currentPlan, gapPeriod, gapTime, goalsShown, attemptToCome, isLiveShotRecorded, leaveGame, nextGameStep, startGame, watchBestSave } from './fullgame';
+import { type GameCard as Card, clockText, currentGame, currentPlan, gameClock, goalsShown, attemptToCome, isLiveShotRecorded, leaveGame, nextGameStep, startGame, watchBestSave } from './fullgame';
 import { DIFFS } from './Segmented';
 import { session } from './session';
 import { useStore } from './store';
@@ -16,34 +16,18 @@ const LEVEL = { youth: ' · Youth', junior: ' · Junior', pro: '' } as const;
 export function Scoreboard() {
   const card = useStore((s) => s.game)?.card; // the whole game: re-renders on every shot and result
   const replayActive = useStore((s) => s.replayActive);
-  const [live, setLive] = useState({ elapsedS: 0, liveGoal: false, running: false, gapT: null as number | null });
+  const [live, setLive] = useState({ clock: '', liveGoal: false, running: false });
 
-  // Dynamically tick the NHL period clock and live goal score from the 240 Hz simulation clock.
+  // The clock and the score of a goal that is not in the save yet, read every frame and drawn when they change.
   useEffect(() => {
-    let raf = 0;
-    let lastShownTick = -1;
-    let lastLiveGoal = false;
-    let lastRunning = false;
-    let lastGap: number | null = null;
+    let raf = 0, last = -1;
     const poll = () => {
-      const sim = session.sim;
-      const recorded = isLiveShotRecorded();
-      if (sim && !replayActive) {
-        const stopped = sim.outcome !== null || sim.phase === 'done';
-        const running = !stopped && !session.paused;
-        // Count down 1s per second of live simulation time, stopping cleanly on whistle/goal.
-        const elapsedS = Math.min(45, sim.tick / TICK_HZ);
-        const liveGoal = !recorded && sim.outcome === 'goal';
-        // Update React state at ~10 Hz (every 24 sim ticks) or immediately on goal/stoppage change.
-        const bucket = stopped ? 0 : Math.floor(elapsedS * 10);
-        const gapT = gapTime(); // the clock between shots
-        if (gapT !== lastGap || bucket !== lastShownTick || liveGoal !== lastLiveGoal || running !== lastRunning) {
-          lastShownTick = bucket;
-          lastLiveGoal = liveGoal;
-          lastRunning = running;
-          lastGap = gapT;
-          setLive({ elapsedS, liveGoal, running, gapT });
-        }
+      if (session.sim && !replayActive) {
+        const { period, left } = gameClock(), running = left !== last && last >= 0;
+        const clock = `${ORD[period]} · ${left >= 60 ? clockText(Math.ceil(left)) : clockText(Math.floor(left * 10) / 10)}`;
+        const liveGoal = !isLiveShotRecorded() && session.sim.outcome === 'goal';
+        last = left;
+        setLive((l) => (l.clock === clock && l.liveGoal === liveGoal && l.running === running ? l : { clock, liveGoal, running }));
       }
       raf = requestAnimationFrame(poll);
     };
@@ -67,17 +51,10 @@ export function Scoreboard() {
   if (!plan || !g) return null;
   const st = gameState(plan, g.outcomes);
 
-  // Between shots the clock runs on, and your team's goals count as it passes them.
-  const from = plan.shots[g.outcomes.length - 1], gapT = from && !g.shootout ? live.gapT ?? gapTime() : null; // from the first frame of the break
-  // Live clock counts down dynamically from the current play's period clock during live regulation play.
-  const liveClockS = st.next && !g.shootout
-    ? Math.max(0, st.clock - (isLiveShotRecorded() ? 0 : live.elapsedS))
-    : st.clock;
-  const gapClock = gapT !== null && `${ORD[gapPeriod()]} · ${clockText(gapPeriod() * FULL_GAME.periodS - gapT)}`;
-  const displayClock = liveClockS < 60 && liveClockS > 0 ? liveClockS.toFixed(1) : clockText(liveClockS);
+  const from = plan.shots[g.outcomes.length - 1];
   const count = (l: readonly boolean[]) => l.filter(Boolean).length;
   const mine = g.shootout && (attemptToCome() ? g.shootout.mine.slice(0, -1) : g.shootout.mine); // not before it has been taken
-  const when = g.shootout ? `SO ${count(mine!)}–${count(g.shootout.theirs)}` : gapClock ? gapClock : st.next ? `${ORD[st.period]} · ${displayClock}` : 'End of 3rd';
+  const when = g.shootout ? `SO ${count(mine!)}–${count(g.shootout.theirs)}` : live.clock;
 
   const home = g.homeTeam ?? 'HOME';
   const away = g.awayTeam ?? 'AWAY';
@@ -95,8 +72,8 @@ export function Scoreboard() {
       <TeamBadge abbr={away} size="sm" />
       <span>{away}</span>
       <span className={css.hudMeta}>·</span>
-      <span className={live.running || gapClock ? undefined : css.hudMeta}>
-        {`${when}${st.pp && !g.shootout && !gapClock ? '  PK' : ''}${LEVEL[g.level]}`}
+      <span className={live.running ? undefined : css.hudMeta}>
+        {`${when}${st.pp && !g.shootout && !isLiveShotRecorded() ? '  PK' : ''}${LEVEL[g.level]}`}
       </span>
     </span>
   );

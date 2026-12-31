@@ -155,8 +155,10 @@ export interface Sim {
   lead: LeadIn | null;
   /** Full game: what the player's team still does at the far net in this play, in order (`playOn.done` counts them off). */
   ours: readonly ('goal' | 'stop')[];
-  /** Full game: it is over, and everyone goes to the bench. */
+  /** Full game: it is over, or the period is, and everyone goes to the bench. */
   leaving: boolean;
+  /** Full game: play after the result goes on until something ends it. */
+  endless: boolean;
   /** Shots taken off rebounds. */
   reboundShots: number;
   /** True while a shot (initial or follow-up rebound) is actively flying toward the net before goalie contact. */
@@ -246,6 +248,7 @@ export function createSim(scenario: Scenario, seed: number, opts: SimOptions = {
     lead: null,
     ours: [],
     leaving: false,
+    endless: false,
     reboundShots: 0,
     shotInFlight: false,
     saveKind: null,
@@ -279,6 +282,11 @@ function resolve(sim: Sim, outcome: Outcome, tick: number): void {
   sim.resolvedTick = tick;
   sim.phase = 'resolved';
   if (outcome !== 'goal') sim.events.push({ tick, kind: 'whistle', strength: sim.caught ? 0.85 : 0.6 });
+}
+
+/** Time is up in the middle of the play: no shot. */
+export function blowDead(sim: Sim): void {
+  resolve(sim, 'miss', sim.tick);
 }
 
 const nrm = new Float64Array(3);
@@ -625,7 +633,7 @@ const IDLE_INPUT: InputState = { keys: 0, aimLat: 0, aimH: 0 };
 export function playsOn(sim: Sim): boolean {
   if (sim.phase !== 'done' || !sim.shot.play) return false;
   const st = sim.playOn;
-  return !!sim.lead || sim.leaving || sim.ours.length > (st?.done ?? 0)
+  return !!sim.lead || sim.leaving || sim.endless || sim.ours.length > (st?.done ?? 0)
     || sim.tick - Math.max(sim.resolvedTick, st?.doneTick ?? -1) < sim.cfg.skating.playOn.seconds * TICK_HZ;
 }
 

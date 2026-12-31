@@ -1,11 +1,10 @@
 import { prefersReducedMotion } from '../render/feedbackConfig';
-import { DEFAULT_CONFIG, FULL_GAME, TICK_HZ, type Difficulty } from '../sim/config';
-import { leadProgress, rushProgress } from '../sim/leadIn';
+import { DEFAULT_CONFIG, DT, FULL_GAME, type Difficulty } from '../sim/config';
 import type { ShotResult } from '../sim/sim';
 import type { Replay } from '../sim/replay';
 import { gameState, planGame, type GameShot, PLAN_VERSION, shootoutDone, shootoutShot, type GamePlan, type GameScenario, type ShotOutcome, type TeamGoal } from '../fullgame/plan';
 import { resolveMatchupJerseys } from '../fullgame/nhlTeams';
-import { stopGoalHorn, unlockAudio } from '../audio/sfx';
+import { playEvent, stopGoalHorn, unlockAudio } from '../audio/sfx';
 import { randomSeed, toMenu } from './actions';
 import { abandonGame, finishGame, loadGame, loadLastMatchup, saveCurrent, type SavedGame } from './gameSave';
 import { startOvertime, stopOvertime } from './overtime';
@@ -28,19 +27,25 @@ let game: SavedGame | null = null;
 let best: { replay: Replay; mph: number } | null = null;
 let card: GameCard | null = null;
 /**
- * The break after a shot, with the game clock running on. Your team's goals come first, on the ice (`goals`; in a shootout,
- * your team's attempt), counted off as they are decided. Then play goes on until it arrives at the next shot (`flows`);
- * at the end of a period and in the shootout there is none to arrive at, and the break lasts `left` seconds.
- * `waits`: continuous play is off, so nothing moves on without the button. `hurry`: the button was pressed, and `hold` seconds
- * after the last goal it goes on. `jumped`: the picture was cut to a later moment. `cut`: all of the break was skipped, and the clock with it.
+ * The break after a shot, with the game clock running on. Your team's goals come on the ice, in order (`goals`; in a shootout,
+ * your team's attempt), counted off as they are decided. Then comes the `next` shot of the period, or its end.
+ * `waits`: continuous play is off, so the clock runs one second per second and everything comes when it gets there. On, it runs
+ * faster, by `rate`, and everything is under way at once. `hurry`: the button was pressed, and `hold` seconds after the last goal
+ * it goes on. `jumped`: the picture was cut to a later moment. `left`: seconds left of a break in the shootout, which has no clock.
  */
-let gap: { from: number; to: number; goals: TeamGoal[]; due: number; done: number; base: number; left: number; hold: number; flows: boolean; waits: boolean; hurry: boolean; jumped: boolean; cut: boolean } | null = null;
+let gap: { goals: TeamGoal[]; next: GameShot | null; due: number; asked: number; done: number; base: number; left: number; hold: number; tick: number; rate: number; waits: boolean; hurry: boolean; jumped: boolean } | null = null;
+/** The game clock, in seconds from the opening faceoff, and when the shot being played began by it. */
+let clock = 0, shotFrom = 0;
+let period: 1 | 2 | 3 = 1;
+/** When each of your team's goals was shown, by that clock. */
+let shownAt: number[] = [];
 /** Your team's goals so far, as shown. */
 let shown = 0;
 /** Your team's attempt in this round of the shootout, until it has been taken. */
 let attempt: 'goal' | 'stop' | null = null;
 let cuts = 0;
-const GAP_S = 7, CLOCK_S = 5; // length of a break that leads nowhere, and how many seconds of it the clock takes
+const GAP_S = 7; // length of a break in the shootout
+const FAST_S = 12, END_S = 5; // continuous play on: about how long the clock takes to get to the next shot or goal, and to the end of a period
 const FORWARD = 8; // how many times faster fast forward is
 /** Number of outcomes recorded when the current live shot began (detects unrecorded live goals). */
 let liveShotBaseOutcomes = -1;
@@ -62,16 +67,8 @@ function show(c: GameCard | null, note: string | null = null): void {
   useStore.getState().set({ game: { card: c, note } });
 }
 
-/** Game time (whole seconds from the opening faceoff) shown during a break, or null outside one. It stops at each of your team's goals until the faceoff. */
-export function gapTime(): number | null {
-  if (!gap || (gap.cut && !gap.goals.length)) return null;
-  const { goals, done } = gap, ahead = done < goals.length, b = ahead ? goals[done]!.t : gap.to, a = goals[done - 1]?.t ?? Math.min(gap.from, b); // a shootout has attempts but no times
-  const passed = ahead ? rushProgress(session.sim!) : gap.flows ? leadProgress(session.sim!) : gap.waits ? 0 : Math.min(1, (GAP_S - gap.left) / CLOCK_S);
-  return Math.floor(a + (b - a) * passed);
-}
-
-/** The period that time is in: the next one when your team scores before its first shot. */
-export const gapPeriod = (): 1 | 2 | 3 => gap?.goals[0]?.period ?? plan!.shots[game!.outcomes.length - 1]!.period;
+/** The period being played and the seconds left in it. */
+export const gameClock = (): { period: 1 | 2 | 3; left: number } => ({ period, left: Math.max(0, period * FULL_GAME.periodS - clock) });
 
 export const goalsShown = (): number => shown;
 export const attemptToCome = (): boolean => attempt !== null;
@@ -79,16 +76,45 @@ export const attemptToCome = (): boolean => attempt !== null;
 /** Your team's goals after game time `after` that have been shown, one line each. */
 function goalNote(after: number): string | null {
   const st = gameState(plan!, game!.outcomes);
-  return plan!.goals.slice(0, shown).map((t, i) => (t.t <= after ? '' : `${homeAbbrOf(game)} scores — ${i + 1}–${st.away}, ${ORD[t.period]} ${clockText(t.period * 1200 - t.t)}`)).filter(Boolean).join(' · ') || null;
+  return plan!.goals.slice(0, shown).map((t, i) => (t.t <= after ? '' : `${homeAbbrOf(game)} scores — ${i + 1}–${st.away}, ${ORD[t.period]} ${clockText(Math.ceil(t.period * FULL_GAME.periodS - (shownAt[i] ?? t.t)))}`)).filter(Boolean).join(' · ') || null;
 }
 
 /** Your team's goals before game time `until` that nobody has seen yet. */
 const goalsDue = (until: number): TeamGoal[] => plan!.goals.slice(shown).filter((g) => g.t < until);
 
+/** Ask for what is still to come on the ice: all of it, or (`one`) only what is next. */
+function ask(g: NonNullable<typeof gap>, one: boolean): void {
+  if (attempt) return; // asked for already
+  const upto = one ? Math.min(g.goals.length, g.done + 1) : g.goals.length;
+  if (upto > g.asked) { session.showOurs(g.goals.slice(g.done, upto).map(() => 'goal')); g.asked = upto; }
+  if (g.next && (!one || g.done >= g.due) && !session.sim!.lead) leadInto(g.next);
+}
+
+/** Move the clock on by `dt` seconds of play. It never runs past what has yet to come, and never back. */
+function runClock(g: NonNullable<typeof gap>, dt: number): void {
+  const end = period * FULL_GAME.periodS, goal = g.goals[g.done], to = goal?.t ?? g.next?.t ?? end, togo = to - clock, soon = session.arrivesIn;
+  if (dt > 0 && session.sim!.playOn!.liveFrom >= 0) {
+    if (!g.rate) g.rate = !useStore.getState().settings.continuousPlay ? 1 : Math.max(1, togo / (goal || g.next ? FAST_S : END_S));
+    const rate = g.waits && !g.hurry ? 1 : soon >= 0 ? Math.max(1, togo / (soon + dt)) : togo > 2 || !(goal || g.next) ? g.rate : 1;
+    clock = Math.max(clock, Math.min(clock + dt * rate, end - (goal ? 1 : g.next ? FULL_GAME.edgeS : 0)));
+  }
+  const D = DEFAULT_CONFIG.skating;
+  if (g.waits && (goal || g.next) && to - clock <= (goal ? D.ours.dueS : D.playOn.leadDueS)) ask(g, true);
+}
+
+/** After a jump the clock reads what is left until it comes. */
+function clockAfterCut(g: NonNullable<typeof gap>): void {
+  const to = g.goals[g.done]?.t ?? g.next?.t, soon = session.arrivesIn;
+  if (to !== undefined && soon >= 0) clock = Math.max(clock, to - soon);
+  g.tick = session.sim!.tick;
+}
+
 /** Run the break after a result. Pausing holds it. Watching a replay ends it: what is left of it then waits for the button. */
-function startGap(from: number, to: number, o: { goals?: TeamGoal[]; flows?: boolean; hurry?: boolean; waits?: boolean } = {}): void {
+function startGap(o: { goals?: TeamGoal[]; next?: GameShot | null; hurry?: boolean; waits?: boolean } = {}): void {
   const goals = o.goals ?? [], due = attempt ? 1 : goals.length, after = plan!.shots[game!.outcomes.length - 1]?.t ?? 0;
-  const mine = gap = { from, to, goals, due, done: 0, base: session.oursDone, left: GAP_S, hold: 0, flows: !!o.flows, waits: !!o.waits, hurry: !!o.hurry, jumped: !!o.hurry, cut: !!o.hurry };
+  const mine = gap = { goals, next: o.next ?? null, due, asked: 0, done: 0, base: session.oursDone, left: GAP_S, hold: 0, tick: session.sim!.tick, rate: 0, waits: !!o.waits, hurry: !!o.hurry, jumped: !!o.hurry };
+  if (!game!.shootout) session.goOn();
+  if (!mine.waits || mine.hurry) ask(mine, false);
   let last = performance.now(), note: string | null = null, was = '';
   const frame = (now: number) => {
     if (gap !== mine) return;
@@ -100,29 +126,35 @@ function startGap(from: number, to: number, o: { goals?: TeamGoal[]; flows?: boo
       return;
     }
     if (session.oursDone - mine.base > mine.done) {
+      const t = goals[mine.done]?.t;
       mine.done++;
+      mine.rate = 0;
       mine.hold = DEFAULT_CONFIG.skating.ours.holdS;
       if (attempt) { note = `${homeAbbrOf(game)} shooter ${attempt === 'goal' ? 'scores' : 'is stopped'}`; attempt = null; }
-      else { shown++; note = goalNote(after); }
+      else { if (!mine.waits || mine.hurry) clock = Math.max(clock, t!); shownAt[shown++] = clock; note = goalNote(after); }
+      mine.tick = session.sim!.tick;
     }
+    const tick = session.sim!.tick, clocked = !game!.shootout && !!session.sim!.playOn;
+    if (clocked) runClock(mine, (tick - mine.tick) * DT);
+    mine.tick = tick;
     const coming = mine.done < mine.due;
     if (mine.hurry && mine.hold > 0 && (mine.hold -= dt) <= 0) {
       if (coming) session.toOurs(FORWARD, mine.jumped);
-      else if (mine.flows) mine.jumped = session.fastForward(FORWARD, mine.jumped);
+      else if (mine.next) mine.jumped = session.fastForward(FORWARD, mine.jumped);
       else { nextGameStep(); return; }
-      if (mine.jumped) cuts++;
+      if (mine.jumped) { cuts++; clockAfterCut(mine); }
       was = '';
     }
     if (!coming) mine.left -= dt * session.forward;
-    if (mine.flows && !coming && session.sim!.playOn?.ready) {
+    if (mine.next && !coming && session.sim!.playOn?.ready) {
       gap = null;
       stopGoalHorn();
       faceRegulation(true, mine.jumped && !was.startsWith('soon'));
       return;
     }
-    if (!mine.flows && !mine.waits && !coming && mine.left <= 0) { nextGameStep(); return; }
+    if (!coming && !mine.next && (clocked ? clock >= period * FULL_GAME.periodS : !mine.waits && mine.left <= 0)) { nextGameStep(); return; }
     const showing = mine.hurry && (mine.hold > 0 || (coming && session.nearOurs)); // the goal has the screen to itself
-    const forward = showing || (mine.flows && session.forwarded) ? 'soon' : session.forward > 1 ? 'fast' : mine.waits ? undefined : 'play';
+    const forward = showing || session.forwarded ? 'soon' : session.forward > 1 ? 'fast' : mine.waits ? undefined : 'play';
     const now2 = `${forward} ${note}`;
     if (was !== now2) {
       was = now2;
@@ -131,6 +163,29 @@ function startGap(from: number, to: number, o: { goals?: TeamGoal[]; flows?: boo
     requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);
+}
+
+/** The clock during a shot. At 0:00 the period is over, whatever is going on. */
+function runShotClock(g: SavedGame): void {
+  const sim = session.sim, k = g.outcomes.length;
+  const frame = () => {
+    if (session.sim !== sim || game !== g || sim!.outcome) return;
+    clock = Math.min(shotFrom + sim!.tick * DT, period * FULL_GAME.periodS);
+    if (clock < period * FULL_GAME.periodS) { requestAnimationFrame(frame); return; }
+    session.timeUp();
+    game = { ...g, outcomes: [...g.outcomes, 'miss'] };
+    liveShotBaseOutcomes = k;
+    save();
+    nextGameStep();
+  };
+  requestAnimationFrame(frame);
+}
+
+/** The period is over: 0:00, a whistle, and everyone to the bench. */
+function endPeriod(): void {
+  clock = period * FULL_GAME.periodS;
+  playEvent('whistle', 0.85);
+  session.leave();
 }
 
 function save(): void {
@@ -167,13 +222,14 @@ function face(scenario: GameScenario, seed: number, onResult: (r: ShotResult) =>
 const leadInto = (next: GameShot): boolean => session.leadInto({ ...next.scenario, ...yourGoalie(useStore.getState().settings) }, next.seed);
 
 /** The button on the way to something: cut to a few seconds before your team's goal if one is still to come, else before the next shot. */
-function cutTo(from: number, to: number, goals: TeamGoal[], flows: boolean): void {
+function cutTo(goals: TeamGoal[], next: GameShot | null): void {
   session.paused = false;
   card = null;
   liveShotBaseOutcomes = -1; // the shot still on the ice is in the score already, or in a game that is over
-  startGap(from, to, { goals, flows, hurry: true });
+  startGap({ goals, next, hurry: true });
   if (gap!.due) session.toOurs(FORWARD, true);
   else session.fastForward(FORWARD, true);
+  if (!game!.shootout) clockAfterCut(gap!);
   useStore.getState().set({ panel: null, game: { card: null, note: null, forward: 'soon', cut: ++cuts } });
 }
 
@@ -184,11 +240,14 @@ function cutTo(from: number, to: number, goals: TeamGoal[], flows: boolean): voi
 function faceRegulation(arrived = false, cut = false): void {
   const g = game!, k = g.outcomes.length, shot = plan!.shots[k]!;
   if (!arrived && useStore.getState().screen === 'play' && leadInto(shot)) {
-    const due = goalsDue(shot.t); // at the start of a period
-    session.showOurs(due.map(() => 'goal'));
-    cutTo((shot.period - 1) * FULL_GAME.periodS, shot.t, due, true);
+    if (period !== shot.period) clock = (shot.period - 1) * FULL_GAME.periodS;
+    period = shot.period;
+    cutTo(goalsDue(shot.t), shot); // at the start of a period
     return;
   }
+  if (!arrived) clock = shot.t;
+  shotFrom = clock;
+  period = shot.period;
   shown = plan!.goals.filter((x) => x.t < shot.t).length;
   face(shot.scenario, shot.seed, (r) => {
     if (game !== g || g.outcomes.length !== k) return; // a stale shot (left or restarted)
@@ -197,10 +256,10 @@ function faceRegulation(arrived = false, cut = false): void {
     save();
     show(null);
     const on = useStore.getState().settings.continuousPlay, next = plan!.shots[k + 1];
-    const to = Math.min(next?.t ?? Infinity, shot.period * FULL_GAME.periodS), goals = goalsDue(to);
-    session.showOurs(goals.map(() => 'goal'));
-    startGap(Math.min(to, shot.t + session.sim!.tick / TICK_HZ), on ? to : goals.at(-1)?.t ?? to, { goals, waits: !on, flows: on && next?.period === shot.period && leadInto(next) });
+    const more = next?.period === shot.period ? next : null;
+    startGap({ goals: goalsDue(more?.t ?? shot.period * FULL_GAME.periodS), next: more, waits: !on });
   }, cut);
+  runShotClock(g);
 }
 
 function faceShootout(): void {
@@ -215,7 +274,7 @@ function faceShootout(): void {
     if (attempt && !session.showOurs([attempt])) attempt = null;
     show(null);
     const on = useStore.getState().settings.continuousPlay;
-    if (on || attempt) startGap(0, 0, { waits: !on });
+    if (on || attempt) startGap({ waits: !on });
   });
 }
 
@@ -253,23 +312,25 @@ function finish(won: boolean, by: 'OT' | 'SO' | null): void {
 
 /** The Next control. During a break it fast-forwards, and pressed again it skips the rest: up to a few seconds before your team's goal, then before the next shot, if there is one. */
 export function gameForward(): void {
-  const jump = session.forward > 1 || session.paused || prefersReducedMotion() || !!gap?.waits;
+  const jump = session.forward > 1 || session.paused || prefersReducedMotion() || !useStore.getState().settings.continuousPlay;
   if (gap && gap.done < gap.due) {
     session.paused = false;
     gap.hurry = true;
     gap.jumped = jump;
-    if (!session.nearOurs) { session.toOurs(FORWARD, jump); if (jump) cuts++; }
+    ask(gap, false);
+    if (!session.nearOurs) { session.toOurs(FORWARD, jump); if (jump) { cuts++; if (!attempt) clockAfterCut(gap); } }
     useStore.getState().set({ panel: null });
   } else if (gap?.hurry && gap.hold > 0) {
     session.paused = false;
     useStore.getState().set({ panel: null });
     gap.hold = 1e-3; // seen enough: on with it
-  } else if (gap?.flows) {
+  } else if (gap?.next) {
     session.paused = false;
     useStore.getState().set({ panel: null });
     if (session.forwarded) return;
+    ask(gap, false);
     gap.jumped = session.fastForward(FORWARD, jump);
-    if (gap.jumped) cuts++;
+    if (gap.jumped) { cuts++; clockAfterCut(gap); }
     stopGoalHorn();
   } else if (gap && !jump) { session.forward = FORWARD; stopGoalHorn(); } else nextGameStep();
 }
@@ -284,7 +345,7 @@ export function nextGameStep(): void {
   if (!card && !session.otActive) { // your team's goals or attempt not seen yet, after a replay
     const last = plan.shots[game.outcomes.length - 1], goals = game.shootout || !last ? [] : goalsDue(Math.min(st.next?.t ?? Infinity, last.period * FULL_GAME.periodS));
     if ((attempt || goals.length) && useStore.getState().screen === 'play' && session.showOurs(attempt ? [attempt] : goals.map(() => 'goal'))) {
-      cutTo(last?.t ?? 0, goals.at(-1)?.t ?? 0, goals, false);
+      cutTo(goals, attempt || st.endOfPeriod ? null : st.next);
       return;
     }
     attempt = null;
@@ -300,9 +361,11 @@ export function nextGameStep(): void {
   if (st.endOfPeriod) {
     // The card's score stops at the end of the period (a goal early in the next one is not in it yet).
     const ended = (st.period - 1) as 1 | 2;
+    endPeriod();
     show({ kind: 'intermission', period: ended, home: plan.goals.filter((g) => g.t < ended * 1200).length, away: st.away, shots: st.shots, saves: st.saves, homeAbbr: homeAbbrOf(game), awayAbbr: awayAbbrOf(game) });
     return;
   }
+  if (!card) endPeriod();
   if (st.home !== st.away) { finish(st.home > st.away, null); return; }
   if (card?.kind === 'overtime') { faceOvertime(); return; }
   show({ kind: 'overtime', home: st.home, away: st.away, homeAbbr: homeAbbrOf(game), awayAbbr: awayAbbrOf(game) });
@@ -315,6 +378,9 @@ function begin(g: SavedGame): void {
   best = null;
   card = null;
   attempt = null;
+  shownAt = [];
+  period = plan.shots[g.outcomes.length]?.period ?? 3;
+  clock = plan.shots[g.outcomes.length]?.t ?? 3 * FULL_GAME.periodS;
   shown = plan.goals.filter((x) => x.t < (plan!.shots[g.outcomes.length]?.t ?? Infinity)).length; // a game carried on from the menu has them already
   if (g.homeTeam && g.awayTeam) {
     const j = resolveMatchupJerseys(g.homeTeam, g.awayTeam, g.youAreHome !== false);

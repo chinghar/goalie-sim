@@ -354,7 +354,12 @@ export const DEFAULT_CONFIG = {
       dropFt: 3.2, dropS: 0.4,              // the puck falls from this high; the draw is won this long after it leaves the hand
       leadAfterS: 7, leadAfterDrawS: 2, leadWaitS: 2.5, leadMostS: 12, // full game: play heads into the next shot after this long, once the attackers have the puck, and takes this long at most
       leadAheadFt: [18, 34] as const,       // how far ahead of the puck attackers and defenders go on the way
-      leadInFts: 11, leadInTurnS: 0.8,      // after a fast forward everyone skates into the next shot's places at this speed, turning to the way the play opens over the last part
+      leadInFts: 20, leadInTurnS: 0.8,      // everyone skates into the next shot's places at about this speed, and over the last part turns to the way the play opens
+      leadInMinS: 0.5, leadCarryS: 0.5,     // for this long at least; the play opens from a standstill, so they carry their speed into it for this long
+      leadRoomFt: 5, leadRoomFts: 14,       // closer than this they move apart on that way, this fast at most
+      leadCatchFts: 10,                      // whoever is this many feet off, for each second of that way, can still catch up on it
+      leadPassFt: [10, 45] as const, leadPassFts: 62, leadPassEndS: 0.2, // on the way the puck is passed to whoever opens the play
+      leadDueS: 9,                          // full game, nobody pressing: play heads into the next shot this long before the clock gets to it
       shotAfterS: 3,                        // full game: after a fast forward the next shot is released no sooner than this
       leaveFts: 11, leaveX: -20,
       celebrateS: 6, celebrateGlideFt: 14, celebrateX: [56, 64] as const, celebrateY: 37, // by the side boards
@@ -368,6 +373,7 @@ export const DEFAULT_CONFIG = {
       passX: -28, laneY: 17,                // past this the puck goes to a teammate, who shoots
       shootFt: 30, shootY: 17, slotFt: 18, settleS: 0.2, mostS: 12, shotFts: 105, // how far out and how wide a shot may be; after mostS from anywhere past center
       showS: 3, holdS: 4,                   // a button shows it from this long before it is decided, and the game moves on this long after
+      dueS: 12,                             // nobody pressing: they start this long before the clock gets to the goal
       soloAfterS: 2, soloFts: 25, soloShotFt: 20,
     },
     /** The end of a game: places at the bench, feet from center ice, and how fast everyone goes there. */

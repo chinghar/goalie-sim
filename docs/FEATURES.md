@@ -188,6 +188,13 @@ The mode replayed segments of real NHL games. The owner removed it on 2026-12-28
   - Shootout: your team's shooter comes off the bench, goes in alone and scores or is stopped, before the score counts it.
   - When the game is over (after three periods, overtime or a shootout) both teams and both goalies skate to their benches and climb over the boards, after any celebration. The camera stays at the net.
   - After any goal, in every mode, the horn ends after 4 seconds and the crowd settles down slowly until nobody is celebrating after 5.
+- [x] Clock, periods and normal speed after Next shot (part 77), asked for by the owner after an audit of whole games. No shot result changes.
+  - After Next shot everyone skates at normal speed (about 20 ft/s, before 8 to 11) and the puck is carried and passed. The shot still comes about 3 seconds later.
+  - Continuous play off and nobody pressing: play used to stop for good after about 20 seconds. Now it goes on, the clock runs one second per second while the puck is in play, and your team's goals and the next shot come when the clock gets to them.
+  - Continuous play on: the clock runs faster, stops with play, and never goes back.
+  - At 0:00 the period is over, even in the middle of a shot (that shot has no result): a whistle, everyone goes to the bench, and a card with a button to go on.
+  - Watching a replay holds the clock and play until the button is pressed.
+  - `tests/ui/gameFlow.test.ts` plays whole games and checks every frame: clock, score, order of shots, 3 seconds with the goalie before each shot, no jumps, nobody standing still.
 - [x] Moving from the first moment after Next shot (part 76), asked for by the owner. No result changes.
   - The Next shot button cuts to everyone already skating into the zone, so they reach their places as the play opens. Before, they stood there for up to 2 seconds.
   - The shot still comes about 3 seconds after the button (`shotAfterS`), or a little later when the play itself takes longer.
