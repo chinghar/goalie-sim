@@ -41,7 +41,7 @@ describe('play after the result', () => {
   });
 
   it('nobody jumps, overlaps, enters the crease without the puck there or shoots, and the puck stays out of both nets', () => {
-    let overlaps = 0, creased = 0, ticks = 0;
+    let overlaps = 0, creased = 0, ticks = 0, longest = 0; // one check at the end: an expect per skater per tick takes most of the time
     for (const s of shots) {
       const sim = finish(s.scenario, s.seed, s.keys), n = sim.shot.play!.n, p = sim.playPos!, was = p.slice();
       const goal = sim.outcome === 'goal', rebounds = sim.reboundShots;
@@ -51,7 +51,7 @@ describe('play after the result', () => {
         ticks++;
         if (puckInCrease(sim.puck.x, sim.puck.y)) puckIn = k;
         for (let i = 0; i < n; i++) {
-          expect(Math.hypot(p[i * 4]! - was[i * 4]!, p[i * 4 + 1]! - was[i * 4 + 1]!)).toBeLessThan(0.16);
+          longest = Math.max(longest, Math.hypot(p[i * 4]! - was[i * 4]!, p[i * 4 + 1]! - was[i * 4 + 1]!));
           for (let j = 0; j < i; j++) if (dist(p, i, j) < 1.9) overlaps++;
           if (p[i * 4]! < 89 && creaseGap(p[i * 4]!, p[i * 4 + 1]!) < -0.01 && k > TICK_HZ && k - puckIn > TICK_HZ && sim.playOn!.carrier !== i) creased++;
         }
@@ -61,6 +61,7 @@ describe('play after the result', () => {
       }
       expect(sim.reboundShots).toBe(rebounds);
     }
+    expect(longest).toBeLessThan(0.16);
     expect(overlaps / ticks).toBeLessThan(0.01);
     expect(creased / ticks).toBeLessThan(0.002);
   });

@@ -186,12 +186,17 @@ describe('NHL 3-on-3 Sudden-Death Overtime continuous simulation', () => {
     return { share: home / goals, under5: under5 / games, under10: under10 / games };
   };
 
-  it('gives a good goalie about even odds, a still one worse odds, and few goals off the opening faceoff', () => {
-    const good = playGames(true, 400);
+  // Two tests, so each 400 games get their own time limit on a slow machine.
+  let good: ReturnType<typeof playGames>;
+  it('gives a good goalie about even odds, and few goals off the opening faceoff', () => {
+    good = playGames(true, 400);
     expect(good.share).toBeGreaterThan(0.43);
     expect(good.share).toBeLessThan(0.57);
     expect(good.under5).toBeLessThan(0.02);
     expect(good.under10).toBeLessThan(0.12);
+  }, 120_000);
+
+  it('gives a goalie who never moves worse odds', () => {
     expect(playGames(false, 400).share).toBeLessThan(good.share - 0.05);
   }, 120_000);
 
