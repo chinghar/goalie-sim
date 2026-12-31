@@ -128,7 +128,7 @@ export function nextShot(restart = false): void {
     return;
   }
   if (st.game) {
-    void import('./fullgame').then((m) => m.nextGameStep());
+    void import('./fullgame').then((m) => m.gameForward());
     return;
   }
   if (st.challenge) {

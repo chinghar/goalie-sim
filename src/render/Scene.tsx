@@ -8,7 +8,7 @@ import { LOOK, type ArenaId } from './look';
 import { sculpting } from './sculptAhead';
 
 // The scene's code. Players and arena are built from sculpted shapes, so they wait for those too.
-const loadPlayers = () => Promise.all([import('./Actors'), import('./FarGoalie'), import('./CameraRig'), import('./gear'), sculpting]);
+const loadPlayers = () => Promise.all([import('./Actors'), import('./FarGoalie'), import('./CameraRig'), import('./gear'), sculpting, import('./GoalLight')]);
 const loadLow = () => import('./LowStage').then((m) => ({ Low: m.default, Broadcast: null }));
 const loadBroadcast = () => import('./broadcast/BroadcastStage').then((m) => ({ Low: null, Broadcast: m.default }));
 type PlayerParts = Awaited<ReturnType<typeof loadPlayers>>;
@@ -63,11 +63,12 @@ function Pace() {
   return null;
 }
 
-function Players({ parts: [{ Goalie, Shooter, Skaters, Puck }, { FarGoalie }, { CameraRig }] }: { parts: PlayerParts }) {
+function Players({ parts: [{ Goalie, Shooter, Skaters, Puck }, { FarGoalie }, { CameraRig }, , , { GoalLight }] }: { parts: PlayerParts }) {
   return (
     <>
       <Goalie /><Shooter /><Skaters /><Puck />
       <FarGoalie />
+      <GoalLight />
       <CameraRig />
       <Ready />
     </>

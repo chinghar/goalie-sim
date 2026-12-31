@@ -4,10 +4,12 @@ import { planGame } from '../../src/fullgame/plan';
 import { createOvertimeSim, stepOvertime } from '../../src/ot/sim';
 import { DEFAULT_CONFIG, TICK_HZ } from '../../src/sim/config';
 import { KEY } from '../../src/sim/input';
+import { createLeadIn, drawnAs, easeGap, pictureGap } from '../../src/sim/leadIn';
 import { PLAY_PRESET_IDS, PLAY_PRESETS } from '../../src/sim/plays';
 import { creaseGap, puckInCrease } from '../../src/sim/rinkBounds';
 import { makeScenario, type Scenario } from '../../src/sim/scenario';
 import { createSim, getResult, step, type Sim } from '../../src/sim/sim';
+import { S_SHOOTER, S_SIZE, S_SKATERS, SKATER_FIELDS, writeSnapshot } from '../../src/sim/snapshot';
 
 const none = { keys: 0, aimLat: 0, aimH: 0 };
 const PLAY_ON = DEFAULT_CONFIG.skating.playOn;
@@ -98,7 +100,7 @@ describe('play after the result', () => {
     expect(mixed / looks).toBeGreaterThan(0.4); // not everyone skating the same way
   });
 
-  it('after a goal the scoring team gathers around the scorer, and the other team stays away', () => {
+  it('after a goal the scoring team gathers around the scorer by the side boards, and the other team stays away', () => {
     expect(endings.goal.length).toBeGreaterThan(15);
     for (const s of endings.goal) {
       const sim = finish(s.scenario, s.seed, s.keys), cp = sim.shot.play!, p = sim.playPos!, scorer = sim.lastShooter;
@@ -112,20 +114,54 @@ describe('play after the result', () => {
       }
       expect(cp.teams[scorer]).toBe('att');
       expect(close).toBeGreaterThanOrEqual(mates - 1);
-      expect(creaseGap(p[scorer * 4]!, p[scorer * 4 + 1]!)).toBeGreaterThan(5);
+      expect(Math.abs(p[scorer * 4 + 1]!)).toBeGreaterThan(33);
     }
   });
 
-  it('after a whistle everyone skates to the faceoff at the nearest dot', () => {
+  it('after a covered save the puck is dropped at the nearest dot 3 seconds later, with everyone there, and play goes on', () => {
     expect(endings.whistle.length).toBeGreaterThan(3);
     for (const s of endings.whistle) {
-      const sim = finish(s.scenario, s.seed, s.keys), cp = sim.shot.play!, p = sim.playPos!;
-      for (let k = 0; k < 7 * TICK_HZ; k++) step(sim, none, true);
+      const sim = finish(s.scenario, s.seed, s.keys), cp = sim.shot.play!, p = sim.playPos!, from = sim.tick;
+      while (sim.playOn?.kind !== 'drop') step(sim, none, true);
       const st = sim.playOn!;
-      expect([Math.abs(st.atX), Math.abs(st.atY)]).toEqual([69, 22]);
+      expect((sim.tick - from) / TICK_HZ).toBeCloseTo(3, 1);
+      expect([Math.abs(sim.puck.x), Math.abs(sim.puck.y)]).toEqual([69, 22]);
       for (let i = 0; i < cp.n; i++) expect(Math.hypot(p[i * 4]! - st.tx[i]!, p[i * 4 + 1]! - st.ty[i]!)).toBeLessThan(4);
-      expect(sim.caught).toBe(true);
+      let held = false;
+      for (let k = 0; k < 4 * TICK_HZ; k++) { step(sim, none, true); held ||= st.carrier >= 0; }
+      expect(held).toBe(true);
+      expect(sim.caught).toBe(true); // the save itself stays what it was
     }
+  });
+
+  it('with a next shot to come, play works its way into its opening places, and the picture carries on without a jump', () => {
+    let ready = 0;
+    const pairs = shots.slice(0, 24).flatMap((s, i) => (shots[i + 1]!.t > s.t ? [[s, shots[i + 1]!] as const] : []));
+    for (const [s, to] of pairs) {
+      const sim = finish(s.scenario, s.seed, s.keys), next = createSim({ ...to.scenario, goalieHeightFt: 6 }, to.seed);
+      const lead = sim.lead = createLeadIn(sim, next)!, p = sim.playPos!, from = sim.tick;
+      const result = () => JSON.stringify([getResult(sim), analyzeShot(sim)]);
+      while (sim.phase !== 'done') step(sim, none);
+      const before = result();
+      while (!sim.playOn?.ready && sim.tick - from < 40 * TICK_HZ) step(sim, none, true);
+      expect(sim.playOn!.ready).toBe(true);
+      expect(result()).toBe(before);
+      let far = Math.hypot(sim.puck.x - next.puck.x, sim.puck.y - next.puck.y);
+      for (let i = 0; i < lead.from.length; i++) if (lead.from[i]! >= 0) far = Math.max(far, Math.hypot(p[i * 4]! - lead.at[i * 4]!, p[i * 4 + 1]! - lead.at[i * 4 + 1]!));
+      if (far < 2) ready++;
+      const was = new Float64Array(S_SIZE), now = new Float64Array(S_SIZE);
+      writeSnapshot(sim, was); writeSnapshot(next, now);
+      easeGap(now, pictureGap(sim, was, next, now, lead), 0);
+      for (let k = 0; k < S_SHOOTER; k++) expect(now[k]).toBeCloseTo(was[k]!, 6); // puck and goalie
+      const a = sim.shot.play!.shooter, b = next.shot.play!.shooter;
+      for (let j = 0; j < lead.who.length; j++) {
+        if (j === b || lead.who[j]! < 0 || lead.who[j] === a) continue;
+        const o = S_SKATERS + (drawnAs(b, j) - 1) * SKATER_FIELDS, f = S_SKATERS + (drawnAs(a, lead.who[j]!) - 1) * SKATER_FIELDS;
+        for (let k = 0; k < 4; k++) expect(now[o + k]).toBeCloseTo(was[f + k]!, 6);
+      }
+    }
+    expect(pairs.length).toBeGreaterThan(15);
+    expect(ready).toBeGreaterThan(pairs.length * 0.85);
   });
 
   it('works with uneven sides, down to a lone skater', () => {

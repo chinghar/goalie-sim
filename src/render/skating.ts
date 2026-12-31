@@ -86,6 +86,19 @@ export function resetSkating(cur: Float64Array, goalie?: GoalieSpot): void {
   Object.assign(farGoalie, farNow);
 }
 
+/** Instead of resetSkating, when a new sim carries on from the last one: `from[i]` is who the player drawn in place i was before (-1: nobody). */
+export function keepSkating(from: Int8Array): void {
+  const old = skating.slice(), kept = new Set(from);
+  const spare = old.filter((_, i) => !kept.has(i));
+  for (let i = 0; i < skating.length; i++) {
+    const was = i < from.length ? from[i]! : -1;
+    skating[i] = was >= 0 ? old[was]! : spare.pop()!;
+    if (was >= 0) continue;
+    resetSkateController(skating[i]!.ctrl);
+    skating[i]!.on = false;
+  }
+}
+
 function swing(p: SkatingPlayer, twist: number, lean: number, shift: number): void {
   const most = LOOK.skate.swingRate * DT, s = p.swing;
   p.prevSwing.set(s);

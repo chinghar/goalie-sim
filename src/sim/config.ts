@@ -348,10 +348,16 @@ export const DEFAULT_CONFIG = {
       maxStepFt: 0.15,                      // nobody moves further than this in a tick
       gatherFts: 34,                        // the puck comes onto the blade no faster than this
       farGoalieOutFt: 3,                    // the far goalie turns pucks away this far in front of the goal line
-      lineupFts: 15, leaveFts: 11, leaveX: -20,
-      celebrateS: 4.2, celebrateGlideFt: 13, celebrateX: [61, 69] as const, celebrateY: 22,
-      scorerFts: 15, huddleFt: 2.9, partyRoomFt: 12,
-      backFts: 9, beatenFts: 6,             // after it: the scorers skate back, the beaten team drifts
+      faceoffS: 3, faceoffMostS: 6,         // the puck is dropped this long after a whistle, or later if someone is still on the way
+      lineupFts: 15, lineupMostFts: 27,     // skating to a faceoff: faster the further away
+      watchEase: 5,                         // how fast the goalie's eyes move to the celebration or the dot, per second
+      dropFt: 3.2, dropS: 0.4,              // the puck falls from this high; the draw is won this long after it leaves the hand
+      leadAfterS: 7, leadAfterDrawS: 2, leadWaitS: 2.5, leadMostS: 12, // full game: play heads into the next shot after this long, once the attackers have the puck, and takes this long at most
+      leadAheadFt: [18, 34] as const,       // how far ahead of the puck attackers and defenders go on the way
+      leaveFts: 11, leaveX: -20,
+      celebrateS: 6, celebrateGlideFt: 14, celebrateX: [56, 64] as const, celebrateY: 37, // by the side boards
+      scorerFts: 23, huddleFt: 3.2, partyRoomFt: 12,
+      beatenFts: 6,                         // the beaten team drifts
       moodRate: 2.6,                        // how fast arms go up and heads go down, per second
     },
     otSpeedScale: 0.89,       // 3-on-3 OT continuous skating speed scale

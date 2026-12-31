@@ -20,7 +20,7 @@ import {
 } from '../sim/rinkBounds';
 import { redirectVelocity } from '../sim/shot';
 import {
-  MAX_SKATERS, S_CATCHES_RIGHT, S_EYE, S_GOALIE, S_LOOK, S_MOOD, S_PARTS, S_PUCK, S_PUCK_TILT, S_SKATERS, SKATER_FIELDS,
+  MAX_SKATERS, S_CATCHES_RIGHT, S_EYE, S_GOALIE, S_LOOK, S_LIGHT, S_MOOD, S_PARTS, S_PUCK, S_PUCK_TILT, S_SKATERS, SKATER_FIELDS,
 } from '../sim/snapshot';
 import { boxNormal, sweep } from '../sim/shapes';
 
@@ -441,7 +441,7 @@ function assignRolesAndTargets(sim: OvertimeSim): void {
   const pk = sim.puck, sk = sim.skaters;
 
   if (sim.phase === 'goal') {
-    // Celebration: the scorer glides away from the net and the winners gather around them; the losing team coasts.
+    // Celebration: the scorer goes to the side boards and the winners gather around them; the losing team coasts.
     const C = sim.cfg.skating.playOn;
     const scIdx = scorerIdx(sim);
     const sx = sk[scIdx]!.x, sy = sk[scIdx]!.y;
@@ -457,7 +457,7 @@ function assignRolesAndTargets(sim: OvertimeSim): void {
           if (k.decision !== 'celebrate') {
             const m = sx < 0 ? -1 : 1;
             k.targetX = m * clamp(sx * m - C.celebrateGlideFt, C.celebrateX[0], C.celebrateX[1]);
-            k.targetY = clamp(sy * 0.8, -C.celebrateY, C.celebrateY);
+            k.targetY = sy < 0 ? -C.celebrateY : C.celebrateY;
           }
         }
         k.decision = 'celebrate';
@@ -1257,6 +1257,7 @@ export function writeOvertimeSnapshot(sim: OvertimeSim, b: Float64Array): void {
     b[o + 4] = k.team === 'home' ? 4 : 3;
     b[o + 5] = k.anim;
     b[S_MOOD + 1 + i] = k.mood;
+    if (sim.winner && i === scorerIdx(sim)) { b[S_LIGHT] = k.x; b[S_LIGHT + 1] = k.y; b[S_LIGHT + 2] = k.mood; }
     const dxp = pk.x - k.x, dyp = pk.y - k.y;
     const distPuckSq = dxp * dxp + dyp * dyp;
     const inFront = dxp * k.fc + dyp * k.fs > -0.4;

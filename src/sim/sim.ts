@@ -11,6 +11,7 @@ import {
   boardBounce, integratePuck, launchPuck, makePuck, PUCK_REST_Z, resolveSurfaceCollision,
   type CollisionTelemetry, type Puck,
 } from './puck';
+import type { LeadIn } from './leadIn';
 import { createPlayOn, stepPlayOn, type PlayOn } from './playOn';
 import { clampPointOutsideCrease, collidePuckOutsideGoal, containPuckInsideGoal } from './rinkBounds';
 import { createRng, nextFloat, range } from './rng';
@@ -149,6 +150,8 @@ export interface Sim {
   lastShooter: number;
   /** What the skaters do once the result is set (null until then, and without a play). */
   playOn: PlayOn | null;
+  /** Full game: the places play after the result works its way into. */
+  lead: LeadIn | null;
   /** Shots taken off rebounds. */
   reboundShots: number;
   /** True while a shot (initial or follow-up rebound) is actively flying toward the net before goalie contact. */
@@ -235,6 +238,7 @@ export function createSim(scenario: Scenario, seed: number, opts: SimOptions = {
     loosePuck: cp && (rebounders.length > 0 || clearers.length > 0) ? createLoosePuckState(cp, playVel) : null,
     lastShooter: cp ? cp.shooter : -1,
     playOn: null,
+    lead: null,
     reboundShots: 0,
     shotInFlight: false,
     saveKind: null,
@@ -497,7 +501,8 @@ export function step(sim: Sim, input: InputState, playOn = false): void {
 
   const trackPuck = t < shot.releaseTick || (continuousPlay && !sim.caught && !sim.outcome && !sim.shotInFlight)
     || (sim.phase === 'done' && !sim.caught && sim.outcome !== 'goal');
-  if (sim.hasGoalie) updateGoalie(sim.goalie, sim.input, trackPuck, pk.x, pk.y, cfg, sim.events, t, shotCtx);
+  const watch = sim.phase === 'done' && !trackPuck ? sim.playOn : null;
+  if (sim.hasGoalie) updateGoalie(sim.goalie, sim.input, trackPuck || !!watch, watch ? watch.watchX : pk.x, watch ? watch.watchY : pk.y, cfg, sim.events, t, shotCtx);
 
   // Reaction: first input change after release.
   if (t === shot.releaseTick) {
@@ -544,7 +549,8 @@ export function step(sim: Sim, input: InputState, playOn = false): void {
     sim.atRelease = { x: g.x, y: g.y, alpha: g.alpha, boxes: g.boxes.map((b) => ({ ...b })) };
   }
 
-  if (!sim.caught) {
+  const dropped = !!sim.playOn?.dropped; // a faceoff since: the puck is out of the glove or the net
+  if (!sim.caught || dropped) {
     if (!sim.playOn || sim.playOn.carrier < 0) flightTick(sim, t, continuousPlay);
     tryPokeCheck(sim, t, false);
     tryCover(sim, t);
@@ -555,7 +561,7 @@ export function step(sim: Sim, input: InputState, playOn = false): void {
     const g = sim.goalie;
     pk.x = g.world[GLOVE * 3]; pk.y = g.world[GLOVE * 3 + 1]; pk.z = g.world[GLOVE * 3 + 2];
   }
-  if (sim.outcome === 'goal') {
+  if (sim.outcome === 'goal' && !dropped) {
     containPuckInsideGoal(pk, 1);
   }
   if (over && shot.play) {
@@ -564,7 +570,7 @@ export function step(sim: Sim, input: InputState, playOn = false): void {
       cfg.difficulty[sim.scenario.difficulty].tempoScale, sim.lastShooter, sim.playPos!, pk, sim.clearedByDefender,
     );
     // Until the shot is done, a puck still in the zone could yet touch the goalie or a skater and change its details: hands off.
-    const loud = stepPlayOn(cfg, shot.play, sim.playPos!, sim.lastVel!, pk, sim.playOn, t, sim.phase === 'done' || pk.x < 25);
+    const loud = stepPlayOn(cfg, shot.play, sim.playPos!, sim.lastVel!, pk, sim.playOn, t, sim.phase === 'done' || pk.x < 25, sim.lead);
     if (loud > 0) sim.events.push({ tick: t, kind: 'stick', strength: loud });
   }
 
@@ -682,7 +688,7 @@ function flightTick(sim: Sim, t: number, continuousPlay = false): void {
     if (tt < bestT) { bestT = tt; bestKind = 4; }
   }
   if (bestKind === 0) {
-    if (sim.outcome !== 'goal') collidePuckOutsideGoal(pk, x0, y0, z0, 1);
+    if (sim.outcome !== 'goal' || sim.playOn?.dropped) collidePuckOutsideGoal(pk, x0, y0, z0, 1);
     return;
   }
   if (bestKind === 4) {

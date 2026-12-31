@@ -13,6 +13,7 @@ import { AIM_UNITS_PER_FT, DT, TICK_HZ } from '../sim/config';
 import { goalieEye } from '../sim/goalie';
 import { KEY, type InputFrame, type InputState } from '../sim/input';
 import { createCursor, inputAt, recordInput, type InputCursor, type Replay } from '../sim/replay';
+import { createLeadIn, drawnAs, easeGap, pictureGap } from '../sim/leadIn';
 import type { Scenario } from '../sim/scenario';
 import { createSim, getResult, step, type ShotResult, type Sim } from '../sim/sim';
 import { addRecord, sessionFor } from './history';
@@ -20,7 +21,7 @@ import { makeRecord } from './stats';
 import { S_DISCRETE, S_EYE, S_GOALIE, S_SIZE, writeSnapshot } from '../sim/snapshot';
 import { LOOK } from '../render/look';
 import { clearFeedback, feedbackState, triggerFeedback } from '../render/feedbackState';
-import { drawSkating, holdSkating, resetSkating, tickSkating } from '../render/skating';
+import { drawSkating, holdSkating, keepSkating, resetSkating, tickSkating } from '../render/skating';
 import { smoothEye } from './comfort';
 import { playSpeed, useStore } from './store';
 
@@ -70,6 +71,10 @@ class Session {
   /** Live arena momentum: consecutive saves in the current session and current crowd anticipation energy (0..1). */
   saveStreak = 0;
   crowdEnergy = 0;
+  /** Full game: how many times faster play runs after a result (fast forward). */
+  forward = 1;
+  /** What is left between the last picture of the play before and this shot's own; null once it is gone. */
+  private gap: Float64Array | null = null;
   /** Continuous 3-on-3 sudden-death overtime hook (set lazily by src/ui/overtime.ts). */
   otActive = false;
   otTick: ((dt: number) => void) | null = null;
@@ -111,13 +116,35 @@ class Session {
     this.held = false;
     this.track.on = 0;
     this.track.total = 0;
+    const old = this.sim, was = this.mode === 'live' && old?.playOn?.ready && old.lead?.seed === seed ? this.cur.slice() : null;
     this.sim = createSim(scenario, seed);
     if (!analyzeShotFn) void loadAnalysis();
     this.mode = 'live';
     this.log = [];
     this.lastReplay = { version: 1, seed: this.sim.seed, scenario, inputs: this.log };
-    this.reset();
+    this.reset(!!was);
+    if (was) this.flowFrom(old!, was);
     useStore.getState().set({ result: null, analysis: null, replayActive: false, replayResult: null, camera: 'goalie', clip: 'idle', clipFile: null });
+  }
+
+  /** Play after this result works its way into that shot, which then starts from it without a cut. */
+  leadInto(scenario: Scenario, seed: number): boolean {
+    const sim = this.sim;
+    if (sim && this.mode === 'live') sim.lead = createLeadIn(sim, createSim(scenario, seed));
+    return !!sim?.lead;
+  }
+
+  /** The shot just started carries on from `old`, last seen as `was`: same places, same strides. */
+  private flowFrom(old: Sim, was: Float64Array): void {
+    const sim = this.sim!, lead = old.lead!, a = old.shot.play!, b = sim.shot.play!;
+    this.gap = pictureGap(old, was, sim, this.cur, lead);
+    easeGap(this.cur, this.gap, 0);
+    this.prev.set(this.cur);
+    this.view.set(this.cur);
+    for (let i = 0; i < 3; i++) this.camEye[i] = this.cur[S_EYE + i];
+    const from = new Int8Array(b.n);
+    for (let i = 0; i < b.n; i++) from[drawnAs(b.shooter, i)] = lead.who[i]! < 0 ? -1 : drawnAs(a.shooter, lead.who[i]!);
+    keepSkating(from);
   }
 
   /** Replay the last shot. Works as soon as the shot has an outcome, and `restart` also restarts a running replay. */
@@ -151,8 +178,10 @@ class Session {
     return true;
   }
 
-  private reset(): void {
+  private reset(flows = false): void {
     this.acc = 0;
+    this.forward = 1;
+    this.gap = null;
     this.fresh = 0;
     this.eventIdx = 0;
     this.notified = false;
@@ -164,7 +193,7 @@ class Session {
     this.prev.set(this.cur);
     this.view.set(this.cur);
     for (let i = 0; i < 3; i++) this.camEye[i] = this.cur[S_EYE + i];
-    resetSkating(this.cur);
+    if (!flows) resetSkating(this.cur);
   }
 
   /** Hold these bits down, from the keyboard or the touch controls. */
@@ -251,13 +280,13 @@ class Session {
     crowdFrame(crowdLoud > 0 && this.mode !== 'idle' && !this.paused, crowdTension, crowdLoud);
     if (!sim || this.paused || this.mode === 'idle') return;
     const dt = Math.min(realDt, 0.1);
-    const scale = this.mode === 'replay' ? this.replaySpeed : liveScale;
+    const scale = this.mode === 'replay' ? this.replaySpeed : liveScale * (sim.outcome ? this.forward : 1);
     this.acc += dt * scale;
     while (this.acc >= DT) {
       this.acc -= DT;
       // Skaters skate on after the result, and the goalie can still move, until everyone has left.
       const over = sim.phase === 'done';
-      const playOn = over && !!sim.shot.play && sim.tick - sim.resolvedTick < sim.cfg.skating.playOn.seconds * TICK_HZ;
+      const playOn = over && !!sim.shot.play && (!!sim.lead || sim.tick - sim.resolvedTick < sim.cfg.skating.playOn.seconds * TICK_HZ);
       if (over && !playOn) {
         this.prev.set(this.cur); // everything stands still
         if (sim.outcome === 'goal') {
@@ -276,6 +305,7 @@ class Session {
       this.prev.set(this.cur);
       step(sim, inp, playOn);
       writeSnapshot(sim, this.cur);
+      if (this.gap && !easeGap(this.cur, this.gap, sim.tick)) this.gap = null;
       tickSkating(this.prev, this.cur);
       if (this.mode === 'live') {
         if (this.track.active && sim.tick > sim.shot.readyTicks && !sim.outcome) this.trackTick(sim);
@@ -287,6 +317,7 @@ class Session {
       }
       for (; this.eventIdx < sim.events.length; this.eventIdx++) {
         const e = sim.events[this.eventIdx];
+        if (this.forward > 1) continue; // a burst of sounds
         // Goalie skates sit at the listener; skater/puck events are spatially placed.
         const atGoalie = e.kind === 'skate' && e.strength >= 0.45 && e.tick !== sim.shot.readyTicks;
         const g = sim.goalie;

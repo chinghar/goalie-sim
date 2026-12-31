@@ -125,6 +125,8 @@ const BASE = {
     hopFt: 0.2, hopHz: 2.1, // little jumps once in the group (off with reduced motion)
     tap: { x: 1.7, y: 5.3, everyS: 1.1 }, // the free glove comes down onto a teammate's helmet or shoulder this often
     headDrop: 0.75, slump: 0.2, // the beaten team
+    // The light that follows the scorer: from the roof toward center ice, feet.
+    light: { color: '#fff3d6', from: { x: 14, y: 62, z: 0 }, radius: 4.6, beam: 0.16, pool: 0.5 },
   },
   strideJumpFt: 3, // a bigger position change between frames is a seek or restart, not skating
   strideLengthFt: 6, // distance for one full leg cycle

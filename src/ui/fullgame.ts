@@ -1,7 +1,9 @@
+import { prefersReducedMotion } from '../render/feedbackConfig';
 import { FULL_GAME, TICK_HZ, type Difficulty } from '../sim/config';
+import { leadProgress } from '../sim/leadIn';
 import type { ShotResult } from '../sim/sim';
 import type { Replay } from '../sim/replay';
-import { gameState, planGame, PLAN_VERSION, shootoutDone, shootoutShot, type GamePlan, type GameScenario, type ShotOutcome } from '../fullgame/plan';
+import { gameState, planGame, type GameShot, PLAN_VERSION, shootoutDone, shootoutShot, type GamePlan, type GameScenario, type ShotOutcome } from '../fullgame/plan';
 import { resolveMatchupJerseys } from '../fullgame/nhlTeams';
 import { startGoalHorn, stopGoalHorn, unlockAudio } from '../audio/sfx';
 import { pushCaption } from './captions';
@@ -26,9 +28,14 @@ let plan: GamePlan | null = null;
 let game: SavedGame | null = null;
 let best: { replay: Replay; mph: number } | null = null;
 let card: GameCard | null = null;
-/** The break after a shot: the game clock runs on to the next shot, which then starts by itself. */
-let gap: { from: number; to: number; left: number } | null = null;
-const GAP_S = 7, CLOCK_S = 5; // seconds from a result to the next shot, and how many of them the clock takes to get there
+/**
+ * The break after a shot, with the game clock running on. Play goes on until it arrives at the next shot (`flows`);
+ * at the end of a period and in the shootout there is none to arrive at, and the break lasts `left` seconds.
+ */
+let gap: { from: number; to: number; left: number; flows: boolean } | null = null;
+const GAP_S = 7, CLOCK_S = 5; // length of a break that leads nowhere, and how many seconds of it the clock takes
+const HORN_S = 6; // play goes on for longer than the horn should
+const FORWARD = 8; // how many times faster fast forward is
 /** Number of outcomes recorded when the current live shot began (detects unrecorded live goals). */
 let liveShotBaseOutcomes = -1;
 
@@ -50,7 +57,8 @@ function show(c: GameCard | null, note: string | null = null): void {
 }
 
 /** Game time (seconds from the opening faceoff) shown during a break, or null outside one. */
-export const gapTime = (): number | null => (gap ? gap.from + (gap.to - gap.from) * Math.min(1, (GAP_S - gap.left) / CLOCK_S) : null);
+export const gapTime = (): number | null => (gap
+  ? gap.from + (gap.to - gap.from) * (gap.flows ? leadProgress(session.sim!) : Math.min(1, (GAP_S - gap.left) / CLOCK_S)) : null);
 
 /** Your team's goals from `after` to `until`, one line each. */
 function goalNote(after: number, until: number): string | null {
@@ -60,9 +68,10 @@ function goalNote(after: number, until: number): string | null {
 }
 
 /** Run the break after a result. Pausing holds it. Watching a replay ends it: the next shot then waits for the button. */
-function startGap(from: number, to: number, note: string | null): void {
-  const mine = gap = { from, to, left: GAP_S };
-  let last = performance.now(), said: string | null = null, count = 0;
+function startGap(from: number, to: number, note: string | null, next: GameShot | null = null): void {
+  const flows = !!next && session.leadInto({ ...next.scenario, ...yourGoalie(useStore.getState().settings) }, next.seed);
+  const mine = gap = { from, to, left: GAP_S, flows };
+  let last = performance.now(), said: string | null = null, speed = 0, horn = HORN_S;
   const frame = (now: number) => {
     if (gap !== mine) return;
     const st = useStore.getState(), dt = Math.min(0.1, (now - last) / 1000);
@@ -72,14 +81,15 @@ function startGap(from: number, to: number, note: string | null): void {
       if (st.game) st.set({ game: { card: null, note: [note, goalNote(from, to)].filter(Boolean).join(' · ') || null } });
       return;
     }
-    if (!session.paused && !st.panel) mine.left -= dt;
-    if (mine.left <= 0) { nextGameStep(); return; }
-    const scored = goalNote(from, gapTime()!), nextIn = Math.ceil(mine.left);
-    if (scored !== said || nextIn !== count) {
-      if (scored !== said) { startGoalHorn(); pushCaption('[goal horn]', now); }
+    if (!session.paused && !st.panel) mine.left -= dt * session.forward;
+    if (flows ? session.sim!.playOn?.ready : mine.left <= 0) { nextGameStep(); return; }
+    if (horn > 0 && !session.paused && (horn -= dt * session.forward) <= 0) stopGoalHorn();
+    const scored = goalNote(from, gapTime()!);
+    if (scored !== said || speed !== session.forward) {
+      if (scored !== said) { horn = HORN_S; startGoalHorn(); pushCaption('[goal horn]', now); }
       said = scored;
-      count = nextIn;
-      st.set({ game: { card: null, note: [note, scored].filter(Boolean).join(' · ') || null, nextIn } });
+      speed = session.forward;
+      st.set({ game: { card: null, note: [note, scored].filter(Boolean).join(' · ') || null, forward: speed > 1 ? 'fast' : 'play' } });
     }
     requestAnimationFrame(frame);
   };
@@ -128,7 +138,8 @@ function faceRegulation(): void {
     if (!useStore.getState().settings.autoNext) { show(null, goalNote(shot.t, until)); return; }
     const to = Math.min(until, shot.period * FULL_GAME.periodS);
     show(null);
-    startGap(Math.min(to, shot.t + session.sim!.tick / TICK_HZ), to, null);
+    const next = plan!.shots[k + 1];
+    startGap(Math.min(to, shot.t + session.sim!.tick / TICK_HZ), to, null, next?.period === shot.period ? next : null);
   });
 }
 
@@ -178,7 +189,12 @@ function finish(won: boolean, by: 'OT' | 'SO' | null): void {
   show({ kind: 'final', won, home: st.home + (by && won ? 1 : 0), away: st.away + (by && !won ? 1 : 0), by, shots: st.shots + ot.shots, saves: st.saves + ot.saves, best: !!best, difficulty, homeAbbr, awayAbbr });
 }
 
-/** Move the game on: from a result (Next) or a card's button. */
+/** The Next control. During a break it fast-forwards, and pressed again it skips the rest. */
+export function gameForward(): void {
+  if (gap && session.forward === 1 && !session.paused && !prefersReducedMotion()) { session.forward = FORWARD; stopGoalHorn(); } else nextGameStep();
+}
+
+/** Move the game on: from a result or a card's button. */
 export function nextGameStep(): void {
   gap = null;
   stopGoalHorn();

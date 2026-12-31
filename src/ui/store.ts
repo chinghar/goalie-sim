@@ -155,7 +155,7 @@ interface UIState {
   /** Shots from imported shot-location data (the Imported shots mode). */
   imported: ImportedShot[];
   /** Full-game mode: set while a game is on screen. `card` covers the result panel (intermission, shootout start, final); `note` is a line on the result panel. */
-  game: { card: GameCard | null; note: string | null; /** Seconds until the next shot starts by itself. */ nextIn?: number } | null;
+  game: { card: GameCard | null; note: string | null; /** Play runs on to the next shot by itself, at its own speed or fast-forwarded. */ forward?: 'play' | 'fast' } | null;
   /** Active NHL matchup on-ice jersey kits (`your` = goalie + teammates, `opp` = opponents + far goalie). */
   teamColors: {
     your: { base: string; trim: string; accent: string; isWhite?: boolean };

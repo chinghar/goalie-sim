@@ -1,9 +1,11 @@
-// What everyone does once a shot's result is set: live hockey after a loose puck, a faceoff lineup after a whistle, or a
-// goal celebration. Same skating, passing and stick work as 3-on-3 overtime (src/ot/sim.ts), with places for five a side.
+// What everyone does once a shot's result is set: live hockey after a loose puck, a faceoff after a whistle, or a goal
+// celebration by the boards and then a faceoff at center. With a next shot to come (`LeadIn`), play then works its way into
+// that shot's opening places. Same skating, passing and stick work as 3-on-3 overtime (src/ot/sim.ts), with places for five a side.
 // It never changes a result, never shoots, and draws from its own random numbers. No allocations after createPlayOn.
 import { DT, PUCK, RINK, TICK_HZ, type SimConfig } from './config';
 import { separateSkaters } from './loosePuck';
 import { clamp } from './math';
+import type { LeadIn } from './leadIn';
 import type { CompiledPlay } from './play';
 import { launchPuck, PUCK_REST_Z, type Puck } from './puck';
 import { computePassReleaseVelocity, evaluateReceptionQuality, nextDet01, passSpeed, REBOUND_PASS_CFG } from './reboundPass';
@@ -12,11 +14,19 @@ import {
 } from './rinkBounds';
 import { blendSkaterFacing, stepSkaterVelocity } from './skaterMove';
 
-export type PlayOnKind = 'live' | 'whistle' | 'goal' | 'leave';
+/** whistle: on the way to a faceoff; drop: the puck is falling to the ice; lead: skating into the next shot's places. */
+export type PlayOnKind = 'live' | 'whistle' | 'drop' | 'goal' | 'lead' | 'leave';
 
 export interface PlayOn {
   kind: PlayOnKind;
+  /** When it all began, and when `kind` last changed. */
+  born: number;
   start: number;
+  /** Since when the puck is in play again; -1 before that (`dropped`: it has left the glove or the net). */
+  liveFrom: number;
+  dropped: boolean;
+  /** Everyone is where the next shot starts. */
+  ready: boolean;
   rng: Uint32Array;
   /** Skater with the puck, or -1. */
   carrier: number;
@@ -45,6 +55,9 @@ export interface PlayOn {
   cooldown: Int32Array;
   reactUntil: Int32Array;
   animUntil: Int32Array;
+  /** What the goalie watches from a whistle or a goal on. */
+  watchX: number;
+  watchY: number;
   /** Per skater, for drawing: 1 arms up in celebration, -1 beaten, 0 neither. */
   mood: Float64Array;
 }
@@ -71,22 +84,22 @@ function segDist(px: number, py: number, ax: number, ay: number, bx: number, by:
 export function createPlayOn(cfg: SimConfig, cp: CompiledPlay, kind: PlayOnKind, seed: number, t: number, tempo: number, scorer: number, pos: Float64Array, pk: Puck, cleared: boolean): PlayOn {
   const n = cp.n, C = cfg.skating.playOn;
   const st: PlayOn = {
-    kind: n < 2 ? 'leave' : kind, start: t, rng: new Uint32Array([(seed ^ 0x51ed270b) >>> 0 || 1]),
+    kind: n < 2 && kind !== 'goal' ? 'leave' : kind, born: t, start: t, liveFrom: kind === 'live' ? t : -1, dropped: false, ready: false, rng: new Uint32Array([(seed ^ 0x51ed270b) >>> 0 || 1]),
     carrier: -1, side: cleared ? -1 : 1, passFrom: -1, passTo: -1, passTick: -1, passUntil: -1, passClosest: 99, controlFrom: 0,
     plan: 'carry', planUntil: 0, assignTick: -1, scorer, atX: 0, atY: 0, puckX: pk.x,
     tx: new Float64Array(n), ty: new Float64Array(n), job: new Int8Array(n).fill(-1), speed: new Float64Array(n),
-    cooldown: new Int32Array(n), reactUntil: new Int32Array(n), animUntil: new Int32Array(n), mood: new Float64Array(n),
+    cooldown: new Int32Array(n), reactUntil: new Int32Array(n), animUntil: new Int32Array(n), watchX: pos[scorer * 4]!, watchY: pos[scorer * 4 + 1]!, mood: new Float64Array(n),
   };
-  const [slow, fast] = C.speedFts, late = kind === 'live' ? C.reactS : C.moodS;
+  const [slow, fast] = C.speedFts, late = kind === 'goal' ? C.moodS : C.reactS;
   for (let i = 0; i < n; i++) {
     st.speed[i] = (slow + (fast - slow) * nextDet01(st.rng)) * cfg.skating.otSpeedScale * tempo;
     st.reactUntil[i] = t + Math.round((late[0] + (late[1] - late[0]) * nextDet01(st.rng)) * TICK_HZ);
   }
   if (kind === 'goal') {
-    // The scorer glides out to open ice in front of the net, where the goalie sees it.
+    // The scorer goes to the nearer side boards, up the ice from the net where the goalie sees it.
     const x = pos[scorer * 4]!, y = pos[scorer * 4 + 1]!;
     st.atX = clamp(x - C.celebrateGlideFt, C.celebrateX[0], C.celebrateX[1]);
-    st.atY = clamp(y * 0.8, -C.celebrateY, C.celebrateY);
+    st.atY = sign(y) * C.celebrateY;
   } else if (kind === 'whistle') {
     const y = pk.y > 0.5 || pk.y < -0.5 ? pk.y : pos[cp.shooter * 4 + 1]!;
     st.atX = DOT_X;
@@ -169,6 +182,10 @@ function looseSpots(dir: number, x: number, y: number): number {
 
 /** Faceoff places for the team attacking toward `dir` around the dot. */
 function faceoffSpots(dir: number, dx: number, dy: number): number {
+  if (dx === 0) { // center ice
+    place(0, -dir * 3, 0); place(1, -dir * 2.6, -17); place(2, -dir * 2.6, 17); place(3, -dir * 20, -10); place(4, -dir * 20, 10); place(5, -dir * 12, 0);
+    return 6;
+  }
   const s = sign(dy), wide = (MAX_Y - DOT_Y - 1.5) * s;
   place(0, dx - dir * 3, dy);
   place(1, dx - dir * 2.6, dy - s * 16.5);
@@ -314,7 +331,8 @@ function decide(cfg: SimConfig, cp: CompiledPlay, pos: Float64Array, pk: Puck, s
 }
 
 /** The puck: carried, passed, picked off, bobbled or picked up. Returns how loud a stick touched it (0 none). */
-function stepPuck(cfg: SimConfig, cp: CompiledPlay, pos: Float64Array, vel: Float64Array, pk: Puck, st: PlayOn, t: number, mayTouch: boolean): number {
+/** `only`: nobody else may take it (-1 anyone may). */
+function stepPuck(cfg: SimConfig, cp: CompiledPlay, pos: Float64Array, vel: Float64Array, pk: Puck, st: PlayOn, t: number, mayTouch: boolean, only: number): number {
   const c = st.carrier, C = REBOUND_PASS_CFG;
   if (c >= 0) {
     const o = c * 4, hand = c % 2 === 0 ? 0.65 : -0.65, fc = pos[o + 2]!, fs = pos[o + 3]!;
@@ -326,7 +344,7 @@ function stepPuck(cfg: SimConfig, cp: CompiledPlay, pos: Float64Array, vel: Floa
     if (clampPointOutsideBothGoals(pk.x, pk.y, tmp, 0.3)) { pk.x = tmp[0]!; pk.y = tmp[1]!; }
     pk.z = Math.max(PUCK_REST_Z, pk.z - 8 * DT);
     pk.vx = vel[c * 2]!; pk.vy = vel[c * 2 + 1]!; pk.vz = 0; pk.onIce = pk.z <= PUCK_REST_Z;
-    for (let i = 0; i < cp.n; i++) {
+    for (let i = 0; i < cp.n && st.kind === 'live'; i++) {
       if (teamDir(cp, i) === teamDir(cp, c) || t < st.cooldown[i]!) continue;
       if (dist(pk.x, pk.y, pos[i * 4]!, pos[i * 4 + 1]!) < 1.85) { // stripped
         launchPuck(pk, pos[i * 4 + 2]! * 22 + (nextDet01(st.rng) - 0.5) * 12, pos[i * 4 + 3]! * 22 + (nextDet01(st.rng) - 0.5) * 12, 0.5);
@@ -336,7 +354,7 @@ function stepPuck(cfg: SimConfig, cp: CompiledPlay, pos: Float64Array, vel: Floa
         return 0.6;
       }
     }
-    return t >= st.controlFrom ? decide(cfg, cp, pos, pk, st, t) : 0;
+    return st.kind === 'live' && t >= st.controlFrom ? decide(cfg, cp, pos, pk, st, t) : 0;
   }
   const speed = Math.sqrt(pk.vx * pk.vx + pk.vy * pk.vy);
   if (st.passTo >= 0) {
@@ -346,7 +364,7 @@ function stepPuck(cfg: SimConfig, cp: CompiledPlay, pos: Float64Array, vel: Floa
   }
   if (!mayTouch || pk.z > 0.7 || speed > 72) return 0;
   for (let i = 0; i < cp.n; i++) {
-    if (t < st.cooldown[i]! || i === st.passFrom) continue;
+    if (t < st.cooldown[i]! || i === st.passFrom || (only >= 0 && i !== only)) continue;
     const o = i * 4, dx = pk.x - pos[o]!, dy = pk.y - pos[o + 1]!, d = Math.sqrt(dx * dx + dy * dy);
     const mine = i === st.passTo, theirs = st.passTo >= 0 && teamDir(cp, i) !== teamDir(cp, st.passTo);
     if (d > (theirs ? C.defInterceptReachFt : 3.15) || (st.passTo >= 0 && !mine && !theirs)) continue;
@@ -391,19 +409,80 @@ function skirt(st: PlayOn, i: number, x: number, y: number): void {
   const e = sign(x), ax = x * e, tx = st.tx[i]! * e, ty = st.ty[i]!;
   if (ax < GX - 14 || tx < GX - 20 && ax < GX - 7) return;
   const s = y > 1 || y < -1 ? sign(y) : sign(ty);
-  if ((ax < GX) !== (tx < GX) && y * s < 7.5) { st.tx[i] = e * GX; st.ty[i] = s * 8.5; }
+  if (ax > GX - 1 && tx > GX - 1 && ty * y < 0 && y * s < 9) { st.tx[i] = e * (GX + 7); if (ax < GX + 5) st.ty[i] = s * 5.5; } // behind the net
+  else if ((ax < GX) !== (tx < GX) && y * s < 7.5) { st.tx[i] = e * GX; st.ty[i] = s * 8.5; }
   else if (ax < GX && tx < GX && ty * y < 0 && segDist(GX, 0, ax, y, tx, ty) < 7) { st.tx[i] = e * (GX - 9); st.ty[i] = 0; }
+}
+
+function enter(st: PlayOn, kind: PlayOnKind, t: number): void {
+  st.kind = kind;
+  st.start = st.assignTick = t;
+}
+
+/** Everyone to a faceoff at (x, y). */
+function callFaceoff(cfg: SimConfig, st: PlayOn, t: number, x: number, y: number): void {
+  enter(st, 'whistle', t);
+  st.atX = x; st.atY = y;
+  const [a, b] = cfg.skating.playOn.reactS;
+  for (let i = 0; i < st.speed.length; i++) st.reactUntil[i] = t + Math.round((a + (b - a) * nextDet01(st.rng)) * TICK_HZ);
+}
+
+/** The puck has reached the ice: one center wins it back to a teammate, and play is live. */
+function winDraw(cp: CompiledPlay, pos: Float64Array, pk: Puck, st: PlayOn, t: number): void {
+  const dir = nextDet01(st.rng) < 0.5 ? 1 : -1;
+  let from = -1, to = -1;
+  for (let i = 0; i < cp.n; i++) {
+    if (st.job[i] === 0) st.cooldown[i] = t + Math.round(0.8 * TICK_HZ);
+    if (teamDir(cp, i) !== dir) continue;
+    if (st.job[i] === 0) from = i; else if (to < 0 || st.job[i]! > st.job[to]!) to = i;
+  }
+  enter(st, 'live', t);
+  st.liveFrom = t;
+  st.side = dir;
+  if (to < 0) return;
+  const dx = pos[to * 4]! - pk.x, dy = pos[to * 4 + 1]! - pk.y, d = Math.sqrt(dx * dx + dy * dy) || 1;
+  launchPuck(pk, dx / d * 30, dy / d * 30, 0);
+  st.passFrom = from; st.passTo = to; st.passTick = t; st.passClosest = d;
+  st.passUntil = t + Math.round(1.6 * TICK_HZ);
+  if (from >= 0) st.animUntil[from] = t + 60;
+}
+
+/** Start working toward the next shot: the puck goes to whoever opens it. */
+function startLead(st: PlayOn, lead: LeadIn, pos: Float64Array, vel: Float64Array, pk: Puck, t: number): number {
+  enter(st, 'lead', t);
+  const h = lead.holder;
+  if (st.carrier === h || st.passTo === h) return 0;
+  const from = st.carrier, away = dist(pk.x, pk.y, pos[h * 4]!, pos[h * 4 + 1]!), ahead = away / passSpeed(away, false);
+  const hx = clamp(pos[h * 4]! + vel[h * 2]! * ahead, -MAX_X + 4, MAX_X - 4), hy = clamp(pos[h * 4 + 1]! + vel[h * 2 + 1]! * ahead, -MAX_Y + 4, MAX_Y - 4), d = dist(pk.x, pk.y, hx, hy);
+  st.carrier = st.passTo = st.passFrom = -1;
+  if (from < 0) return 0;
+  st.cooldown[from] = t + Math.round(0.55 * TICK_HZ);
+  if (segDist(GX, 0, pk.x, pk.y, hx, hy) < 9 || segDist(-GX, 0, pk.x, pk.y, hx, hy) < 9) return 0; // left where it is: they come and get it
+  const v = passSpeed(d, false) / (d || 1);
+  launchPuck(pk, (hx - pk.x) * v, (hy - pk.y) * v, 0);
+  st.passFrom = from; st.passTo = h; st.passTick = t; st.passClosest = d;
+  st.passUntil = t + Math.round(2.4 * TICK_HZ);
+  return 0.45;
 }
 
 /**
  * One tick for every skater and the puck after the result. `vel` is each skater's vx, vy. `mayTouch`: the shot's details are
  * final, so a stick may take the puck. Returns how loud a stick touched the puck (0 none).
  */
-export function stepPlayOn(cfg: SimConfig, cp: CompiledPlay, pos: Float64Array, vel: Float64Array, pk: Puck, st: PlayOn, t: number, mayTouch: boolean): number {
-  const n = cp.n, sk = cfg.skating, C = sk.playOn, since = (t - st.start) * DT, left = clamp((C.seconds - since) / C.settleS, 0, 1);
+export function stepPlayOn(cfg: SimConfig, cp: CompiledPlay, pos: Float64Array, vel: Float64Array, pk: Puck, st: PlayOn, t: number, mayTouch: boolean, lead: LeadIn | null): number {
+  const n = cp.n, sk = cfg.skating, C = sk.playOn, left = lead ? 1 : clamp((C.seconds - (t - st.born) * DT) / C.settleS, 0, 1);
   let loud = 0;
-  if (st.kind === 'live') {
-    loud = stepPuck(cfg, cp, pos, vel, pk, st, t, mayTouch && left === 1);
+  if (st.kind === 'goal' && t - st.start >= C.celebrateS * TICK_HZ) {
+    if (n < 2) enter(st, 'leave', t); else callFaceoff(cfg, st, t, 0, 0);
+  } else if (st.kind === 'drop' && t - st.start >= C.dropS * TICK_HZ) { winDraw(cp, pos, pk, st, t); loud = 0.5; }
+  else if (st.kind === 'live' && lead && mayTouch) {
+    // Once the attackers have the puck; if that takes too long, the other team gives it away, and in the end whoever opens the shot fetches it.
+    const over = (t - st.liveFrom) * DT - (st.liveFrom === st.born ? C.leadAfterS : C.leadAfterDrawS);
+    if (over > 0 && (over > 2 * C.leadWaitS || (st.carrier >= 0 && (teamDir(cp, st.carrier) > 0 || over > C.leadWaitS)))) loud = startLead(st, lead, pos, vel, pk, t);
+  }
+  const since = (t - st.start) * DT;
+  if (st.kind === 'live' || st.kind === 'lead') {
+    loud = Math.max(loud, stepPuck(cfg, cp, pos, vel, pk, st, t, mayTouch && left === 1, st.kind === 'lead' ? lead!.holder : -1));
     if (st.carrier < 0) {
       // Nothing goes in after the result: whatever reaches a goal mouth comes back out, as off the goalie.
       const far = GX - C.farGoalieOutFt, line = GX - PUCK.radius, y = pk.y, m = sign(pk.x);
@@ -413,12 +492,34 @@ export function stepPlayOn(cfg: SimConfig, cp: CompiledPlay, pos: Float64Array, 
       if (mayTouch && st.passTo < 0) { pk.vx *= 1 - C.looseDrag * DT; pk.vy *= 1 - C.looseDrag * DT; }
     }
     st.puckX = pk.x;
-    setTargets(cfg, cp, pos, pk, st, t);
+    if (st.kind === 'live') setTargets(cfg, cp, pos, pk, st, t);
+    else {
+      const h = lead!.holder;
+      for (let i = 0; i < n; i++) { // up the ice together, not ahead to stand and wait
+        st.tx[i] = pk.x > lead!.at[h * 4]! - 30 ? lead!.at[i * 4]! : Math.min(lead!.at[i * 4]!, pk.x + C.leadAheadFt[teamDir(cp, i) > 0 ? 0 : 1]!);
+        st.ty[i] = lead!.at[i * 4 + 1]!;
+      }
+      if (st.carrier !== h) { meet(pos, pk, h, st.speed[h]!, C.looseDrag); st.tx[h] = spotX[0]!; st.ty[h] = spotY[0]!; }
+    }
   } else if (st.kind === 'whistle' && t >= st.assignTick) {
     st.assignTick = 1e9; // one place each, for good
     for (let dir = 1; dir >= -1; dir -= 2) { assign(st, cp, pos, dir, faceoffSpots(dir, st.atX, st.atY), t, -1); follow(st, cp, dir); }
   }
-  const party = st.kind === 'goal' && since < C.celebrateS;
+  if (st.kind === 'whistle' && st.assignTick === 1e9) {
+    let far = 0;
+    for (let i = 0; i < n; i++) far = Math.max(far, dist(pos[i * 4]!, pos[i * 4 + 1]!, st.tx[i]!, st.ty[i]!));
+    if (mayTouch && since >= C.faceoffS && (far < 3 || since >= C.faceoffMostS)) {
+      enter(st, 'drop', t);
+      st.dropped = true;
+      launchPuck(pk, 0, 0, 0);
+      pk.x = st.puckX = st.atX; pk.y = st.atY; pk.z = C.dropFt; pk.onIce = false;
+    }
+  }
+  let there = st.kind === 'lead' && st.carrier === lead!.holder;
+  // The goalie looks at the celebration, then the dot, then the puck.
+  const seen = 1 - C.watchEase * DT, eyeX = st.liveFrom >= 0 ? pk.x : st.kind === 'goal' ? pos[st.scorer * 4]! : st.atX, eyeY = st.liveFrom >= 0 ? pk.y : st.kind === 'goal' ? pos[st.scorer * 4 + 1]! : st.atY;
+  st.watchX = eyeX + (st.watchX - eyeX) * seen; st.watchY = eyeY + (st.watchY - eyeY) * seen;
+  const party = st.kind === 'goal';
   const so = st.scorer * 4;
   before.set(pos);
   for (let i = 0; i < n; i++) {
@@ -430,9 +531,18 @@ export function stepPlayOn(cfg: SimConfig, cp: CompiledPlay, pos: Float64Array, 
       if (urgent) arrive = 1.2;
       if (i === st.carrier) { cap *= sk.carrierSpeedFactor; lookX = st.tx[i]!; lookY = st.ty[i]!; }
       else if (dist(x, y, pk.x, pk.y) > 16) face = 1;
-    } else if (st.kind === 'whistle') {
-      cap = C.lineupFts; arrive = 9;
-      if (dist(x, y, st.tx[i]!, st.ty[i]!) > 6) face = 1; else { lookX = st.atX + dir * 6; lookY = y; }
+    } else if (st.kind === 'whistle' || st.kind === 'drop') {
+      // Whoever has further to go hurries, so everyone is there when the puck is dropped.
+      const d = dist(x, y, st.tx[i]!, st.ty[i]!);
+      cap = clamp((d + 5) / Math.max(0.5, C.faceoffS - 0.6 - since), C.lineupFts, C.lineupMostFts); arrive = 7; near = 3;
+      if (d > 6) face = 1; else { lookX = st.atX + dir * 6; lookY = y; }
+    } else if (st.kind === 'lead') {
+      const d = dist(x, y, st.tx[i]!, st.ty[i]!), v2 = vel[v]! * vel[v]! + vel[v + 1]! * vel[v + 1]!;
+      urgent = i === lead!.holder && st.carrier !== i;
+      if (urgent) arrive = 1.2; else arrive = 8;
+      if (urgent || lead!.from[i]! >= 0) there &&= d < 1.2 && v2 < 6;
+      near = clamp(d * 0.6, 0.5, 5.2); // the next shot may start with two of them close together
+      if (d > 7 && !urgent) face = 1; else if (!urgent) { lookX = x + lead!.at[i * 4 + 2]! * 9; lookY = y + lead!.at[i * 4 + 3]! * 9; }
     } else if (st.kind === 'leave') {
       st.tx[i] = C.leaveX; st.ty[i] = y * 0.75; cap = C.leaveFts; arrive = 9; face = 1;
     } else if (dir > 0 && party) {
@@ -445,17 +555,17 @@ export function stepPlayOn(cfg: SimConfig, cp: CompiledPlay, pos: Float64Array, 
           const e = dist(x, y, before[m * 4]!, before[m * 4 + 1]!);
           if (e < d) { d = e; lookX = before[m * 4]!; lookY = before[m * 4 + 1]!; }
         }
-        if (d > 14) face = 1;
+        if (d > 14 || dist(x, y, st.atX, st.atY) > 9) face = 1;
       } else {
         const d = huddleSpot(x, y, before[so]!, before[so + 1]!, C.huddleFt, tmp);
         st.tx[i] = tmp[0]!; st.ty[i] = tmp[1]!; arrive = 5; urgent = d > 12; mood = cheerFor(d);
         lookX = before[so]!; lookY = before[so + 1]!;
       }
     } else {
-      // Slowly back toward center, the beaten team first gliding to a crawl.
+      // The beaten team glides to a crawl, away to the other side.
       const s = i % 3 - 1;
-      st.tx[i] = C.leaveX * (dir > 0 ? 0.5 : 1); st.ty[i] = dir > 0 ? clamp(y * 0.6 + s * 6, -26, 26) : -sign(st.atY) * (14 + s * 9); // the beaten team to the other side, out of the way
-      cap = dir > 0 ? C.backFts : C.beatenFts; arrive = 9; face = 1; mood = dir > 0 ? 0 : -1;
+      st.tx[i] = C.leaveX; st.ty[i] = -sign(st.atY) * (14 + s * 9);
+      cap = C.beatenFts; arrive = 9; face = 1; mood = -1;
     }
     skirt(st, i, x, y);
     const toX = st.tx[i]! - x, toY = st.ty[i]! - y, toD = Math.sqrt(toX * toX + toY * toY);
@@ -470,7 +580,7 @@ export function stepPlayOn(cfg: SimConfig, cp: CompiledPlay, pos: Float64Array, 
       const ex = x - before[j * 4]!, ey = y - before[j * 4 + 1]!, e = Math.sqrt(ex * ex + ey * ey);
       const same = teamDir(cp, j) === dir;
       // The beaten team gives the celebration a wide berth.
-      const room = same ? near : party ? C.partyRoomFt : urgent ? 2.6 : 3.4;
+      const room = same ? near : party ? C.partyRoomFt : urgent ? 2.6 : Math.min(near, 3.4);
       if (e < room && e > 0.05) { const push = ((room - e) / room) * (same ? 10 : 6.5) / e; wx += ex * push; wy += ey * push; }
     }
     cap = Math.max(cap, Math.sqrt(vel[v]! * vel[v]! + vel[v + 1]! * vel[v + 1]!)); // faster than that already: brakes, never snaps to it
@@ -479,7 +589,7 @@ export function stepPlayOn(cfg: SimConfig, cp: CompiledPlay, pos: Float64Array, 
     vel[v] = vel2[0]!; vel[v + 1] = vel2[1]!;
     let nx = clamp(x + vel[v]! * DT, -MAX_X, MAX_X), ny = clamp(y + vel[v + 1]! * DT, -MAX_Y, MAX_Y);
     for (let k = 0; k < 3; k++) {
-      if (k === 1 && (i === st.carrier || (urgent && st.kind === 'live')) && puckInCrease(sign(pk.x) * pk.x, pk.y)) continue; // in for the puck
+      if (k === 1 && (i === st.carrier || (urgent && st.kind !== 'goal')) && puckInCrease(sign(pk.x) * pk.x, pk.y)) continue; // in for the puck
       const hit = k === 0 ? clampPointToRink(nx, ny, SKATER_WALL_MARGIN, tmp)
         : k === 1 ? clampPointOutsideBothCreases(nx, ny, x, y, sk.creaseRoomFt, sk.creaseLeaveRate * DT, tmp)
           : clampPointOutsideBothGoals(nx, ny, tmp);
@@ -496,6 +606,7 @@ export function stepPlayOn(cfg: SimConfig, cp: CompiledPlay, pos: Float64Array, 
     }
     if (t >= st.reactUntil[i]! || i === st.scorer) st.mood[i] = st.mood[i]! + clamp(mood - st.mood[i]!, -C.moodRate * DT, C.moodRate * DT);
   }
+  if (there || (st.kind === 'lead' && since > C.leadMostS)) st.ready = true;
   separateSkaters(cfg, pos, before, n);
   for (let o = 0; o < n * 4; o += 4) { // a bump on top of a full stride still moves nobody in a jump
     const d = dist(pos[o]!, pos[o + 1]!, before[o]!, before[o + 1]!);

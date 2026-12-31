@@ -28,7 +28,9 @@ export const SKATER_FIELDS = 9;
 export const S_CATCHES_RIGHT = S_SKATERS + MAX_SKATERS * SKATER_FIELDS;
 /** After a goal: 1 celebrating, -1 beaten, 0 neither. The shooter first, then the other skaters' slots. */
 export const S_MOOD = S_CATCHES_RIGHT + 1;
-export const S_SIZE = S_MOOD + 1 + MAX_SKATERS;
+/** The light on a goal scorer: x, y, brightness 0..1. */
+export const S_LIGHT = S_MOOD + 1 + MAX_SKATERS;
+export const S_SIZE = S_LIGHT + 3;
 
 /** Indices that hold discrete values and must not be blended. */
 export const S_DISCRETE = [
@@ -143,7 +145,12 @@ function writePlay(sim: Sim, b: Float64Array, t: number, phase: number): void {
   }
   const lpCarrier = phase === 3 ? puckCarrier(sim) : -1;
   const after = sim.playOn, span = sim.cfg.skating.shotAnimSeconds / DT;
-  if (after) b[S_MOOD] = after.mood[i]!;
+  if (after) {
+    b[S_MOOD] = after.mood[i]!;
+    const k = after.scorer * 4;
+    b[S_LIGHT] = pos[k]!; b[S_LIGHT + 1] = pos[k + 1]!;
+    b[S_LIGHT + 2] = after.kind === 'goal' || after.kind === 'whistle' ? Math.max(0, after.mood[after.scorer]!) : 0;
+  }
   if (after && t < after.animUntil[i]!) b[S_SHOOTER + 5] = 1 - (after.animUntil[i]! - t) / span; // a pass: the follow-through again
   let slot = 0;
   for (let k = 0; k < cp.n && slot < MAX_SKATERS; k++) {
