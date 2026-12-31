@@ -1,4 +1,4 @@
-import { NET, PUCK, RINK } from './config';
+import { CREASE, NET, PUCK, RINK } from './config';
 import type { Puck } from './puck';
 
 /**
@@ -78,6 +78,39 @@ export function clampPointOutsideGoal(
     out[1] = sy * ey;
     out[2] = 0;
     out[3] = sy;
+  }
+  return true;
+}
+
+/** Feet outside the painted crease's edge in front of the goal at x = +89 (negative inside). Behind the goal line: sideways only. */
+export function creaseGap(x: number, y: number): number {
+  const dx = x - RINK.goalLineX, ay = y < 0 ? -y : y;
+  const side = ay - CREASE.halfWidth;
+  const arc = Math.sqrt(dx * dx + y * y) - CREASE.radius;
+  return arc > side ? arc : side;
+}
+
+/** A puck a skater may go into the crease for. */
+export const puckInCrease = (x: number, y: number): boolean => x < RINK.goalLineX && creaseGap(x, y) < 0;
+
+/**
+ * Keep a skater who moved from (fromX, fromY) to (x, y) out of the crease with `room` ft to spare. One who was already closer is
+ * never moved out by more than `ease` ft, so nobody jumps. Writes [x, y, normalX, normalY] into `out` like the clamps here.
+ */
+export function clampPointOutsideCrease(x: number, y: number, fromX: number, fromY: number, room: number, ease: number, out: Float64Array): boolean {
+  if (x >= RINK.goalLineX) return false;
+  const was = creaseGap(fromX, fromY) + ease;
+  const need = was < room ? was : room;
+  if (creaseGap(x, y) >= need) return false;
+  const dx = x - RINK.goalLineX, sy = y < 0 ? -1 : 1;
+  const d = Math.sqrt(dx * dx + y * y);
+  if (d - CREASE.radius > sy * y - CREASE.halfWidth) {
+    out[2] = dx / d; out[3] = y / d;
+    out[0] = RINK.goalLineX + out[2] * (CREASE.radius + need);
+    out[1] = out[3] * (CREASE.radius + need);
+  } else {
+    out[0] = x; out[1] = sy * (CREASE.halfWidth + need);
+    out[2] = 0; out[3] = sy;
   }
   return true;
 }

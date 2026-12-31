@@ -5,14 +5,14 @@ import {
 import type { SimEvent } from './events';
 import { createGoalie, predictShot, updateGoalie, type GoalieShotContext, type GoalieState } from './goalie';
 import { KEY, type InputState } from './input';
-import { createLoosePuckState, stepLoosePuck, type LoosePuckState } from './loosePuck';
+import { createLoosePuckState, separateSkaters, stepLoosePuck, type LoosePuckState } from './loosePuck';
 import type { PossessionScenario, ShotStyle } from './possession';
 import {
   boardBounce, integratePuck, launchPuck, makePuck, PUCK_REST_Z, resolveSurfaceCollision,
   type CollisionTelemetry, type Puck,
 } from './puck';
 import { skateAway } from './aftermath';
-import { collidePuckOutsideGoal, containPuckInsideGoal } from './rinkBounds';
+import { clampPointOutsideCrease, collidePuckOutsideGoal, containPuckInsideGoal } from './rinkBounds';
 import { createRng, nextFloat, range } from './rng';
 import type { Scenario } from './scenario';
 import { boxNormal, capsuleNormal, makeCapsule, sweep, type Box, type Capsule } from './shapes';
@@ -295,6 +295,9 @@ function playTick(sim: Sim, t: number): void {
   for (const p of cp.passes) if (p.tick === t) sim.events.push({ tick: t, kind: 'stick', strength: 0.35 });
 }
 
+const glideTmp = new Float64Array(4);
+const glideBefore = new Float64Array(64);
+
 /** Post-release glide for non-shooter, non-rebounder skaters in a scripted play. */
 function playGlide(sim: Sim, t: number): void {
   const cp = sim.shot.play!, pos = sim.playPos!, pvel = sim.playVel!;
@@ -303,16 +306,19 @@ function playGlide(sim: Sim, t: number): void {
   if (dt <= 0 || dt > glideS) return;
   const scale = (1 - dt / glideS) * DT;
   const maxX = RINK.halfLength - 2, maxY = RINK.halfWidth - 2;
+  glideBefore.set(pos);
   for (let i = 0; i < cp.n; i++) {
     if (i === cp.shooter || cp.rebound[i]) continue;
     const vx = pvel[i * 2]!, vy = pvel[i * 2 + 1]!;
     if (vx === 0 && vy === 0) continue;
     const o = i * 4;
-    const nx = pos[o]! + vx * scale, ny = pos[o + 1]! + vy * scale;
+    let nx = pos[o]! + vx * scale, ny = pos[o + 1]! + vy * scale;
+    if (clampPointOutsideCrease(nx, ny, pos[o]!, pos[o + 1]!, sim.cfg.skating.creaseRoomFt, 0, glideTmp)) { nx = glideTmp[0]!; ny = glideTmp[1]!; }
     if (nx < -maxX || nx > maxX || ny < -maxY || ny > maxY) continue;
     if (nx > RINK.goalLineX - 5 && nx < RINK.goalLineX + 1 && ny > -4.5 && ny < 4.5) continue;
     pos[o] = nx; pos[o + 1] = ny;
   }
+  separateSkaters(sim.cfg, pos, glideBefore, cp.n); // those stopped at the crease would bunch up there
 }
 
 /**

@@ -5,7 +5,7 @@
 // Pure, deterministic 240 Hz simulation with zero per-tick allocations.
 import { DT, MPH_TO_FPS, NET, RINK, TICK_HZ, type SimConfig } from './config';
 import { clamp } from './math';
-import { clampPointOutsideGoal, clampPointToRink, SKATER_GOAL_MARGIN, SKATER_WALL_MARGIN } from './rinkBounds';
+import { clampPointOutsideCrease, clampPointOutsideGoal, clampPointToRink, puckInCrease, SKATER_GOAL_MARGIN, SKATER_WALL_MARGIN } from './rinkBounds';
 import { blendSkaterFacing, stepSkaterVelocity } from './skaterMove';
 import { createPuckPrediction, findBestIntercept, updatePuckPrediction, type PuckPrediction } from './puckPredict';
 import {
@@ -742,13 +742,17 @@ export function separateSkaters(cfg: SimConfig, pos: Float64Array, before: Float
       if (d < minBody && d > 1e-4) {
         const half = (minBody - d) * 0.5;
         const ux = dx / d, uy = dy / d;
+        // Bumping never sends anyone further into the crease.
+        const ix = pos[io]!, iy = pos[io + 1]!, jx = pos[jo]!, jy = pos[jo + 1]!;
         pos[io] = clamp(pos[io]! + ux * half, MIN_X, MAX_X);
         pos[io + 1] = clamp(pos[io + 1]! + uy * half, -MAX_Y, MAX_Y);
         if (clampPointToRink(pos[io]!, pos[io + 1]!, SKATER_WALL_MARGIN, wallTmp)) { pos[io] = wallTmp[0]!; pos[io + 1] = wallTmp[1]!; }
+        if (clampPointOutsideCrease(pos[io]!, pos[io + 1]!, ix, iy, cfg.skating.creaseRoomFt, 0, wallTmp)) { pos[io] = wallTmp[0]!; pos[io + 1] = wallTmp[1]!; }
         if (clampPointOutsideGoal(pos[io]!, pos[io + 1]!, SKATER_GOAL_MARGIN, wallTmp)) { pos[io] = wallTmp[0]!; pos[io + 1] = wallTmp[1]!; }
         pos[jo] = clamp(pos[jo]! - ux * half, MIN_X, MAX_X);
         pos[jo + 1] = clamp(pos[jo + 1]! - uy * half, -MAX_Y, MAX_Y);
         if (clampPointToRink(pos[jo]!, pos[jo + 1]!, SKATER_WALL_MARGIN, wallTmp)) { pos[jo] = wallTmp[0]!; pos[jo + 1] = wallTmp[1]!; }
+        if (clampPointOutsideCrease(pos[jo]!, pos[jo + 1]!, jx, jy, cfg.skating.creaseRoomFt, 0, wallTmp)) { pos[jo] = wallTmp[0]!; pos[jo + 1] = wallTmp[1]!; }
         if (clampPointOutsideGoal(pos[jo]!, pos[jo + 1]!, SKATER_GOAL_MARGIN, wallTmp)) { pos[jo] = wallTmp[0]!; pos[jo + 1] = wallTmp[1]!; }
       }
     }
@@ -926,6 +930,13 @@ export function stepLoosePuck(
     let nx = clamp(x + st.vx[i]! * DT, MIN_X, MAX_X);
     let ny = clamp(y + st.vy[i]! * DT, -MAX_Y, MAX_Y);
     if (clampPointToRink(nx, ny, SKATER_WALL_MARGIN, wallTmp)) {
+      nx = wallTmp[0]!;
+      ny = wallTmp[1]!;
+      const vn = st.vx[i]! * wallTmp[2]! + st.vy[i]! * wallTmp[3]!;
+      if (vn < 0) { st.vx[i] = st.vx[i]! - vn * wallTmp[2]!; st.vy[i] = st.vy[i]! - vn * wallTmp[3]!; }
+    }
+    // Only a player going for a puck in the crease may enter it.
+    if (!(isPursuer && puckInCrease(pk.x, pk.y)) && clampPointOutsideCrease(nx, ny, x, y, cfg.skating.creaseRoomFt, cfg.skating.creaseLeaveRate * DT, wallTmp)) {
       nx = wallTmp[0]!;
       ny = wallTmp[1]!;
       const vn = st.vx[i]! * wallTmp[2]! + st.vy[i]! * wallTmp[3]!;

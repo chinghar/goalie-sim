@@ -14,7 +14,7 @@ import {
   computePassReleaseVelocity, evaluateReceptionQuality, nextDet01, REBOUND_PASS_CFG,
 } from '../sim/reboundPass';
 import {
-  clampPointOutsideGoal, clampPointToRink, collidePuckOutsideGoal, containPuckInsideGoal,
+  clampPointOutsideCrease, clampPointOutsideGoal, clampPointToRink, collidePuckOutsideGoal, containPuckInsideGoal, puckInCrease,
   SKATER_GOAL_MARGIN, SKATER_WALL_MARGIN,
 } from '../sim/rinkBounds';
 import { redirectVelocity } from '../sim/shot';
@@ -171,6 +171,15 @@ function clampOutsideBothGoals(x: number, y: number, out: Float64Array): boolean
     return true;
   }
   return false;
+}
+
+/** Keep a skater who moved from (fromX, fromY) out of both creases, as clampPointOutsideCrease does for one. */
+function clampOutsideBothCreases(x: number, y: number, fromX: number, fromY: number, room: number, ease: number, out: Float64Array): boolean {
+  const m = x > 0 ? 1 : -1;
+  if (!clampPointOutsideCrease(x * m, y, fromX * m, fromY, room, ease, out)) return false;
+  out[0] = out[0]! * m;
+  out[2] = out[2]! * m;
+  return true;
 }
 
 /** Attacking direction along X: home attacks -89 (-1), away attacks +89 (+1). */
@@ -880,9 +889,17 @@ export function stepOvertime(sim: OvertimeSim, homeGoalieInput: InputState | nul
     k.vy = velStepTmp[1]!;
     const vMag = Math.sqrt(k.vx * k.vx + k.vy * k.vy);
 
+    const fromX = k.x, fromY = k.y;
     k.x = clamp(k.x + k.vx * DT, -MAX_X, MAX_X);
     k.y = clamp(k.y + k.vy * DT, -MAX_Y, MAX_Y);
     if (clampPointToRink(k.x, k.y, SKATER_WALL_MARGIN, wallTmp)) {
+      k.x = wallTmp[0]!; k.y = wallTmp[1]!;
+      const vn = k.vx * wallTmp[2]! + k.vy * wallTmp[3]!;
+      if (vn < 0) { k.vx -= vn * wallTmp[2]!; k.vy -= vn * wallTmp[3]!; }
+    }
+    // Only a player going for a puck in the crease, or carrying it there, may enter it.
+    if (!((i === sim.carrier || k.role === 'pursuer') && puckInCrease(Math.abs(pk.x), pk.y))
+      && clampOutsideBothCreases(k.x, k.y, fromX, fromY, skCfg.creaseRoomFt, skCfg.creaseLeaveRate * DT, wallTmp)) {
       k.x = wallTmp[0]!; k.y = wallTmp[1]!;
       const vn = k.vx * wallTmp[2]! + k.vy * wallTmp[3]!;
       if (vn < 0) { k.vx -= vn * wallTmp[2]!; k.vy -= vn * wallTmp[3]!; }
@@ -915,11 +932,14 @@ export function stepOvertime(sim: OvertimeSim, homeGoalieInput: InputState | nul
       if (d < minBody && d > 1e-4) {
         const half = (minBody - d) * 0.5;
         const ux = dx / d, uy = dy / d;
+        const ax = a.x, ay = a.y, bx = b.x, by = b.y; // bumping never sends anyone further into a crease
         a.x += ux * half; a.y += uy * half;
         b.x -= ux * half; b.y -= uy * half;
         if (clampPointToRink(a.x, a.y, SKATER_WALL_MARGIN, wallTmp)) { a.x = wallTmp[0]!; a.y = wallTmp[1]!; }
+        if (clampOutsideBothCreases(a.x, a.y, ax, ay, skCfg.creaseRoomFt, 0, wallTmp)) { a.x = wallTmp[0]!; a.y = wallTmp[1]!; }
         if (clampOutsideBothGoals(a.x, a.y, wallTmp)) { a.x = wallTmp[0]!; a.y = wallTmp[1]!; }
         if (clampPointToRink(b.x, b.y, SKATER_WALL_MARGIN, wallTmp)) { b.x = wallTmp[0]!; b.y = wallTmp[1]!; }
+        if (clampOutsideBothCreases(b.x, b.y, bx, by, skCfg.creaseRoomFt, 0, wallTmp)) { b.x = wallTmp[0]!; b.y = wallTmp[1]!; }
         if (clampOutsideBothGoals(b.x, b.y, wallTmp)) { b.x = wallTmp[0]!; b.y = wallTmp[1]!; }
       }
     }

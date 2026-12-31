@@ -55,8 +55,9 @@ describe('shot analysis', () => {
 
   it('a goal is put down to what beat the goalie', () => {
     const seen = new Set<string>();
-    for (let seed = 1; seed <= 60; seed++) for (const keys of [0, KEY.BUTTERFLY]) {
-      const sc = scenario({ preset: 'slot', difficulty: 'pro', traffic: null, puckMotion: null });
+    // Rebound goals are rare in plain slot shots, so the rebound play is checked too.
+    for (const possession of [undefined, 'reboundScramble'] as const) for (let seed = 1; seed <= 60; seed++) for (const keys of [0, KEY.BUTTERFLY]) {
+      const sc = scenario({ preset: 'slot', difficulty: 'pro', traffic: null, puckMotion: null, possession });
       const rt = runReplay({ version: 1, seed, scenario: sc, inputs: [] }).sim.shot.releaseTick;
       const { sim, result: r } = runReplay({ version: 1, seed, scenario: sc, inputs: [{ tick: rt + 20, keys, aimLat: 0, aimH: 0 }] });
       const a = analyzeShot(sim)!;

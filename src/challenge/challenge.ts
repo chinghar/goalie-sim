@@ -8,7 +8,7 @@ import type { Outcome } from '../sim/sim';
 // Friend challenges: one seed plans 10 shots; every player's results travel in the link. No browser APIs.
 
 /** Bump when a change alters the shots of an existing seed, or the link format. */
-export const CHALLENGE_VERSION = 3;
+export const CHALLENGE_VERSION = 5; // 4 was the dropped skating engine
 
 export type Mark = 'S' | 'G' | 'M';
 export interface Row { name: string; r: string; ms: number }
@@ -93,6 +93,7 @@ function parseRow(x: unknown): Row | null {
 export function parseChallenge(json: string): Challenge | string {
   let o: unknown;
   try { o = JSON.parse(json); } catch { return DAMAGED; }
+  if (isObj(o) && isInt(o.v, 1, CHALLENGE_VERSION - 1)) return 'it was made in an older version of the game';
   if (!isObj(o) || o.v !== CHALLENGE_VERSION || !isInt(o.seed, 0, 4294967295)) return DAMAGED;
   const level = LEVELS.find((l) => l === o.level);
   const validDiff = DIFFICULTIES.includes(o.difficulty as Difficulty) || LEGACY_DIFFS.has(String(o.difficulty));

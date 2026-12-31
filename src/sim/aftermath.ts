@@ -2,7 +2,7 @@ import { DT, RINK, type SimConfig } from './config';
 import { separateSkaters } from './loosePuck';
 import { clamp } from './math';
 import type { CompiledPlay } from './play';
-import { clampPointOutsideGoal, clampPointToRink, SKATER_GOAL_MARGIN, SKATER_WALL_MARGIN } from './rinkBounds';
+import { clampPointOutsideCrease, clampPointOutsideGoal, clampPointToRink, SKATER_GOAL_MARGIN, SKATER_WALL_MARGIN } from './rinkBounds';
 import { blendSkaterFacing } from './skaterMove';
 
 const wallTmp = new Float64Array(4);
@@ -44,6 +44,7 @@ export function skateAway(cfg: SimConfig, cp: CompiledPlay, pos: Float64Array, v
     vel[v] = vel[v]! + ax * k; vel[v + 1] = vel[v + 1]! + ay * k;
     let nx = clamp(x + vel[v]! * DT, -MAX_X, MAX_X), ny = clamp(y + vel[v + 1]! * DT, -MAX_Y, MAX_Y);
     if (clampPointToRink(nx, ny, SKATER_WALL_MARGIN, wallTmp)) { nx = wallTmp[0]!; ny = wallTmp[1]!; }
+    if (clampPointOutsideCrease(nx, ny, x, y, cfg.skating.creaseRoomFt, cfg.skating.creaseLeaveRate * DT, wallTmp)) { nx = wallTmp[0]!; ny = wallTmp[1]!; }
     if (clampPointOutsideGoal(nx, ny, SKATER_GOAL_MARGIN, wallTmp)) { nx = wallTmp[0]!; ny = wallTmp[1]!; }
     pos[o] = nx; pos[o + 1] = ny;
     const vx = vel[v]!, vy = vel[v + 1]!;

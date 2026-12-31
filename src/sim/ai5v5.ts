@@ -2,7 +2,7 @@
 // Pure, deterministic simulation at 240 Hz that compiles a live 5v5 possession into a CompiledPlay.
 import { DT, RINK, TICK_HZ, type Difficulty, type PresetId, type ShotType, type SimConfig } from './config';
 import { clamp } from './math';
-import { clampPointOutsideGoal, clampPointToRink, SKATER_GOAL_MARGIN, SKATER_WALL_MARGIN } from './rinkBounds';
+import { clampPointOutsideCrease, clampPointOutsideGoal, clampPointToRink, SKATER_GOAL_MARGIN, SKATER_WALL_MARGIN } from './rinkBounds';
 import type { CompiledPlay, Team } from './play';
 import { classifyShotStyle, type PossessionScenario } from './possession';
 import { nextFloat, pick, range, type Rng } from './rng';
@@ -699,9 +699,16 @@ export function compileAi5v5(
         a.vx *= speedCap / vMag;
         a.vy *= speedCap / vMag;
       }
+      const fromX = a.x, fromY = a.y;
       a.x = clamp(a.x + a.vx * DT, BLUE_X + 2, MAX_X);
       a.y = clamp(a.y + a.vy * DT, -MAX_Y, MAX_Y);
       if (clampPointToRink(a.x, a.y, SKATER_WALL_MARGIN, wallTmp)) {
+        a.x = wallTmp[0]!;
+        a.y = wallTmp[1]!;
+        const vn = a.vx * wallTmp[2]! + a.vy * wallTmp[3]!;
+        if (vn < 0) { a.vx -= vn * wallTmp[2]!; a.vy -= vn * wallTmp[3]!; }
+      }
+      if (clampPointOutsideCrease(a.x, a.y, fromX, fromY, cfg.skating.creaseRoomFt, cfg.skating.creaseLeaveRate * DT, wallTmp)) {
         a.x = wallTmp[0]!;
         a.y = wallTmp[1]!;
         const vn = a.vx * wallTmp[2]! + a.vy * wallTmp[3]!;
@@ -746,13 +753,16 @@ export function compileAi5v5(
         if (d < minBodyDist && d > 1e-4) {
           const half = (minBodyDist - d) * 0.5;
           const nx = dx / d, ny = dy / d;
+          const ax = a.x, ay = a.y, bx = b.x, by = b.y; // bumping never sends anyone further into the crease
           a.x = clamp(a.x + nx * half, BLUE_X + 2, MAX_X);
           a.y = clamp(a.y + ny * half, -MAX_Y, MAX_Y);
           if (clampPointToRink(a.x, a.y, SKATER_WALL_MARGIN, wallTmp)) { a.x = wallTmp[0]!; a.y = wallTmp[1]!; }
+          if (clampPointOutsideCrease(a.x, a.y, ax, ay, cfg.skating.creaseRoomFt, 0, wallTmp)) { a.x = wallTmp[0]!; a.y = wallTmp[1]!; }
           if (clampPointOutsideGoal(a.x, a.y, SKATER_GOAL_MARGIN, wallTmp)) { a.x = wallTmp[0]!; a.y = wallTmp[1]!; }
           b.x = clamp(b.x - nx * half, BLUE_X + 2, MAX_X);
           b.y = clamp(b.y - ny * half, -MAX_Y, MAX_Y);
           if (clampPointToRink(b.x, b.y, SKATER_WALL_MARGIN, wallTmp)) { b.x = wallTmp[0]!; b.y = wallTmp[1]!; }
+          if (clampPointOutsideCrease(b.x, b.y, bx, by, cfg.skating.creaseRoomFt, 0, wallTmp)) { b.x = wallTmp[0]!; b.y = wallTmp[1]!; }
           if (clampPointOutsideGoal(b.x, b.y, SKATER_GOAL_MARGIN, wallTmp)) { b.x = wallTmp[0]!; b.y = wallTmp[1]!; }
         }
       }
