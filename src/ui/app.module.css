@@ -136,6 +136,8 @@
 .flashBase { position: fixed; inset: 0; pointer-events: none; z-index: 4; opacity: 0; animation: edgeFlash 280ms ease-out forwards; }
 .cut { position: fixed; inset: 0; background: #05080c; pointer-events: none; opacity: 0; animation: cutIn 380ms ease-out; }
 @keyframes cutIn { from { opacity: 1; } }
+/* Your team's goal, while the result panel is away. */
+.goalNote { position: absolute; top: 72px; left: 50%; transform: translateX(-50%); margin: 0; padding: 8px 16px; max-width: 80vw; text-align: center; font-weight: 600; background: rgba(8, 12, 18, 0.82); border-radius: 4px; pointer-events: none; }
 .flashSave { composes: flashBase; box-shadow: inset 0 0 64px rgba(52, 211, 153, 0.34); }
 .flashGoal { composes: flashBase; box-shadow: inset 0 0 84px rgba(239, 68, 68, 0.44); }
 .flashPost { composes: flashBase; box-shadow: inset 0 0 64px rgba(245, 158, 11, 0.34); }

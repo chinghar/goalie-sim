@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { resolveMatchupJerseys, ROAD_WHITE } from '../../src/fullgame/nhlTeams';
-import { computeSaveCheer, isHomeFan, resolveCrowdKits } from '../../src/render/broadcast/Crowd';
+import { computeGoalCheer, computeSaveCheer, isHomeFan, resolveCrowdKits } from '../../src/render/broadcast/Crowd';
 import { BENCH_LAYOUT } from '../../src/render/broadcast/TeamBenches';
 import { clearFeedback, feedbackState, triggerFeedback } from '../../src/render/feedbackState';
 import { RINK } from '../../src/sim/config';
@@ -68,6 +68,15 @@ describe('team-matched crowd jerseys, home-only cheering, and player benches', (
     triggerFeedback('save', 87, 0.5, 1.2, null, 'away');
     expect(feedbackState.savingTeam).toBe('away');
     clearFeedback();
+  });
+
+  it('lets the crowd celebrate a goal and die down slowly until nobody is celebrating after 5 seconds', () => {
+    expect(computeGoalCheer(500)).toBeGreaterThan(0.8);
+    for (let ms = 1500; ms < 5000; ms += 100) expect(computeGoalCheer(ms + 100)).toBeLessThan(computeGoalCheer(ms));
+    expect(computeGoalCheer(3000)).toBeGreaterThan(0.3); // slowly, not at once
+    expect(computeGoalCheer(4800)).toBeLessThan(0.05);
+    expect(computeGoalCheer(5000)).toBe(0);
+    expect(computeGoalCheer(60_000)).toBe(0);
   });
 
   it('places both Home (+X) and Away (-X) team benches strictly outside the playing surface', () => {

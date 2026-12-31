@@ -87,9 +87,9 @@ export function crowdReact(outcome: 'save' | 'goal' | 'homeGoal' | 'post' | 'cro
       swell(500, 650, 0.2 * loud, 0.1, 1.2);
     }
   } else if (outcome === 'homeGoal') {
-    // Full home-arena eruption when the home team scores!
-    swell(1450, 2250, 0.48 * loud, 0.08, 2.4);
-    swell(520, 820, 0.32 * loud, 0.12, 2.1);
+    // Full home-arena eruption when the home team scores, dying down over 5 seconds like the crowd you see.
+    swell(1450, 2250, 0.48 * loud, 0.08, 4.9);
+    swell(520, 820, 0.32 * loud, 0.12, 4.6);
   } else if (outcome === 'goal') {
     // Away goal against the home goalie: home crowd groans with only muted scattered away cheers.
     swell(550, 220, 0.3 * loud, 0.15, 1.3);

@@ -6,7 +6,7 @@ import { useStore } from '../ui/store';
 import { gearShapes } from './gear';
 import { makeGoalieLinks } from './goalieLinks';
 import { GOALIE_GEAR_MAT, GOALIE_MASK_MAT, LOW_MAT } from './materials';
-import { farGoalie } from './skating';
+import { farGoalie, overBoards } from './skating';
 
 const FAR_GOALIE_COLORS = {
   main: '#f3f5f8', trim: '#8f2430', accent: '#1d2430', mask: '#8f2430', jersey: '#8f2430', dark: '#2a2d33', stripes: true,
@@ -27,7 +27,7 @@ export function FarGoalie() {
   useFrame(() => {
     const g = grp.current;
     if (!g) return;
-    g.position.set(farGoalie.x, 0, -farGoalie.y);
+    g.position.set(farGoalie.x, overBoards(farGoalie.y), -farGoalie.y);
     g.rotation.y = farGoalie.yaw;
     // From standing (0) down to the butterfly (1): the same stances, sizes and pad shapes as the player's goalie.
     const d = farGoalie.down;

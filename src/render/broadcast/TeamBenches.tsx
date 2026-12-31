@@ -93,7 +93,8 @@ export function TeamBenches() {
     const reduced = prefersReducedMotion();
     const otWinner = session.otActive ? useStore.getState().ot?.winner : null;
     const isGoal = feedbackState.kind === 'goal' || !!otWinner;
-    const scorer = otWinner ?? feedbackState.scoringTeam;
+    // Crowd reactions go by the arena's home team; the first bench is always the player's.
+    const scorer = otWinner ?? (useStore.getState().teamColors?.your.isWhite && feedbackState.scoringTeam ? (feedbackState.scoringTeam === 'home' ? 'away' : 'home') : feedbackState.scoringTeam);
     const puckX = session.view[S_PUCK] ?? 0;
 
     const animateBench = (group: THREE.Group | null, team: 'home' | 'away') => {

@@ -79,6 +79,7 @@ function advanceOvertime(realDt: number): void {
     session.prev.set(session.cur);
     stepOvertime(sim, playerControlsGoalie ? session.playerInput(sim.homeGoalie) : null);
     writeOvertimeSnapshot(sim, session.cur);
+    session.gone = !!sim.bench;
     tickSkating(session.prev, session.cur, sim.awayGoalie);
 
     if (!goalHandled && sim.stats.homeSaves > lastSaves) {
@@ -154,6 +155,7 @@ export function startOvertime(
   session.view.set(session.cur);
   session.paused = false;
   session.otActive = true;
+  session.gone = false;
   session.otTick = advanceOvertime;
   resetSkating(session.cur, otSim.awayGoalie);
   st.set({
@@ -200,6 +202,7 @@ export function toggleOvertimeCam(): void {
 export function stopOvertime(): void {
   otSim = null;
   session.otActive = false;
+  session.gone = false;
   session.otTick = null;
   resetSkating(session.cur);
   stopGoalHorn();

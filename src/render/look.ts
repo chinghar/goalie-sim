@@ -117,6 +117,7 @@ const BASE = {
     redGreen: { suggested: '#4aa3ff', actual: '#ffb020', angle: '#ffb020', guess: '#ffb020', puck: '#ffffff', save: '#6fb8ff', goal: '#ffa63d', zone: ['#8a4b00', '#4a4a3a', '#1f5f9f'] },
     blueYellow: { suggested: '#36d27a', actual: '#ff5a8a', angle: '#ffb020', guess: '#ff5a8a', puck: '#ffffff', save: '#6fe0a0', goal: '#ff6b9a', zone: ['#9a2a4a', '#4a4a4a', '#1f7f4a'] },
   } as Record<ColorMode, { suggested: string; actual: string; angle: string; guess: string; puck: string; save: string; goal: string; zone: readonly [string, string, string] }>,
+  bench: { climbFt: 3.1, liftFt: 3.6, floorFt: 0.16 }, // the end of a game: over the boards in an arc this long and high
   // After a goal (drawn from S_MOOD). Feet and radians, from the body: x forward, y up, z out to the arm's side.
   party: {
     hand: { x: 0.35, y: 6.7, z: 1.25 }, // a raised hand

@@ -15,7 +15,7 @@ import { KEY, type InputFrame, type InputState } from '../sim/input';
 import { createCursor, inputAt, recordInput, replaySim, type InputCursor, type Replay } from '../sim/replay';
 import { createLeadIn, drawnAs, easeGap, IDLE, pictureGap, planForward } from '../sim/leadIn';
 import type { Scenario } from '../sim/scenario';
-import { createSim, getResult, step, type ShotResult, type Sim } from '../sim/sim';
+import { createSim, getResult, playsOn, step, type ShotResult, type Sim } from '../sim/sim';
 import { addRecord, sessionFor } from './history';
 import { makeRecord } from './stats';
 import { S_DISCRETE, S_EYE, S_GOALIE, S_SIZE, writeSnapshot } from '../sim/snapshot';
@@ -73,6 +73,10 @@ class Session {
   crowdEnergy = 0;
   /** Full game: how many times faster play runs after a result (fast forward). */
   forward = 1;
+  /** Full game: the tick a hurry to the player's team's goal ends at (Infinity: none). */
+  private goalAt = Infinity;
+  /** The game is over and the goalie is on the way to the bench: the camera stays. */
+  gone = false;
   /** What is left between the last picture of the play before and this shot's own; null once it is gone. */
   private gap: Float64Array | null = null;
   private gapFrom = 0;
@@ -137,22 +141,70 @@ class Session {
 
   /** Play after this result, or after the replay on screen, works its way into that shot, which then starts from it without a cut. */
   leadInto(scenario: Scenario, seed: number): boolean {
+    if (!this.afterResult()) return false;
+    this.sim!.lead = createLeadIn(this.sim!, createSim(scenario, seed));
+    return !!this.sim!.lead;
+  }
+
+  /** There is a result to play on from. A replay on screen is played to it first. */
+  private afterResult(): boolean {
     const sim = this.sim, replay = this.mode === 'replay';
-    if (!sim || this.mode === 'idle' || this.otActive || (!replay && !sim.outcome)) return false;
-    const lead = createLeadIn(sim, createSim(scenario, seed));
-    if (!lead) return false;
-    if (replay) {
-      while (!sim.outcome) step(sim, inputAt(this.cursor!, sim.tick));
-      this.mode = 'live';
-      useStore.getState().set({ replayActive: false, replayResult: null, camera: 'goalie', clip: 'idle', clipFile: null });
-    }
-    sim.lead = lead;
+    if (!sim?.shot.play || this.mode === 'idle' || this.otActive || (!replay && !sim.outcome)) return false;
+    if (!replay) return true;
+    while (!sim.outcome) step(sim, inputAt(this.cursor!, sim.tick));
+    this.mode = 'live';
+    this.notified = true;
+    this.eventIdx = sim.events.length;
+    useStore.getState().set({ replayActive: false, replayResult: null, camera: 'goalie', clip: 'idle', clipFile: null });
     return true;
+  }
+
+  /** How many goals or attempts the player's team has finished since this result. */
+  get oursDone(): number {
+    return (this.mode === 'live' && !this.otActive && this.sim?.playOn?.done) || 0;
+  }
+
+  /** The player's team does these next, on the ice. False if there is no play to do them in. */
+  showOurs(what: readonly ('goal' | 'stop')[]): boolean {
+    if (!this.afterResult()) return false;
+    const sim = this.sim!;
+    sim.ours = [...sim.ours.slice(0, this.oursDone), ...what];
+    return true;
+  }
+
+  /** The game is over: everyone goes to the bench. */
+  leave(): void {
+    if (this.afterResult()) this.sim!.leaving = true;
+  }
+
+  /** Hurry to a few seconds before the player's team's next goal or attempt is decided. Does nothing once there. */
+  toOurs(speed: number, jump: boolean): void {
+    const sim = this.sim!;
+    if (this.goalAt === Infinity) {
+      const ahead = structuredClone(sim), was = this.oursDone, most = sim.tick + 60 * TICK_HZ;
+      while ((ahead.playOn?.done ?? 0) === was && ahead.tick < most) step(ahead, IDLE, true);
+      this.goalAt = Math.max(sim.tick, ahead.tick - sim.cfg.skating.ours.showS * TICK_HZ);
+    }
+    const until = this.goalAt;
+    if (sim.tick >= until) return;
+    this.forward = speed;
+    if (!jump) return;
+    while (sim.tick < until) step(sim, IDLE, true);
+    this.reset();
+    this.goalAt = until;
+    this.eventIdx = sim.events.length;
+    this.notified = true;
+  }
+
+  /** The hurry to it is over (or was not needed): the player's team is about to score. */
+  get nearOurs(): boolean {
+    return this.mode === 'live' && !!this.sim && this.sim.tick >= this.goalAt;
   }
 
   /** Hurry to a few seconds before the next shot, `speed` times faster or (`jump`) at once. Does nothing once there. */
   fastForward(speed: number, jump: boolean): void {
     const sim = this.sim!, lead = sim.lead!;
+    this.goalAt = Infinity;
     if (lead.resumeAt === Infinity) {
       // The goalie glides back to the usual place first, and is not played until the hurry is over.
       const was = this.cur.slice();
@@ -225,6 +277,8 @@ class Session {
   private reset(flows = false): void {
     this.acc = 0;
     this.forward = 1;
+    this.goalAt = Infinity;
+    this.gone = false;
     this.gap = null;
     this.gapFrom = 0;
     this.fresh = 0;
@@ -328,11 +382,11 @@ class Session {
     const scale = this.mode === 'replay' ? this.replaySpeed : liveScale * (sim.outcome ? this.forward : 1);
     this.acc += dt * scale;
     while (this.acc >= DT) {
-      if (this.forward > 1 && this.forwarded) { this.forward = 1; this.acc = 0; break; } // the player has the goalie again
+      if (this.forward > 1 && (this.forwarded || this.nearOurs)) { this.forward = 1; this.acc = 0; break; } // the player has the goalie again
       this.acc -= DT;
       // Skaters skate on after the result, and the goalie can still move, until everyone has left.
       const over = sim.phase === 'done';
-      const playOn = over && !!sim.shot.play && (!!sim.lead || sim.tick - sim.resolvedTick < sim.cfg.skating.playOn.seconds * TICK_HZ);
+      const playOn = playsOn(sim);
       if (over && !playOn) {
         this.prev.set(this.cur); // everything stands still
         if (sim.outcome === 'goal') {
@@ -346,14 +400,17 @@ class Session {
       if (this.mode === 'live') {
         inp = this.playerInput(sim.goalie);
         if (this.script) this.script(sim, inp);
-        if (this.forward > 1 && sim.lead) inp = IDLE;
+        if (this.forward > 1) inp = IDLE;
         if (!over) recordInput(this.log, sim.tick, inp);
       } else inp = inputAt(this.cursor!, sim.tick);
       this.prev.set(this.cur);
+      const ours = this.oursDone;
       step(sim, inp, playOn);
       writeSnapshot(sim, this.cur);
       if (this.gap && !easeGap(this.cur, this.gap, sim.tick - this.gapFrom)) this.gap = null;
-      tickSkating(this.prev, this.cur);
+      tickSkating(this.prev, this.cur, sim.playOn?.far ?? undefined);
+      this.gone = !!sim.playOn?.bench;
+      if (this.oursDone > ours) this.oursDecided(sim);
       if (this.mode === 'live') {
         if (this.track.active && sim.tick > sim.shot.readyTicks && !sim.outcome) this.trackTick(sim);
         if (this.freezeAtRelease && sim.tick === sim.shot.releaseTick + 1) {
@@ -400,7 +457,8 @@ class Session {
         if (this.mode === 'live') this.liveResult(sim);
         else st.set({ replayResult: getResult(sim) });
       }
-      if (sim.outcome === 'goal') this.goalTick?.();
+      if (sim.playOn?.inFar || (sim.outcome === 'goal' && !sim.playOn?.dropped)) this.goalTick?.();
+      else if (feedbackState.kind === 'goal') clearFeedback(); // a faceoff since: the puck is out of the net
     }
     const a = this.acc / DT;
     // Skaters' limbs move through the hit-stop: held back, they would jump several frames in one when it ends.
@@ -414,6 +472,17 @@ class Session {
     v[S_GOALIE + 2] = p[S_GOALIE + 2] + (c[S_GOALIE + 2] - p[S_GOALIE + 2]) * a;
     if (a11y.steadyCamera) smoothEye(this.camEye, v, S_EYE, dt, LOOK.comfort.steadyTau);
     else for (let i = 0; i < 3; i++) this.camEye[i] = v[S_EYE + i];
+  }
+
+  /** The player's team has scored at the far net, or been stopped in a shootout. */
+  private oursDecided(sim: Sim): void {
+    this.goalAt = Infinity;
+    const loud = LOOK.arenas[currentArena()].crowdNoise, away = useStore.getState().teamColors?.your.isWhite;
+    if (!sim.playOn!.inFar) { if (loud > 0) crowdReact('post', loud); return; }
+    triggerFeedback('goal', sim.puck.x, sim.puck.y, sim.puck.z, away ? 'away' : 'home');
+    if (loud > 0) crowdReact(away ? 'goal' : 'homeGoal', loud);
+    startGoalHorn();
+    pushCaption('[goal horn]', performance.now());
   }
 
   /** Count one tick of puck tracking: is the aim ray within 6 degrees of the puck? */

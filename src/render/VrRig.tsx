@@ -53,8 +53,10 @@ export function VrRig() {
   useFrame(() => {
     const v = session.view;
     // Place the XR rig on the ice at the goalie's crease position, facing down-ice.
-    toThree(v[S_GOALIE], v[S_GOALIE + 1], 0, rig.position);
-    rig.rotation.set(0, Math.PI + v[S_GOALIE + 2] - Math.PI / 2, 0);
+    if (!session.gone) { // the goalie leaves for the bench alone
+      toThree(v[S_GOALIE], v[S_GOALIE + 1], 0, rig.position);
+      rig.rotation.set(0, Math.PI + v[S_GOALIE + 2] - Math.PI / 2, 0);
+    }
 
     const c0 = gl.xr.getController(0);
     const c1 = gl.xr.getController(1);

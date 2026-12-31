@@ -1,3 +1,4 @@
+import type { GoalieSpot } from '../sim/bench';
 import { DEFAULT_CONFIG, DT, RINK } from '../sim/config';
 import { MAX_SKATERS, S_PUCK, S_SHOOTER, S_SKATERS, SKATER_FIELDS } from '../sim/snapshot';
 import { prefersReducedMotion } from './feedbackConfig';
@@ -26,7 +27,6 @@ export const skating: SkatingPlayer[] = Array.from({ length: MAX_SKATERS + 1 }, 
   ctrl: createSkateController(i), on: false, swing: new Float64Array(3), prevSwing: new Float64Array(3), drawn: newPose(),
 }));
 
-type GoalieSpot = { x: number; y: number; yaw: number; down: number };
 /** The goalie at the far net, drawn this frame. Overtime's sim moves it; elsewhere it watches the puck. */
 export const farGoalie: GoalieSpot = { x: 0, y: 0, yaw: 0, down: 0 };
 const farNow = { ...farGoalie }, farPrev = { ...farGoalie };
@@ -119,6 +119,12 @@ export function hop(slot: number, mood: number): number {
   if (mood < 0.95 || prefersReducedMotion()) return 0;
   const h = Math.sin((playClock.s * LOOK.party.hopHz + slot * 0.37) * Math.PI);
   return LOOK.party.hopFt * h * h * (mood - 0.95) * 20;
+}
+
+/** How high someone is while they climb over the boards to the bench at `y`, and on the bench's floor. */
+export function overBoards(y: number): number {
+  const u = Math.min(1, (y - RINK.halfWidth + 2) / LOOK.bench.climbFt);
+  return u <= 0 ? 0 : LOOK.bench.floorFt * u + LOOK.bench.liftFt * 4 * u * (1 - u);
 }
 
 /** 0 to 1: how far the free glove has come down to tap a teammate. */

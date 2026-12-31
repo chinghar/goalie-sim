@@ -91,7 +91,8 @@ export function Hud() {
   return (
     <>
       {/* A shot that starts from new places fades in. */}
-      {game?.cut && <div key={`${shotCount}-${game.forward}`} className={css.cut} aria-hidden="true" />}
+      {game?.cut && <div key={`cut${game.cut}`} className={css.cut} aria-hidden="true" />}
+      {game?.forward === 'soon' && game.note && <p className={css.goalNote} role="status" data-testid="game-note">{game.note}</p>}
       {flashClass && <div key={`${shotCount}-${result?.outcome}`} className={flashClass} aria-hidden="true" />}
       <div className={css.hudTop} hidden={tutorial !== null}>
         <span>

@@ -1,3 +1,4 @@
+import { bladeY } from './bench';
 import { DEFAULT_CONFIG, DT, PART_COUNT } from './config';
 import { dcos, dsin } from './math';
 import { goalieEye } from './goalie';
@@ -128,7 +129,8 @@ function writePlay(sim: Sim, b: Float64Array, t: number, phase: number): void {
   const ps = sh.type === 'backhand' ? -hand : hand;
   // The renderer places the body from the carry point, so keep the body strictly inside the rink boards.
   let sbx = pos[o]!, sby = pos[o + 1]!;
-  if (clampPointToRink(sbx, sby, SKATER_WALL_MARGIN, snapWallTmp)) { sbx = snapWallTmp[0]!; sby = snapWallTmp[1]!; }
+  const inside = !sim.playOn?.bench; // on the way to the bench they climb over the boards
+  if (inside && clampPointToRink(sbx, sby, SKATER_WALL_MARGIN, snapWallTmp)) { sbx = snapWallTmp[0]!; sby = snapWallTmp[1]!; }
   if (clampPointOutsideGoal(sbx, sby, SKATER_GOAL_MARGIN, snapWallTmp)) { sbx = snapWallTmp[0]!; sby = snapWallTmp[1]!; }
   b[S_SHOOTER] = sbx + fc * CF + fs * ps * CL;
   b[S_SHOOTER + 1] = sby + fs * CF - fc * ps * CL;
@@ -158,7 +160,7 @@ function writePlay(sim: Sim, b: Float64Array, t: number, phase: number): void {
     const curSlot = slot;
     const s = S_SKATERS + slot++ * SKATER_FIELDS, q = k * 4;
     let x = pos[q]!, y = pos[q + 1]!;
-    if (clampPointToRink(x, y, SKATER_WALL_MARGIN, snapWallTmp)) { x = snapWallTmp[0]!; y = snapWallTmp[1]!; }
+    if (inside && clampPointToRink(x, y, SKATER_WALL_MARGIN, snapWallTmp)) { x = snapWallTmp[0]!; y = snapWallTmp[1]!; }
     if (clampPointOutsideGoal(x, y, SKATER_GOAL_MARGIN, snapWallTmp)) { x = snapWallTmp[0]!; y = snapWallTmp[1]!; }
     const c = pos[q + 2]!, sn = pos[q + 3]!;
     b[s] = x; b[s + 1] = y; b[s + 2] = c; b[s + 3] = sn;
@@ -185,9 +187,18 @@ function writePlay(sim: Sim, b: Float64Array, t: number, phase: number): void {
     } else {
       const handSign = curSlot % 2 === 0 ? 1 : -1;
       b[s + 6] = x + c * 1.5 + sn * handSign * 0.65;
-      b[s + 7] = y + sn * 1.5 - c * handSign * 0.65;
+      b[s + 7] = bladeY(y, y + sn * 1.5 - c * handSign * 0.65);
       b[s + 8] = 0.05;
     }
+  }
+  if (after?.solo && slot < MAX_SKATERS) { // a shootout: the player's team's skater
+    const s = S_SKATERS + slot * SKATER_FIELDS, q = after.solo.pos, near = (sim.puck.x - q[0]!) * (sim.puck.x - q[0]!) + (sim.puck.y - q[1]!) * (sim.puck.y - q[1]!) < 3.4 * 3.4 && sim.puck.z < 2;
+    b[s] = q[0]!; b[s + 1] = q[1]!; b[s + 2] = q[2]!; b[s + 3] = q[3]!;
+    b[s + 4] = ROLE_CODE.defender; b[s + 5] = after.solo.anim;
+    b[s + 6] = near ? sim.puck.x : q[0]! + q[2]! * 1.5 + q[3]! * 0.65; b[s + 7] = near ? sim.puck.y : q[1]! + q[3]! * 1.5 - q[2]! * 0.65; b[s + 8] = near ? Math.max(0.05, sim.puck.z) : 0.05;
+    b[S_MOOD + 1 + slot] = after.solo.mood;
+    if (after.solo.mood > 0) { b[S_LIGHT] = q[0]!; b[S_LIGHT + 1] = q[1]!; b[S_LIGHT + 2] = after.solo.mood; }
+    slot++;
   }
   for (; slot < MAX_SKATERS; slot++) b[S_SKATERS + slot * SKATER_FIELDS + 4] = 0;
 }

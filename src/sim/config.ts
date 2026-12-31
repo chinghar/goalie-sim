@@ -361,6 +361,16 @@ export const DEFAULT_CONFIG = {
       beatenFts: 6,                         // the beaten team drifts
       moodRate: 2.6,                        // how fast arms go up and heads go down, per second
     },
+    /** Full game: the player's team scores its goals, and takes its shootout attempts, at the far net. */
+    ours: {
+      afterS: 0.8, waitS: 1.5,              // the rush starts this long after the puck is in play, sooner if the player's team has it
+      passX: -28, laneY: 17,                // past this the puck goes to a teammate, who shoots
+      shootFt: 30, shootY: 17, slotFt: 18, settleS: 0.2, mostS: 12, shotFts: 105, // how far out and how wide a shot may be; after mostS from anywhere past center
+      showS: 3, holdS: 4,                   // a button shows it from this long before it is decided, and the game moves on this long after
+      soloAfterS: 2, soloFts: 25, soloShotFt: 20,
+    },
+    /** The end of a game: places at the bench, feet from center ice, and how fast everyone goes there. */
+    bench: { firstX: 7.8, gapFt: 3.2, goalieSeat: 6, behindFt: 1.1, goalieBehindFt: 1.75, fts: 17, climbFts: 5.5 },
     otSpeedScale: 0.89,       // 3-on-3 OT continuous skating speed scale
     shotAnimSeconds: 0.42,    // duration of visible shot/pass follow-through
     otShotPrepSeconds: 0.12,  // brief readable blade load before OT shot release

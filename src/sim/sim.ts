@@ -2,6 +2,7 @@ import {
   DEFAULT_CONFIG, DT, GLOVE, BLOCKER, MPH_TO_FPS, NET, PART_COUNT, PART_NAMES, PUCK, RINK, TICK_HZ,
   type Catches, type PartName, type PuckMotion, type ShotType, type SimConfig, type Traffic,
 } from './config';
+import { placeGoalies } from './bench';
 import type { SimEvent } from './events';
 import { createGoalie, predictShot, updateGoalie, type GoalieShotContext, type GoalieState } from './goalie';
 import { KEY, type InputState } from './input';
@@ -152,6 +153,10 @@ export interface Sim {
   playOn: PlayOn | null;
   /** Full game: the places play after the result works its way into. */
   lead: LeadIn | null;
+  /** Full game: what the player's team still does at the far net in this play, in order (`playOn.done` counts them off). */
+  ours: readonly ('goal' | 'stop')[];
+  /** Full game: it is over, and everyone goes to the bench. */
+  leaving: boolean;
   /** Shots taken off rebounds. */
   reboundShots: number;
   /** True while a shot (initial or follow-up rebound) is actively flying toward the net before goalie contact. */
@@ -239,6 +244,8 @@ export function createSim(scenario: Scenario, seed: number, opts: SimOptions = {
     lastShooter: cp ? cp.shooter : -1,
     playOn: null,
     lead: null,
+    ours: [],
+    leaving: false,
     reboundShots: 0,
     shotInFlight: false,
     saveKind: null,
@@ -502,7 +509,7 @@ export function step(sim: Sim, input: InputState, playOn = false): void {
   const trackPuck = t < shot.releaseTick || (continuousPlay && !sim.caught && !sim.outcome && !sim.shotInFlight)
     || (sim.phase === 'done' && !sim.caught && sim.outcome !== 'goal');
   const watch = sim.phase === 'done' && !trackPuck ? sim.playOn : null;
-  if (sim.hasGoalie) updateGoalie(sim.goalie, sim.input, trackPuck || !!watch, watch ? watch.watchX : pk.x, watch ? watch.watchY : pk.y, cfg, sim.events, t, shotCtx);
+  if (sim.hasGoalie) updateGoalie(sim.goalie, sim.playOn?.kind === 'bench' ? IDLE_INPUT : sim.input, trackPuck || !!watch, watch ? watch.watchX : pk.x, watch ? watch.watchY : pk.y, cfg, sim.events, t, shotCtx);
 
   // Reaction: first input change after release.
   if (t === shot.releaseTick) {
@@ -570,7 +577,9 @@ export function step(sim: Sim, input: InputState, playOn = false): void {
       cfg.difficulty[sim.scenario.difficulty].tempoScale, sim.lastShooter, sim.playPos!, pk, sim.clearedByDefender,
     );
     // Until the shot is done, a puck still in the zone could yet touch the goalie or a skater and change its details: hands off.
-    const loud = stepPlayOn(cfg, shot.play, sim.playPos!, sim.lastVel!, pk, sim.playOn, t, sim.phase === 'done' || pk.x < 25, sim.lead);
+    const loud = stepPlayOn(cfg, shot.play, sim.playPos!, sim.lastVel!, pk, sim.playOn, t, sim.phase === 'done' || pk.x < 25, sim);
+    if (sim.playOn.doneTick === t) sim.events.push({ tick: t, kind: sim.playOn.inFar ? 'net' : 'stick', strength: 0.6 });
+    if (sim.playOn.bench) placeGoalies(sim.playOn.bench, sim.goalie, sim.playOn.far!);
     if (loud > 0) sim.events.push({ tick: t, kind: 'stick', strength: loud });
   }
 
@@ -608,6 +617,16 @@ function nearestAttacker(sim: Sim, x: number, y: number): number {
     if (cp.teams[i] === 'att' && d < bestD) { bestD = d; best = i; }
   }
   return best;
+}
+
+const IDLE_INPUT: InputState = { keys: 0, aimLat: 0, aimH: 0 };
+
+/** Skaters go on after the shot is done: until the next shot or their team's goals have come, else for a while. */
+export function playsOn(sim: Sim): boolean {
+  if (sim.phase !== 'done' || !sim.shot.play) return false;
+  const st = sim.playOn;
+  return !!sim.lead || sim.leaving || sim.ours.length > (st?.done ?? 0)
+    || sim.tick - Math.max(sim.resolvedTick, st?.doneTick ?? -1) < sim.cfg.skating.playOn.seconds * TICK_HZ;
 }
 
 /** The skater with the puck on their stick after the release, or -1. */

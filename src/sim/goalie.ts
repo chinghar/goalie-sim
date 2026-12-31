@@ -101,6 +101,14 @@ function writeWorld(g: GoalieState): void {
   }
 }
 
+/** Put the goalie somewhere, facing (fx, fy). */
+export function placeGoalie(g: GoalieState, x: number, y: number, fx: number, fy: number): void {
+  g.x = x; g.y = y; g.vx = g.vy = 0;
+  g.fx = fx; g.fy = fy; g.rx = fy; g.ry = -fx;
+  g.alpha = datan2(-fy, -fx);
+  writeWorld(g);
+}
+
 /** Where a shot in flight will pass the goalie, in goalie-local lateral and height: what the glove button reaches for. */
 export function predictShot(ctx: GoalieShotContext, g: GoalieState, pk: Puck, gravity: number): void {
   const dtPlane = Math.max(0, Math.min(0.7, (g.x - pk.x) / pk.vx));

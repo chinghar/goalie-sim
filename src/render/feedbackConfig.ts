@@ -43,6 +43,9 @@ export const FEEDBACK = {
     durationMs: 320,
     boost: 0.42,
     cheerMs: 1850,
+    /** After a goal: at full height this long, then slowly down until nobody is celebrating. */
+    goalFullMs: 1000,
+    goalCheerMs: 5000,
   },
   /** Screen-edge HUD flash duration (ms). */
   hudFlashMs: 280,

@@ -17,7 +17,7 @@ import { FABRIC_MAT, GOALIE_GEAR_MAT, GOALIE_MASK_MAT, LOW_MAT } from './materia
 import { applyMood, applyPose, makeRig, noteBlades, setDetail, solveArmIK } from './rig';
 import { evaluateStatePose } from './skateController';
 import { skaterDebugRef } from './skaterDebugState';
-import { hop, readShot, shooterBody, skating, tap } from './skating';
+import { hop, overBoards, readShot, shooterBody, skating, tap } from './skating';
 import { BLADE_MAT, bladeGeoL, bladeGeoR, makeHockeyStick, STICK_SPEC } from './stick';
 
 /** Low draws every player in one plain material. */
@@ -41,13 +41,14 @@ export function Goalie() {
     const yaw = Math.PI + v[S_GOALIE + 2];
     const st = useStore.getState();
     const creaseLive = !st.replayActive && st.settings.liveCamera === 'crease';
-    const firstPerson = !onMenuCam(st) && ((!st.replayActive && !creaseLive) || (st.replayActive && st.camera === 'goalie'));
+    const lift = session.gone ? overBoards(v[S_GOALIE + 1]) : 0;
+    const firstPerson = !onMenuCam(st) && !session.gone && ((!st.replayActive && !creaseLive) || (st.replayActive && st.camera === 'goalie'));
     const right = v[S_CATCHES_RIGHT] === 1;
     for (let i = 0; i < PART_COUNT; i++) {
       const m = refs.current[i];
       if (!m) continue;
       const o = S_PARTS + i * 6;
-      toThree(v[o], v[o + 1], v[o + 2], m.position);
+      toThree(v[o], v[o + 1], v[o + 2] + lift, m.position);
       m.rotation.y = yaw;
       m.scale.set(2 * v[o + 3], 2 * v[o + 5], 2 * v[o + 4]);
       // Pads swap to the lying variant when the lateral half extent exceeds the vertical (butterfly).
@@ -63,7 +64,7 @@ export function Goalie() {
       }
     }
     // Sleeves, pants and stick shaft join the parts, in the goalie's own frame.
-    toThree(v[S_GOALIE], v[S_GOALIE + 1], 0, links.group.position);
+    toThree(v[S_GOALIE], v[S_GOALIE + 1], lift, links.group.position);
     links.group.rotation.y = yaw;
     const cy = Math.cos(yaw), sy = Math.sin(yaw);
     for (let i = 0; i < PART_COUNT; i++) {
@@ -372,7 +373,7 @@ export function Shooter() {
     }
 
     const mood = v[S_MOOD], cheer = Math.max(0, mood), P = LOOK.party;
-    g.position.y = hop(0, mood);
+    g.position.y = hop(0, mood) + overBoards(by);
     applyPose(rig, pose);
     if (mood !== 0) applyMood(rig, pose, mood);
     noteBlades(0, rig);
@@ -547,7 +548,7 @@ function Skater({ slot }: { slot: number }) {
       rig.legL.shinMesh.geometry = rig.legR.shinMesh.geometry = set.shin;
     }
     const mood = v[S_MOOD + 1 + slot], cheer = Math.max(0, mood), P = LOOK.party;
-    g.position.y = hop(slot + 1, mood);
+    g.position.y = hop(slot + 1, mood) + overBoards(v[o + 1]);
     applyPose(rig, pose);
     if (mood !== 0) applyMood(rig, pose, mood);
     noteBlades(slot + 1, rig);

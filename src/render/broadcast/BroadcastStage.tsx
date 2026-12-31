@@ -31,6 +31,7 @@ const TONE = { aces: THREE.ACESFilmicToneMapping, agx: THREE.AgXToneMapping, neu
 
 /** Synchronized arena goal-lamp pulse + overtime climax rim wash driven by live goal events. */
 function DynamicGoalLights() {
+  const endRef = useRef<THREE.Group>(null);
   const goalLightRef = useRef<THREE.PointLight>(null);
   const otLightRef = useRef<THREE.PointLight>(null);
   const lampRef = useRef<THREE.MeshStandardMaterial>(null);
@@ -54,10 +55,11 @@ function DynamicGoalLights() {
     const t = state.clock.elapsedTime;
     const reduced = prefersReducedMotion();
     const pulse = reduced ? 0.75 : 0.45 + 0.55 * (0.5 + 0.5 * Math.sin(t * 16.0));
+    if (endRef.current) endRef.current.rotation.y = feedbackState.hitX < 0 ? Math.PI : 0; // at the net it went in
     gl.intensity = (otWin ? 420 : 300) * pulse;
     gl.position.z = reduced ? 0 : Math.sin(t * 11.0) * 3.2;
     lm.emissiveIntensity = 2 + 10 * pulse;
-    goalGlow.value = pulse;
+    goalGlow.value = feedbackState.hitX < 0 ? 0 : pulse; // the boards and snow it lights are at the player's end
 
     if (otWin) {
       const sweep = reduced ? 0.7 : 0.5 + 0.5 * Math.cos(t * 7.5);
@@ -70,19 +72,21 @@ function DynamicGoalLights() {
 
   return (
     <group>
-      <pointLight ref={goalLightRef} position={[RINK.halfLength - 1.2, 11, 0]} color="#ff1f2d" intensity={0} distance={60} decay={1.6} />
-      <pointLight ref={otLightRef} position={[20, 26, 0]} color="#ffaa2b" intensity={0} distance={95} decay={1.4} />
-      {/* Red goal lamp on top of the end glass */}
-      <group position={[RINK.halfLength + 0.45, 12.35, 0]}>
-        <mesh>
-          <cylinderGeometry args={[0.36, 0.42, 0.22, 24]} />
-          <meshStandardMaterial color="#20262f" roughness={0.45} metalness={0.5} />
-        </mesh>
-        <mesh position-y={0.11}>
-          <capsuleGeometry args={[0.29, 0.3, 8, 24]} />
-          <meshStandardMaterial ref={lampRef} color="#7a0d14" emissive="#ff1e2b" emissiveIntensity={0.15} roughness={0.15} />
-        </mesh>
+      <group ref={endRef}>
+        <pointLight ref={goalLightRef} position={[RINK.halfLength - 1.2, 11, 0]} color="#ff1f2d" intensity={0} distance={60} decay={1.6} />
+        {/* Red goal lamp on top of the end glass */}
+        <group position={[RINK.halfLength + 0.45, 12.35, 0]}>
+          <mesh>
+            <cylinderGeometry args={[0.36, 0.42, 0.22, 24]} />
+            <meshStandardMaterial color="#20262f" roughness={0.45} metalness={0.5} />
+          </mesh>
+          <mesh position-y={0.11}>
+            <capsuleGeometry args={[0.29, 0.3, 8, 24]} />
+            <meshStandardMaterial ref={lampRef} color="#7a0d14" emissive="#ff1e2b" emissiveIntensity={0.15} roughness={0.15} />
+          </mesh>
+        </group>
       </group>
+      <pointLight ref={otLightRef} position={[20, 26, 0]} color="#ffaa2b" intensity={0} distance={95} decay={1.4} />
     </group>
   );
 }

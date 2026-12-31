@@ -151,7 +151,9 @@ export function playEvent(kind: Kind, strength: number, at?: Placement): void {
 
 let horn: { oscs: OscillatorNode[]; gain: GainNode } | null = null;
 
-/** Start the sustained arena goal horn; lasts until stopGoalHorn() is called. */
+export const HORN_S = 4;
+
+/** Start the arena goal horn; it ends after HORN_S, or sooner with stopGoalHorn(). */
 export function startGoalHorn(): void {
   const c = ctx;
   if (!c || !master || c.state !== 'running') return;
@@ -161,11 +163,13 @@ export function startGoalHorn(): void {
   const g = c.createGain();
   g.gain.setValueAtTime(0.0001, c.currentTime);
   g.gain.exponentialRampToValueAtTime(0.36, c.currentTime + 0.08);
+  g.gain.setValueAtTime(0.36, c.currentTime + HORN_S - 0.14);
+  g.gain.exponentialRampToValueAtTime(0.0001, c.currentTime + HORN_S);
   lp.connect(g); g.connect(master);
   const oscs = [116.5, 146.8, 185.0].map((f) => {
     const o = c.createOscillator();
     o.type = 'sawtooth'; o.frequency.value = f;
-    o.connect(lp); o.start();
+    o.connect(lp); o.start(); o.stop(c.currentTime + HORN_S);
     return o;
   });
   horn = { oscs, gain: g };

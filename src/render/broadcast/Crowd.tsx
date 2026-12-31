@@ -59,6 +59,14 @@ export function computeSaveCheer(elapsedMs: number): number {
   return 0.48 * attack * fade * fade;
 }
 
+/** How hard the crowd celebrates a goal: up at once, then slowly down until everyone is calm. */
+export function computeGoalCheer(elapsedMs: number): number {
+  const { goalFullMs, goalCheerMs } = FEEDBACK.crowdFlash;
+  if (elapsedMs < 0 || elapsedMs >= goalCheerMs) return 0;
+  const attack = Math.min(1, elapsedMs / 120), u = Math.max(0, (elapsedMs - goalFullMs) / (goalCheerMs - goalFullMs));
+  return attack * (1 - u * u * (3 - 2 * u));
+}
+
 /**
  * Spectators in sectors: each is one draw call, skipped when off screen, with a finer mesh when near. Per person: build,
  * pose, skin, hair or hat, jersey design; idle sway, sectioned goal cheering, and brief home-goalie save celebrations.
@@ -265,10 +273,7 @@ export function Crowd({ count, fill, nearFt, light }: { count: number; fill: num
         : 0;
       if (elapsed >= 0) {
         uGoalAge.value = elapsed * 0.001;
-        // Fast 120ms eruption, then sustain the cheering sections until nextShot / replay / pause clears feedbackState.
-        const attack = Math.min(1, elapsed / 120);
-        const swell = 0.88 + 0.12 * Math.sin(elapsed * 0.003);
-        uCheer.value = attack * swell;
+        uCheer.value = computeGoalCheer(elapsed);
       } else if (otWin) {
         uGoalAge.value = Math.max(0.3, uGoalAge.value + 0.016);
         uCheer.value = 1;

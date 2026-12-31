@@ -116,6 +116,7 @@ export function CameraRig() {
       placeMenu(camera, look, st, clock.elapsedTime);
       return;
     }
+    if (session.gone) return; // the goalie has left for the bench: the camera stays where it was
     const mode = st.replayActive ? st.camera : 'goalie';
     const crease = mode === 'goalie' && !st.replayActive && st.settings.liveCamera === 'crease';
     const fov = crease ? LOOK.creaseCam.fovDeg : mode === 'goalie' ? st.settings.a11y.fovDeg : REPLAY_FOV;

@@ -5,6 +5,7 @@ import {
   BLOCKER, DEFAULT_CONFIG, DT, GLOVE, MPH_TO_FPS, NET, PART_COUNT, PART_NAMES, PUCK, RINK, TICK_HZ,
   type Catches, type Difficulty, type SimConfig,
 } from '../sim/config';
+import { bladeY, createBench, placeGoalies, stepBench, type Bench } from '../sim/bench';
 import { blendSkaterFacing, stepSkaterVelocity } from '../sim/skaterMove';
 import { approach, clamp } from '../sim/math';
 import { cheerFor, huddleSpot } from '../sim/playOn';
@@ -130,6 +131,9 @@ export interface OvertimeSim {
   scoreHome: number;
   scoreAway: number;
   winner: OtTeam | null;
+  /** The winning goal's tick, and everyone's way to the bench once the celebration is over. */
+  goalTick: number;
+  bench: Bench | null;
   winningScorer: string | null;
   lastPkVx: number;
   lastPkVy: number;
@@ -256,6 +260,8 @@ export function createOvertimeSim(seed: number, difficulty: Difficulty = 'colleg
     scoreHome: 0,
     scoreAway: 0,
     winner: null,
+    goalTick: -1,
+    bench: null,
     winningScorer: null,
     lastPkVx: 0,
     lastPkVy: 0,
@@ -423,6 +429,7 @@ function registerGoal(sim: OvertimeSim, scoringTeam: OtTeam): void {
   sim.phase = 'goal';
   sim.puckState = 'goal';
   sim.winner = scoringTeam;
+  sim.goalTick = sim.tick;
   if (scoringTeam === 'home') sim.scoreHome++;
   else sim.scoreAway++;
   sim.stats.goals++;
@@ -799,10 +806,37 @@ function fireShot(sim: OvertimeSim, fromIdx: number, goalX: number, nearestDef: 
   sim.events.push({ tick: sim.tick, kind: 'stick', strength: 0.8, x: pk.x, y: pk.y });
 }
 
+const idleInp: InputState = { keys: 0, aimLat: 0, aimH: 0 };
+
+/** After the celebration everyone goes to the bench. */
+function walkOff(sim: OvertimeSim): void {
+  const sk = sim.skaters;
+  sim.bench ??= createBench(sim.cfg, sk.length, new Float64Array(sk.flatMap((k) => [k.x, k.y, k.fc, k.fs])), new Float64Array(sk.flatMap((k) => [k.vx, k.vy])),
+    (i) => (sk[i]!.team === 'home' ? -1 : 1), sim.homeGoalie, sim.awayGoalie);
+  updateGoalie(sim.homeGoalie, idleInp, true, sim.puck.x, sim.puck.y, sim.cfg, [], sim.tick, shotCtx); // back on their feet
+  stepBench(sim.cfg, sim.bench);
+  placeGoalies(sim.bench, sim.homeGoalie, sim.awayGoalie);
+  const { pos, vel } = sim.bench;
+  for (let i = 0; i < sk.length; i++) {
+    const k = sk[i]!;
+    k.x = pos[i * 4]!; k.y = pos[i * 4 + 1]!; k.fc = pos[i * 4 + 2]!; k.fs = pos[i * 4 + 3]!;
+    k.vx = vel[i * 2]!; k.vy = vel[i * 2 + 1]!;
+    k.mood *= 1 - 2 * DT; k.anim = 0;
+  }
+  integratePuck(sim.puck, sim.cfg.physics, sim.cfg.puckMotion.vertFrac);
+  containPuckInsideGoal(sim.puck, sim.winner === 'away' ? 1 : -1);
+}
+
 /** Advance the continuous 3-on-3 sudden-death overtime match by exactly 1 tick (1/240 s). */
 export function stepOvertime(sim: OvertimeSim, homeGoalieInput: InputState | null = null): void {
   const t = sim.tick;
   const pk = sim.puck;
+
+  if (sim.winner && t - sim.goalTick >= sim.cfg.skating.playOn.celebrateS * TICK_HZ) {
+    walkOff(sim);
+    sim.tick++;
+    return;
+  }
 
   // 1. Update Home goalie (+89) via player controls or autonomous AI.
   let gInp: InputState;
@@ -1268,7 +1302,7 @@ export function writeOvertimeSnapshot(sim: OvertimeSim, b: Float64Array): void {
     } else {
       const handSign = i % 2 === 0 ? 1 : -1;
       b[o + 6] = k.x + k.fc * 1.5 + k.fs * handSign * 0.65;
-      b[o + 7] = k.y + k.fs * 1.5 - k.fc * handSign * 0.65;
+      b[o + 7] = bladeY(k.y, k.y + k.fs * 1.5 - k.fc * handSign * 0.65);
       b[o + 8] = 0.05;
     }
   }

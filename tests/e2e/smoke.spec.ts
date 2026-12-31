@@ -90,7 +90,7 @@ test('repeat drill replays the identical shot on N', async ({ page }) => {
   const meta = page.getByTestId('result').locator('p').nth(1);
   await expect(page.getByTestId('outcome')).toBeVisible({ timeout: 20_000 });
   const first = await meta.textContent();
-  const spot = page.getByTestId('result').getByText('Spot', { exact: true }).locator('+ span');
+  const spot = page.getByTestId('result').getByText(/^(Spot|Headed)$/).locator('+ span'); // a blocked shot is Headed somewhere
   const firstSpot = await spot.textContent();
   await page.waitForTimeout(1300);
   await page.keyboard.press('n');

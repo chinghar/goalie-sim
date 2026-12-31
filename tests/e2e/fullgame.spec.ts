@@ -106,6 +106,29 @@ test('game: the next shot waits for you unless continuous play is turned on, and
   await expect(page.getByRole('button', { name: /^Next shot/ })).toBeVisible();
 });
 
+test("game: your team's goal is scored on the ice before the score counts it, with continuous play off", async ({ page }) => {
+  let seed = 1; // one goal of yours between the first two shots
+  for (;; seed++) {
+    const { shots: [a, b], goals } = planGame(seed, 'pro', 'college');
+    if (b!.period === 1 && goals.filter((g) => g.t < b!.t).length === 1 && goals[0]!.t > a!.t) break;
+  }
+  await seedStore(page, KEY, { current: saved(seed, []), record: { wins: 0, losses: 0 } });
+  await page.goto('/');
+  await page.getByRole('button', { name: /^Continue game/ }).click();
+  await outcome(page);
+  const board = page.getByTestId('scoreboard');
+  await expect(board).toContainText(/0\s*–/); // not yet, and nothing says so
+  await expect(page.getByTestId('game-note')).toHaveCount(0);
+  await page.getByRole('button', { name: /^Next shot/ }).click();
+  await expect(page.getByTestId('outcome')).toHaveCount(0);
+  await expect(board).toContainText(/0\s*–/); // a few seconds before the goal
+  await expect(page.getByTestId('game-note')).toContainText('scores — 1–', { timeout: 15_000 });
+  await expect(board).toContainText(/1\s*–/);
+  await expect(page.getByTestId('game-note')).toHaveCount(0, { timeout: 20_000 }); // then the next shot, with nothing pressed
+  await outcome(page);
+  await expect.poll(async () => ((await readSave(page))!.current as { outcomes: string[] }).outcomes.length).toBe(2);
+});
+
 test('game: leave mid-shot, continue faces the same shot', async ({ page }) => {
   await page.goto('/');
   await openMode(page, 'Full game');
@@ -170,7 +193,8 @@ test('game: final screen and record', async ({ page }) => {
   await page.getByRole('button', { name: /^Continue game/ }).click();
   await outcome(page);
   await page.getByRole('button', { name: /^Next shot/ }).click();
-  await expect(page.getByTestId('game-card')).toContainText('WIN');
+  await expect(page.getByTestId('game-note')).toContainText('scores', { timeout: 15_000 }); // your team scores after the last shot: that comes first
+  await expect(page.getByTestId('game-card')).toContainText('WIN', { timeout: 15_000 });
   await expect(page.getByTestId('game-card')).toContainText('College'); // the game's own level, not the Junior in the settings
   await page.getByRole('button', { name: 'Main menu' }).click();
   await expect(page.getByText('Games: 1–0')).toBeVisible();
@@ -218,7 +242,7 @@ test('game: watch best save plays and the final card comes back', async ({ page 
   await outcome(page);
   // The best save is one made this visit: only offered if the last shot was saved, so drive until the card shows.
   await page.getByRole('button', { name: /^Next shot/ }).click();
-  await expect(page.getByTestId('game-card')).toContainText('WIN');
+  await expect(page.getByTestId('game-card')).toContainText('WIN', { timeout: 15_000 }); // after your team's last goal
   const watch = page.getByRole('button', { name: 'Watch best save' });
   test.skip(!(await watch.isVisible()), 'last shot was not saved in this run');
   await watch.click();

@@ -108,3 +108,9 @@ export function leadProgress(sim: Sim): number {
   if (!st || st.liveFrom < 0) return 0;
   return Math.min(1, ((sim.tick - st.liveFrom) * DT) / ((st.liveFrom === st.born ? C.leadAfterS : C.leadAfterDrawS) + 2));
 }
+
+/** The same up to the player's team's next goal, which stops the clock when it goes in. */
+export function rushProgress(sim: Sim): number {
+  const st = sim.playOn;
+  return !st || st.liveFrom < 0 ? 0 : Math.min(0.98, ((sim.tick - st.liveFrom) * DT) / 11);
+}
