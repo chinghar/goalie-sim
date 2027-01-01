@@ -286,7 +286,7 @@ export const useStore = create<UIState>()(
     {
       name: 'goalie-sim',
       storage,
-      version: 5,
+      version: 6,
       migrate: (persisted, ver) => {
         if (persisted && typeof persisted === 'object') {
           const p = persisted as { settings?: Record<string, unknown> };
@@ -300,6 +300,11 @@ export const useStore = create<UIState>()(
             }
             if (ver < 4) p.settings.handControl = 'auto';
             if (ver < 5) addArrowKeys(p.settings.a11y);
+            // Classic had silver trim: whoever still wears exactly that gets today's Classic.
+            if (ver < 6) {
+              const g = p.settings.gear as Record<string, unknown> | undefined;
+              if (g?.trim === 'silver' && Object.entries(GEAR_CLASSIC).every(([k, v]) => k === 'trim' || g[k] === v)) g.trim = GEAR_CLASSIC.trim;
+            }
           }
         }
         return persisted as UIState;

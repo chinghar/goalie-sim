@@ -12,7 +12,7 @@ const hasColor = (g: THREE.BufferGeometry, hex: string) => {
 
 test('Classic is today\'s look', () => {
   const c = gearColors(GEAR_PRESETS.classic);
-  expect([c.main, c.trim, c.accent]).toEqual(['#f3f5f8', '#c9d3df', '#2f4d78']);
+  expect([c.main, c.trim, c.accent]).toEqual(['#f3f5f8', '#2f4d78', '#2f4d78']);
   expect(c.stripes).toBe(false);
   // Chest protector and mask shell were white before the designer (Medium/High).
   const shapes = gearShapes(c);
@@ -59,4 +59,11 @@ test('the store checks saved gear on load', async () => {
   expect(load({ gear: { main: 'bogus' } }).gear).toEqual(GEAR_PRESETS.classic);
   expect(load({}).gear).toEqual(GEAR_PRESETS.classic);
   expect(load({ gear: GEAR_PRESETS.forest }).gear).toEqual(GEAR_PRESETS.forest);
+  // The old Classic had silver trim. It becomes today's Classic; a design of the player's own stays.
+  const migrate = useStore.persist.getOptions().migrate!;
+  const from = (gear: object, ver: number) => (migrate({ settings: { gear } }, ver) as { settings: { gear: object } }).settings.gear;
+  const old = { ...GEAR_PRESETS.classic, trim: 'silver' };
+  expect(from({ ...old }, 5)).toEqual(GEAR_PRESETS.classic);
+  expect(from({ ...old, mask: 'red' }, 5)).toEqual({ ...old, mask: 'red' });
+  expect(from({ ...old }, 6)).toEqual(old);
 });

@@ -301,7 +301,7 @@ export type GearSetting = {
 };
 export const GEAR_SLOTS = ['main', 'trim', 'accent', 'mask', 'jersey'] as const;
 /** The default design (today's look). The other presets live in src/ui/gearPresets.ts, loaded with the Gear panel. */
-export const GEAR_CLASSIC: GearSetting = { main: 'white', trim: 'silver', accent: 'navy', mask: 'white', jersey: 'white', padStyle: 'plain', maskStyle: 'solid' };
+export const GEAR_CLASSIC: GearSetting = { main: 'white', trim: 'navy', accent: 'navy', mask: 'white', jersey: 'white', padStyle: 'plain', maskStyle: 'solid' };
 
 /** Hex colours for a gear design (sticks and the mask cage stay dark). */
 export function gearColors(s: GearSetting) {
