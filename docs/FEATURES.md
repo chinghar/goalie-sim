@@ -220,7 +220,7 @@ The mode replayed segments of real NHL games. The owner removed it on 2026-12-28
   - Warm lit air and stronger light shafts, darker stands, cool shade against warm light, darker corners and a little film grain. With reduced motion set on the device there is no grain.
   - No blur during live play, so the puck stays sharp. All four arenas were matched to the new light.
   - Fixed on the way: when the player's team was the visitor and won in overtime, the home crowd cheered for it.
-- [~] Realistic players (part 82), asked for by the owner. Medium and High only; Low stays as it was. Built, waiting for the owner's OK. The reserves on the benches keep the old figure.
+- [x] Realistic players (part 82), asked for by the owner. Medium and High only; Low stays as it was. The reserves on the benches keep the old figure.
   - Every skater has a real face, a helmet with a visor, a draped jersey, padded pants, socks, hockey gloves and laced skates.
   - Skating, player size and shot results are the same: it moves on the joints the old figure used. Gloves and stick press the jersey in, and each hand turns to hold the shaft.
   - Six faces, and twelve mixes of face, skin, hair, eyes and beard, so teammates look different.
