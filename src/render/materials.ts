@@ -66,6 +66,18 @@ const SEAM_GLSL = `
         diffuseColor.rgb *= 1.0 - (vSurf.w < -50.0 ? 0.3 : 0.55) * groove;
         diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.45 + 0.06, 0.55 * thread);`;
 
+/** Skin: light that went in comes out redder, past the edge of the shade. Eyes: a wet glint of the lamps overhead. Reads `skin`, `eye` and `vSurf.x` (shade). */
+export const SKIN_LIGHT = `#include <lights_fragment_end>
+        #if NUM_DIR_LIGHTS > 0
+        if (skin + eye > 0.5) {
+          vec3 lamp = directionalLights[0].direction, see = normalize(vViewPosition);
+          float facing = dot(normal, lamp), past = smoothstep(-0.6, 0.25, facing) - 0.8 * smoothstep(0.1, 0.8, facing);
+          reflectedLight.directDiffuse += skin * vSurf.x * past * ${K.through.toFixed(2)} * RECIPROCAL_PI * diffuseColor.rgb * directionalLights[0].color * vec3(${K.tint.map((v) => v.toFixed(2)).join(', ')});
+          vec3 up = normalize((viewMatrix * vec4(0.0, 0.55, 0.0, 0.0)).xyz + see * 0.9);
+          reflectedLight.directSpecular += eye * ${K.glint.toFixed(2)} * smoothstep(0.93, 0.985, dot(normal, up));
+        }
+        #endif`;
+
 /**
  * Per-vertex occlusion, roughness and seams (`aSurf`, see gear.ts), over a cloth or leather surface map: the same height
  * gives the bumps, the shine and the shading of every crease. `gear`: goalie leather, cloth and metal, with faint puck marks.
@@ -102,17 +114,7 @@ function withSurface<T extends THREE.MeshStandardMaterial>(mat: T, gear: boolean
         #ifdef USE_CLEARCOAT
           material.clearcoat *= step(rough, 0.24) * (1.0 - metal); // lacquer on the painted shell only
         #endif`)
-      // Skin: light that went in comes out redder, past the edge of the shade. Eyes: a wet glint of the lamps overhead.
-      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
-        #if NUM_DIR_LIGHTS > 0
-        if (skin + eye > 0.5) {
-          vec3 lamp = directionalLights[0].direction, see = normalize(vViewPosition);
-          float facing = dot(normal, lamp), past = smoothstep(-0.6, 0.25, facing) - 0.8 * smoothstep(0.1, 0.8, facing);
-          reflectedLight.directDiffuse += skin * vSurf.x * past * ${K.through.toFixed(2)} * RECIPROCAL_PI * diffuseColor.rgb * directionalLights[0].color * vec3(${K.tint.map((v) => v.toFixed(2)).join(', ')});
-          vec3 up = normalize((viewMatrix * vec4(0.0, 0.55, 0.0, 0.0)).xyz + see * 0.9);
-          reflectedLight.directSpecular += eye * ${K.glint.toFixed(2)} * smoothstep(0.93, 0.985, dot(normal, up));
-        }
-        #endif`)
+      .replace('#include <lights_fragment_end>', SKIN_LIGHT)
       // Cloth catches light at its edges, where the nap shows.
       .replace('#include <opaque_fragment>', `${gear ? 'outgoingLight += diffuseColor.rgb * cloth * 0.22 * pow(1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0), 3.0);' : ''}
         #include <opaque_fragment>`);

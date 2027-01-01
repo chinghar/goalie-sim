@@ -58,6 +58,18 @@ const BASE = {
   shadow: { halfFt: 34, high: 2048, medium: 1024, radius: 3 },
   // Skaters farther than `farFt` use shapes simplified to `cell` (ft): under a pixel at that range. Low sculpts everything on a grid `low` times coarser, thin parts `lowFine` times. `keep`: on Medium and High, the share of the triangles left after flat areas lose theirs.
   detail: { cell: 0.05, farFt: 34, low: 2.3, lowFine: 1.5, keep: 0.4 },
+  // The realistic skater's uniform, in ft: jersey heights from the middle of the chest, distances down the sleeve from the shoulder, and heights on the sock below the knee.
+  human: {
+    jersey: {
+      yoke: 0.5, yokeSlope: 0.12, cap: 0.16, crest: 0, number: 0.16,
+      hem: [[-0.84, -0.7]], hemAccent: [[-0.66, -0.62]], sleeve: [[0.84, 0.98]], sleeveAccent: [[1.02, 1.06]],
+    },
+    through: 0.4, // share of LOOK.skin.through: this skin is painted redder where blood shows
+    folds: 0.6, knit: 420, // how much deeper the baked folds look on cloth, and knit stitches across the texture
+    press: 0.2, // ft of jersey pushed in behind the gloves and the shaft
+    wrist: 0.55, // most the shaft leans along the forearm before the hand stops following it
+    sock: { trim: [[-0.28, -0.14], [-0.54, -0.4]], accent: [[-0.36, -0.32]] },
+  },
   // Surface maps on gear and jerseys: texture size, how many feet one covers, how deep it looks, and how dark creases, puck smears and worn cloth get.
   surface: { size: 256, clothFt: 1.7, leatherFt: 0.9, clothBump: 3.6, leatherBump: 1.4, dip: 0.3, scuff: 0.4, wear: 0.06 },
   // Players' faces: light that passes through skin (strength, colour) and the glint of the arena lamps in an eye.
@@ -81,7 +93,7 @@ const BASE = {
     netCloud: { kind: 'cloud', count: 8, life: [0.5, 0.9], size: [1, 1.6], speed: [0.2, 1.6], up: [-0.8, 0.4], fan: 3.1, drag: 2, gravity: 1 },
   } satisfies { [k: string]: number | string | Burst | Burst[] },
   sculptThreads: 3, // background threads that sculpt players and gear while the page loads
-  maxWait: { sculpt: 10, compile: 4 }, // seconds the first frame may wait for each before it goes ahead without
+  maxWait: { sculpt: 10, human: 8, compile: 4 }, // seconds the first frame may wait for each before it goes ahead without
   pace: { settleS: 0.5, sampleS: 1.5, slowS: 0.036, maxS: 0.25 }, // once per browser: Medium drops to Low if frames average longer than slowS (under 28 a second; phones saving power hold 30). One freeze counts as maxS at most
   msaa: 4, // samples on the scene target (Medium and High)
   // Finish passes: occlusion reach (ft), strength and samples (High), bloom threshold (linear light) and strength, replay focus.

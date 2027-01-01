@@ -27,6 +27,7 @@ export type Rig = {
   shoulderL: THREE.Vector3; shoulderR: THREE.Vector3; // torso-local
   legL: Leg; legR: Leg;
   meshes: THREE.Mesh[];
+  human?: { mesh: THREE.SkinnedMesh; near: THREE.BufferGeometry; far: THREE.BufferGeometry; press: { uTop: { value: THREE.Vector3 }; uLow: { value: THREE.Vector3 }; uIn: { value: THREE.Vector3 } } }; // the realistic body, when it is on (human.ts)
 };
 
 export const HIP_Y = 2.6;
@@ -115,6 +116,7 @@ export function makeRig(jersey: string, material: THREE.Material, kind: 'shooter
 
 /** Swap every piece to its distant or its close-up shape. */
 export function setDetail(rig: Rig, far: boolean): void {
+  if (rig.human) { rig.human.mesh.geometry = far ? rig.human.far : rig.human.near; return; }
   for (const m of rig.meshes) {
     const other = far ? m.geometry.userData.far : m.geometry.userData.near;
     if (other) m.geometry = other as THREE.BufferGeometry;
@@ -235,4 +237,27 @@ export function solveArmIK(rig: Rig, k: 0 | 1, targetTorsoLocal: THREE.Vector3):
   // Subtle stretch only if target exceeds natural reach (keeps hands glued to stick even in extreme slap windups).
   const stretch = rawDist > maxD ? Math.min(1.22, rawDist / maxD) : 1;
   arm.shoulder.scale.set(1, stretch, 1);
+}
+
+const _shaft = new THREE.Vector3(), _grip = new THREE.Vector3(), _wrist = new THREE.Vector3(), _knuckle = new THREE.Vector3(), _turn = new THREE.Matrix4();
+/** After solveArmIK: turns a hand (0 = left, 1 = right) so its fist closes around the shaft, thumb towards the blade. `shaft` points down the stick, in the torso's frame. */
+export function gripStick(rig: Rig, k: 0 | 1, shaft: THREE.Vector3): void {
+  const arm = k === 0 ? rig.armL : rig.armR;
+  _shaft.copy(shaft).applyQuaternion(_qInv.copy(arm.shoulder.quaternion).invert()).applyQuaternion(_qInv.copy(arm.elbow.quaternion).invert());
+  _grip.copy(_shaft).multiplyScalar(k === 0 ? 1 : -1);
+  _grip.y = Math.max(-LOOK.human.wrist, Math.min(LOOK.human.wrist, _grip.y)); // a wrist only bends so far
+  _grip.normalize();
+  _wrist.set(0, 1, 0).addScaledVector(_grip, -_grip.y).normalize();
+  _knuckle.crossVectors(_wrist, _grip);
+  arm.hand.quaternion.setFromRotationMatrix(_turn.makeBasis(_knuckle, _wrist, _grip));
+}
+
+/** After solveArmIK: tells the jersey where the gloves are, so it dents around them. Both points are in the torso's frame. */
+export function pressCloth(rig: Rig, top: THREE.Vector3, low: THREE.Vector3): void {
+  if (!rig.human) return;
+  const { uTop, uLow, uIn } = rig.human.press;
+  rig.root.worldToLocal(rig.torso.localToWorld(uTop.value.copy(top)));
+  rig.root.worldToLocal(rig.torso.localToWorld(uLow.value.copy(low)));
+  uIn.value.copy(top).x -= 1;
+  rig.root.worldToLocal(rig.torso.localToWorld(uIn.value)).sub(uTop.value).normalize();
 }

@@ -10,17 +10,17 @@ import { blend, carve, clip, cone, ellipsoid, inflate, join, mirror, paint, scul
 const F = LOOK.figure;
 const BOOT = '#17191f';
 const HOLDER = '#e8eef5';
-const STEEL = '#d4dde8';
+export const STEEL = '#d4dde8';
 const TRIM_ATK = '#f1f5f9';
 const TRIM_DEF = '#1e3a6e';
 const GOLD = '#d4a63a';
-const PANTS = tint(F.pants, 1);
+export const PANTS = tint(F.pants, 1);
 const GUARD = '#1a1d24'; // neck guard
 /** Skin and hair of the players, picked by jersey number. */
 export const TONES = [[SKIN, '#4a3324'], ['#d4a486', '#7d5a36'], ['#b07a58', '#1d1410'], ['#875639', '#17100d'], ['#dcae93', '#8f4f2c'], ['#69422d', '#120d0b']] as const;
 
-const trimFor = (jersey: string) => (jersey === F.attack ? TRIM_ATK : TRIM_DEF);
-const accentFor = (jersey: string) => (jersey === F.attack ? GOLD : '#94a3b8');
+export const trimFor = (jersey: string) => (jersey === F.attack ? TRIM_ATK : TRIM_DEF);
+export const accentFor = (jersey: string) => (jersey === F.attack ? GOLD : '#94a3b8');
 
 const blendHex = (a: string, b: string, t: number) => `#${new THREE.Color(a).lerp(new THREE.Color(b), t).getHexString()}`;
 
@@ -207,7 +207,7 @@ const once = (name: string, f: () => Piece[]) => {
   return g;
 };
 /** Light kits wear white helmets, dark kits wear their own darkened colour. */
-const helmetColor = (jersey: string) => {
+export const helmetColor = (jersey: string) => {
   const c = new THREE.Color(jersey), light = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
   return light > 0.5 ? '#e6eaee' : tint(jersey, light > 0.12 ? 0.3 : 0.55);
 };

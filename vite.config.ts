@@ -18,6 +18,7 @@ const stampServiceWorker: Plugin = {
     precache.push(base);
     for (const f of Object.values(bundle)) {
       if (f.type === 'chunk' && f.moduleIds.length > 0 && f.moduleIds.every((id) => DATA.test(id))) continue;
+      if (/\/skater-/.test(f.fileName)) continue; // Low never needs the realistic skater; it is kept after its first use
       precache.push(`${base}${f.fileName}`);
     }
   },

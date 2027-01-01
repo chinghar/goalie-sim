@@ -127,10 +127,12 @@ test('Low never requests the broadcast chunk', async ({ page }) => {
   await page.getByRole('button', { name: 'Face a shot' }).click();
   await expect(page.getByTestId('outcome')).toBeVisible({ timeout: 20_000 });
   expect(urls.filter((u) => u.includes('BroadcastStage'))).toEqual([]);
+  expect(urls.filter((u) => u.includes('/skater-'))).toEqual([]);
   // Positive control: Medium does request the chunk, so a rename can't make the check above vacuous.
   await setQuality(page, 'medium');
   await expect(page.locator('canvas')).toBeVisible();
   await expect.poll(() => urls.some((u) => u.includes('BroadcastStage'))).toBe(true);
+  await expect.poll(() => urls.filter((u) => u.includes('/skater-')).length).toBe(3);
 });
 
 test('a failed broadcast chunk falls back to the Low scene, app stays up', async ({ page }) => {
@@ -141,6 +143,14 @@ test('a failed broadcast chunk falls back to the Low scene, app stays up', async
   await expect(page.locator('canvas')).toBeVisible();
   await expect(page.getByTestId('outcome')).toBeVisible({ timeout: 25_000 });
   await expect(page.locator('#root')).not.toBeEmpty();
+});
+
+test('without the realistic skater files the sculpted figure plays on', async ({ page }) => {
+  test.setTimeout(90_000);
+  await page.route('**/skater-*', (r) => r.abort());
+  await setQuality(page, 'medium');
+  await page.getByRole('button', { name: 'Face a shot' }).click();
+  await expect(page.getByTestId('outcome')).toBeVisible({ timeout: 25_000 });
 });
 
 test('switching quality during play: no errors, a shot still completes', async ({ page }) => {

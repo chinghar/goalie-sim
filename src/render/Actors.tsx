@@ -9,12 +9,13 @@ import { useStore } from '../ui/store';
 import { onMenuCam, toThree } from './coords';
 import { prefersReducedMotion, PUCK_VISUAL } from './feedbackConfig';
 import { goalPuck, inGoal } from './netGoal';
-import { NUMBERS, forearmGeometry, helmetShellGeometry, numberGeometry, shinGeometry, thighGeometry, torsoGeometry, upperArmGeometry } from './figure';
+import { NUMBERS, accentFor, trimFor, forearmGeometry, helmetShellGeometry, numberGeometry, shinGeometry, thighGeometry, torsoGeometry, upperArmGeometry } from './figure';
 import { gearShapes } from './gear';
+import { loadHuman, wearHuman } from './human';
 import { makeGoalieLinks } from './goalieLinks';
 import { gearColors, LOOK } from './look';
 import { FABRIC_MAT, GOALIE_GEAR_MAT, GOALIE_MASK_MAT, LOW_MAT } from './materials';
-import { applyMood, applyPose, makeRig, noteBlades, setDetail, solveArmIK } from './rig';
+import { applyMood, applyPose, gripStick, makeRig, noteBlades, pressCloth, setDetail, solveArmIK } from './rig';
 import { evaluateStatePose } from './skateController';
 import { skaterDebugRef } from './skaterDebugState';
 import { hop, overBoards, readShot, shooterBody, skating, tap } from './skating';
@@ -323,6 +324,15 @@ export function Shooter() {
   }), []);
 
   useEffect(() => {
+    if (!shaped) return;
+    let off: (() => void) | undefined, gone = false;
+    loadHuman().then((body) => {
+      if (!gone) off = wearHuman(skate.rig, body, { base: attackBase, trim: attackTrim ?? trimFor(attackBase), accent: attackAcc ?? accentFor(attackBase), num: 9 });
+    }).catch(() => {}); // the sculpted figure stays on
+    return () => { gone = true; off?.(); };
+  }, [skate, shaped, attackBase, attackTrim, attackAcc]);
+
+  useEffect(() => {
     skaterDebugRef.rig = skate.rig;
     skaterDebugRef.stick = skate.stick;
     return () => {
@@ -467,6 +477,11 @@ export function Shooter() {
 
     solveArmIK(rig, topArmIdx, tmp.topHand);
     solveArmIK(rig, botArmIdx, tmp.botHand);
+    if (rig.human) {
+      gripStick(rig, topArmIdx, tmp.dir.copy(tmp.botHand).sub(tmp.topHand).normalize());
+      if (cheer === 0) gripStick(rig, botArmIdx, tmp.dir);
+      pressCloth(rig, tmp.topHand, tmp.botHand);
+    }
 
     // Publish lightweight telemetry for optional ?debugSkater=1 overlay.
     skaterDebugRef.phase = phase;

@@ -8,7 +8,11 @@ import { LOOK, type ArenaId } from './look';
 import { sculpting } from './sculptAhead';
 
 // The scene's code. Players and arena are built from sculpted shapes, so they wait for those too.
-const loadPlayers = () => Promise.all([import('./Actors'), import('./FarGoalie'), import('./CameraRig'), import('./gear'), sculpting, import('./GoalLight')]);
+/** The realistic skater's files, for Medium and High. On a stalled connection the sculpted figure plays until they come. */
+const humanIn = () => (useStore.getState().settings.quality === 'low' ? null : Promise.race([
+  import('./human').then((m) => m.loadHuman()).catch(() => null), new Promise((r) => { setTimeout(r, LOOK.maxWait.human * 1000); }),
+]));
+const loadPlayers = () => Promise.all([import('./Actors'), import('./FarGoalie'), import('./CameraRig'), import('./gear'), sculpting, import('./GoalLight'), humanIn()]);
 const loadLow = () => import('./LowStage').then((m) => ({ Low: m.default, Broadcast: null }));
 const loadBroadcast = () => import('./broadcast/BroadcastStage').then((m) => ({ Low: null, Broadcast: m.default }));
 type PlayerParts = Awaited<ReturnType<typeof loadPlayers>>;

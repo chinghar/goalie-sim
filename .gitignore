@@ -5,3 +5,5 @@ playwright-report
 .env*
 .cache
 .agents
+scripts/skater/out/
+__pycache__/
