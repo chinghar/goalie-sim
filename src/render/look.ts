@@ -129,6 +129,12 @@ const BASE = {
     // The light that follows the scorer: from the roof toward center ice, feet.
     light: { color: '#fff3d6', from: { x: 14, y: 62, z: 0 }, radius: 4.6, beam: 0.16, pool: 0.5 },
   },
+  // The show after the home team wins, in seconds and feet. `dim`: how far the house lights go down; `roar`: how loud the crowd stays (a shot in the air is 1).
+  homeWin: {
+    showS: 20, upS: 0.8, downS: 4, dim: 0.62, roar: 2.6,
+    spots: 12, lampFt: 62, spotFt: 7, beam: 0.2, pool: 0.55, glow: 260, // spotlights, and the light in the team's colour that falls on the players
+    confetti: 2600, confettiLow: 900, confettiS: 13, pieceFt: 0.3, phones: 900, phoneFt: 0.9, phone: 2.4,
+  },
   strideJumpFt: 3, // a bigger position change between frames is a seek or restart, not skating
   strideLengthFt: 6, // distance for one full leg cycle
   // Skating pose (src/render/skate.ts). Angles in radians, speeds in ft/s. Starting values, tuned against screenshots.

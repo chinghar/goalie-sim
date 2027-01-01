@@ -89,7 +89,7 @@ const paint = (w: number, h: number, draw: (c: CanvasRenderingContext2D) => void
   return t;
 };
 
-export const ribbonTexture = () => paint(2048, 40, (c) => {
+export const ribbonTexture = (words = ['MAKE SOME NOISE', 'LET\'S GO', 'DEFENSE', 'GOALIE SIM ARENA']) => paint(2048, 40, (c) => {
   const g = c.createLinearGradient(0, 0, 2048, 0);
   for (const [t, col] of [[0, '#0a2350'], [0.25, '#123f86'], [0.5, '#0a2350'], [0.75, '#123f86'], [1, '#0a2350']] as const) g.addColorStop(t, col);
   c.fillStyle = g;
@@ -97,7 +97,7 @@ export const ribbonTexture = () => paint(2048, 40, (c) => {
   c.font = '800 30px "Barlow Condensed", system-ui, sans-serif';
   c.textAlign = 'center';
   c.textBaseline = 'middle';
-  ['MAKE SOME NOISE', 'LET\'S GO', 'DEFENSE', 'GOALIE SIM ARENA'].forEach((s, i) => {
+  words.forEach((s, i) => {
     c.fillStyle = '#dbe9ff';
     c.fillText(s, 256 + i * 512, 22);
     c.fillStyle = '#4c9bf0';
@@ -105,7 +105,7 @@ export const ribbonTexture = () => paint(2048, 40, (c) => {
   });
 });
 
-export const scoreboardTexture = () => paint(1024, 580, (c) => {
+export const scoreboardTexture = (title = 'NIGHT GAME', under = 'LIVE') => paint(1024, 580, (c) => {
   const g = c.createRadialGradient(512, 250, 40, 512, 290, 640);
   g.addColorStop(0, '#1b4f9a');
   g.addColorStop(1, '#040a16');
@@ -120,10 +120,10 @@ export const scoreboardTexture = () => paint(1024, 580, (c) => {
   c.textBaseline = 'middle';
   c.fillStyle = '#f4f8ff';
   c.font = '800 150px "Barlow Condensed", system-ui, sans-serif';
-  c.fillText('NIGHT GAME', 512, 200, 900);
+  c.fillText(title, 512, 200, 900);
   c.fillStyle = '#6fb6ff';
   c.font = '800 104px "Barlow Condensed", system-ui, sans-serif';
-  c.fillText('LIVE', 512, 330);
+  c.fillText(under, 512, 330);
   c.fillStyle = '#0c2a5a';
   c.fillRect(0, 480, 1024, 100);
   c.fillStyle = '#3d8df0';
@@ -134,10 +134,11 @@ export const scoreboardTexture = () => paint(1024, 580, (c) => {
 });
 
 /** Light shafts: brightest near the lamp, melting away at the sides and long before the ice, with haze drifting through and faint rays from the lamp's own cells. */
+export const BEAM = 0.045;
 export function beamMaterial(strength: number): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
-    uniforms: { uTime: { value: 0 }, uPower: { value: 0.045 * strength } },
+    uniforms: { uTime: { value: 0 }, uPower: { value: BEAM * strength } },
     vertexShader: `varying vec3 vP, vN; varying float vDown; varying vec2 vAround;
       void main() { vP = (modelMatrix * vec4(position, 1.0)).xyz; vN = normalize(mat3(modelMatrix) * normal); vDown = uv.y; vAround = normal.xz; gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.0); }`,
     fragmentShader: `varying vec3 vP, vN; varying float vDown; varying vec2 vAround; uniform float uTime, uPower; ${NOISE_GLSL}

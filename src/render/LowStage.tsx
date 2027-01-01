@@ -1,12 +1,17 @@
-import { useEffect, useMemo } from 'react';
+import { useFrame } from '@react-three/fiber';
+import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { RINK } from '../sim/config';
+import { session } from '../ui/session';
 import { useStore } from '../ui/store';
 import { adsGeometry, boardsGeometry, glassGeometry, lampGeometry, ribbonGeometry, ring, roofGeometry, rowOffset, rowTop, standsGeometry, upperWallGeometry } from './broadcast/arena';
 import { adsTexture } from './broadcast/boards';
 import { resolveCrowdKits } from './broadcast/bowl';
 import { SkaterShadows } from './broadcast/SkaterShadows';
 import { ribbonTexture, scoreboardTexture, upperWallMaterial } from './broadcast/upper';
+import { prefersReducedMotion } from './feedbackConfig';
+import { HomeWin } from './WinShow';
+import { homeWinAge, homeWinLevel, houseLights } from './homeWin';
 import { IceReflections } from './IceReflections';
 import { ICE_LINES } from './iceLines';
 import { KeyLight } from './KeyLight';
@@ -128,19 +133,31 @@ function iceMaterial(): THREE.MeshBasicMaterial {
   return m;
 }
 
+/** The crowd picture; after a home win the rows jump, in waves. */
+function crowdMaterial(wave: { value: THREE.Vector2 }): THREE.MeshBasicMaterial {
+  const m = new THREE.MeshBasicMaterial({ vertexColors: true, alphaTest: 0.45, side: THREE.DoubleSide });
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uWave = wave;
+    sh.vertexShader = `uniform vec2 uWave;\n${sh.vertexShader}`.replace('#include <begin_vertex>', `#include <begin_vertex>
+      transformed.y += uWave.y * 1.3 * abs(sin(uWave.x * 5.5 + (position.x + position.z) * 0.13 + position.y * 2.1));`);
+  };
+  return m;
+}
+
 export default function LowStage() {
   const teamColors = useStore((s) => s.teamColors);
   const parts = useMemo(() => {
     const flat = (color: string | number, extra: THREE.MeshBasicMaterialParameters = {}) => new THREE.MeshBasicMaterial({ color, ...extra });
     const ice = new THREE.ShapeGeometry(new THREE.Shape(roundedRect(RINK.halfLength, RINK.halfWidth, RINK.cornerRadius, 16)));
     ice.rotateX(-Math.PI / 2);
+    const wave = { value: new THREE.Vector2() };
     const led = (map: THREE.Texture) => flat('#c8c8c8', { map, side: THREE.DoubleSide });
-    return {
+    const look = {
       ice: { g: ice, m: iceMaterial() },
       boards: { g: boardsGeometry(), m: new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }) },
       ads: { g: adsGeometry(), m: new THREE.MeshLambertMaterial({ map: adsTexture(A.ads, true), side: THREE.DoubleSide }) },
       stands: { g: standsGeometry(), m: flat(L.stands, { vertexColors: true, side: THREE.DoubleSide }) },
-      crowd: { g: crowdStrips(), m: flat('#ffffff', { vertexColors: true, alphaTest: 0.45, side: THREE.DoubleSide }) },
+      crowd: { g: crowdStrips(), m: crowdMaterial(wave) },
       roof: { g: roofGeometry(), m: flat(L.roof, { vertexColors: true, side: THREE.DoubleSide }) },
       lamps: { g: lampGeometry(), m: flat('#ffffff', { fog: false }) },
       upper: { g: upperWallGeometry(), m: upperWallMaterial(A.wall, LOOK.arenas.pro.glow) },
@@ -148,19 +165,29 @@ export default function LowStage() {
       screen: { g: new THREE.PlaneGeometry(16.2, 9.2), m: led(scoreboardTexture()) },
       glass: { g: glassGeometry(), m: flat('#d6e8f5', { transparent: true, opacity: 0.08, depthWrite: false, side: THREE.DoubleSide }) },
     };
+    // What the house lights would light, were it not painted in.
+    return { ...look, wave, lit: [look.ice.m, look.stands.m, look.crowd.m, look.roof.m, look.lamps.m].map((m) => ({ m, full: m.color.clone() })) };
   }, []);
-  useEffect(() => () => Object.values(parts).forEach(({ g, m }) => { g.dispose(); if ('map' in m) m.map?.dispose(); m.dispose(); }), [parts]);
+  useEffect(() => () => Object.values(parts).forEach((p) => { if (!('g' in p)) return; p.g.dispose(); if ('map' in p.m) p.m.map?.dispose(); p.m.dispose(); }), [parts]);
+  const sky = useRef<THREE.HemisphereLight>(null);
+  useFrame(() => {
+    const house = houseLights();
+    for (const { m, full } of parts.lit) m.color.copy(full).multiplyScalar(house);
+    if (sky.current) sky.current.intensity = L.fill * house;
+    parts.wave.value.set(homeWinAge(), prefersReducedMotion() || session.paused ? 0 : homeWinLevel());
+  });
   const picture = useMemo(() => { const k = resolveCrowdKits(teamColors); return crowdPicture(k.homeBase, k.awayBase); }, [teamColors]);
   useEffect(() => () => picture.dispose(), [picture]);
   return (
     <>
       <fog attach="fog" args={['#0b111a', 110, 380]} />
-      <hemisphereLight args={['#eaf4ff', '#8593a5', L.fill]} />
+      <hemisphereLight ref={sky} args={['#eaf4ff', '#8593a5', L.fill]} />
       <KeyLight intensity={L.key} />
       <directionalLight position={[-70, 38, 30]} intensity={L.rim} color="#c4ddff" />
       <SkaterShadows />
       <IceReflections strength={LOOK.ice.softMirror.low} />
       <Rink lamp />
+      <HomeWin pieces={LOOK.homeWin.confettiLow} screen={parts.screen.m} ribbon={parts.ribbon.m} />
       {/* Never seen: gets the players' shaders compiled with the arena's, while the players are still being sculpted. */}
       {[LOW_MAT, LOW_NUMBER_MAT].map((m) => <mesh key={m.uuid} geometry={parts.lamps.g} material={m} visible={false} />)}
       {(['ice', 'boards', 'ads', 'stands', 'roof', 'lamps', 'upper', 'ribbon', 'glass'] as const).map((k) => <mesh key={k} geometry={parts[k].g} material={parts[k].m} renderOrder={k === 'glass' ? 2 : 0} />)}

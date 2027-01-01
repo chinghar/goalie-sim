@@ -12,6 +12,7 @@ import { loadHistory } from './history';
 import type { Shared } from './playEdit';
 import { session } from './session';
 import { levelOffer } from './stats';
+import { clearHomeWin } from '../render/homeWin';
 import { freshDrill, useStore, yourGoalie } from './store';
 
 /** Live view: behind the goalie, or through the goalie's eyes. */
@@ -299,6 +300,7 @@ export function closePanels(): void {
 
 export function toMenu(): void {
   stopGoalHorn();
+  clearHomeWin();
   session.paused = true;
   session.saveStreak = 0;
   if (session.otActive) resetSkating(session.cur);

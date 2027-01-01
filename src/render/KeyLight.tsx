@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { RINK } from '../sim/config';
 import { S_PUCK } from '../sim/snapshot';
 import { session } from '../ui/session';
+import { houseLights } from './homeWin';
 import { LOOK } from './look';
 
 const S = LOOK.shadow;
@@ -26,6 +27,7 @@ export function KeyLight({ mapSize = 0, intensity = 1.8 }: { mapSize?: number; i
   }, [mapSize, intensity]);
   useEffect(() => () => light.dispose(), [light]);
   useFrame(() => {
+    light.intensity = intensity * houseLights();
     if (!mapSize) return;
     // Between the puck and its nearer net, in whole-foot steps so shadow edges do not crawl.
     const x = session.view[S_PUCK]!, end = x < 0 && session.otActive ? -1 : 1;

@@ -306,7 +306,7 @@ function finish(won: boolean, by: 'OT' | 'SO' | null): void {
   const homeAbbr = homeAbbrOf(game), awayAbbr = awayAbbrOf(game), difficulty = game!.difficulty;
   finishGame(won);
   game = null;
-  session.leave();
+  session.leave(won ? -1 : 1);
   session.onLiveResult = null;
   if (useStore.getState().screen !== 'play') { // continued from the menu with nothing left to play
     useStore.getState().set({ screen: 'play', panel: null, result: null });

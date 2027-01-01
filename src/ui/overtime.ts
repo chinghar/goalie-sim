@@ -4,6 +4,7 @@ import { playEvent, setVolume, startGoalHorn, stopGoalHorn, unlockAudio } from '
 import { resolveMatchupJerseys } from '../fullgame/nhlTeams';
 import { createOvertimeSim, stepOvertime, writeOvertimeSnapshot, type OtTeam, type OvertimeSim } from '../ot/sim';
 import { clearFeedback, triggerFeedback } from '../render/feedbackState';
+import { clearHomeWin, homeWinLevel } from '../render/homeWin';
 import { LOOK } from '../render/look';
 import { drawSkating, resetSkating, tickSkating } from '../render/skating';
 import { DT, type Difficulty } from '../sim/config';
@@ -65,7 +66,7 @@ function advanceOvertime(realDt: number): void {
   const st = useStore.getState();
   setVolume(st.settings.volume);
   const crowdLoud = LOOK.arenas[currentArena()].crowdNoise;
-  const tension = sim.phase === 'goal' ? 1.25 : sim.puckState === 'shotFlight' ? 1.0 : Math.abs(sim.puck.x) > 55 ? 0.72 : 0.35;
+  const tension = Math.max(homeWinLevel() * LOOK.homeWin.roar, sim.phase === 'goal' ? 1.25 : sim.puckState === 'shotFlight' ? 1.0 : Math.abs(sim.puck.x) > 55 ? 0.72 : 0.35);
   session.crowdEnergy = crowdLoud > 0 && !session.paused ? Math.min(1, tension * 0.85) : 0;
   crowdFrame(crowdLoud > 0 && !session.paused, tension, crowdLoud);
 
@@ -79,7 +80,7 @@ function advanceOvertime(realDt: number): void {
     session.prev.set(session.cur);
     stepOvertime(sim, playerControlsGoalie ? session.playerInput(sim.homeGoalie) : null);
     writeOvertimeSnapshot(sim, session.cur);
-    session.gone = !!sim.bench;
+    session.gone = !!sim.bench && !sim.bench.party;
     tickSkating(session.prev, session.cur, sim.awayGoalie);
 
     if (!goalHandled && sim.stats.homeSaves > lastSaves) {
@@ -94,9 +95,10 @@ function advanceOvertime(realDt: number): void {
         if (!goalHandled) {
           goalHandled = true;
           const scorer = sim.winner === 'home' ? 'home' : 'away';
-          triggerFeedback('goal', sim.puck.x, sim.puck.y, sim.puck.z, scorer);
-          if (crowdLoud > 0) crowdReact(scorer === 'home' ? 'homeGoal' : 'goal', crowdLoud);
-          if (scorer === 'home') startGoalHorn();
+          const homeWon = (scorer === 'home') === !st.teamColors?.your.isWhite; // here 'home' is the player's team, which may be the visitors
+          triggerFeedback('goal', sim.puck.x, sim.puck.y, sim.puck.z, homeWon ? 'home' : 'away');
+          if (homeWon) session.homeWins();
+          else { if (crowdLoud > 0) crowdReact('goal', crowdLoud); if (scorer === 'home') startGoalHorn(); }
           syncUi(true);
           match?.onEnd(sim.winner, sim.stats.homeSaves + (sim.winner === 'away' ? 1 : 0), sim.stats.homeSaves);
         }
@@ -136,6 +138,7 @@ export function startOvertime(
   unlockAudio();
   stopGoalHorn();
   clearFeedback();
+  clearHomeWin();
   const st = useStore.getState();
   const def = loadLastMatchup();
   const home = homeTeam ?? def.home;
@@ -207,6 +210,7 @@ export function stopOvertime(): void {
   resetSkating(session.cur);
   stopGoalHorn();
   clearFeedback();
+  clearHomeWin();
 }
 
 export function exitOvertimeToMenu(): void {

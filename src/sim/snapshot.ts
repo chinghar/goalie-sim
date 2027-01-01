@@ -200,5 +200,13 @@ function writePlay(sim: Sim, b: Float64Array, t: number, phase: number): void {
     if (after.solo.mood > 0) { b[S_LIGHT] = q[0]!; b[S_LIGHT + 1] = q[1]!; b[S_LIGHT + 2] = after.solo.mood; }
     slot++;
   }
+  const end = after?.bench;
+  for (let k = cp.n; end && k < end.team.length - 2 && slot < MAX_SKATERS; k++, slot++) { // and whoever came off the bench to celebrate
+    const s = S_SKATERS + slot * SKATER_FIELDS, q = k * 4, x = end.pos[q]!, y = end.pos[q + 1]!, c = end.pos[q + 2]!, sn = end.pos[q + 3]!, side = slot % 2 === 0 ? 0.65 : -0.65;
+    b[s] = x; b[s + 1] = y; b[s + 2] = c; b[s + 3] = sn;
+    b[s + 4] = end.team[k]! < 0 ? ROLE_CODE.defender : ROLE_CODE.passer; b[s + 5] = 0;
+    b[s + 6] = x + c * 1.5 + sn * side; b[s + 7] = bladeY(y, y + sn * 1.5 - c * side); b[s + 8] = 0.05;
+    b[S_MOOD + 1 + slot] = end.mood[k]!;
+  }
   for (; slot < MAX_SKATERS; slot++) b[S_SKATERS + slot * SKATER_FIELDS + 4] = 0;
 }

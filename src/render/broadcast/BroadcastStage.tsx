@@ -6,6 +6,8 @@ import { session } from '../../ui/session';
 import { useStore } from '../../ui/store';
 import { prefersReducedMotion } from '../feedbackConfig';
 import { feedbackState } from '../feedbackState';
+import { HomeWin } from '../WinShow';
+import { homeWinAge, homeWinLevel, houseLights } from '../homeWin';
 import { KeyLight } from '../KeyLight';
 import { FABRIC_MAT, GOALIE_GEAR_MAT, GOALIE_MASK_MAT, HELMET_SHELL_MAT, NUMBER_MAT, STEEL_RUNNER_MAT, VISOR_GLASS_MAT } from '../materials';
 import { IceReflections } from '../IceReflections';
@@ -17,7 +19,8 @@ import { Crowd, Seats } from './Crowd';
 import { Finish } from './Finish';
 import { Ice, notReflected } from './Ice';
 import { adsTexture, boardMaterial, glassMaterial } from './boards';
-import { beamMaterial, bowlMaterial, ledMaterial, ribbonTexture, roofMaterial, scoreboardTexture, upperWallMaterial } from './upper';
+import { resolveCrowdKits } from './bowl';
+import { BEAM, beamMaterial, bowlMaterial, ledMaterial, ribbonTexture, roofMaterial, scoreboardTexture, upperWallMaterial } from './upper';
 import { ImpactParticles } from './ImpactParticles';
 import { createParticles, goalGlow } from './particles';
 import { SkaterShadows } from './SkaterShadows';
@@ -29,12 +32,13 @@ const hideFromIce = (o: THREE.Object3D | null) => { if (!o) return; notReflected
 
 const TONE = { aces: THREE.ACESFilmicToneMapping, agx: THREE.AgXToneMapping, neutral: THREE.NeutralToneMapping } as const;
 
-/** Synchronized arena goal-lamp pulse + overtime climax rim wash driven by live goal events. */
+/** Synchronized arena goal-lamp pulse + overtime climax rim wash driven by live goal events, and the home team's colour on everyone after its win. */
 function DynamicGoalLights() {
   const endRef = useRef<THREE.Group>(null);
   const goalLightRef = useRef<THREE.PointLight>(null);
   const otLightRef = useRef<THREE.PointLight>(null);
   const lampRef = useRef<THREE.MeshStandardMaterial>(null);
+  const tint = useMemo(() => new THREE.Color(), []);
 
   useFrame((state) => {
     const gl = goalLightRef.current;
@@ -42,11 +46,18 @@ function DynamicGoalLights() {
     const lm = lampRef.current;
     if (!gl || !ol || !lm) return;
 
+    const show = session.paused ? 0 : homeWinLevel();
+    if (show > 0) { // wanders between the player's end and center ice
+      const at = prefersReducedMotion() ? 0 : homeWinAge();
+      tint.set(resolveCrowdKits(useStore.getState().teamColors).homeBase);
+      ol.color.copy(tint).multiplyScalar(1 / Math.max(0.05, tint.r, tint.g, tint.b)).lerp(tint.set('#ffffff'), 0.35);
+      ol.position.set(38 + Math.sin(at * 0.9) * 36, 24, Math.sin(at * 1.3) * 16);
+    } else ol.color.set('#ffaa2b');
     const otWin = !!(session.otActive && useStore.getState().ot?.winner);
     const isGoal = feedbackState.kind === 'goal' || otWin;
-    if (!isGoal || session.paused) {
+    if (!isGoal || session.paused || show > 0) {
       gl.intensity = 0;
-      ol.intensity = 0;
+      ol.intensity = LOOK.homeWin.glow * show;
       lm.emissiveIntensity = 0.15;
       goalGlow.value = 0;
       return;
@@ -64,7 +75,7 @@ function DynamicGoalLights() {
     if (otWin) {
       const sweep = reduced ? 0.7 : 0.5 + 0.5 * Math.cos(t * 7.5);
       ol.intensity = 260 * sweep;
-      ol.position.x = Math.sin(t * 2.2) * 32;
+      ol.position.set(Math.sin(t * 2.2) * 32, 26, 0);
     } else {
       ol.intensity = 0;
     }
@@ -147,12 +158,20 @@ export default function BroadcastStage({ quality, arena, ready }: { quality: 'me
   useEffect(() => () => { show.screen.map?.dispose(); show.screen.dispose(); show.beams.dispose(); show.beam.dispose(); }, [show]);
   const fx = useMemo(() => createParticles(), []);
   useEffect(() => () => fx.dispose(), [fx]);
-  useFrame((s) => { show.beam.uniforms.uTime!.value = s.clock.elapsedTime; });
+  const sky = useRef<THREE.HemisphereLight>(null);
+  useFrame((s) => {
+    const house = houseLights();
+    show.beam.uniforms.uTime!.value = s.clock.elapsedTime;
+    show.beam.uniforms.uPower!.value = BEAM * p.glow.beams * house;
+    if (sky.current) sky.current.intensity = p.light.hemisphere * house;
+    scene.environmentIntensity = p.light.environment * house;
+    parts.lamps.m.color.set(a.bank).multiplyScalar(7 * house * house);
+  });
 
   return (
     <>
       <fog attach="fog" args={[p.glow.haze, 90, 330]} />
-      <hemisphereLight args={['#e6f2ff', '#455c75', p.light.hemisphere]} />
+      <hemisphereLight ref={sky} args={['#e6f2ff', '#455c75', p.light.hemisphere]} />
       <KeyLight mapSize={LOOK.shadow[quality]} intensity={p.light.key} />
       {/* Cool rim light from the far zone: separates players from the ice and the crowd. */}
       <directionalLight position={[-70, 38, 30]} intensity={LOOK.rim} color="#b4d6ff" />
@@ -167,6 +186,7 @@ export default function BroadcastStage({ quality, arena, ready }: { quality: 'me
       <SkateSpray fx={fx} />
       <ImpactParticles fx={fx} />
       <Rink />
+      <group ref={hideFromIce}><HomeWin pieces={LOOK.homeWin.confetti} screen={show.screen} ribbon={parts.ribbon.m} /></group>
       {(['boards', 'ads', 'stands', 'roof', 'lamps', 'upper', 'ribbon', 'glass', 'net'] as const).map((k) => (
         <mesh key={k} ref={k === 'glass' || k === 'net' ? hideFromIce : undefined} geometry={parts[k].g} material={parts[k].m} renderOrder={k === 'glass' || k === 'net' ? 2 : 0} receiveShadow={k === 'boards' || k === 'ads'} />
       ))}

@@ -22,6 +22,7 @@ import { makeRecord } from './stats';
 import { S_DISCRETE, S_EYE, S_GOALIE, S_SIZE, writeSnapshot } from '../sim/snapshot';
 import { LOOK } from '../render/look';
 import { clearFeedback, feedbackState, triggerFeedback } from '../render/feedbackState';
+import { clearHomeWin, homeWinLevel, startHomeWin } from '../render/homeWin';
 import { drawSkating, holdSkating, keepSkating, resetSkating, tickSkating } from '../render/skating';
 import { smoothEye } from './comfort';
 import { playSpeed, useStore } from './store';
@@ -180,9 +181,21 @@ class Session {
     return true;
   }
 
-  /** The period or the game is over: everyone goes to the bench. */
-  leave(): void {
-    if (this.afterResult()) this.sim!.leaving = true;
+  /** The period or the game is over: everyone goes to the bench, after the team that `won` has celebrated (-1 the player's, 1 the other, 0 nobody yet). */
+  leave(won: Sim['won'] = 0): void {
+    if (!this.afterResult()) return;
+    this.sim!.leaving = true;
+    this.sim!.won = won;
+    if (won && (won < 0) === !useStore.getState().teamColors?.your.isWhite) this.homeWins();
+  }
+
+  /** The team whose arena this is has won: lights, confetti, horn and a crowd on its feet. */
+  homeWins(): void {
+    startHomeWin();
+    const loud = LOOK.arenas[currentArena()].crowdNoise;
+    if (loud > 0) crowdReact('homeGoal', loud);
+    startGoalHorn();
+    pushCaption('[goal horn]', performance.now());
   }
 
   /** Time is up in the middle of the shot: play stops, and it has no result. */
@@ -328,6 +341,7 @@ class Session {
     this.callout.rebound = false;
     clearCaptions();
     clearFeedback();
+    clearHomeWin();
     stopGoalHorn();
     writeSnapshot(this.sim!, this.cur);
     this.prev.set(this.cur);
@@ -416,7 +430,7 @@ class Session {
     const pos = sim?.scenario.possession;
     const highStakes = pos === 'powerPlay5v4' || pos === 'emptyNet6v5' || (sim?.reboundShots ?? 0) > 0;
     const baseTension = sim?.outcome === 'goal' ? 1.15 : ph === 'flight' ? 1 : ph === 'windup' ? 0.72 : ph === 'approach' ? 0.34 : 0;
-    const crowdTension = Math.min(1.35, baseTension + (highStakes && ph !== 'done' ? 0.3 : 0) + (this.saveStreak >= 3 ? 0.12 : 0));
+    const crowdTension = Math.max(homeWinLevel() * LOOK.homeWin.roar, Math.min(1.35, baseTension + (highStakes && ph !== 'done' ? 0.3 : 0) + (this.saveStreak >= 3 ? 0.12 : 0)));
     this.crowdEnergy = crowdLoud > 0 && this.mode !== 'idle' && !this.paused ? Math.min(1, crowdTension * 0.85) : 0;
     crowdFrame(crowdLoud > 0 && this.mode !== 'idle' && !this.paused, crowdTension, crowdLoud);
     if (!sim || this.paused || this.mode === 'idle') return;
@@ -451,7 +465,7 @@ class Session {
       writeSnapshot(sim, this.cur);
       if (this.gap && !easeGap(this.cur, this.gap, sim.tick - this.gapFrom)) this.gap = null;
       tickSkating(this.prev, this.cur, sim.playOn?.far ?? undefined);
-      this.gone = !!sim.playOn?.bench;
+      this.gone = !!sim.playOn?.bench && !sim.playOn.bench.party;
       if (this.oursDone > ours) this.oursDecided(sim);
       if (this.mode === 'live') {
         if (this.track.active && sim.tick > sim.shot.readyTicks && !sim.outcome) this.trackTick(sim);

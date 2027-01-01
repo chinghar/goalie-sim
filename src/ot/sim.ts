@@ -808,12 +808,12 @@ function fireShot(sim: OvertimeSim, fromIdx: number, goalX: number, nearestDef: 
 
 const idleInp: InputState = { keys: 0, aimLat: 0, aimH: 0 };
 
-/** After the celebration everyone goes to the bench. */
-function walkOff(sim: OvertimeSim): void {
-  const sk = sim.skaters;
+/** After the celebration of the goal the winners go to their goalie, and then everyone to the bench. */
+function walkOff(sim: OvertimeSim, input: InputState | null): void {
+  const sk = sim.skaters, won = sim.winner === 'home' ? -1 : 1;
   sim.bench ??= createBench(sim.cfg, sk.length, new Float64Array(sk.flatMap((k) => [k.x, k.y, k.fc, k.fs])), new Float64Array(sk.flatMap((k) => [k.vx, k.vy])),
-    (i) => (sk[i]!.team === 'home' ? -1 : 1), sim.homeGoalie, sim.awayGoalie);
-  updateGoalie(sim.homeGoalie, idleInp, true, sim.puck.x, sim.puck.y, sim.cfg, [], sim.tick, shotCtx); // back on their feet
+    sk.map((k) => k.mood), (i) => (sk[i]!.team === 'home' ? -1 : 1), sim.homeGoalie, sim.awayGoalie, won);
+  updateGoalie(sim.homeGoalie, (sim.bench.party > 0 && input) || idleInp, true, won > 0 ? sim.cfg.skating.bench.meetX : 0, 0, sim.cfg, [], sim.tick, shotCtx); // back on their feet
   stepBench(sim.cfg, sim.bench);
   placeGoalies(sim.bench, sim.homeGoalie, sim.awayGoalie);
   const { pos, vel } = sim.bench;
@@ -821,7 +821,7 @@ function walkOff(sim: OvertimeSim): void {
     const k = sk[i]!;
     k.x = pos[i * 4]!; k.y = pos[i * 4 + 1]!; k.fc = pos[i * 4 + 2]!; k.fs = pos[i * 4 + 3]!;
     k.vx = vel[i * 2]!; k.vy = vel[i * 2 + 1]!;
-    k.mood *= 1 - 2 * DT; k.anim = 0;
+    k.mood = sim.bench.mood[i]!; k.anim = 0;
   }
   integratePuck(sim.puck, sim.cfg.physics, sim.cfg.puckMotion.vertFrac);
   containPuckInsideGoal(sim.puck, sim.winner === 'away' ? 1 : -1);
@@ -833,7 +833,7 @@ export function stepOvertime(sim: OvertimeSim, homeGoalieInput: InputState | nul
   const pk = sim.puck;
 
   if (sim.winner && t - sim.goalTick >= sim.cfg.skating.playOn.celebrateS * TICK_HZ) {
-    walkOff(sim);
+    walkOff(sim, homeGoalieInput);
     sim.tick++;
     return;
   }

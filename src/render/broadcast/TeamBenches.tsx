@@ -91,7 +91,8 @@ export function TeamBenches() {
   useFrame((state) => {
     const t = state.clock.elapsedTime;
     const reduced = prefersReducedMotion();
-    const otWinner = session.otActive ? useStore.getState().ot?.winner : null;
+    const end = session.sim?.playOn?.bench;
+    const otWinner = session.otActive ? useStore.getState().ot?.winner : end?.party ? (end.won < 0 ? 'home' : 'away') : null;
     const isGoal = feedbackState.kind === 'goal' || !!otWinner;
     // Crowd reactions go by the arena's home team; the first bench is always the player's.
     const scorer = otWinner ?? (useStore.getState().teamColors?.your.isWhite && feedbackState.scoringTeam ? (feedbackState.scoringTeam === 'home' ? 'away' : 'home') : feedbackState.scoringTeam);

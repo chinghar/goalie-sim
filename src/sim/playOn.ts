@@ -1,10 +1,10 @@
 // What everyone does once a shot's result is set: live hockey after a loose puck, a faceoff after a whistle, or a goal
 // celebration by the boards and then a faceoff at center. With a next shot to come (`LeadIn`), play then works its way into
 // that shot's opening places. Same skating, passing and stick work as 3-on-3 overtime (src/ot/sim.ts), with places for five a side.
-// In a full game the player's team also scores the goals planned for this gap at the far net (`sim.ours`), and after the game everyone
-// goes to the bench (`sim.leaving`). It never changes a result, never shoots at the player, and draws from its own random numbers.
+// In a full game the player's team also scores the goals planned for this gap at the far net (`sim.ours`), and after the game the winners
+// (`sim.won`) celebrate and everyone goes to the bench (`sim.leaving`). It never changes a result, never shoots at the player, and draws from its own random numbers.
 import { DT, PUCK, RINK, TICK_HZ, type SimConfig } from './config';
-import { createBench, stepBench, type Bench, type GoalieSpot } from './bench';
+import { createBench, fromBench, stepBench, type Bench, type GoalieSpot, type Joins } from './bench';
 import { createFarGoalie, createSolo, farCorner, shootFar, steerFar, stepFarGoalie, stepSolo, type Solo } from './farNet';
 import { separateSkaters } from './loosePuck';
 import { clamp } from './math';
@@ -640,23 +640,30 @@ function soloTick(cfg: SimConfig, st: PlayOn, pk: Puck, ours: Sim['ours'], t: nu
  * One tick for every skater and the puck after the result. `vel` is each skater's vx, vy. `mayTouch`: the shot's details are
  * final, so a stick may take the puck. Returns how loud a stick touched the puck (0 none).
  */
-export function stepPlayOn(cfg: SimConfig, cp: CompiledPlay, pos: Float64Array, vel: Float64Array, pk: Puck, st: PlayOn, t: number, mayTouch: boolean, sim: Pick<Sim, 'lead' | 'ours' | 'leaving' | 'endless' | 'goalie'>): number {
+export function stepPlayOn(cfg: SimConfig, cp: CompiledPlay, pos: Float64Array, vel: Float64Array, pk: Puck, st: PlayOn, t: number, mayTouch: boolean, sim: Pick<Sim, 'lead' | 'ours' | 'leaving' | 'won' | 'endless' | 'goalie'>): number {
   const n = cp.n, sk = cfg.skating, C = sk.playOn, lead: LeadIn | null = sim.lead, due = sim.ours.length > st.done;
   const left = lead || due || sim.endless ? 1 : clamp((C.seconds - (t - Math.max(st.born, st.doneTick)) * DT) / C.settleS, 0, 1);
   let loud = 0;
-  if (sim.leaving && st.kind !== 'bench' && (st.kind !== 'goal' || t - st.start >= C.celebrateS * TICK_HZ)) {
+  if (sim.leaving && st.kind !== 'bench' && (st.kind !== 'goal' || t - st.start >= C.celebrateS * TICK_HZ || (sim.won && teamDir(cp, st.scorer) !== sim.won))) { // a goal is celebrated first, but not by the losers
     enter(st, 'bench', t);
     st.carrier = st.passTo = st.passFrom = -1;
     st.far ??= createFarGoalie(pk);
-    st.bench = createBench(cfg, n, pos, vel, (i) => teamDir(cp, i), sim.goalie, st.far);
+    const more: Joins[] = st.solo ? [{ ...st.solo, team: -1 }] : [];
+    if (n < 2 && sim.won) { // a shootout: the winners come off the bench
+      const there = sim.won > 0 ? n : more.length;
+      more.push(...fromBench(cfg, sim.won, there, sk.bench.mates - there));
+    }
+    st.solo = null;
+    st.bench = createBench(cfg, n, pos, vel, st.mood, (i) => teamDir(cp, i), sim.goalie, st.far, sim.won, more);
   }
   if (st.inFar) containPuckInsideGoal(pk, -1);
   if (st.bench) {
     stepBench(cfg, st.bench);
     for (let k = 0; k < n * 4; k++) pos[k] = st.bench.pos[k]!;
     for (let k = 0; k < n * 2; k++) vel[k] = st.bench.vel[k]!;
-    for (let i = 0; i < n; i++) st.mood[i] = st.mood[i]! * (1 - 2 * DT);
-    if (st.solo) stepSolo(cfg, st.solo, pk, sim.ours[st.done - 1] === 'goal', t);
+    for (let i = 0; i < n; i++) st.mood[i] = st.bench.mood[i]!;
+    const see = 1 - C.watchEase * DT, seeX = sim.won > 0 ? sk.bench.meetX : 0; // the goalie looks up the ice, at whoever celebrates there
+    st.watchX = seeX + (st.watchX - seeX) * see; st.watchY *= see;
     return 0;
   }
   if (n < 2 && (due || st.solo)) loud = soloTick(cfg, st, pk, sim.ours, t);

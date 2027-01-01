@@ -82,6 +82,37 @@ describe('the end of a game', () => {
     }
   });
 
+  it('has the winners celebrate with their goalie first, and the losers leave', () => {
+    const solo = shootoutShot(planGame(5, 'pro', 'college'), 0);
+    for (const won of [-1, 1] as const) for (const s of [...shots.slice(-3), solo]) for (const ours of s === solo ? [['goal'], []] as const : [[]] as const) {
+      const sim = played(s.scenario, s.seed), was = [sim.outcome, sim.resolvedTick];
+      sim.ours = ours;
+      while (ours.length && !sim.playOn?.done) step(sim, IDLE, true);
+      sim.leaving = true;
+      sim.won = won;
+      const from = sim.tick;
+      while (!sim.playOn?.bench) step(sim, IDLE, true);
+      const b = sim.playOn.bench, n = b.team.length - 2, last = b.pos.slice(), me = [sim.goalie.x, sim.goalie.y];
+      const winners = [...Array(n).keys()].filter((i) => b.team[i] === won), losers = [...Array(n).keys()].filter((i) => b.team[i] !== won);
+      expect(winners.length).toBeGreaterThanOrEqual(s === solo ? 5 : 4);
+      let most = 0;
+      while (!b.done && sim.tick - from < 60 * TICK_HZ) {
+        step(sim, IDLE, true);
+        for (let o = 0; o < b.pos.length; o += 4) if (o !== n * 4) expect(Math.hypot(b.pos[o]! - last[o]!, b.pos[o + 1]! - last[o + 1]!)).toBeLessThan(C.playOn.maxStepFt + 1e-6);
+        last.set(b.pos);
+        if (!b.party) continue;
+        expect([sim.goalie.x, sim.goalie.y]).toEqual(me); // still the player's to move
+        const cx = won < 0 ? sim.goalie.x : C.bench.meetX, cy = won < 0 ? sim.goalie.y : 0;
+        most = Math.max(most, winners.filter((i) => b.mood[i]! > 0.95 && Math.hypot(b.pos[i * 4]! - cx, b.pos[i * 4 + 1]! - cy) < 10).length);
+        if (b.party === 1) for (const i of losers) expect(b.mood[i]).toBeLessThanOrEqual(0);
+      }
+      expect(most).toBe(winners.length); // all of them at once
+      expect(b.done).toBe(true);
+      for (let i = 0; i < n + 2; i++) expect(atBench(b.pos[i * 4 + 1]!) && b.pos[i * 4]! > 0 === b.team[i]! < 0).toBe(true);
+      expect([sim.outcome, sim.resolvedTick]).toEqual(was);
+    }
+  }, 60_000);
+
   it('does the same after overtime, once they have celebrated', () => {
     const sim = createOvertimeSim(4, 'pro');
     while (!sim.winner && sim.tick < 600 * TICK_HZ) stepOvertime(sim);

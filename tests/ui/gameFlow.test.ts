@@ -185,6 +185,38 @@ describe('a full game', () => {
     F.leaveGame();
   });
 
+  it.each([[true, true], [true, false], [false, true], [false, false]])('ends with the winners celebrating, and the arena only for its own team: won %s, at home %s', { timeout: 60000 }, async (won, youAreHome) => {
+    const { homeWin, homeWinLevel } = await import('../../src/render/homeWin');
+    const teams = { home: 'TOR', away: 'BOS' } as const;
+    let seed = 1, plan = planGame(seed, 'pro', 'college', teams);
+    while (plan.goals.length < 2) plan = planGame(++seed, 'pro', 'college', teams);
+    queue = [];
+    const against = won ? 0 : plan.goals.length + 2;
+    localStorage.setItem('goalie-sim-game', JSON.stringify({ current: {
+      planVersion: PLAN_VERSION, seed, level: 'pro', difficulty: 'college', outcomes: plan.shots.slice(1).map((_, i) => (i < against ? 'goal' : 'save')), shootout: null,
+      summary: { home: 0, away: 0, period: 3 }, homeTeam: teams.home, awayTeam: teams.away, youAreHome,
+    }, record: { wins: 0, losses: 0 } }));
+    store.getState().set({ settings: { ...store.getState().settings, continuousPlay: false } });
+    F.continueGame();
+    for (let i = 0; i < 60 * 120 && !store.getState().game?.card; i++) {
+      expect(homeWin.t0).toBe(0);
+      frame(1 / 60);
+      await Promise.resolve();
+      if (session.sim!.outcome && store.getState().result && i % 60 === 0) F.gameForward();
+    }
+    expect(store.getState().game?.card).toMatchObject({ kind: 'final', won });
+    expect(session.sim!.won).toBe(won ? -1 : 1);
+    expect(homeWin.t0 > 0).toBe(won === youAreHome);
+    for (let i = 0; i < 60 * 2; i++) frame(1 / 60);
+    expect(homeWinLevel()).toBe(won === youAreHome ? 1 : 0);
+    for (let i = 0; i < 60 * 6 && !session.sim!.playOn!.bench; i++) frame(1 / 60); // a goal of theirs is celebrated first
+    expect(session.sim!.playOn!.bench!.won).toBe(won ? -1 : 1);
+    for (let i = 0; i < 60 * 25; i++) frame(1 / 60);
+    expect(homeWinLevel()).toBe(0); // a normal arena again
+    F.leaveGame();
+    expect(homeWin.t0).toBe(0);
+  });
+
   it('goes to overtime when it is tied after three periods', { timeout: 60000 }, async () => {
     const a = await play(13, false, 'at once', { tie: true });
     expect(a.problems).toEqual([]);

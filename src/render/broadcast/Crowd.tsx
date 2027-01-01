@@ -7,6 +7,7 @@ import { useStore } from '../../ui/store';
 import { toThree } from '../coords';
 import { FEEDBACK, prefersReducedMotion } from '../feedbackConfig';
 import { feedbackState } from '../feedbackState';
+import { homeWinAge, homeWinLevel } from '../homeWin';
 import { box, merge } from '../gear';
 import { LOOK } from '../look';
 import { bowlGlsl, resolveCrowdKits } from './bowl';
@@ -258,7 +259,17 @@ export function Crowd({ count, fill, nearFt, light }: { count: number; fill: num
     uTime.value = s.clock.elapsedTime;
     const reduced = prefersReducedMotion();
     uEnergy.value = reduced || session.paused ? 0 : session.crowdEnergy;
-    const otWinner = session.otActive ? useStore.getState().ot?.winner : null;
+    const show = reduced || session.paused ? 0 : homeWinLevel();
+    if (show > 0) { // the home team has won: everyone is up until the show is over
+      uCheerTeam.value = uOtWin.value = 1;
+      uFlash.value = 0;
+      uGoalAge.value = homeWinAge() + 0.3;
+      uCheer.value = show;
+      return;
+    }
+    // In overtime 'home' is the player's team, which may be the visitors here.
+    const { ot, teamColors: kits } = useStore.getState(), won = session.otActive ? ot?.winner : null;
+    const otWinner = !won ? null : (won === 'home') === !kits?.your.isWhite ? 'home' : 'away';
     const otWin = !!otWinner;
     const isGoal = feedbackState.kind === 'goal' || otWin;
     const isHomeSave = !isGoal && feedbackState.kind === 'save' && feedbackState.savingTeam === 'home';

@@ -157,6 +157,8 @@ export interface Sim {
   ours: readonly ('goal' | 'stop')[];
   /** Full game: it is over, or the period is, and everyone goes to the bench. */
   leaving: boolean;
+  /** Who won, once the game is over: 1 the team that shoots at the player, -1 the player's, 0 nobody (yet). They celebrate first. */
+  won: -1 | 0 | 1;
   /** Full game: play after the result goes on until something ends it. */
   endless: boolean;
   /** Continuous play is off: the skaters glide to a stop at the result, unless one of the above has them play on. */
@@ -250,6 +252,7 @@ export function createSim(scenario: Scenario, seed: number, opts: SimOptions = {
     lead: null,
     ours: [],
     leaving: false,
+    won: 0,
     endless: false,
     stops: false,
     reboundShots: 0,
@@ -520,8 +523,8 @@ export function step(sim: Sim, input: InputState, playOn = false): void {
 
   const trackPuck = t < shot.releaseTick || (continuousPlay && !sim.caught && !sim.outcome && !sim.shotInFlight)
     || (sim.phase === 'done' && !sim.caught && sim.outcome !== 'goal');
-  const watch = sim.phase === 'done' && !trackPuck ? sim.playOn : null;
-  if (sim.hasGoalie) updateGoalie(sim.goalie, sim.playOn?.kind === 'bench' ? IDLE_INPUT : sim.input, trackPuck || !!watch, watch ? watch.watchX : pk.x, watch ? watch.watchY : pk.y, cfg, sim.events, t, shotCtx);
+  const bench = sim.playOn?.bench, watch = bench || (sim.phase === 'done' && !trackPuck) ? sim.playOn : null;
+  if (sim.hasGoalie) updateGoalie(sim.goalie, bench && !bench.party ? IDLE_INPUT : sim.input, trackPuck || !!watch, watch ? watch.watchX : pk.x, watch ? watch.watchY : pk.y, cfg, sim.events, t, shotCtx);
 
   // Reaction: first input change after release.
   if (t === shot.releaseTick) {

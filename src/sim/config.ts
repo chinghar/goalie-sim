@@ -374,8 +374,14 @@ export const DEFAULT_CONFIG = {
       showS: 3, holdS: 4,                   // a button shows it from this long before it is decided, and the game moves on this long after
       soloAfterS: 2, soloFts: 25, soloShotFt: 20,
     },
-    /** The end of a game: places at the bench, feet from center ice, and how fast everyone goes there. */
-    bench: { firstX: 7.8, gapFt: 3.2, goalieSeat: 6, behindFt: 1.1, goalieBehindFt: 1.75, fts: 17, climbFts: 5.5 },
+    /**
+     * The end of a game: places at the bench, feet from center ice, and how fast everyone goes there. The winners celebrate first,
+     * for partyS: the player's team in an arc (radians apart) in front of the player, the others in a ring around their goalie at meetX.
+     */
+    bench: {
+      firstX: 7.8, gapFt: 3.2, goalieSeat: 6, behindFt: 1.1, goalieBehindFt: 1.75, fts: 17, climbFts: 5.5,
+      partyS: 14, partyFts: 24, arcFt: 8, arcRad: 0.42, ringFt: 4.5, meetX: 14, mates: 5,
+    },
     otSpeedScale: 0.89,       // 3-on-3 OT continuous skating speed scale
     shotAnimSeconds: 0.42,    // duration of visible shot/pass follow-through
     otShotPrepSeconds: 0.12,  // brief readable blade load before OT shot release
