@@ -8,6 +8,7 @@ import { maskShown } from '../../ui/mask';
 import { session } from '../../ui/session';
 import { useStore } from '../../ui/store';
 import { prefersReducedMotion } from '../feedbackConfig';
+import { houseLights } from '../homeWin';
 import { LOOK, type ArenaPreset } from '../look';
 import { camShake } from '../rig';
 
@@ -117,7 +118,7 @@ const STREAKS = `
 /** Everything after the scene in one pass: occlusion, bloom, grade, the one tone-mapping step, sRGB and dither. */
 const FINAL_FRAG = `
   varying vec2 vUv;
-  uniform sampler2D tDiffuse, tAo, tBloom, tSoft; uniform vec3 uWhites; uniform float uContrast, uSaturation, uVignette, uMask, uBloom, uFocus;
+  uniform sampler2D tDiffuse, tAo, tBloom, tSoft; uniform vec3 uWhites, uShade, uLight, uAir; uniform vec4 uLamp; uniform float uGrain; uniform float uContrast, uSaturation, uVignette, uMask, uBloom, uFocus;
   uniform vec2 uClear, uEdge, uTexel;
   ${VIEW_POS}
   #ifdef USE_AO
@@ -167,18 +168,23 @@ const FINAL_FRAG = `
       c *= mix(vec3(0.05, 0.09, 0.16), vec3(1.0), ao); // cool shadow tint, never pure black
     #endif
     c += texture2D(tBloom, vUv).rgb * uBloom;
+    vec2 lamp = (vUv - uLamp.xy) * vec2(uLamp.w, 1.0);
+    c += uAir * uLamp.z * exp(-dot(lamp, lamp) * 1.8); // lit air toward the key light
     c *= uWhites;
     c = max((c - 0.18) * uContrast + 0.18, c * 0.25);
     c = max(mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), c, uSaturation), 0.0);
+    c *= mix(uShade, uLight, smoothstep(0.02, 0.6, dot(c, vec3(0.2126, 0.7152, 0.0722)))); // cool shade, warm light
     vec2 d = vUv - 0.5;
     c *= 1.0 - uVignette * smoothstep(0.25, 0.75, dot(d, d) * 2.0);
     c = TONE(c);
     gl_FragColor = sRGBTransferOETF(vec4(c, 1.0));
     gl_FragColor.rgb += (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0;
+    if (uGrain > 0.0) gl_FragColor.rgb += (fract(sin(dot(floor(gl_FragCoord.xy), vec2(12.9898, 78.233)) + uGrain * 91.7) * 43758.5453) - 0.5) * ${LOOK.tone.grain.toFixed(3)};
   }`;
 
 const TONE_FN = { aces: 'ACESFilmicToneMapping', agx: 'AgXToneMapping', neutral: 'NeutralToneMapping' } as const;
 const LEVELS = 5;
+const LAMP = new THREE.Vector3(-LOOK.keyFrom.back, LOOK.keyFrom.up, LOOK.keyFrom.side).normalize(); // toward the key light
 const A = new THREE.Vector3(), V = new THREE.Vector3(); // scratch
 
 /** Takes over rendering: MSAA half-float scene, then occlusion (High), bloom and the final pass. */
@@ -210,6 +216,8 @@ export function Finish({ quality, grade = LOOK.grade, ready }: { quality: 'mediu
       tDiffuse: { value: main.texture }, tAo: { value: ao[0]?.texture ?? null }, tBloom: { value: bloom[0]!.texture }, tSoft: { value: soft?.texture ?? null }, tDepth: { value: main.depthTexture },
       uInvProj: invProj, toneMappingExposure: { value: 1 },
       uWhites: { value: new THREE.Vector3(...grade.whites) }, uContrast: { value: grade.contrast }, uSaturation: { value: grade.saturation }, uVignette: { value: grade.vignette },
+      uShade: { value: new THREE.Vector3(...LOOK.tone.shade) }, uLight: { value: new THREE.Vector3(...LOOK.tone.light) },
+      uAir: { value: new THREE.Vector3(...LOOK.tone.air) }, uLamp: { value: new THREE.Vector4(0, 0, 0, 1) }, uGrain: { value: 0 },
       uBloom: { value: F.bloom }, uFocus: { value: 0 },
       uShutter: { value: 0 }, uOwn: { value: 0 }, uAspect: { value: 1 }, uCam: { value: camera.matrixWorld }, uBefore: { value: new THREE.Matrix4() },
       uMovers: { value: Array.from({ length: MOVERS }, () => new THREE.Vector4()) }, uPuck: { value: new THREE.Vector4() },
@@ -290,6 +298,11 @@ export function Finish({ quality, grade = LOOK.grade, ready }: { quality: 'mediu
     const st = useStore.getState();
     const u = final.uniforms;
     u.uMask.value = maskShown(st) ? 1 : 0;
+    // Where the key light would be on screen, fading out as it goes behind the camera.
+    A.copy(LAMP).transformDirection(camera.matrixWorldInverse);
+    const ahead = Math.min(1, Math.max(0, -A.z) * 2), e = camera.projectionMatrix.elements;
+    u.uLamp.value.set(0.5 + (0.5 * e[0]! * A.x) / Math.max(-A.z, 0.2), 0.5 + (0.5 * e[5]! * A.y) / Math.max(-A.z, 0.2), LOOK.tone.haze * ahead * houseLights(), camera.aspect);
+    u.uGrain.value = prefersReducedMotion() ? 0 : 1 + (gl.info.render.frame % 61) / 61;
     u.toneMappingExposure.value = gl.toneMappingExposure;
     // Replays, but not from overhead, where everything is on one plane: sharp up to just past the puck, shooter, goalie and net, soft beyond.
     const p = camera.position, v = session.view;

@@ -126,7 +126,7 @@ const FRAGMENT = `
 
 /**
  * The ice: one opaque surface. Paint lines are drawn in the shader (smooth at any distance), the wear texture collects
- * blade marks (red) and snow (green) as players skate, and High adds a blurred mirror image weighted by viewing angle.
+ * blade marks (red) and snow (green) as players skate, and a blurred mirror image is weighted by viewing angle.
  */
 export function Ice({ quality, wearScale = 1, boards }: { quality: 'medium' | 'high'; wearScale?: number; boards: { boards: string; kick: string } }) {
   const L = LOOK.ice;
@@ -157,17 +157,14 @@ export function Ice({ quality, wearScale = 1, boards }: { quality: 'medium' | 'h
     wear.anisotropy = 8;
 
     // Reflector does the mirrored render; the ice material samples its texture.
-    const mirror = quality === 'high' ? new Reflector(geometry, { textureWidth: L.reflectorSize, textureHeight: L.reflectorSize, multisample: 0 }) : null;
-    let texture: THREE.Texture = wear;
-    if (mirror) {
-      texture = mirror.getRenderTarget().texture;
-      texture.generateMipmaps = true;
-      texture.minFilter = THREE.LinearMipmapLinearFilter;
-    }
+    const mirror = new Reflector(geometry, { textureWidth: L.mirrorPx[quality], textureHeight: L.mirrorPx[quality], multisample: 0 });
+    const texture = mirror.getRenderTarget().texture;
+    texture.generateMipmaps = true;
+    texture.minFilter = THREE.LinearMipmapLinearFilter;
     const noise = iceTile();
     const uniforms = {
       uNoise: { value: noise }, uWear: { value: wear }, uMirror: { value: texture }, uMirrorOn: { value: 0 }, uUse: { value: Math.min(1, 0.2 + wearScale) },
-      uMirrorMatrix: { value: mirror ? (mirror.material as THREE.ShaderMaterial).uniforms.textureMatrix!.value : new THREE.Matrix4() },
+      uMirrorMatrix: { value: (mirror.material as THREE.ShaderMaterial).uniforms.textureMatrix!.value },
       uRed: { value: new THREE.Color(L.red) }, uBlue: { value: new THREE.Color(L.blue) }, uCrease: { value: new THREE.Color(L.crease) },
       uBoard: { value: new THREE.Color(boards.boards) }, uKick: { value: new THREE.Color(boards.kick) }, uDeep: { value: new THREE.Color(L.snowDeep) },
     };
@@ -184,10 +181,10 @@ export function Ice({ quality, wearScale = 1, boards }: { quality: 'medium' | 'h
           reflectedLight.directSpecular *= ${L.glint.toFixed(2)}; // the key light is a bank of lamps, not one hot spot
           if (uMirrorOn > 0.5) {
             float facing = clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0);
-            float fresnel = (0.05 + 0.85 * pow(1.0 - facing, 3.6)) * (1.0 - 0.8 * iceSnow);
-            vec2 uv = vMirror.xy / vMirror.w + iceNormal.xz * 0.35;
-            float lod = 1.2 + 4.6 * iceRough;
-            vec2 spread = vec2(0.004, 0.016) * (0.6 + 3.0 * iceRough);
+            float fresnel = (${L.mirrorHead.toFixed(2)} + 0.8 * pow(1.0 - facing, 3.0)) * (1.0 - 0.8 * iceSnow);
+            vec2 uv = vMirror.xy / vMirror.w + iceNormal.xz * 0.14;
+            float lod = 0.5 + 4.6 * iceRough;
+            vec2 spread = vec2(0.003, 0.016 * ${L.streak.toFixed(1)}) * (0.6 + 3.0 * iceRough); // long toward the eye, as lights smear on wet ground
             vec3 image = textureLod(uMirror, uv, lod).rgb * 0.4;
             image += (textureLod(uMirror, uv + spread * vec2(0.7, 1.0), lod).rgb + textureLod(uMirror, uv - spread * vec2(-0.7, 1.0), lod).rgb) * 0.2;
             image += (textureLod(uMirror, uv + spread * vec2(-1.0, 2.2), lod).rgb + textureLod(uMirror, uv - spread * vec2(1.0, 2.2), lod).rgb) * 0.1;
@@ -210,12 +207,12 @@ export function Ice({ quality, wearScale = 1, boards }: { quality: 'medium' | 'h
     mesh.rotation.x = -Math.PI / 2;
     mesh.receiveShadow = true;
     mesh.updateMatrixWorld();
-    mirror?.matrixWorld.copy(mesh.matrixWorld);
+    mirror.matrixWorld.copy(mesh.matrixWorld);
 
     // Last skater and goalie positions, for blade marks.
     const prevPos = new Float32Array((MAX_SKATERS + 2) * 2);
     prevPos.fill(1e9);
-    return { geometry, wear, noise, material, mirror, uniforms, mesh, ctx: c, k, hl, hw, prevPos, frame: 0 };
+    return { geometry, wear, noise, material, mirror, uniforms, mesh, ctx: c, k, hl, hw, prevPos, frame: 0, mirrorFrame: 0 };
   }, [quality, L, wearScale, boards]);
 
   useEffect(() => () => {
@@ -223,15 +220,16 @@ export function Ice({ quality, wearScale = 1, boards }: { quality: 'medium' | 'h
     parts.wear.dispose();
     parts.noise.dispose();
     parts.material.dispose();
-    parts.mirror?.dispose();
+    parts.mirror.dispose();
   }, [parts]);
 
   // Mirror image, before the main pass (Finish draws at priority 1). VR keeps the environment reflection only.
   useFrame(({ gl, scene, camera }) => {
     const { mirror, mesh, uniforms } = parts;
-    const on = mirror !== null && !gl.xr.isPresenting;
+    const on = !gl.xr.isPresenting;
     uniforms.uMirrorOn.value = on ? 1 : 0;
     if (!on || scene.userData.compiling) return;
+    if (quality === 'medium' && parts.mirrorFrame++ & 1) return; // blurred enough that every second frame will do
     camera.updateMatrixWorld();
     mesh.visible = false;
     for (const o of notReflected) o.visible = false;

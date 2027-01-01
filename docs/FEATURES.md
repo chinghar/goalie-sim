@@ -214,6 +214,11 @@ The mode replayed segments of real NHL games. The owner removed it on 2026-12-28
   - When the winner is the home team of the arena, the player's or not, there is a show of 20 seconds: the house lights go down, spotlights in the team's colors sweep the ice, confetti falls and lies on the ice, phones and cameras light up in the stands, the fans are on their feet, the scoreboard and ribbon say that the home team won, and the goal horn sounds (still 4 seconds at most).
   - When the visitors win, the arena stays as it is.
   - It is on every graphics quality, with less confetti on Low. With reduced motion set on the device, nothing sweeps, flashes, falls or jumps; the spotlights stand still.
+- [x] A film look (part 81), asked for by the owner. No shot result changes. Medium and High only; Low stays as it was.
+  - The ice is a real mirror on Medium too, not only on High: players, boards, lights and the net show in it, clearer than before.
+  - The main light stands low and warm behind the play: long cool shadows, a bright streak on the ice, and glowing edges on helmets and shoulders.
+  - Warm lit air and stronger light shafts, darker stands, cool shade against warm light, darker corners and a little film grain. With reduced motion set on the device there is no grain.
+  - No blur during live play, so the puck stays sharp. All four arenas were matched to the new light.
   - Fixed on the way: when the player's team was the visitor and won in overtime, the home crowd cheered for it.
 - [~] Youth, junior, and pro presets, plus outdoor, ball, and roller hockey: a Level setting (main menu and Settings) makes shooters Youth, Junior or Pro, scaling shot speed, windup and aim on top of difficulty; Daily Shootout and the Daily challenge drill stay Pro. Outdoor, ball and roller hockey are not built (owner plays indoor ice only).
 - [x] Spatial audio, crowd noise, teammate callouts: hits are panned, quieter with distance and muffled from behind; a synthesized home crowd murmurs, swells as a shot builds and cheers, groans or gasps at the result; teammates call "Screen!", "Pass!" and "Rebound!" with the browser's built-in speech (the voice depends on the computer). Volume, crowd and callouts are in Settings; callouts are captioned.

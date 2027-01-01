@@ -160,7 +160,7 @@ export default function LowStage() {
       crowd: { g: crowdStrips(), m: crowdMaterial(wave) },
       roof: { g: roofGeometry(), m: flat(L.roof, { vertexColors: true, side: THREE.DoubleSide }) },
       lamps: { g: lampGeometry(), m: flat('#ffffff', { fog: false }) },
-      upper: { g: upperWallGeometry(), m: upperWallMaterial(A.wall, LOOK.arenas.pro.glow) },
+      upper: { g: upperWallGeometry(), m: upperWallMaterial(A.wall, { ...LOOK.arenas.pro.glow, bowl: 1 }) },
       ribbon: { g: ribbonGeometry(), m: led(ribbonTexture()) },
       screen: { g: new THREE.PlaneGeometry(16.2, 9.2), m: led(scoreboardTexture()) },
       glass: { g: glassGeometry(), m: flat('#d6e8f5', { transparent: true, opacity: 0.08, depthWrite: false, side: THREE.DoubleSide }) },
@@ -185,7 +185,7 @@ export default function LowStage() {
       <KeyLight intensity={L.key} />
       <directionalLight position={[-70, 38, 30]} intensity={L.rim} color="#c4ddff" />
       <SkaterShadows />
-      <IceReflections strength={LOOK.ice.softMirror.low} />
+      <IceReflections strength={LOOK.ice.softMirror} />
       <Rink lamp />
       <HomeWin pieces={LOOK.homeWin.confettiLow} screen={parts.screen.m} ribbon={parts.ribbon.m} />
       {/* Never seen: gets the players' shaders compiled with the arena's, while the players are still being sculpted. */}
