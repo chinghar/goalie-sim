@@ -1,7 +1,7 @@
 # Paints skin, hair and eyes, and packs everything for the game: skater.bin, skater-relief.jpg, skater-paint.webp
 import numpy as np,json,sys,os; from PIL import Image; from scipy import ndimage as nd
+from pack import *
 N=int(sys.argv[1]); DST=sys.argv[2]; HERE=os.path.dirname(os.path.abspath(__file__)); b=np.load(f'{HERE}/out/bake{N}.npz'); m=np.load(f'{HERE}/out/mesh.npz')
-rng=np.random.default_rng(7)
 pos=b['pos']; has=pos.sum(-1)>5; p=pos-10; p=np.stack([p[...,0],p[...,2],-p[...,1]],-1); H=m['headinv']; q=p@H[:3,:3].T+H[:3,3]; x,y,z=[q[...,i].astype(np.float32) for i in range(3)]; az=abs(z)
 # which piece owns each texel: rasterise the near mesh's kinds
 from PIL import ImageDraw
@@ -34,17 +34,7 @@ s=(fill==7); out[s]=S3(.55+.45*vnoise(60,8),np.ones((N,N)),np.zeros((N,N)))[s]
 r=np.hypot(y-E['ball'][1],az-E['ball'][2]-E['gaze']); iris=ss(.0215,.0195,r); light=.86*(1-iris)+iris*(.75+.25*np.sin(np.arctan2(y-E['ball'][1],az-E['ball'][2])*23)*.5); light*=1-.5*ss(.016,.021,r)*ss(.0235,.02,r); light*=1-ss(.0095,.008,r)
 s=(fill==10)&has; out[s]=S3(light,iris,.5*ss(.03,.055,r))[s]
 # the padded panels of the pants: where each texel sits on the leg, then seams with a puff of padding between them
-def cloth(kinds,a): # cloth coordinates over the texture
-    o=np.full((N,N,a.shape[1]),np.nan,np.float32)
-    for t in m['n_idx']:
-        if m['n_k'][t[0]] not in kinds: continue
-        q=m['n_uv'][t]*N-.5; lo=np.maximum(np.floor(q.min(0)).astype(int)-1,0); hi=np.minimum(np.ceil(q.max(0)).astype(int)+2,N); X,Y=np.meshgrid(np.arange(lo[0],hi[0]),np.arange(lo[1],hi[1])); e1,e2=q[1]-q[0],q[2]-q[0]; det=e1[0]*e2[1]-e1[1]*e2[0]
-        if abs(det)<1e-9: continue
-        u=((X-q[0,0])*e2[1]-(Y-q[0,1])*e2[0])/det; v=((Y-q[0,1])*e1[0]-(X-q[0,0])*e1[1])/det; ok=(u>-.15)&(v>-.15)&(u+v<1.15); o[Y[ok],X[ok]]=(a[t[0]]+u[...,None]*(a[t[1]]-a[t[0]])+v[...,None]*(a[t[2]]-a[t[0]]))[ok]
-    return o
-L=cloth([1],m['n_C'][:,:3]); on=~np.isnan(L[...,0]); L=np.nan_to_num(L); th=np.arctan2(L[...,2],L[...,0]+.02); ly_=L[...,1]
-lines=[abs(ly_+.34+.03*np.cos(th*2)),abs(ly_+.66+.05*np.cos(th)),abs(ly_+.94)]+[np.where((ly_<-.3)&(ly_>-.96),abs(th-a)*.3,9) for a in(.62,-.62)]+[np.where(ly_>-.96,abs(th-a)*.3,9) for a in(2.1,-2.1)]
-near_=np.minimum.reduce(lines); quilt=np.where(on,3.2*(1-np.exp(-near_/.035))-.5*np.exp(-((near_-.02)/.006)**2)*(np.sin((ly_+th*.3)*150)>0),0); crease=np.where(on,1-.5*np.exp(-(near_/.013)**2),1)
+quilt,crease=panels(m,N)
 # relief: folds and seams, plus pores and whiskers
 nrm=b['normal']*2-1; bare=np.linalg.norm(b['normal'],axis=-1)<.05; nrm[bare]=[0,0,1]
 h=(-.3*n3-.4*vnoise(230,11)+.9*nd.gaussian_filter(brow,1)+.5*nd.gaussian_filter(beard,2))*(fill==6)+quilt; gy,gx=np.gradient(nd.gaussian_filter(h,.6)); nrm[...,0]-=gx*.55; nrm[...,1]-=gy*.55; nrm/=np.linalg.norm(nrm,axis=-1,keepdims=True)
@@ -54,13 +44,8 @@ rel=np.stack([nrm[...,0]*.5+.5,nrm[...,1]*.5+.5,ao],-1)[tuple(idx)]; out=out[tup
 img=lambda a:Image.fromarray((np.clip(a[::-1],0,1)*255+.5).astype('u1'))
 img(rel).save(DST+'/skater-relief.jpg',quality=84,subsampling=0,optimize=True); img(out).save(DST+'/skater-paint.webp',quality=82,method=6)
 # packed mesh
-head={'bones':np.round(m['bones'].transpose(0,2,1).reshape(-1),5).tolist(),'parts':[]}; blob_=b''
-def add(a,t):
-    global blob_; a=np.ascontiguousarray(a.astype(t)); o=len(blob_); blob_+=a.tobytes(); blob_+=b'\0'*(-len(blob_)%4); return o
-for k in 'nf':
-    g=lambda a:m[f'{k}_{a}']; n=len(g('p')); head['parts'].append(dict(verts=n,tris=len(g('idx')),
-     p=add(np.c_[np.round(g('p')*5000),g('k')],'<i2'),c=add(np.round(g('C')*8000),'<i2'),uv=add(np.round(np.clip(g('uv'),0,1)*65535),'<u2'),n=add(np.c_[np.round(g('n')*127),np.zeros(n)],'i1'),bi=add(g('bi'),'u1'),bw=add(g('bw'),'u1'),i=add(g('idx'),'<u2')))
-head['face']=int(m['face_at']); head['faces']=[dict(verts=len(a),d=add(np.round(a[:,:3]*5000),'<i2'),n=add(np.round(np.clip(a[:,3:],-1,1)*127),'i1')) for a in m['faces']]
-head['visor']=dict(verts=len(m['visor_p']),tris=len(m['visor_idx']),p=add(np.c_[np.round(m['visor_p']*5000),np.zeros(len(m['visor_p']))],'<i2'),i=add(m['visor_idx'],'<u2'))
-j=json.dumps(head,separators=(',',':')).encode(); j+=b' '*(-len(j)%4); import gzip; open(DST+'/skater.bin','wb').write(gzip.compress(np.uint32(len(j)).tobytes()+j+blob_,9,mtime=0))
+P=Pack(m['bones']); P.part(m,'n'); P.part(m,'f')
+P.head['face']=int(m['face_at']); P.head['faces']=[dict(verts=len(a),d=P.add(np.round(a[:,:3]*5000),'<i2'),n=P.add(np.round(np.clip(a[:,3:],-1,1)*127),'i1')) for a in m['faces']]
+v=m['visor_p']; P.head['visor']=dict(verts=len(v),tris=len(m['visor_idx']),p=P.add(np.c_[np.round(v*5000),np.zeros(len(v))],'<i2'),i=P.add(m['visor_idx'],'<u2'))
+P.write(DST+'/skater.bin')
 print({f:os.path.getsize(f'{DST}/{f}')//1000 for f in('skater.bin','skater-relief.jpg','skater-paint.webp')})

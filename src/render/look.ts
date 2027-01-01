@@ -89,6 +89,8 @@ const BASE = {
       { face: 4, skin: '#dbab90', hair: '#4b3322', eye: '#64879c', beard: 0.45 },
       { face: 3, skin: '#8a5a3e', hair: '#130e0b', eye: '#38231a', beard: 0.6 },
     ],
+    tuck: 0.06, // how far a skater's sleeves draw in to fit inside the gloves, ft
+    mask: { size: 0.93, neck: 1.12, x: -0.055, y: 0.045 }, // how a face sits in a goalie's mask: its size, how thick the neck under it is, and ft ahead of and above the middle
     hairGrain: [230, 60], // whiskers to a foot of skin: across, and along them
     sock: { trim: [[-0.28, -0.14], [-0.54, -0.4]], accent: [[-0.36, -0.32]] },
   },

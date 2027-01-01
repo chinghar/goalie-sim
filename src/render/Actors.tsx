@@ -11,7 +11,7 @@ import { prefersReducedMotion, PUCK_VISUAL } from './feedbackConfig';
 import { goalPuck, inGoal } from './netGoal';
 import { NUMBERS, accentFor, trimFor, forearmGeometry, helmetShellGeometry, numberGeometry, shinGeometry, thighGeometry, torsoGeometry, upperArmGeometry } from './figure';
 import { gearShapes } from './gear';
-import { loadHuman, wearHuman } from './human';
+import { useHuman, wearGoalie, wearHuman, type GoalieSuit } from './human';
 import { makeGoalieLinks } from './goalieLinks';
 import { gearColors, LOOK } from './look';
 import { FABRIC_MAT, GOALIE_GEAR_MAT, GOALIE_MASK_MAT, LOW_MAT } from './materials';
@@ -29,14 +29,21 @@ export function Goalie() {
   const shaped = useStore((s) => s.settings.quality) !== 'low';
   const gear = useStore((s) => s.settings.gear);
   const teamColors = useStore((s) => s.teamColors);
+  const body = useHuman(shaped);
   const colors = useMemo(() => {
-    const base = gearColors(gear);
+    const base = { ...gearColors(gear), open: !!body };
     return teamColors ? { ...base, jersey: teamColors.your.base, trim: teamColors.your.trim } : base;
-  }, [gear, teamColors]);
+  }, [gear, teamColors, body]);
   // Shapes rebuilt in the design's colours (the old design's are disposed).
   const shapes = useMemo(() => gearShapes(colors), [colors]); // useFrame below always runs the latest closure
   const links = useMemo(() => makeGoalieLinks(shapes.links, partMat(shaped, 'torso')), [shapes, shaped]);
   const refs = useRef<(THREE.Mesh | null)[]>(Array.from({ length: PART_COUNT }, () => null));
+  const suit = useRef<GoalieSuit>(undefined);
+  useEffect(() => {
+    if (!body) return;
+    const worn = suit.current = wearGoalie(links, body, { base: colors.jersey, trim: colors.trim, accent: teamColors?.your.accent ?? colors.accent, num: 35 }, LOOK.human.goalies[0]!);
+    return () => { suit.current = undefined; worn.off(); };
+  }, [links, body, colors, teamColors]);
   useFrame(() => {
     const v = session.view;
     const yaw = Math.PI + v[S_GOALIE + 2];
@@ -60,7 +67,7 @@ export function Goalie() {
       } else if (right && i >= GLOVE) m.scale.z = -m.scale.z; // glove, blocker and stick for the other hand
       // First person hides head & torso; Crease POV and replays render the full solid goalie body.
       if (i === HEAD || i === TORSO) {
-        m.visible = !firstPerson;
+        m.visible = !firstPerson && !(i === TORSO && suit.current);
         m.castShadow = !firstPerson;
       }
     }
@@ -78,6 +85,7 @@ export function Goalie() {
     // First person (live POV & 1-Goalie replay): hide arms and neck/collar so no floating peg-sleeves or collar clip the view.
     for (let i = 0; i < links.arms.length; i++) links.arms[i]!.visible = !firstPerson;
     links.body[2]!.visible = !firstPerson;
+    if (suit.current) suit.current.jersey.visible = suit.current.face.visible = !firstPerson;
   });
   return (
     <group>
@@ -323,14 +331,10 @@ export function Shooter() {
     pocket: new THREE.Vector3(), pocketOff: new THREE.Vector3(), heelOff: new THREE.Vector3(),
   }), []);
 
-  useEffect(() => {
-    if (!shaped) return;
-    let off: (() => void) | undefined, gone = false;
-    loadHuman().then((body) => {
-      if (!gone) off = wearHuman(skate.rig, body, { base: attackBase, trim: attackTrim ?? trimFor(attackBase), accent: attackAcc ?? accentFor(attackBase), num: 9 }, LOOK.human.people[0]!);
-    }).catch(() => {}); // the sculpted figure stays on
-    return () => { gone = true; off?.(); };
-  }, [skate, shaped, attackBase, attackTrim, attackAcc]);
+  const body = useHuman(shaped);
+  useEffect(() => (body
+    ? wearHuman(skate.rig, body, { base: attackBase, trim: attackTrim ?? trimFor(attackBase), accent: attackAcc ?? accentFor(attackBase), num: 9 }, LOOK.human.people[0]!)
+    : undefined), [skate, body, attackBase, attackTrim, attackAcc]);
 
   useEffect(() => {
     skaterDebugRef.rig = skate.rig;
@@ -534,16 +538,12 @@ function Skater({ slot }: { slot: number }) {
     const kit = (base: string, trim?: string, accent?: string) => ({ base, trim: trim ?? trimFor(base), accent: accent ?? accentFor(base), num: NUMBERS[slot % NUMBERS.length]! });
     return { attack: kit(oppBase, oppTrim, oppAcc), defend: kit(yourBase, yourTrim, yourAcc) };
   }, [slot, oppBase, oppTrim, oppAcc, yourBase, yourTrim, yourAcc]);
+  const body = useHuman(shaped);
   useEffect(() => {
-    if (!shaped) return;
-    let off: (() => void) | undefined, gone = false;
-    loadHuman().then((body) => {
-      if (gone) return;
-      off = wearHuman(walk.rig, body, kits.attack, LOOK.human.people[(slot + 1) % LOOK.human.people.length]!);
-      walk.role = 0;
-    }).catch(() => {}); // the sculpted figure stays on
-    return () => { gone = true; off?.(); };
-  }, [walk, shaped, slot, kits]);
+    if (!body) return;
+    walk.role = 0; // dressed for its side on the next frame
+    return wearHuman(walk.rig, body, kits.attack, LOOK.human.people[(slot + 1) % LOOK.human.people.length]!);
+  }, [walk, body, slot, kits]);
   // Reset cached role whenever team jersey kits change so skaters immediately re-apply updated geometries.
   useEffect(() => {
     walk.role = 0;

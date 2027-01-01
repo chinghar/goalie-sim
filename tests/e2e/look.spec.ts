@@ -132,7 +132,7 @@ test('Low never requests the broadcast chunk', async ({ page }) => {
   await setQuality(page, 'medium');
   await expect(page.locator('canvas')).toBeVisible();
   await expect.poll(() => urls.some((u) => u.includes('BroadcastStage'))).toBe(true);
-  await expect.poll(() => urls.filter((u) => u.includes('/skater-')).length).toBe(3);
+  await expect.poll(() => urls.filter((u) => u.includes('/skater-')).length).toBe(5);
 });
 
 test('a failed broadcast chunk falls back to the Low scene, app stays up', async ({ page }) => {

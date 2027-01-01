@@ -220,11 +220,13 @@ The mode replayed segments of real NHL games. The owner removed it on 2026-12-28
   - Warm lit air and stronger light shafts, darker stands, cool shade against warm light, darker corners and a little film grain. With reduced motion set on the device there is no grain.
   - No blur during live play, so the puck stays sharp. All four arenas were matched to the new light.
   - Fixed on the way: when the player's team was the visitor and won in overtime, the home crowd cheered for it.
-- [~] A realistic skater (part 82), asked for by the owner. Medium and High only; Low stays as it was. Only the shooter wears it so far: the other skaters and the goalies wait for the owner's OK.
-  - A real face with stubble, a helmet with a visor, a draped jersey, padded pants, socks, hockey gloves and laced skates.
+- [~] Realistic players (part 82), asked for by the owner. Medium and High only; Low stays as it was. Built, waiting for the owner's OK. The reserves on the benches keep the old figure.
+  - Every skater has a real face, a helmet with a visor, a draped jersey, padded pants, socks, hockey gloves and laced skates.
   - Skating, player size and shot results are the same: it moves on the joints the old figure used. Gloves and stick press the jersey in, and each hand turns to hold the shaft.
-  - About 0.7 MB more to download. If it cannot be had, the old figure plays on.
-  - The face is invented, not a real person. The body comes from MakeHuman (CC0).
+  - Six faces, and twelve mixes of face, skin, hair, eyes and beard, so teammates look different.
+  - Both goalies wear a draped jersey and padded pants and have a face behind the cage. Pads, glove, blocker, stick and mask keep their shapes, because shots play off them.
+  - About 1 MB more to download, once. If it cannot be had, the old figures play on.
+  - The faces are invented, not real people. The body comes from MakeHuman (CC0).
 - [~] Youth, junior, and pro presets, plus outdoor, ball, and roller hockey: a Level setting (main menu and Settings) makes shooters Youth, Junior or Pro, scaling shot speed, windup and aim on top of difficulty; Daily Shootout and the Daily challenge drill stay Pro. Outdoor, ball and roller hockey are not built (owner plays indoor ice only).
 - [x] Spatial audio, crowd noise, teammate callouts: hits are panned, quieter with distance and muffled from behind; a synthesized home crowd murmurs, swells as a shot builds and cheers, groans or gasps at the result; teammates call "Screen!", "Pass!" and "Rebound!" with the browser's built-in speech (the voice depends on the computer). Volume, crowd and callouts are in Settings; callouts are captioned.
 - [x] VR with tracked hands, experimental webcam body tracking: Enter VR (main menu, shown only when the browser supports WebXR `immersive-vr`) opens a browser-only stereo WebXR session in the crease at 1:1 physical scale, maps tracked left/right hands/controllers to glove and blocker aim, and maps controller thumbsticks/triggers/buttons to shuffle, butterfly, next shot and replay. Experimental webcam head tracking (camera look & lean, browser-only, zero-dependency) is in Settings.

@@ -149,6 +149,7 @@ function build(pieces: Piece[]): THREE.BufferGeometry {
 
 /** Resolved gear colours (hex) for one design: see `gearColors` in look.ts. */
 export type GearColors = {
+  open?: boolean; // the mask is hollow: a realistic face goes in it (human.ts)
   main: string; trim: string; accent: string; mask: string; jersey: string; dark: string;
   stripes: boolean; padStyle?: PadStyle; maskStyle?: MaskStyle;
 };
@@ -405,7 +406,7 @@ function torso({ jersey: J, trim: G, accent: A }: GearColors): Piece[] {
 }
 
 /** Mask: painted shell with a cat-eye cage, chin, and a strapped backplate. */
-function head({ mask, trim: G, accent: A, dark: D, maskStyle = 'solid' }: GearColors): Piece[] {
+function head({ mask, trim: G, accent: A, dark: D, maskStyle = 'solid', open }: GearColors): Piece[] {
   const skull = blend(0.1, ellipsoid([-0.02, 0.07, 0], [0.315, 0.345, 0.285]), ellipsoid([0.13, -0.2, 0], [0.19, 0.2, 0.19]));
   const opening = blend(0.06, ellipsoid([0.36, 0.035, 0], [0.21, 0.145, 0.235]), ellipsoid([0.38, -0.12, 0], [0.18, 0.14, 0.165]));
   const hollow = inflate(skull, -0.045);
@@ -451,7 +452,8 @@ function head({ mask, trim: G, accent: A, dark: D, maskStyle = 'solid' }: GearCo
   } else {
     art((x, y, z) => Math.max(Math.abs(y + 0.02 - x * 0.75) - 0.022, 0.12 - Math.abs(z)), A);
   }
-  return layers(`head-${maskStyle}`, [0.4, 0.48, 0.34], 0.022, out, prints);
+  const pieces = layers(`head-${maskStyle}`, [0.4, 0.48, 0.34], 0.022, out, prints);
+  return open ? pieces.filter((_, i) => i < 1 || i > 4) : pieces; // without the lining, face and eyes
 }
 
 /** Loose jersey sleeve segment hanging down -Y from the joint, length 1.15 ft, with padded joint ends. */

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { BLOCKER, GLOVE, HEAD, PART_COUNT, PART_NAMES, TORSO } from '../sim/config';
 import type { LinkShapes } from './gear';
+import { LOOK } from './look';
 
 // The sim's goalie is separate boxes. These drawn-only joins (sleeves, pants, stick shaft) turn them into one person.
 // They add no collision: they only fill the space between parts. Goalie-local frame: X forward, Y up, Z to the right.
@@ -18,6 +19,8 @@ export type GoalieLinks = {
   catchesRight: boolean;
   arms: THREE.Mesh[]; // upper, fore (left), upper, fore (right)
   body: THREE.Mesh[]; // legs, neck, hips
+  /** Joints only the realistic clothes and face use (human.ts): the torso's box; the face in the mask; and a neck standing in the collar. */
+  torso: THREE.Object3D; face: THREE.Object3D; trunk: THREE.Object3D; chest: THREE.Object3D;
   place: () => void;
 };
 
@@ -36,9 +39,19 @@ export function makeGoalieLinks(shapes: LinkShapes, material: THREE.Material): G
   const arms = [add(shapes.upperArm), add(shapes.forearm), add(shapes.upperArm), add(shapes.forearm)];
   const body = [add(shapes.thigh), add(shapes.thigh), add(shapes.neck), add(shapes.hips)];
   const stick = add(shapes.shaft);
-  const parts = new Float64Array(PART_COUNT * 6);
-  const links: GoalieLinks = { group, parts, catchesRight: false, arms, body, place: () => {
-    const t = TORSO * 6;
+  const parts = new Float64Array(PART_COUNT * 6), torso = new THREE.Object3D(), face = new THREE.Object3D(), trunk = new THREE.Object3D(), chest = new THREE.Object3D(), F = LOOK.human.mask;
+  face.scale.setScalar(F.size);
+  trunk.scale.set(F.neck, F.size, F.neck);
+  chest.position.set(0.1, 0.95, 0); // as on a skater (rig.ts)
+  chest.rotation.z = -0.2;
+  trunk.add(chest);
+  group.add(torso, face, trunk);
+  const links: GoalieLinks = { group, parts, catchesRight: false, arms, body, torso, face, trunk, chest, place: () => {
+    const t = TORSO * 6, m = HEAD * 6;
+    torso.position.set(parts[t]!, parts[t + 1]!, parts[t + 2]!);
+    torso.scale.set(2 * parts[t + 3]!, 2 * parts[t + 4]!, 2 * parts[t + 5]!);
+    face.position.set(parts[m]! + F.x, parts[m + 1]! + F.y, parts[m + 2]!);
+    trunk.position.set(parts[t]! - 0.02 - 0.13 * F.neck, parts[t + 1]! + parts[t + 4]! * 0.76 - 1.65 * F.size, parts[t + 2]!);
     for (let k = 0; k < 2; k++) {
       const s = k ? 1 : -1, h = ((k === 1) === links.catchesRight ? GLOVE : BLOCKER) * 6;
       // Shoulder leans subtly toward reach side; wrist enters cleanly into the back cuff of the glove/blocker.
