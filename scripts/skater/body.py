@@ -2,7 +2,16 @@
 import numpy as np,gzip,json,os
 from rigpose import *
 FACE=[(f'eyes/{s}-eye-height{k}-incr',w) for s in 'lr' for k,w in((1,.3),(2,.55),(3,.3))]+[('head/head-square',.45),('nose/nose-scale-depth-decr',.35),('nose/nose-width2-incr',.2),('chin/chin-width-incr',.25),('chin/chin-prominent-incr',.2)]
-def load(D,extra=FACE):
+# Other faces on the same head: how much of each of MakeHuman's three young men, and what is changed.
+def both(k,w): return [(k.replace('*',s),w) for s in 'lr']
+FACES=[
+ (dict(african=1),[('chin/chin-width-incr',.2),('head/head-square',.2)]),
+ (dict(asian=1),[('head/head-square',.35),('nose/nose-scale-depth-incr',.2)]),
+ (dict(caucasian=.5,african=.5),[('nose/nose-hump-incr',.35),('chin/chin-height-incr',.35),('head/head-oval',.5),*both('cheek/*-cheek-bones-incr',.6)]),
+ (dict(caucasian=1),[('nose/nose-hump-incr',.6),('nose/nose-width1-decr',.3),('chin/chin-triangle',.5),('head/head-rectangular',.5),('eyebrows/eyebrows-trans-down',.4),*both('cheek/*-cheek-volume-decr',.5)]),
+ (dict(caucasian=.6,asian=.4),[('head/head-round',.6),('nose/nose-point-up',.4),('chin/chin-cleft-incr',.5),*both('cheek/*-cheek-volume-incr',.5)]),
+]
+def load(D,extra=FACE,race=dict(caucasian=1)):
     V=[];UV=[];F=[];FT=[];G=[];g=''
     for l in open(D+'/3dobjs/base.obj'):
         p=l.split()
@@ -17,7 +26,7 @@ def load(D,extra=FACE):
         for l in gzip.open(f'{D}/targets/{n}.target.gz','rt'):
             p=l.split()
             if len(p)==4 and p[0][0]!='#': V[int(p[0])]+=w*np.array([float(x) for x in p[1:]])
-    for n,w in (('macrodetails/caucasian-male-young',1),('macrodetails/universal-male-young-averagemuscle-averageweight',.45),('macrodetails/universal-male-young-maxmuscle-averageweight',.55),*extra): target(n,w)
+    for n,w in (*((f'macrodetails/{r}-male-young',w) for r,w in race.items()),('macrodetails/universal-male-young-averagemuscle-averageweight',.45),('macrodetails/universal-male-young-maxmuscle-averageweight',.55),*extra): target(n,w)
     return V,np.array(UV),F,FT,G
 def cube(V,F,G,n):
     return V[sorted({i for f,g in zip(F,G) if g=='joint-'+n for i in f})].mean(0)

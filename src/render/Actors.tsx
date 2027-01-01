@@ -327,7 +327,7 @@ export function Shooter() {
     if (!shaped) return;
     let off: (() => void) | undefined, gone = false;
     loadHuman().then((body) => {
-      if (!gone) off = wearHuman(skate.rig, body, { base: attackBase, trim: attackTrim ?? trimFor(attackBase), accent: attackAcc ?? accentFor(attackBase), num: 9 });
+      if (!gone) off = wearHuman(skate.rig, body, { base: attackBase, trim: attackTrim ?? trimFor(attackBase), accent: attackAcc ?? accentFor(attackBase), num: 9 }, LOOK.human.people[0]!);
     }).catch(() => {}); // the sculpted figure stays on
     return () => { gone = true; off?.(); };
   }, [skate, shaped, attackBase, attackTrim, attackAcc]);
@@ -530,12 +530,26 @@ function Skater({ slot }: { slot: number }) {
     });
     return { attack: kit(oppBase, oppTrim, oppAcc), defend: kit(yourBase, yourTrim, yourAcc) };
   }, [slot, oppBase, oppTrim, oppAcc, yourBase, yourTrim, yourAcc]);
+  const kits = useMemo(() => {
+    const kit = (base: string, trim?: string, accent?: string) => ({ base, trim: trim ?? trimFor(base), accent: accent ?? accentFor(base), num: NUMBERS[slot % NUMBERS.length]! });
+    return { attack: kit(oppBase, oppTrim, oppAcc), defend: kit(yourBase, yourTrim, yourAcc) };
+  }, [slot, oppBase, oppTrim, oppAcc, yourBase, yourTrim, yourAcc]);
+  useEffect(() => {
+    if (!shaped) return;
+    let off: (() => void) | undefined, gone = false;
+    loadHuman().then((body) => {
+      if (gone) return;
+      off = wearHuman(walk.rig, body, kits.attack, LOOK.human.people[(slot + 1) % LOOK.human.people.length]!);
+      walk.role = 0;
+    }).catch(() => {}); // the sculpted figure stays on
+    return () => { gone = true; off?.(); };
+  }, [walk, shaped, slot, kits]);
   // Reset cached role whenever team jersey kits change so skaters immediately re-apply updated geometries.
   useEffect(() => {
     walk.role = 0;
   }, [figs, walk]);
   const tmp = useMemo(() => ({
-    hands: new THREE.Vector3(), botHand: new THREE.Vector3(), tip: new THREE.Vector3(), dir: new THREE.Vector3(), local: new THREE.Vector3(),
+    hands: new THREE.Vector3(), botHand: new THREE.Vector3(), tip: new THREE.Vector3(), dir: new THREE.Vector3(), local: new THREE.Vector3(), grip: new THREE.Vector3(), shaft: new THREE.Vector3(),
   }), []);
   useFrame((state) => {
     const v = session.view;
@@ -561,6 +575,7 @@ function Skater({ slot }: { slot: number }) {
       rig.shellMesh.geometry = set.shell;
       rig.legL.thighMesh.geometry = rig.legR.thighMesh.geometry = set.thigh;
       rig.legL.shinMesh.geometry = rig.legR.shinMesh.geometry = set.shin;
+      rig.human?.dress(role === 4 ? kits.defend : kits.attack);
     }
     const mood = v[S_MOOD + 1 + slot], cheer = Math.max(0, mood), P = LOOK.party;
     g.position.y = hop(slot + 1, mood) + overBoards(v[o + 1]);
@@ -572,6 +587,11 @@ function Skater({ slot }: { slot: number }) {
     const anim = v[o + 5]!;
     const handSign = slot % 2 === 0 ? 1 : -1;
     toThree(v[o] + fc * (0.65 + 0.22 * anim), v[o + 1] + fs * (0.65 + 0.22 * anim), 2.95 + 0.18 * anim, tmp.hands);
+    if (rig.human) { // in front of the chest, not in it
+      rig.torso.worldToLocal(tmp.hands);
+      tmp.hands.x = Math.max(tmp.hands.x, LOOK.human.reach);
+      rig.torso.localToWorld(tmp.hands);
+    }
     toThree(v[o + 6] + fc * 0.45 * anim, v[o + 7] + fs * 0.45 * anim, Math.max(0.03, v[o + 8] + 0.95 * anim), tmp.tip);
     const bladeRotY = g.rotation.y + (handSign > 0 ? Math.PI / 2 : -Math.PI / 2) + handSign * 0.35 * anim;
     const pocketOff = STICK_SPEC.bladeLen * 0.45;
@@ -591,7 +611,7 @@ function Skater({ slot }: { slot: number }) {
     // Top hand at butt end, bottom hand ~35% down the shaft solved via 2-bone arm IK.
     rig.torso.worldToLocal(tmp.local.copy(tmp.hands));
     solveArmIK(rig, 0, tmp.local);
-    tmp.botHand.copy(tmp.hands).lerp(tmp.tip, 0.35);
+    tmp.botHand.copy(tmp.hands).lerp(tmp.tip, rig.human ? LOOK.human.lowHand : 0.35);
     if (cheer > 0) {
       const down = tap(slot + 1, mood);
       tmp.local.set(P.hand.x + (P.tap.x - P.hand.x) * down, P.hand.y + (P.tap.y - P.hand.y) * down, P.hand.z * (1 - down * 0.6));
@@ -599,6 +619,13 @@ function Skater({ slot }: { slot: number }) {
     }
     rig.torso.worldToLocal(tmp.local.copy(tmp.botHand));
     solveArmIK(rig, 1, tmp.local);
+    if (rig.human) {
+      rig.torso.worldToLocal(tmp.grip.copy(tmp.hands));
+      tmp.shaft.subVectors(tmp.local, tmp.grip).normalize();
+      gripStick(rig, 0, tmp.shaft);
+      if (cheer <= 0) gripStick(rig, 1, tmp.shaft);
+      pressCloth(rig, tmp.grip, tmp.local);
+    }
     st.position.addVectors(tmp.hands, tmp.tip).multiplyScalar(0.5);
     st.scale.set(1, len, 1);
     st.quaternion.setFromUnitVectors(UP, tmp.dir.normalize());

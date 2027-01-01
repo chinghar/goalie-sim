@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
+import { LOOK } from '../../src/render/look';
 import { jointsOf, unpack } from '../../src/render/human';
 import { makeRig } from '../../src/render/rig';
 
@@ -25,12 +26,13 @@ describe('realistic skater', () => {
   });
 
   it('gives every point whole weights on real joints, near and far', () => {
-    for (const g of [body.near, body.far]) {
+    expect(body.near.length).toBe(Math.max(...LOOK.human.people.map((p) => p.face)) + 1);
+    for (const g of [...body.near, body.far]) {
       const w = g.attributes.skinWeight!.array, b = g.attributes.skinIndex!.array, index = g.index!.array;
       for (let i = 0; i < w.length; i += 4) expect(w[i]! + w[i + 1]! + w[i + 2]! + w[i + 3]!).toBe(255);
       expect(Math.max(...b)).toBeLessThan(body.inverses.length);
       expect(Math.max(...index)).toBeLessThan(g.attributes.position!.count);
     }
-    expect(body.far.index!.count).toBeLessThan(body.near.index!.count / 2);
+    expect(body.far.index!.count).toBeLessThan(body.near[0]!.index!.count / 2);
   });
 });

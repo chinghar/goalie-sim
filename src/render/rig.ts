@@ -27,7 +27,7 @@ export type Rig = {
   shoulderL: THREE.Vector3; shoulderR: THREE.Vector3; // torso-local
   legL: Leg; legR: Leg;
   meshes: THREE.Mesh[];
-  human?: { mesh: THREE.SkinnedMesh; near: THREE.BufferGeometry; far: THREE.BufferGeometry; press: { uTop: { value: THREE.Vector3 }; uLow: { value: THREE.Vector3 }; uIn: { value: THREE.Vector3 } } }; // the realistic body, when it is on (human.ts)
+  human?: { mesh: THREE.SkinnedMesh; near: THREE.BufferGeometry; far: THREE.BufferGeometry; press: { uTop: { value: THREE.Vector3 }; uLow: { value: THREE.Vector3 }; uIn: { value: THREE.Vector3 } }; dress: (kit: { base: string; trim: string; accent: string; num: number }) => void }; // the realistic body, when it is on (human.ts)
 };
 
 export const HIP_Y = 2.6;
@@ -245,8 +245,12 @@ export function gripStick(rig: Rig, k: 0 | 1, shaft: THREE.Vector3): void {
   const arm = k === 0 ? rig.armL : rig.armR;
   _shaft.copy(shaft).applyQuaternion(_qInv.copy(arm.shoulder.quaternion).invert()).applyQuaternion(_qInv.copy(arm.elbow.quaternion).invert());
   _grip.copy(_shaft).multiplyScalar(k === 0 ? 1 : -1);
-  _grip.y = Math.max(-LOOK.human.wrist, Math.min(LOOK.human.wrist, _grip.y)); // a wrist only bends so far
-  _grip.normalize();
+  // A wrist only bends so far: past that the fist stays turned toward the shaft without following it.
+  const flat = Math.hypot(_grip.x, _grip.z);
+  const most = LOOK.human.wrist * Math.min(1, 0.3 + flat); // and less with the arm straight down the stick
+  _grip.y = Math.max(-most, Math.min(most, _grip.y));
+  const k2 = Math.sqrt(1 - _grip.y * _grip.y) / Math.max(flat, 1e-4);
+  if (flat > 1e-3) { _grip.x *= k2; _grip.z *= k2; } else { _grip.y = 0; _grip.z = 1; }
   _wrist.set(0, 1, 0).addScaledVector(_grip, -_grip.y).normalize();
   _knuckle.crossVectors(_wrist, _grip);
   arm.hand.quaternion.setFromRotationMatrix(_turn.makeBasis(_knuckle, _wrist, _grip));

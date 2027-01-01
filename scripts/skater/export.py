@@ -30,9 +30,10 @@ def cloth(name,v,W,tri):
             a=np.where(u<UPPER,u,f); aw=(W[:,BI['upper'+s]]+W[:,BI['fore'+s]]); arm+=side*a*sm(.25,.7,aw)
         return np.c_[c,arm]
     M=[inv(J0[('thigh' if name=='pants' else 'shin')+s]) for s in 'LR']; l,rr=at(M[0],q),at(M[1],q); right=(q[:,2]>0)[:,None]; t=np.where(right,rr,l*[1,1,-1]); return np.c_[t,np.zeros(len(v))]
-KIND=dict(jersey=0,pants=1,sockR=2,glove=3,skate=4,helmet=5,body=6,hair=7,strap=8,steel=9,eyel=10,eyer=10)
+KIND=dict(jersey=0,pants=1,sockR=2,glove=3,skate=4,helmet=5,body=6,eyel=10,eyer=10,hair=7,strap=8,steel=9)
+SRC={}
 def build(ratio):
-    out=[];n0=0
+    out=[];n0=0; S_={};A_={}
     for n,kind in KIND.items():
         o=O['low_'+n]; c=o.copy(); c.data=o.data.copy(); bpy.context.collection.objects.link(c); bpy.context.view_layer.objects.active=c; [x.select_set(False) for x in bpy.context.selected_objects]; c.select_set(True)
         r=max(ratio,.5) if n in('steel','eyel','eyer') else ratio
@@ -52,16 +53,29 @@ def build(ratio):
         W/=W.sum(1,keepdims=True)
         key=np.c_[tri.ravel(),np.round(uv*16384)].astype(int); _,first,idx=np.unique(key,axis=0,return_index=True,return_inverse=True); idx=idx.reshape(-1,3); src=tri.ravel()[first]
         part=dict(p=v[src],n=nn[src],uv=uv[first],W=W[src],C=C[src],k=np.full(len(src),kind))
-        sides=[part]
+        sides=[part]; S_[n]=(v,tri,src); A_[n]=n0
         if n in('sockR','glove','skate','steel'):
             Wl=part['W'].copy()
             for b in('fore','hand','thigh','shin','foot','upper'): Wl[:,[BI[b+'L'],BI[b+'R']]]=Wl[:,[BI[b+'R'],BI[b+'L']]]
             sides.append(dict(part,p=part['p']*[1,1,-1],n=part['n']*[1,1,-1],W=Wl))
         for i,s in enumerate(sides): s['idx']=(idx if i==0 else idx[:,::-1])+n0; n0+=len(src); out.append(s)
         bpy.data.objects.remove(c)
+    if ratio==1: SRC.update(src=S_,at=A_)
     r={k:np.concatenate([s[k] for s in out]) for k in out[0]}
     o=np.argsort(-r['W'],1)[:,:4]; w=np.take_along_axis(r['W'],o,1); w/=w.sum(1,keepdims=True); wi=np.round(w*255).astype(int); wi[:,0]+=255-wi.sum(1); r['bi']=o;r['bw']=wi; r.pop('W'); print(ratio,len(r['p']),'verts',len(r['idx']),'tris'); return r
 A={f'n_{k}':v for k,v in build(1).items()}; A|={f'f_{k}':v for k,v in build(.24).items()}
+# The other faces: how far each point of the skin and eyes moves, and how its normal turns. What the helmet and the collar hold stays.
+from mathutils.bvhtree import BVHTree; from mathutils.interpolate import poly_3d_calc
+def normals(v,t): n=np.zeros_like(v); c=np.cross(v[t[:,1]]-v[t[:,0]],v[t[:,2]]-v[t[:,0]]); [np.add.at(n,t[:,i],c) for i in range(3)]; return n/np.maximum(np.linalg.norm(n,axis=1,keepdims=True),1e-9)
+base=neckline(P,ws,J)[1]; hq=at(inv(J['head']),P); keep_=sm(.1,.35,ws['head'])*(1-sm(.12,.2,hq[:,1]))*sm(-.12,.02,hq[:,0]); FD=[]
+for race,extra in FACES:
+    V2=load(D,extra,race)[0]; P2,w2,J2=pose(V2,F,G,D); d=P2-P; row=[]
+    for n,grp in(('body','body'),('eyel','helper-l-eye'),('eyer','helper-r-eye')):
+        v_,tri_,src_=SRC['src'][n]; fs=[f for f,g in zip(F,G) if g==grp]; t=BVHTree.FromPolygons([tuple(p) for p in (base if n=='body' else P)],fs); m=np.zeros_like(v_); k=keep_ if n=='body' else np.ones(len(P))
+        for i,p in enumerate(v_): hit,_,f,_=t.find_nearest(tuple(p)); w=np.array(poly_3d_calc([tuple((base if n=='body' else P)[j]) for j in fs[f]],hit)); m[i]=w@(d[fs[f]]*k[fs[f],None])
+        row.append(np.c_[m,normals(v_+m,tri_)-normals(v_,tri_)][src_])
+    FD.append(np.concatenate(row)); print('face',race,'moves',np.linalg.norm(FD[-1][:,:3],axis=1).max().round(3))
+A['faces']=np.array(FD); A['face_at']=SRC['at']['body']
 v=at(inv(J['head']),game(O['visor'])); nn=np.empty(len(v)*3); O['visor'].data.vertices.foreach_get('normal',nn)
 A['visor_p']=v; A['visor_idx']=np.array([[t for q in((0,2,1),(0,3,2)) for t in(p.vertices[i] for i in q)] for p in O['visor'].data.polygons]).reshape(-1,3)
 A['bones']=np.stack([inv(J[b]) for b in BONES]); A['headinv']=inv(J['head'])

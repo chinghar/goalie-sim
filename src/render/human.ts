@@ -12,9 +12,10 @@ import reliefUrl from './human/skater-relief.jpg?url';
 // The files are made by scripts/skater (Blender, from the CC0 MakeHuman body). Low never loads this.
 
 type Part = { verts: number; tris: number; p: number; c: number; uv: number; n: number; bi: number; bw: number; i: number };
-type Head = { bones: number[]; parts: Part[]; visor: Pick<Part, 'verts' | 'tris' | 'p' | 'i'> };
-type Body = { near: THREE.BufferGeometry; far: THREE.BufferGeometry; visor: THREE.BufferGeometry; inverses: THREE.Matrix4[]; relief: THREE.Texture; paint: THREE.Texture };
+type Head = { bones: number[]; parts: Part[]; face: number; faces: { verts: number; d: number; n: number }[]; visor: Pick<Part, 'verts' | 'tris' | 'p' | 'i'> };
+type Body = { near: THREE.BufferGeometry[]; far: THREE.BufferGeometry; visor: THREE.BufferGeometry; inverses: THREE.Matrix4[]; relief: THREE.Texture; paint: THREE.Texture };
 export type Kit = { base: string; trim: string; accent: string; num: number };
+export type Person = (typeof LOOK.human.people)[number];
 
 const H = LOOK.human;
 const BOUNDS = new THREE.Sphere(new THREE.Vector3(0, 2.7, 0), 4);
@@ -41,11 +42,24 @@ export function unpack(data: ArrayBuffer): Omit<Body, 'relief' | 'paint'> {
     g.boundingSphere = BOUNDS;
     return g;
   };
+  const near = shape(head.parts[0]!);
+  // Every other face is the same body with the points of its skin and eyes moved.
+  const other = ({ verts, d, n }: Head['faces'][number]) => {
+    const g = near.clone(), move = new Int16Array(data, at + d, verts * 3), turn = new Int8Array(data, at + n, verts * 3);
+    for (const name of Object.keys(near.attributes)) if (name !== 'position' && name !== 'normal') g.setAttribute(name, near.attributes[name]!); // shared
+    g.setIndex(near.index);
+    const pos = g.attributes.position!.array, nor = g.attributes.normal!.array;
+    for (let i = 0; i < verts; i++) for (let k = 0; k < 3; k++) {
+      pos[(head.face + i) * 3 + k]! += move[i * 3 + k]! / 5000;
+      nor[(head.face + i) * 4 + k] = Math.max(-127, Math.min(127, nor[(head.face + i) * 4 + k]! + turn[i * 3 + k]!));
+    }
+    return g;
+  };
   const visor = new THREE.BufferGeometry();
   visor.setAttribute('position', new THREE.BufferAttribute(points(head.visor)[0], 3));
   visor.setIndex(new THREE.BufferAttribute(new Uint16Array(data, at + head.visor.i, head.visor.tris * 3), 1));
   visor.computeVertexNormals();
-  return { near: shape(head.parts[0]!), far: shape(head.parts[1]!), visor, inverses: Array.from({ length: head.bones.length / 16 }, (_, i) => new THREE.Matrix4().fromArray(head.bones, i * 16)) };
+  return { near: [near, ...head.faces.map(other)], far: shape(head.parts[1]!), visor, inverses: Array.from({ length: head.bones.length / 16 }, (_, i) => new THREE.Matrix4().fromArray(head.bones, i * 16)) };
 }
 
 let loading: Promise<Body> | undefined;
@@ -79,13 +93,15 @@ const f = (v: number) => v.toFixed(4);
 const bands = (v: string, list: readonly (readonly [number, number])[]) => list.map(([a, b]) => `band(${v}, ${f(a)}, ${f(b)})`).join(' + ');
 const J = H.jersey, K = H.sock;
 
-function skaterMaterial(body: Body, kit: Kit, press: Record<'uTop' | 'uLow' | 'uIn', { value: THREE.Vector3 }>): THREE.MeshPhysicalMaterial {
+function skaterMaterial(body: Body, kit: Kit, who: Person, press: Record<'uTop' | 'uLow' | 'uIn', { value: THREE.Vector3 }>): THREE.MeshPhysicalMaterial {
   const mat = new THREE.MeshPhysicalMaterial({ side: THREE.DoubleSide, normalMap: body.relief, sheen: 0.25, sheenRoughness: 0.6, sheenColor: new THREE.Color('#c8e2ff') });
   const number = numberMap(kit.num), color = (c: string) => ({ value: new THREE.Color(c) });
   const uniforms = {
     uPaint: { value: body.paint }, uNumber: { value: number }, uBase: color(kit.base), uTrim: color(kit.trim), uAccent: color(kit.accent),
     uShell: color(helmetColor(kit.base)), uPants: color(PANTS), uGlove: color(LOOK.figure.glove), uSteel: color(STEEL), ...press,
+    uSkin: color(who.skin), uHair: color(who.hair), uEye: color(who.eye), uBeard: { value: who.beard },
   };
+  mat.userData.dress = (k: Kit) => { uniforms.uBase.value.set(k.base); uniforms.uTrim.value.set(k.trim); uniforms.uAccent.value.set(k.accent); uniforms.uShell.value.set(helmetColor(k.base)); };
   mat.addEventListener('dispose', () => number.dispose());
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, uniforms);
@@ -93,7 +109,8 @@ function skaterMaterial(body: Body, kit: Kit, press: Record<'uTop' | 'uLow' | 'u
       .replace('#include <begin_vertex>', '#include <begin_vertex>\n vKind = aKind; vCloth = aCloth / 8000.0;')
       // Gloves and shaft press the front of the jersey in, so it never covers them.
       .replace('#include <skinning_vertex>', `#include <skinning_vertex>
-        if (aKind == 1.0) transformed -= objectNormal * 0.07 * smoothstep(-0.35, -0.1, vCloth.y); // the top of the pants stays under the jersey
+        if (aKind == 1.0) transformed -= objectNormal * 0.1 * smoothstep(-0.6, -0.25, vCloth.y); // the top of the pants stays under the jersey
+        if (aKind == 2.0) transformed -= objectNormal * 0.07 * smoothstep(-0.02, 0.16, vCloth.y); // and the top of the socks under the pants
         if (aKind < 0.5) {
           vec3 p = transformed - uTop, rod = uLow - uTop, flatP = p - uIn * dot(p, uIn), flatRod = rod - uIn * dot(rod, uIn);
           float t = clamp(dot(flatP, flatRod) / max(dot(flatRod, flatRod), 1e-4), -0.3, 1.0);
@@ -102,7 +119,10 @@ function skaterMaterial(body: Body, kit: Kit, press: Record<'uTop' | 'uLow' | 'u
           transformed += uIn * clamp(need - dot(p, uIn), 0.0, 0.5) * (1.0 - smoothstep(0.0, 0.15, vCloth.w)) * smoothstep(-0.75, -0.45, vCloth.y); // the hem hangs over the pants
         }`);
     sh.fragmentShader = `varying float vKind; varying vec4 vCloth;
-      uniform sampler2D uPaint, uNumber; uniform vec3 uBase, uTrim, uAccent, uShell, uPants, uGlove, uSteel;
+      uniform sampler2D uPaint, uNumber; uniform vec3 uBase, uTrim, uAccent, uShell, uPants, uGlove, uSteel, uSkin, uHair, uEye; uniform float uBeard;
+      float speck(vec3 p) { p = fract(p * vec3(0.1031, 0.103, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
+      float grain(vec3 p) { vec3 i = floor(p), t = fract(p); t = t * t * (3.0 - 2.0 * t); vec2 o = vec2(0.0, 1.0);
+        return mix(mix(mix(speck(i), speck(i + o.yxx), t.x), mix(speck(i + o.xyx), speck(i + o.yyx), t.x), t.y), mix(mix(speck(i + o.xxy), speck(i + o.yxy), t.x), mix(speck(i + o.xyy), speck(i + 1.0), t.x), t.y), t.z); }
       float edge(float v) { float w = fwidth(v) * 0.75 + 1e-5; return smoothstep(-w, w, v); }
       float band(float v, float a, float b) { return edge(v - a) * edge(b - v); }\n${sh.fragmentShader}`
       .replace('#include <color_fragment>', `
@@ -124,11 +144,20 @@ function skaterMaterial(body: Body, kit: Kit, press: Record<'uTop' | 'uLow' | 'u
         shirt = mix(mix(shirt, uAccent, edge(0.024 - digit) * back), uTrim, edge(-digit) * back);
         if (!gl_FrontFacing) shirt = uBase; // nothing is printed on the inside
         vec3 sock = mix(mix(uBase, uTrim, ${bands('c.y', K.trim)}), uAccent, ${bands('c.y', K.accent)});
-        vec3 pants = mix(uPants, uAccent, (band(c.x, -0.075, -0.03) + band(c.x, 0.03, 0.075)) * step(0.1, c.z) * edge(0.2 - c.y)) * (1.0 - 0.45 * max(band(c.y, -0.325, -0.313), band(c.y, -0.625, -0.613)) * step(-0.95, c.y));
+        vec3 pants = mix(uPants, uAccent, (band(c.x, -0.075, -0.03) + band(c.x, 0.03, 0.075)) * step(0.1, c.z) * edge(0.2 - c.y));
+        // Skin, and hair growing on it: brows, lashes and as much beard as this player has. From close by single whiskers show.
+        vec3 face = uSkin * paint.r * mix(vec3(1.0), vec3(0.86, 0.5, 0.47), paint.b);
+        if (skin * paint.g > 0.01) {
+          float low = smoothstep(0.03, -0.04, c.y), g = ${f(H.hairGrain[0]!)}, l = ${f(H.hairGrain[1]!)}, near = 1.0 - smoothstep(0.25, 0.9, fwidth(c.y) * l * 2.0 + fwidth(c.z) * g * 0.5);
+          float w = mix(0.5, mix(grain(vec3(c.x * 40.0, c.y * g + side * 90.0, side * l)), grain(vec3(c.x * g, c.y * l, c.z * g)), low), near);
+          float much = paint.g * mix(1.0, uBeard, low);
+          face = mix(face, uHair, clamp(much * mix(1.0, 0.45 + 1.1 * w, near * (1.25 - 0.7 * much)), 0.0, 1.0) * mix(0.9, 0.82, low));
+        }
+        vec3 iris = mix(vec3(0.93, 0.89, 0.86) * mix(vec3(1.0), vec3(0.9, 0.55, 0.5), paint.b), uEye, paint.g) * paint.r;
         // Below the throat the skin wears a dark undershirt.
         vec3 dark = vec3(0.012), light = vec3(0.72, 0.75, 0.78);
         diffuseColor.rgb = is[0] * shirt + is[1] * pants + is[2] * sock + is[3] * mix(mix(uGlove, light, paint.r), uAccent, paint.g)
-          + is[4] * mix(dark, light, paint.r) + is[5] * mix(uShell, dark, paint.b) + (is[6] + is[7] + is[10]) * mix(pow(paint, vec3(2.2)), dark, skin * edge(-0.34 - c.y - 0.35 * c.x)) + is[8] * dark + is[9] * uSteel;
+          + is[4] * mix(dark, light, paint.r) + is[5] * mix(uShell, dark, paint.b) + skin * mix(face, dark, edge(-0.34 - c.y - 0.35 * c.x)) + is[7] * uHair * paint.r + eye * iris + is[8] * dark + is[9] * uSteel;
         diffuseColor.rgb *= mix(vec3(0.2, 0.23, 0.3), vec3(1.0), vSurf.x);`)
       .replace('#include <normal_fragment_maps>', THREE.ShaderChunk.normal_fragment_maps
         .replace('vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;', `vec3 mapN = vec3(relief.rg * 2.0 - 1.0, 0.0); mapN.xy *= 1.0 + ${f(H.folds)} * woven;
@@ -150,17 +179,17 @@ export const jointsOf = (rig: Rig): THREE.Object3D[] => [rig.torso, rig.torsoMes
     rig.legL.hip, rig.legL.knee, rig.legL.ankle, rig.legR.hip, rig.legR.knee, rig.legR.ankle];
 
 /** Puts the realistic body on a rig in place of its sculpted pieces. Returns how to take it off again. */
-export function wearHuman(rig: Rig, body: Body, kit: Kit): () => void {
+export function wearHuman(rig: Rig, body: Body, kit: Kit, who: Person): () => void {
   const press = { uTop: { value: new THREE.Vector3(0, -99, 0) }, uLow: { value: new THREE.Vector3(0, -99, 0) }, uIn: { value: new THREE.Vector3(-1, 0, 0) } };
-  const mat = skaterMaterial(body, kit, press), skeleton = new THREE.Skeleton(jointsOf(rig) as unknown as THREE.Bone[], body.inverses);
-  const mesh = new THREE.SkinnedMesh(body.near, mat), visor = new THREE.Mesh(body.visor, VISOR_GLASS_MAT);
+  const mat = skaterMaterial(body, kit, who, press), skeleton = new THREE.Skeleton(jointsOf(rig) as unknown as THREE.Bone[], body.inverses);
+  const mesh = new THREE.SkinnedMesh(body.near[who.face]!, mat), visor = new THREE.Mesh(body.visor, VISOR_GLASS_MAT);
   mesh.boundingSphere = BOUNDS;
   mesh.castShadow = mesh.receiveShadow = true;
   rig.root.add(mesh);
   mesh.bind(skeleton, new THREE.Matrix4());
   for (const m of rig.meshes) { m.layers.disableAll(); }
   rig.helmet.add(visor);
-  rig.human = { mesh, near: body.near, far: body.far, press };
+  rig.human = { mesh, near: body.near[who.face]!, far: body.far, press, dress: mat.userData.dress as (k: Kit) => void };
   return () => {
     mesh.removeFromParent(); visor.removeFromParent(); skeleton.dispose(); mat.dispose();
     for (const m of rig.meshes) m.layers.set(0);

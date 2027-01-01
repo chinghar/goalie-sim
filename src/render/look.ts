@@ -67,7 +67,29 @@ const BASE = {
     through: 0.4, // share of LOOK.skin.through: this skin is painted redder where blood shows
     folds: 0.6, knit: 420, // how much deeper the baked folds look on cloth, and knit stitches across the texture
     press: 0.2, // ft of jersey pushed in behind the gloves and the shaft
+    reach: 0.72, // ft the top hand of a skater without the puck stays ahead of the spine
+    lowHand: 0.27, // and how far down the stick their lower hand holds it
     wrist: 0.55, // most the shaft leans along the forearm before the hand stops following it
+    // The shooter, then the other skaters in order, then your goalie and the far one. `face`: which face in the file (0 is the first); `beard`: none, stubble, full.
+    people: [
+      { face: 0, skin: '#dcae93', hair: '#4a3022', eye: '#5d8299', beard: 0.55 },
+      { face: 1, skin: '#7a4d34', hair: '#120d0b', eye: '#3a2214', beard: 0.5 },
+      { face: 4, skin: '#e0b59c', hair: '#8a6138', eye: '#6f8f7c', beard: 0.15 },
+      { face: 2, skin: '#d2a380', hair: '#17110e', eye: '#38241a', beard: 0.12 },
+      { face: 3, skin: '#b98360', hair: '#1d1410', eye: '#4a2f1d', beard: 1 },
+      { face: 5, skin: '#e2b8a2', hair: '#a8592c', eye: '#7296ab', beard: 0.95 },
+      { face: 4, skin: '#d7a88c', hair: '#3a2618', eye: '#5a4028', beard: 0.4 },
+      { face: 1, skin: '#5b3825', hair: '#0e0a09', eye: '#2c1a10', beard: 0.85 },
+      { face: 0, skin: '#e3bba4', hair: '#b78f58', eye: '#7fa0b4', beard: 0.3 },
+      { face: 2, skin: '#c79873', hair: '#1a1310', eye: '#3a261a', beard: 0.45 },
+      { face: 3, skin: '#a06c4b', hair: '#160f0c', eye: '#40281a', beard: 0.25 },
+      { face: 5, skin: '#d9aa90', hair: '#5b3d26', eye: '#6b7f5e', beard: 0.7 },
+    ],
+    goalies: [
+      { face: 4, skin: '#dbab90', hair: '#4b3322', eye: '#64879c', beard: 0.45 },
+      { face: 3, skin: '#8a5a3e', hair: '#130e0b', eye: '#38231a', beard: 0.6 },
+    ],
+    hairGrain: [230, 60], // whiskers to a foot of skin: across, and along them
     sock: { trim: [[-0.28, -0.14], [-0.54, -0.4]], accent: [[-0.36, -0.32]] },
   },
   // Surface maps on gear and jerseys: texture size, how many feet one covers, how deep it looks, and how dark creases, puck smears and worn cloth get.
