@@ -156,8 +156,17 @@ export const STANCES_BY_HAND: Record<Catches, Record<StanceId, StancePose>> = {
 
 /** Full-game mode (Milestone 6 part 11): how a made-up game is planned. Changing a planning value means bumping PLAN_VERSION in src/fullgame/plan.ts. */
 export const FULL_GAME = {
-  // Every shot you face is a real scoring chance, so a game has fewer than an NHL total: with more, no goalie could win.
-  shots: [16, 20] as const, // shots against per game, uniform
+  // The dangerous chances against, per game, uniform. With many more, no goalie could win: easier shots make up the rest.
+  shots: [16, 20] as const,
+  /** Every full period has at least this many shots on goal. */
+  minOnGoal: 10,
+  /**
+   * The easier shots (src/fullgame/easyShots.ts), always on the net. Each period plans enough to reach `minOnGoal` when `chanceOnGoal`
+   * of its dangerous chances are on goal. `spares` more wait near its end, and are only taken if it is still short.
+   */
+  easy: { chanceOnGoal: 0.8, spares: 6, mph: [46, 56] as const, y: 2, z: [1.6, 2.7] as const },
+  lateS: 120, // a period's last shot comes this late, after its spares
+  emptyNetChance: 0.45, // the game's last shot, when it is a plain even-strength one, comes with their goalie pulled
   periodS: 1200,
   periodMoves: 2, // up to this many shots move between periods (each stays within a third ±2)
   edgeS: 5, // no shot in the first or last 5 s of a period

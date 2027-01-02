@@ -11,11 +11,11 @@ import { createSim, getResult, step } from '../../src/sim/sim';
 import { planShot, type ModeId } from '../../src/ui/drills';
 
 describe('cross-mode offensive & defensive AI consistency', () => {
-  it('Full Game regulation shots use the unified dynamic possession engine with active skater movement', () => {
+  it('Full Game dangerous chances use the unified dynamic possession engine with active skater movement', () => {
     const plan = planGame(7, 'pro', 'college');
     expect(plan.shots.length).toBeGreaterThanOrEqual(16);
     const seen = new Set<string>();
-    for (const s of plan.shots.slice(0, 12)) {
+    for (const s of plan.shots.filter((x) => !x.easy).slice(0, 12)) {
       expect(s.scenario.possession).toBeTruthy();
       seen.add(s.scenario.possession!);
       const sim = createSim({ ...s.scenario, goalieHeightFt: DEFAULT_CONFIG.goalie.heightFt }, s.seed);

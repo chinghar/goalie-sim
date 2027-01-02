@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { FULL_GAME } from '../sim/config';
-import { gameState, savePct } from '../fullgame/plan';
+import { gameState, savePct, shotsFaced } from '../fullgame/plan';
 import css from './app.module.css';
 import { type GameCard as Card, clockText, currentGame, currentPlan, gameClock, goalsShown, attemptToCome, isLiveShotRecorded, leaveGame, nextGameStep, startGame, watchBestSave } from './fullgame';
 import { DIFFS } from './Segmented';
@@ -51,7 +51,7 @@ export function Scoreboard() {
   if (!plan || !g) return null;
   const st = gameState(plan, g.outcomes);
 
-  const from = plan.shots[g.outcomes.length - 1];
+  const from = shotsFaced(plan, g.outcomes).faced.at(-1);
   const count = (l: readonly boolean[]) => l.filter(Boolean).length;
   const mine = g.shootout && (attemptToCome() ? g.shootout.mine.slice(0, -1) : g.shootout.mine); // not before it has been taken
   const when = g.shootout ? `SO ${count(mine!)}–${count(g.shootout.theirs)}` : live.clock;

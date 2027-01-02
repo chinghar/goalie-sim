@@ -162,7 +162,7 @@ for (const [width, height] of [[568, 320], [667, 375], [390, 664], [820, 1180]] 
   test(`${width}x${height}: nothing covers the buttons of a full game's card`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     const plan = planGame(5, 'pro', 'college');
-    const outcomes = Array(plan.shots.filter((s) => s.period === 1).length - 1).fill('save');
+    const outcomes = Array(plan.shots.filter((s) => s.period === 1 && !s.spare).length - 1).fill('save');
     await page.addInitScript((v) => localStorage.setItem('goalie-sim-game', v), JSON.stringify({
       current: { planVersion: PLAN_VERSION, seed: 5, level: 'pro', difficulty: 'college', outcomes, shootout: null, summary: { home: 0, away: 0, period: 1 } },
       record: { wins: 0, losses: 0 },

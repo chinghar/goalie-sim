@@ -2,7 +2,7 @@ import type { Catches } from '../sim/config';
 import { KEY } from '../sim/input';
 import { makeScenario, type Scenario } from '../sim/scenario';
 import type { ShotResult } from '../sim/sim';
-import { keyLabel, padLabel, type KeyAction, type KeyBindings, type PadAction, type PadBindings } from './bindings';
+import { keyLabel, padLabel, pauseKeys, type KeyAction, type KeyBindings, type PadAction, type PadBindings } from './bindings';
 
 // What the controls tutorial teaches: one control a step, then three practice shots. Tutorial.tsx draws it.
 
@@ -100,9 +100,9 @@ export function controlSteps(device: Device, keys: KeyBindings, pad: PadBindings
       hint: find('next'), parts: [{ show: [btn('next')], saw: (d) => d.press === 'next' }], touch: ['Next'],
     },
     {
-      title: 'Pause', text: `Press ${kb ? 'Esc' : touch ? 'Pause' : 'Start'} to stop play. Then choose Resume.`, when: 'You can pause at any time. Settings is there too.',
+      title: 'Pause', text: `Press ${kb ? pauseKeys(keys) : touch ? 'Pause' : 'Start'} to stop play. Then choose Resume.`, when: 'You can pause at any time. Settings is there too.',
       hint: `${kb ? 'Esc is at the top left of your keyboard.' : touch ? 'Press the glowing Pause button.' : 'Start is one of the small buttons in the middle of your gamepad.'} A menu opens: choose Resume in it.`,
-      parts: [{ show: [kb ? 'Esc' : touch ? 'Pause' : 'Start'], saw: (d) => d.paused }], touch: ['Pause'],
+      parts: [{ show: [kb ? pauseKeys(keys) : touch ? 'Pause' : 'Start'], saw: (d) => d.paused }], touch: ['Pause'],
     },
   ];
 }

@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { planGame, type GamePlan } from '../../src/fullgame/plan';
+import { planGame, shotsFaced, type GamePlan, type GameShot, type ShotOutcome } from '../../src/fullgame/plan';
 import { PLAN_VERSION } from '../../src/fullgame/version';
 import { TICK_HZ } from '../../src/sim/config';
 import { createSim } from '../../src/sim/sim';
@@ -40,6 +40,15 @@ function open(seed: number, on: boolean, faced: number, outcomes = Array<string>
   F.continueGame();
 }
 
+/** The shot of the plan that comes next. */
+const nextShot = (plan: GamePlan): GameShot | null => shotsFaced(plan, F.currentGame()!.outcomes).next;
+/** A game `back` shots from its end, with `goals` of its first shots gone in. */
+function nearEnd(plan: GamePlan, back: number, goals: number): ShotOutcome[] {
+  const out: ShotOutcome[] = [];
+  while (shotsFaced(plan, out).next) out.push(out.length < goals ? 'goal' : 'save');
+  return out.slice(0, out.length - back);
+}
+
 /** The shot on the ice has just begun, from its own first moment: nothing led into it. */
 const fresh = (): boolean => {
   const s = session.sim!, own = createSim(s.scenario, s.seed);
@@ -53,13 +62,13 @@ const spots = (): number[][] => {
   return out;
 };
 
-export interface Audit { problems: string[]; cards: string[]; faced: number; plan: GamePlan; shortest: number; secondsPlayed: number; longestStill: number; clockHeld: number; last?: string | null; lastAt?: number }
+export interface Audit { longestWait: number; problems: string[]; cards: string[]; faced: number; plan: GamePlan; shortest: number; secondsPlayed: number; longestStill: number; clockHeld: number; last?: string | null; lastAt?: number }
 
 async function play(seed: number, on: boolean, press: Press, o: { tie?: boolean; faced?: number; until?: string; dt?: number } = {}): Promise<Audit> {
   const plan = planGame(seed, 'pro', 'college'), dt = o.dt ?? 1 / 60, faced = o.faced ?? 0;
-  const a: Audit = { problems: [], cards: [], faced: 0, plan, shortest: 99, secondsPlayed: 0, longestStill: 0, clockHeld: 0 };
+  const a: Audit = { longestWait: 0, problems: [], cards: [], faced: 0, plan, shortest: 99, secondsPlayed: 0, longestStill: 0, clockHeld: 0 };
   const say = (s: string) => { if (a.problems.length < 40) a.problems.push(`${s} | shot ${F.currentGame()?.outcomes.length} at ${F.gameClock().period}/${F.gameClock().left.toFixed(1)} ${session.sim?.playOn?.kind ?? 'shot'}`); };
-  open(seed, on, faced, o.tie ? plan.shots.slice(0, -2).map((_, i) => (i < plan.goals.length - 1 ? 'goal' : 'save')) : undefined);
+  open(seed, on, faced, o.tie ? nearEnd(plan, 2, plan.goals.length - 1) : undefined);
   let sim = session.sim, clock = F.gameClock(), score = [F.goalsShown(), F.currentGame()!.outcomes.filter((x) => x === 'goal').length], pressed = 0, since = 0, was = spots(), still = 0, held = 0, control = 0, cut = 0, card: string | null = null;
   let hurried = 1;
   for (;;) {
@@ -81,7 +90,7 @@ async function play(seed: number, on: boolean, press: Press, o: { tie?: boolean;
     if (c) { since += dt; if (since > 1.5) { F.nextGameStep(); since = 0; card = null; clock = F.gameClock();
         if (sim !== session.sim && !session.otActive && !F.currentGame()?.shootout) { // continuous play off: the period opens on its first shot
           a.faced++;
-          if (on || !fresh() || session.sim!.seed !== plan.shots[F.currentGame()!.outcomes.length]!.seed) say('a period that does not open on its first shot');
+          if (on || !fresh() || session.sim!.seed !== nextShot(plan)!.seed) say('a period that does not open on its first shot');
         }
         sim = session.sim; was = spots(); control = 0; } continue; }
     if (session.otActive || g?.shootout) { // overtime has its own clock; the shootout none
@@ -121,13 +130,13 @@ async function play(seed: number, on: boolean, press: Press, o: { tie?: boolean;
     // Shots: each one once and in order. With continuous play on there are 3 seconds of the goalie before it; off, it starts from its own beginning.
     if (session.forwarded || jump) { if (jump || !control) control = a.secondsPlayed; }
     if (sim !== s) {
-      const shot = plan.shots[g!.outcomes.length];
+      const shot = nextShot(plan);
       if (!shot || s.seed !== shot.seed) say('not the planned shot');
       a.faced++;
       const wait = a.secondsPlayed - control + s.shot.releaseTick / TICK_HZ;
       if (!on) { if (!fresh()) say('a shot that does not start from its beginning'); }
       else if (control) a.shortest = Math.min(a.shortest, wait); else if (a.faced > 1) say('a shot without warning');
-      const late = Math.abs((plan.shots[g!.outcomes.length]?.t ?? 0) - (at.period * 1200 - at.left));
+      const late = Math.abs((shot?.t ?? 0) - (at.period * 1200 - at.left));
       if (late > 12) say(`shot ${late.toFixed(1)} s from its time`);
       control = 0;
       sim = s; pressed = 0; since = 0;
@@ -135,6 +144,7 @@ async function play(seed: number, on: boolean, press: Press, o: { tie?: boolean;
     // The button.
     if (s.outcome && st.result) {
       since += dt;
+      if (press === 'never') a.longestWait = Math.max(a.longestWait, since);
       if (press === 'at once' && !pressed) { F.gameForward(); pressed = 1; }
       if (press === 'late' && !pressed && since > 6) { F.gameForward(); pressed = 1; }
       if (press === 'twice' && pressed < 2 && since > 0.5 + pressed * 0.4) { F.gameForward(); pressed++; }
@@ -146,7 +156,8 @@ async function play(seed: number, on: boolean, press: Press, o: { tie?: boolean;
   if (last?.kind === 'final') {
     const extra = last.by && last.won ? 1 : 0;
     if (last.home - extra !== plan.goals.length) a.problems.push(`final score ${last.home} but ${plan.goals.length} goals planned`);
-    if (!o.tie && a.faced + 1 < plan.shots.length - faced) a.problems.push(`only ${a.faced + 1} of ${plan.shots.length - faced} shots`);
+    const sure = plan.shots.filter((s) => !s.spare).length - faced;
+    if (!o.tie && a.faced + 1 < sure) a.problems.push(`only ${a.faced + 1} of ${sure} shots`);
   }
   F.leaveGame();
   return a;
@@ -154,7 +165,7 @@ async function play(seed: number, on: boolean, press: Press, o: { tie?: boolean;
 
 describe('a full game', () => {
   it.each([[true, 'never'], [true, 'at once'], [false, 'at once'], [false, 'late'], [false, 'twice']] as [boolean, Press][])('makes sense from start to end, continuous play %s, pressed %s', { timeout: 60000 }, async (on, press) => {
-    for (const seed of [2, 6]) { const a = await play(seed, on, press); expect(a.problems).toEqual([]); expect(a.cards.slice(0, 2)).toEqual(['intermission1', 'intermission2']); if (on) expect(a.shortest).toBeGreaterThan(2.9); }
+    for (const seed of [2, 6]) { const a = await play(seed, on, press); expect(a.problems).toEqual([]); expect(a.cards.slice(0, 2)).toEqual(['intermission1', 'intermission2']); if (on) expect(a.shortest).toBeGreaterThan(2.9); expect(a.longestWait).toBeLessThan(45); }
   });
 
   it('starts with continuous play off', () => {
@@ -165,8 +176,8 @@ describe('a full game', () => {
     for (let k = 0; k < 200; k++) {
       open(1 + Math.floor(k / 12), false, k % 12);
       while (!session.sim!.outcome) frame(1 / 60);
-      const { shots, goals } = F.currentPlan()!, n = F.currentGame()!.outcomes.length; // none of your goals before the next shot, which is in the same period
-      if (session.sim!.outcome === want && shots[n]?.period === shots[n - 1]!.period && !goals.some((g) => g.t > shots[n - 1]!.t && g.t < shots[n]!.t)) break;
+      const { goals } = F.currentPlan()!, { faced, next } = shotsFaced(F.currentPlan()!, F.currentGame()!.outcomes), last = faced.at(-1)!; // none of your goals before the next shot, which is in the same period
+      if (session.sim!.outcome === want && next?.period === last.period && !goals.some((g) => g.t > last.t && g.t < next!.t)) break;
       F.leaveGame();
     }
     expect(session.sim!.outcome).toBe(want);
@@ -180,7 +191,7 @@ describe('a full game', () => {
     expect(session.sim).toBe(sim);
     F.gameForward();
     frame(1 / 60);
-    expect(session.sim!.seed).toBe(F.currentPlan()!.shots[F.currentGame()!.outcomes.length]!.seed); // the next shot, at once
+    expect(session.sim!.seed).toBe(nextShot(F.currentPlan()!)!.seed); // the next shot, at once
     expect(fresh()).toBe(true);
     F.leaveGame();
   });
@@ -193,7 +204,7 @@ describe('a full game', () => {
     queue = [];
     const against = won ? 0 : plan.goals.length + 2;
     localStorage.setItem('goalie-sim-game', JSON.stringify({ current: {
-      planVersion: PLAN_VERSION, seed, level: 'pro', difficulty: 'college', outcomes: plan.shots.slice(1).map((_, i) => (i < against ? 'goal' : 'save')), shootout: null,
+      planVersion: PLAN_VERSION, seed, level: 'pro', difficulty: 'college', outcomes: nearEnd(plan, 1, against), shootout: null,
       summary: { home: 0, away: 0, period: 3 }, homeTeam: teams.home, awayTeam: teams.away, youAreHome,
     }, record: { wins: 0, losses: 0 } }));
     store.getState().set({ settings: { ...store.getState().settings, continuousPlay: false } });
@@ -225,12 +236,12 @@ describe('a full game', () => {
 
   it('ends the period at 0:00 in the middle of a shot, without a result', { timeout: 60000 }, async () => {
     // The one shot in thousands that is still going on at the buzzer.
-    const shots = planGame(280, 'pro', 'college').shots, k = shots.findIndex((s, i) => s.period * 1200 - s.t <= 8.5 && i < shots.length);
+    const plan = planGame(2578, 'pro', 'college'), { faced } = shotsFaced(plan, nearEnd(plan, 0, 0)), k = faced.findIndex((s) => s.period * 1200 - s.t <= 7), shot = faced[k]!;
     expect(k).toBeGreaterThan(-1);
-    const a = await play(280, false, 'at once', { faced: k, until: shots[k]!.period < 3 ? `intermission${shots[k]!.period}` : 'final' });
+    const a = await play(2578, false, 'at once', { faced: k, until: shot.period < 3 ? `intermission${shot.period}` : 'final' });
     expect(a.problems).toEqual([]);
     expect(a.faced).toBe(0);
     expect(a.last).toBe('miss');
-    expect(a.lastAt).toBeCloseTo(3600 - shots[k]!.t, 1);
+    expect(a.lastAt).toBeCloseTo(shot.period * 1200 - shot.t, 1);
   });
 });

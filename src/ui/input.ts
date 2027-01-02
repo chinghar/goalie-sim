@@ -46,7 +46,7 @@ export function attachInput(target: HTMLElement): () => void {
     if (st.panel && e.code.startsWith('Arrow')) return; // the arrows scroll a panel
     if (bit) { session.press('keys', bit); e.preventDefault(); return; }
     if (e.repeat) return;
-    if (e.code === 'Escape') togglePause();
+    if (e.code === 'Escape' || (act === null && e.code === 'KeyP')) togglePause();
     else if (st.panel) return;
     else if (act === 'replay') replay();
     else if (act === 'next') nextShot();

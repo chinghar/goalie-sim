@@ -71,6 +71,9 @@ export const keyAction = (keys: KeyBindings, code: string): KeyAction | null => 
 export const unboundKeys = (keys: KeyBindings): KeyAction[] => KEY_ACTIONS.filter((a) => keys[a].length === 0);
 export const unboundPad = (pad: PadBindings): PadAction[] => PAD_ACTIONS.filter((a) => pad[a].length === 0);
 
+/** The keys that pause: Esc always, and P unless it does something else. */
+export const pauseKeys = (k: KeyBindings): string => (keyAction(k, 'KeyP') ? 'Esc' : 'Esc or P');
+
 /** " (R)" for the first key bound to the action; empty when it is unbound. */
 export const keyHint = (k: KeyBindings, a: KeyAction): string => (k[a].length ? ` (${keyLabel(k[a][0])})` : '');
 

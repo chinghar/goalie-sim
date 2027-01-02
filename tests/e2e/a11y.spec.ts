@@ -233,6 +233,30 @@ test('remap: result and replay buttons follow bindings; Escape works after a cap
   await expect(page.getByRole('button', { name: 'H Overhead' })).toBeVisible();
 });
 
+test('P pauses and resumes like Escape, until it is given another job', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Face a shot' }).click();
+  await expect(page.getByText(/Shot 1/)).toBeVisible();
+  await expect(page.getByTestId('hud-settings')).toHaveAttribute('title', 'Settings (Esc or P)');
+  const resume = page.getByRole('button', { name: 'Resume' });
+  await page.keyboard.press('p');
+  await expect(resume).toBeVisible();
+  await page.keyboard.press('p');
+  await expect(resume).toBeHidden();
+  await openControls(page);
+  await keyRow(page, 'Stand up').click();
+  await page.keyboard.press('KeyP');
+  await page.keyboard.press('p'); // the player's own key now: it does not close the panel
+  await expect(page.getByTestId('controls')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await resume.click();
+  await expect(page.getByTestId('hud-settings')).toHaveAttribute('title', 'Settings (Esc)');
+  await page.keyboard.press('p');
+  await page.waitForTimeout(300);
+  await expect(resume).toBeHidden();
+});
+
 for (const [w, h] of [[1440, 900], [800, 600]] as const) {
   test(`notice and captions do not overlap at ${w}`, async ({ page }) => {
     await page.setViewportSize({ width: w, height: h });

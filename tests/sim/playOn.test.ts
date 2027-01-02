@@ -22,7 +22,7 @@ function finish(scenario: Omit<Scenario, 'goalieHeightFt'>, seed: number, keys =
 }
 
 /** Every shot of four full games, two thirds of them with the goalie trying to cover, sorted by how they ended. */
-const shots = [11, 12, 13, 14].flatMap((g) => planGame(g * 7919, 'pro', 'college').shots).map((s, i) => ({ ...s, keys: i % 3 ? KEY.COVER : 0 }));
+const shots = [12, 13, 14, 15].flatMap((g) => planGame(g * 7919, 'pro', 'college').shots).map((s, i) => ({ ...s, keys: i % 3 ? KEY.COVER : 0 }));
 const endings = { live: [] as typeof shots, whistle: [] as typeof shots, goal: [] as typeof shots };
 for (const s of shots) {
   const sim = finish(s.scenario, s.seed, s.keys);

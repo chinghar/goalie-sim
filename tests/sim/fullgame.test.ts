@@ -2,9 +2,11 @@ import { expect, test } from 'vitest';
 import { FULL_GAME } from '../../src/sim/config';
 import { KEY } from '../../src/sim/input';
 import { createSim, step } from '../../src/sim/sim';
-import { gameState, planGame, savePct, shootoutDone, shootoutShot, type GameShot, type ShotOutcome } from '../../src/fullgame/plan';
+import { gameState, planGame, savePct, shotsFaced, shootoutDone, shootoutShot, type GamePlan, type GameShot, type ShotOutcome } from '../../src/fullgame/plan';
 
 // Full-game mode: a seed plans the whole made-up game.
+/** The shots that come whatever happens. */
+const regular = (p: GamePlan) => p.shots.filter((s) => !s.spare);
 const kind = (s: GameShot) => s.scenario.play ? s.scenario.play.name : s.scenario.preset;
 
 test('same seed same game', () => {
@@ -15,12 +17,12 @@ test('same seed same game', () => {
 test('counts and spacing', () => {
   for (let seed = 1; seed <= 200; seed++) {
     const p = planGame(seed, 'pro', 'college');
-    const n = p.shots.length;
+    const chances = p.shots.filter((s) => !s.easy), n = chances.length;
     expect(n).toBeGreaterThanOrEqual(16);
     expect(n).toBeLessThanOrEqual(20);
     for (const per of [1, 2, 3] as const) {
       const ts = p.shots.filter((s) => s.period === per).map((s) => s.t);
-      expect(Math.abs(ts.length - n / 3)).toBeLessThanOrEqual(2);
+      expect(Math.abs(chances.filter((s) => s.period === per).length - n / 3)).toBeLessThanOrEqual(2);
       for (let i = 0; i < ts.length; i++) {
         expect(ts[i]).toBeGreaterThanOrEqual((per - 1) * 1200);
         expect(ts[i]).toBeLessThan(per * 1200);
@@ -36,17 +38,57 @@ test('counts and spacing', () => {
     for (const s of p.shots) expect(s.pp).toBe(p.pps.some((pp) => s.t >= pp.start && s.t < pp.end));
     expect(p.goals.length).toBeLessThanOrEqual(7);
     for (const g of p.goals) expect(g.t).toBeGreaterThan(p.shots[0]!.t);
+    for (const s of p.shots) if (s.easy) expect(s.pp).toBe(false);
+    // Never two of your goals between the same two shots, so they do not pile up while you wait.
+    const waits = p.goals.map((g) => `${g.period} ${regular(p).filter((s) => s.t < g.t).length}`);
+    expect(new Set(waits).size).toBe(waits.length);
   }
 });
+
+test('every period has at least 10 shots on goal, whatever the other shots do', () => {
+  for (let seed = 1; seed <= 400; seed++) {
+    const p = planGame(seed, 'pro', 'college', seed % 2 ? { home: 'SJS', away: 'COL' } : undefined); // a strong opponent has more chances
+    for (const unlucky of [0, 0.3, 1]) { // the share of the dangerous chances that miss the net
+      const outs: ShotOutcome[] = [], onGoal = [0, 0, 0, 0];
+      for (let next = shotsFaced(p, outs).next, last = next; next; next = shotsFaced(p, outs).next) {
+        if (last && last !== next && last.period === next.period) expect(next.t - last.t).toBeGreaterThanOrEqual(20);
+        last = next;
+        const miss = !next.easy && (next.k * 7919 + seed) % 10 < unlucky * 10;
+        if (next.spare) expect(onGoal[next.period]).toBeLessThan(10); // a spare shot only when it is needed
+        outs.push(miss ? 'miss' : 'save');
+        if (!miss) onGoal[next.period]!++;
+      }
+      for (const per of [1, 2, 3]) { expect(onGoal[per]).toBeGreaterThanOrEqual(10); expect(onGoal[per]).toBeLessThanOrEqual(14); }
+      expect(shotsFaced(p, outs).faced.length).toBe(outs.length);
+      expect(gameState(p, outs)).toMatchObject({ next: null, regulationOver: true, shots: onGoal[1]! + onGoal[2]! + onGoal[3]! }); // misses are not counted
+    }
+  }
+});
+
+test('the easier shots are always on goal, with 5 a side, and hardly ever go in on a goalie who stands right', () => {
+  let goals = 0, n = 0;
+  for (const difficulty of ['youth', 'pro'] as const) for (let seed = 1; seed <= 6; seed++) {
+    for (const s of planGame(seed, 'pro', difficulty).shots.filter((x) => x.easy)) {
+      for (const moves of [false, true]) {
+        const sim = face(s, moves);
+        expect(['goal', 'save']).toContain(sim.outcome);
+        expect(sim.shot.play!.teams.filter((t) => t === 'att')).toHaveLength(5);
+        expect(sim.shot.play!.n).toBe(10);
+        if (moves) { n++; if (sim.outcome === 'goal') goals++; }
+      }
+    }
+  }
+  expect(goals / n).toBeLessThan(0.03);
+}, 60_000);
 
 test('kinds', () => {
   const seen = new Set<string>();
   for (let seed = 1; seed <= 50; seed++) {
     const p = planGame(seed, 'youth', 'pro');
     let run = 1;
-    p.shots.forEach((s, i) => {
+    p.shots.filter((s) => !s.easy).forEach((s, i, all) => {
       seen.add(kind(s));
-      if (i && kind(s) === kind(p.shots[i - 1]!)) run++; else run = 1;
+      if (i && kind(s) === kind(all[i - 1]!)) run++; else run = 1;
       expect(run).toBeLessThanOrEqual(3);
       expect(s.scenario.level).toBe('youth');
       expect(s.scenario.difficulty).toBe('pro');
@@ -59,65 +101,71 @@ test('kinds', () => {
 });
 
 test('gameState follows the plan', () => {
-  const p = planGame(11, 'pro', 'college');
+  const p = planGame(11, 'pro', 'college'), outs: ShotOutcome[] = [];
+  while (shotsFaced(p, outs).next) outs.push(outs.length === 2 ? 'goal' : outs.length === 3 ? 'miss' : 'save');
+  const shots = shotsFaced(p, outs).faced;
   const st0 = gameState(p, []);
   expect(st0).toMatchObject({ home: 0, away: 0, period: 1, shots: 0, saves: 0, endOfPeriod: false, regulationOver: false });
-  expect(st0.next).toBe(p.shots[0]);
-  expect(st0.clock).toBe(1200 - p.shots[0]!.t);
-  const outs = p.shots.map((_, i): ShotOutcome => (i === 2 ? 'goal' : i === 3 ? 'miss' : 'save'));
-  for (let n = 1; n < p.shots.length; n++) {
+  expect(st0.next).toBe(shots[0]);
+  expect(st0.clock).toBe(1200 - shots[0]!.t);
+  for (let n = 1; n < shots.length; n++) {
     const st = gameState(p, outs.slice(0, n));
-    const next = p.shots[n]!;
+    const next = shots[n]!;
     expect(st.next).toBe(next);
     expect(st.home).toBe(p.goals.filter((g) => g.t < next.t).length);
     expect(st.away).toBe(n > 2 ? 1 : 0);
     expect(st.shots).toBe(n > 3 ? n - 1 : n);
-    expect(st.endOfPeriod).toBe(next.period > p.shots[n - 1]!.period);
+    expect(st.endOfPeriod).toBe(next.period > shots[n - 1]!.period);
     expect(st.period).toBe(next.period);
     expect(st.clock).toBe(next.period * 1200 - next.t);
     expect(st.pp).toBe(next.pp);
-    const prevT = p.shots[n - 1]!.t;
+    const prevT = shots[n - 1]!.t;
     expect(st.newGoals).toEqual(p.goals.filter((g) => g.t > prevT && g.t < next.t));
   }
 });
 
 test('goals after the last shot count', () => {
-  const p = planGame(11, 'pro', 'college');
-  const st = gameState(p, p.shots.map(() => 'save'));
+  const p = planGame(11, 'pro', 'college'), shots = regular(p);
+  const st = gameState(p, shots.map(() => 'save'));
   expect(st.next).toBeNull();
   expect(st.regulationOver).toBe(true);
   expect(st.home).toBe(p.goals.length);
-  expect(st.saves).toBe(p.shots.length);
+  expect(st.saves).toBe(shots.length);
 });
 
-// A goalie who stays on the angle and answers each shot 190 ms after it is taken, or one who never moves.
+// One shot, against a goalie who stays on the angle and answers it 190 ms after it is taken, or one who never moves.
+function face(shot: GameShot, moves: boolean) {
+  const input = { keys: 0, aimLat: 0, aimH: 0 };
+  const sim = createSim({ ...shot.scenario, goalieHeightFt: 6.1 }, shot.seed);
+  let seen = 0;
+  while (sim.phase !== 'done' && !sim.outcome) {
+    const g = sim.goalie, pk = sim.puck;
+    input.keys = 0;
+    if (moves) {
+      const dx = 89 - pk.x, d = Math.hypot(dx, pk.y) || 1;
+      const x = 89 - (4 * dx) / d, y = (4 * pk.y) / d;
+      if (g.y < y - 0.3) input.keys |= KEY.RIGHT; else if (g.y > y + 0.3) input.keys |= KEY.LEFT;
+      if (g.x > x + 0.4) input.keys |= KEY.OUT; else if (g.x < x - 0.4) input.keys |= KEY.IN;
+      seen = pk.vx > 45 && Math.abs(pk.y + (pk.vy * dx) / pk.vx) < 4.5 ? seen + 1 : 0;
+      if (seen > 46) {
+        const s = (g.x - pk.x) / pk.vx;
+        input.keys |= pk.z + pk.vz * s - 16 * s * s > 1.6 ? KEY.COVER : KEY.BUTTERFLY;
+      }
+    }
+    step(sim, input);
+  }
+  return sim;
+}
+
 function winShare(moves: boolean, games: number): number {
   let wins = 0;
-  const input = { keys: 0, aimLat: 0, aimH: 0 };
   for (let i = 1; i <= games; i++) {
-    const p = planGame(Math.imul(i, 2654435761) >>> 0, 'pro', 'college');
-    let against = 0;
-    for (const shot of p.shots) {
-      const sim = createSim({ ...shot.scenario, goalieHeightFt: 6.1 }, shot.seed);
-      let seen = 0;
-      while (sim.phase !== 'done' && !sim.outcome) {
-        const g = sim.goalie, pk = sim.puck;
-        input.keys = 0;
-        if (moves) {
-          const dx = 89 - pk.x, d = Math.hypot(dx, pk.y) || 1;
-          const x = 89 - (4 * dx) / d, y = (4 * pk.y) / d;
-          if (g.y < y - 0.3) input.keys |= KEY.RIGHT; else if (g.y > y + 0.3) input.keys |= KEY.LEFT;
-          if (g.x > x + 0.4) input.keys |= KEY.OUT; else if (g.x < x - 0.4) input.keys |= KEY.IN;
-          seen = pk.vx > 45 && Math.abs(pk.y + (pk.vy * dx) / pk.vx) < 4.5 ? seen + 1 : 0;
-          if (seen > 46) {
-            const s = (g.x - pk.x) / pk.vx;
-            input.keys |= pk.z + pk.vz * s - 16 * s * s > 1.6 ? KEY.COVER : KEY.BUTTERFLY;
-          }
-        }
-        step(sim, input);
-      }
-      if (sim.outcome === 'goal') against++;
+    const p = planGame(Math.imul(i, 2654435761) >>> 0, 'pro', 'college'), outs: ShotOutcome[] = [];
+    for (let next = shotsFaced(p, outs).next; next; next = shotsFaced(p, outs).next) {
+      const { outcome } = face(next, moves);
+      outs.push(outcome === 'goal' || outcome === 'save' ? outcome : 'miss');
     }
+    const against = outs.filter((o) => o === 'goal').length;
     wins += p.goals.length > against ? 1 : p.goals.length === against ? 0.5 : 0;
   }
   return wins / games;

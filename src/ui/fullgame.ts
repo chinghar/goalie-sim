@@ -2,7 +2,7 @@ import { prefersReducedMotion } from '../render/feedbackConfig';
 import { DEFAULT_CONFIG, DT, FULL_GAME, type Difficulty } from '../sim/config';
 import type { ShotResult } from '../sim/sim';
 import type { Replay } from '../sim/replay';
-import { gameState, planGame, type GameShot, PLAN_VERSION, shootoutDone, shootoutShot, type GamePlan, type GameScenario, type ShotOutcome, type TeamGoal } from '../fullgame/plan';
+import { gameState, planGame, shotsFaced, type GameShot, PLAN_VERSION, shootoutDone, shootoutShot, type GamePlan, type GameScenario, type ShotOutcome, type TeamGoal } from '../fullgame/plan';
 import { resolveMatchupJerseys } from '../fullgame/nhlTeams';
 import { playEvent, stopGoalHorn, unlockAudio } from '../audio/sfx';
 import { randomSeed, toMenu } from './actions';
@@ -114,7 +114,7 @@ function clockAfterCut(g: NonNullable<typeof gap>): void {
 
 /** Run the break after a result. Pausing holds it. Watching a replay ends it: what is left of it then waits for the button. */
 function startGap(o: { goals?: TeamGoal[]; next?: GameShot | null; hurry?: boolean; waits?: boolean } = {}): void {
-  const goals = o.goals ?? [], due = attempt ? 1 : goals.length, after = plan!.shots[game!.outcomes.length - 1]?.t ?? 0;
+  const goals = o.goals ?? [], due = attempt ? 1 : goals.length, after = shotsFaced(plan!, game!.outcomes).faced.at(-1)?.t ?? 0;
   const mine = gap = { goals, next: o.next ?? null, due, asked: false, done: 0, base: session.oursDone, left: GAP_S, hold: 0, tick: session.sim!.tick, rate: 0, waits: !!o.waits, hurry: !!o.hurry, jumped: !!o.hurry };
   if (!mine.waits || mine.hurry) ask(mine);
   let last = performance.now(), note: string | null = null, was = '';
@@ -243,7 +243,7 @@ function cutTo(goals: TeamGoal[], next: GameShot | null): void {
  * Your team's goals before the first shot of a period come first.
  */
 function faceRegulation(arrived = false, cut = false): void {
-  const g = game!, k = g.outcomes.length, shot = plan!.shots[k]!;
+  const g = game!, k = g.outcomes.length, shot = shotsFaced(plan!, g.outcomes).next!;
   const goals = goalsDue(shot.t);
   if (!arrived && useStore.getState().screen === 'play' && (continuous() ? leadInto(shot) : goals.length > 0 && session.showOurs([]))) {
     if (period !== shot.period) clock = (shot.period - 1) * FULL_GAME.periodS;
@@ -261,7 +261,7 @@ function faceRegulation(arrived = false, cut = false): void {
     if (r.outcome === 'save' && session.lastReplay && r.speedMph > (best?.mph ?? -1)) best = { replay: session.lastReplay, mph: r.speedMph };
     save();
     show(null);
-    const next = plan!.shots[k + 1];
+    const next = shotsFaced(plan!, game.outcomes).next;
     const more = next?.period === shot.period ? next : null;
     startGap({ goals: goalsDue(more?.t ?? shot.period * FULL_GAME.periodS), next: more, waits: !continuous() });
   }, cut);
@@ -348,7 +348,7 @@ export function nextGameStep(): void {
   if (card?.kind === 'final' || (session.otActive && !card)) return; // over, or overtime is being played
   const st = gameState(plan, game.outcomes);
   if (!card && !session.otActive) { // your team's goals or attempt not seen yet, after a replay
-    const last = plan.shots[game.outcomes.length - 1], goals = game.shootout || !last ? [] : goalsDue(Math.min(st.next?.t ?? Infinity, last.period * FULL_GAME.periodS));
+    const last = shotsFaced(plan, game.outcomes).faced.at(-1), goals = game.shootout || !last ? [] : goalsDue(Math.min(st.next?.t ?? Infinity, last.period * FULL_GAME.periodS));
     if ((attempt || goals.length) && useStore.getState().screen === 'play' && session.showOurs(attempt ? [attempt] : goals.map(() => 'goal'))) {
       cutTo(goals, attempt || st.endOfPeriod ? null : st.next);
       return;
@@ -384,9 +384,10 @@ function begin(g: SavedGame): void {
   card = null;
   attempt = null;
   shownAt = [];
-  period = plan.shots[g.outcomes.length]?.period ?? 3;
-  clock = plan.shots[g.outcomes.length]?.t ?? 3 * FULL_GAME.periodS;
-  shown = plan.goals.filter((x) => x.t < (plan!.shots[g.outcomes.length]?.t ?? Infinity)).length; // a game carried on from the menu has them already
+  const { next } = shotsFaced(plan, g.outcomes);
+  period = next?.period ?? 3;
+  clock = next?.t ?? 3 * FULL_GAME.periodS;
+  shown = plan.goals.filter((x) => x.t < (next?.t ?? Infinity)).length; // a game carried on from the menu has them already
   if (g.homeTeam && g.awayTeam) {
     const j = resolveMatchupJerseys(g.homeTeam, g.awayTeam, g.youAreHome !== false);
     useStore.getState().set({ teamColors: { your: j.your, opp: j.opp } });

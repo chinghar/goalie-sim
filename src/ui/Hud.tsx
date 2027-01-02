@@ -7,7 +7,7 @@ import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { openEditor, openSettings, toggleView } from './actions';
 import { useDrillStatus } from './DrillUI';
 import { isRoutine } from './drills';
-import { keyAction, keyLabel, padLabel, unboundKeys, unboundPad, ACTION_LABEL, type KeyAction } from './bindings';
+import { keyAction, keyLabel, padLabel, pauseKeys, unboundKeys, unboundPad, ACTION_LABEL, type KeyAction } from './bindings';
 import { useTouchActive } from './TouchControls';
 import { ControlsButton, ControlsHint } from './ControlsHint';
 
@@ -149,7 +149,7 @@ export function Hud() {
         {settings.showControls && !embed && !panel && !touch && !replayActive && tutorial === null && !challenge?.card && !game?.card && <ControlsHint />}
         {!embed && !panel && !touch && (
           <div className={css.hudBottomRow}>
-            <button type="button" className={css.hudSettingsBtn} onClick={openSettings} aria-label="Settings" title="Settings (Esc)" data-testid="hud-settings">
+            <button type="button" className={css.hudSettingsBtn} onClick={openSettings} aria-label="Settings" title={`Settings (${pauseKeys(settings.a11y.keys)})`} data-testid="hud-settings">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <circle cx="12" cy="12" r="3" />
                 <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
