@@ -21,8 +21,9 @@ export interface LeadIn {
   holder: number;
   /** Ticks from the next shot's start to its release. */
   releaseTick: number;
-  /** Per skater now on the ice: vx, vy a moment into the next shot. */
+  /** Per skater now on the ice: vx, vy a moment into the next shot, and as it opens. */
   vel: Float64Array;
+  open: Float64Array;
   /** The next shot starts no sooner than this tick, and a fast forward ends at that one (Infinity: none asked for). */
   readyFrom: number;
   resumeAt: number;
@@ -40,7 +41,7 @@ export interface LeadIn {
 export function createLeadIn(sim: Sim, next: Sim): LeadIn | null {
   const a = sim.shot.play, b = next.shot.play;
   if (!a || !b || a.n < 2 || b.n < 2) return null;
-  const at = new Float64Array(a.n * 4), from = new Int8Array(a.n).fill(-1), who = new Int8Array(b.n).fill(-1), vel = new Float64Array(a.n * 2), p = next.playPos!, tr = b.track, k = Math.round(next.cfg.skating.playOn.leadCarryS * TICK_HZ), k0 = (k - 6) * b.n, k1 = (k + 6) * b.n;
+  const at = new Float64Array(a.n * 4), from = new Int8Array(a.n).fill(-1), who = new Int8Array(b.n).fill(-1), vel = new Float64Array(a.n * 2), open = new Float64Array(a.n * 2), p = next.playPos!, tr = b.track, k = Math.round(next.cfg.skating.playOn.leadCarryS * TICK_HZ), k0 = (k - 6) * b.n, k1 = (k + 6) * b.n;
   for (const team of ['att', 'def'] as const) {
     let j = -1;
     for (let i = 0; i < a.n; i++) {
@@ -48,13 +49,16 @@ export function createLeadIn(sim: Sim, next: Sim): LeadIn | null {
       do j++; while (j < b.n && b.teams[j] !== team);
       if (j < b.n) {
         from[i] = j; who[j] = i; at.set(p.subarray(j * 4, j * 4 + 4), i * 4);
-        for (let c = 0; c < 2; c++) vel[i * 2 + c] = (tr[(k1 + j) * 4 + c]! - tr[(k0 + j) * 4 + c]!) * (TICK_HZ / 12);
+        for (let c = 0; c < 2; c++) {
+          vel[i * 2 + c] = (tr[(k1 + j) * 4 + c]! - tr[(k0 + j) * 4 + c]!) * (TICK_HZ / 12);
+          open[i * 2 + c] = (tr[(6 * b.n + j) * 4 + c]! - tr[j * 4 + c]!) * (TICK_HZ / 6);
+        }
       }
       else at.set([-6, RINK.halfWidth - 4, 1, 0], i * 4);
     }
   }
   const h = who[b.holder[0]! >= 0 ? b.holder[0]! : b.shooter]!;
-  return h < 0 ? null : { seed: next.seed, at, from, who, holder: h, releaseTick: next.shot.releaseTick, vel, readyFrom: 0, resumeAt: Infinity, path: null, off: null, passer: -1, passAt: 0, passEnd: 0 };
+  return h < 0 ? null : { seed: next.seed, at, from, who, holder: h, releaseTick: next.shot.releaseTick, vel, open, readyFrom: 0, resumeAt: Infinity, path: null, off: null, passer: -1, passAt: 0, passEnd: 0 };
 }
 
 const tmp = new Float64Array(4);
@@ -62,12 +66,13 @@ export const IDLE: InputState = { keys: 0, aimLat: 0, aimH: 0 };
 /**
  * The way into the next shot's places, so nobody stands and waits: up the ice, and at the end the way the play opens. It ends
  * short of them by what the speed carried into the play covers. As long as it takes for the release to come `shotAfterS` after
- * it began. Returns its ticks.
+ * it began, or `seconds`. Returns its ticks.
  */
-function planPath(sim: Sim): number {
+function planPath(sim: Sim, seconds?: number): number {
   const lead = sim.lead!, C = sim.cfg.skating.playOn, n = lead.from.length, turn = C.leadInTurnS * TICK_HZ;
-  const ticks = Math.max(Math.round(C.leadInMinS * TICK_HZ), Math.round(C.shotAfterS * TICK_HZ) - lead.releaseTick), path = lead.path = new Float64Array((ticks + 1) * n * 2);
-  for (let i = 0; i < n; i++) for (let c = 0; c < 2; c++) path[i * 2 + c] = lead.at[i * 4 + c]! - lead.vel[i * 2 + c]! * C.leadCarryS / 2;
+  const ticks = seconds !== undefined ? Math.round(seconds * TICK_HZ) : Math.max(Math.round(C.leadInMinS * TICK_HZ), Math.round(C.shotAfterS * TICK_HZ) - lead.releaseTick), path = lead.path = new Float64Array((ticks + 1) * n * 2);
+  for (let i = 0; i < n; i++) for (let c = 0; c < 2; c++) path[i * 2 + c] = lead.at[i * 4 + c]! - (lead.vel[i * 2 + c]! - lead.open[i * 2 + c]!) * C.leadCarryS / 2;
+  for (let i = 0; i < n; i++) if (clampPointOutsideGoal(path[i * 2]!, path[i * 2 + 1]!, SKATER_GOAL_MARGIN, tmp)) path.set(tmp.subarray(0, 2), i * 2);
   for (let k = 1; k <= ticks; k++) {
     const u = Math.min(1, k / turn), w = u * u * (3 - 2 * u), o = k * n * 2, q = o - n * 2;
     for (let i = 0; i < n; i++) {
@@ -99,10 +104,10 @@ export function planForward(sim: Sim, ahead: Sim): void {
   lead.readyFrom = ahead.tick + ticks;
 }
 
-/** The same without the time between: a cut, with everyone on that way already. */
-export function cutForward(sim: Sim): void {
+/** The same without the time between: a cut, with everyone on that way already. `seconds`: how long it is. */
+export function cutForward(sim: Sim, seconds?: number): void {
   while (sim.phase !== 'done' || !sim.playOn) step(sim, IDLE, true);
-  const lead = sim.lead!, C = sim.cfg.skating.playOn, t = sim.tick, ticks = planPath(sim), n = lead.from.length, h = lead.holder, p = sim.playPos!, path = lead.path!;
+  const lead = sim.lead!, C = sim.cfg.skating.playOn, t = sim.tick, ticks = planPath(sim, seconds), n = lead.from.length, h = lead.holder, p = sim.playPos!, path = lead.path!;
   lead.resumeAt = t;
   lead.readyFrom = t + ticks;
   lead.off = null;

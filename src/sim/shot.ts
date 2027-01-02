@@ -4,6 +4,7 @@ import { clamp, datan2, dcos, dexp, dsin, PI, TWO_PI } from './math';
 import { clampPointToRink, SKATER_WALL_MARGIN } from './rinkBounds';
 const shotWallTmp = new Float64Array(4);
 import { compilePlay, screened, type CompiledPlay, type Tendency } from './play';
+import { keepMoving } from './keepMoving';
 import { compilePossession, type PossessionScenario } from './possession';
 import { integratePuck, launchPuck, makePuck, PUCK_REST_Z, type Puck } from './puck';
 import { nextFloat, pick, range, type Rng } from './rng';
@@ -291,6 +292,7 @@ function resolveAi5v5Shot(cfg: SimConfig, sc: Scenario, rng: Rng): ResolvedShot 
   // Skaters placed overlapping are moved apart on tick 1: start everyone there, so nobody jumps as play begins.
   cp.track.copyWithin(0, cp.n * 4, cp.n * 8);
   cp.puck.copyWithin(0, 2, 4);
+  if (sc.keepMoving) keepMoving(cfg, cp);
   const diff = cfg.difficulty[sc.difficulty];
   const lv = cfg.level[sc.level ?? 'pro'];
   const T = cfg.traffic;

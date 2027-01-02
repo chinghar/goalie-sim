@@ -101,7 +101,7 @@ The mode replayed segments of real NHL games. The owner removed it on 2026-12-28
 
 ## Milestone 6: Platform and Expansion
 
-- [~] Accounts, cloud saves, full-game mode: Full game (main menu) plays a made-up game with at least 10 shots on goal in each of three periods (16-20 dangerous chances before the opponent's strength is counted, the rest easier shots), with an opponent power play, your team scoring between your shots, intermission cards, a 2-minute 3-on-3 overtime and then a shootout on a tie, and a win or loss; it is saved after every shot (Continue game) and keeps a win-loss record in this browser. Accounts and cloud saves are not built (they need a server).
+- [~] Accounts, cloud saves, full-game mode: Full game (main menu) plays a made-up game with at least 5 shots on goal in each of three periods (14-17 shots before the opponent's strength is counted, and a few more only when a period is short), with an opponent power play, your team scoring between your shots, intermission cards, a 2-minute 3-on-3 overtime and then a shootout on a tie, and a win or loss; it is saved after every shot (Continue game) and keeps a win-loss record in this browser. Accounts and cloud saves are not built (they need a server).
 - [~] Head-to-head on identical shots, shooter vs. goalie multiplayer: Challenge a friend (main menu) plays 10 deterministic shots at full speed and packs your results into a `#c=` link; friends who open it face the same 10 shots, see a shot-by-shot comparison strip and a ranked table, and can send it on to build a chain of up to 8 players (links only reach friends once the site is hosted). Live online play and shooter-vs-goalie multiplayer are not built (they need a server).
 - [ ] Coach accounts, assigned drills, timestamped notes, team dashboards
 - [x] Clip export, embeddable scenarios: Save clip (result panel) records the replay as set (camera, speed, angle lines) with a caption (shot, then the result), as MP4 where the browser can and WebM otherwise; on phones a "Share clip" button opens the share sheet (with "Download clip" beside it), elsewhere the file downloads. Copy embed (Scenario creator) copies a play-only `<iframe>` (`?embed=1#s=...`) that opens straight into the scenario with Replay, Try again and an "Open in Goalie Sim" link, without saving to history; GitHub Pages workflow deploys `dist/` with a subpath-safe build and service worker.
@@ -228,10 +228,17 @@ The mode replayed segments of real NHL games. The owner removed it on 2026-12-28
   - About 1 MB more to download, once. If it cannot be had, the old figures play on.
   - The faces are invented, not real people. The body comes from MakeHuman (CC0).
 - [x] More shots in a full game, and P to pause (part 83), asked for by players. How a shot plays out does not change.
-  - Every full period has at least 10 shots on goal, with continuous play on or off. Before, a period had 4 to 8 shots, and the ones that missed the net were not counted, so about 1 period in 300 showed a single shot.
-  - The dangerous chances are as many as before. The rest are easier shots from far out with a clear lane, always on the net. A few more wait near the end of each period and only come if it is still short.
+  - Every full period has at least 10 shots on goal, with continuous play on or off (5 since part 84). Before, a period had 4 to 8 shots, and the ones that missed the net were not counted, so about 1 period in 300 showed a single shot.
+  - The dangerous chances are as many as before. The rest are easier shots from far out with a clear lane, always on the net (gone since part 84). A few more wait near the end of each period and only come if it is still short.
   - Your team still scores about as often, but never twice between the same two shots, so those goals no longer pile up while you wait.
   - P pauses and resumes like Esc, unless you gave P another job. The Settings button and the tutorial name both keys.
+  - A full game saved before this change cannot be continued. The win-loss record stays.
+- [x] Nobody stands still before a shot (part 84), asked for by the owner. Full game only; free play, drills and challenges do not change.
+  - Attackers curl and cut and defenders go with them until the shot. Before, skaters went to a spot and waited there, standing for 11 to 22% of the time; now 2 to 6%.
+  - The shot, its passes, who stands where at the release and so the difficulty of each shot are the same as without it.
+  - Both teams skate into the first shot during the 3-2-1 count. Before, everyone was frozen for those 4 seconds.
+  - After a fast forward, whoever is in place early circles instead of waiting.
+  - The easier long shots of part 83 are gone. Every shot is an ordinary play, and a full period has at least 5 on goal.
   - A full game saved before this change cannot be continued. The win-loss record stays.
 - [~] Youth, junior, and pro presets, plus outdoor, ball, and roller hockey: a Level setting (main menu and Settings) makes shooters Youth, Junior or Pro, scaling shot speed, windup and aim on top of difficulty; Daily Shootout and the Daily challenge drill stay Pro. Outdoor, ball and roller hockey are not built (owner plays indoor ice only).
 - [x] Spatial audio, crowd noise, teammate callouts: hits are panned, quieter with distance and muffled from behind; a synthesized home crowd murmurs, swells as a shot builds and cheers, groans or gasps at the result; teammates call "Screen!", "Pass!" and "Rebound!" with the browser's built-in speech (the voice depends on the computer). Volume, crowd and callouts are in Settings; callouts are captioned.

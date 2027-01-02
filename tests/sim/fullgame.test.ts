@@ -17,9 +17,9 @@ test('same seed same game', () => {
 test('counts and spacing', () => {
   for (let seed = 1; seed <= 200; seed++) {
     const p = planGame(seed, 'pro', 'college');
-    const chances = p.shots.filter((s) => !s.easy), n = chances.length;
-    expect(n).toBeGreaterThanOrEqual(16);
-    expect(n).toBeLessThanOrEqual(20);
+    const chances = regular(p), n = chances.length;
+    expect(n).toBeGreaterThanOrEqual(14);
+    expect(n).toBeLessThanOrEqual(17);
     for (const per of [1, 2, 3] as const) {
       const ts = p.shots.filter((s) => s.period === per).map((s) => s.t);
       expect(Math.abs(chances.filter((s) => s.period === per).length - n / 3)).toBeLessThanOrEqual(2);
@@ -38,47 +38,62 @@ test('counts and spacing', () => {
     for (const s of p.shots) expect(s.pp).toBe(p.pps.some((pp) => s.t >= pp.start && s.t < pp.end));
     expect(p.goals.length).toBeLessThanOrEqual(7);
     for (const g of p.goals) expect(g.t).toBeGreaterThan(p.shots[0]!.t);
-    for (const s of p.shots) if (s.easy) expect(s.pp).toBe(false);
     // Never two of your goals between the same two shots, so they do not pile up while you wait.
     const waits = p.goals.map((g) => `${g.period} ${regular(p).filter((s) => s.t < g.t).length}`);
     expect(new Set(waits).size).toBe(waits.length);
   }
 });
 
-test('every period has at least 10 shots on goal, whatever the other shots do', () => {
+test('every period has at least 5 shots on goal, however many miss', () => {
   for (let seed = 1; seed <= 400; seed++) {
     const p = planGame(seed, 'pro', 'college', seed % 2 ? { home: 'SJS', away: 'COL' } : undefined); // a strong opponent has more chances
-    for (const unlucky of [0, 0.3, 1]) { // the share of the dangerous chances that miss the net
+    for (const unlucky of [0, 0.2, 0.4]) { // the share that misses the net
       const outs: ShotOutcome[] = [], onGoal = [0, 0, 0, 0];
       for (let next = shotsFaced(p, outs).next, last = next; next; next = shotsFaced(p, outs).next) {
         if (last && last !== next && last.period === next.period) expect(next.t - last.t).toBeGreaterThanOrEqual(20);
         last = next;
-        const miss = !next.easy && (next.k * 7919 + seed) % 10 < unlucky * 10;
-        if (next.spare) expect(onGoal[next.period]).toBeLessThan(10); // a spare shot only when it is needed
+        const miss = (next.k * 3 + seed) % 10 < unlucky * 10;
+        if (next.spare) expect(onGoal[next.period]).toBeLessThan(5); // a spare shot only when it is needed
         outs.push(miss ? 'miss' : 'save');
         if (!miss) onGoal[next.period]!++;
       }
-      for (const per of [1, 2, 3]) { expect(onGoal[per]).toBeGreaterThanOrEqual(10); expect(onGoal[per]).toBeLessThanOrEqual(14); }
+      for (const per of [1, 2, 3]) { expect(onGoal[per]).toBeGreaterThanOrEqual(5); expect(onGoal[per]).toBeLessThanOrEqual(9); }
       expect(shotsFaced(p, outs).faced.length).toBe(outs.length);
       expect(gameState(p, outs)).toMatchObject({ next: null, regulationOver: true, shots: onGoal[1]! + onGoal[2]! + onGoal[3]! }); // misses are not counted
     }
   }
 });
 
-test('the easier shots are always on goal, with 5 a side, and hardly ever go in on a goalie who stands right', () => {
-  let goals = 0, n = 0;
-  for (const difficulty of ['youth', 'pro'] as const) for (let seed = 1; seed <= 6; seed++) {
-    for (const s of planGame(seed, 'pro', difficulty).shots.filter((x) => x.easy)) {
-      for (const moves of [false, true]) {
-        const sim = face(s, moves);
-        expect(['goal', 'save']).toContain(sim.outcome);
-        expect(sim.shot.play!.teams.filter((t) => t === 'att')).toHaveLength(5);
-        expect(sim.shot.play!.n).toBe(10);
-        if (moves) { n++; if (sim.outcome === 'goal') goals++; }
+/** ft/s of each skater over the 0.1 s before tick t. */
+const speeds = (cp: NonNullable<ReturnType<typeof createSim>['shot']['play']>, t: number): number[] => Array.from({ length: cp.n }, (_, i) => {
+  const a = (t * cp.n + i) * 4, b = ((t - 24) * cp.n + i) * 4;
+  return Math.hypot(cp.track[a]! - cp.track[b]!, cp.track[a + 1]! - cp.track[b + 1]!) * 10;
+});
+
+test('attackers and defenders keep skating until every shot, and the shot is the one the play had anyway', () => {
+  let all = 0, standing = 0;
+  for (let seed = 1; seed <= 25; seed++) for (const s of planGame(seed, 'pro', seed % 2 ? 'college' : 'youth').shots) {
+    const sc = { ...s.scenario, goalieHeightFt: 6.2 }, sim = createSim(sc, s.seed), cp = sim.shot.play!, was = createSim({ ...sc, keepMoving: false }, s.seed).shot, end = cp.releaseTick * cp.n * 4;
+    expect(cp.scenario).toBeTruthy(); // live 5-on-5, never a drawn-up play
+    // The same shot, with everyone in the same places.
+    expect({ ...sim.shot, play: null, start: null }).toEqual({ ...was, play: null, start: null });
+    for (let i = 0; i < cp.n * 4; i++) expect(cp.track[end + i]).toBeCloseTo(was.play!.track[end + i]!, 6);
+    const still = { att: 0, def: 0 }, one = Array<number>(cp.n).fill(0);
+    for (let t = 24; t <= cp.releaseTick; t += 24) {
+      const v = speeds(cp, t);
+      for (const team of ['att', 'def'] as const) {
+        const own = v.filter((_, i) => cp.teams[i] === team);
+        still[team] = own.reduce((a, b) => a + b, 0) / own.length < 4 ? still[team] + 0.1 : 0;
+        expect(still[team], `${team} still, game ${seed} shot ${s.k} ${cp.scenario}`).toBeLessThan(0.35);
+      }
+      v.forEach((x, i) => { all++; if (x < 3) standing++; one[i] = x < 3 ? one[i]! + 0.1 : 0; expect(one[i], `${cp.ids[i]} stands, game ${seed} shot ${s.k} ${cp.scenario}`).toBeLessThan(1.5); });
+      for (let i = 0; i < cp.n; i++) for (let j = 0; j < i; j++) {
+        const a = (t * cp.n + i) * 4, b = (t * cp.n + j) * 4;
+        expect(Math.hypot(cp.track[a]! - cp.track[b]!, cp.track[a + 1]! - cp.track[b + 1]!)).toBeGreaterThan(1.9); // nobody skates through anybody
       }
     }
   }
-  expect(goals / n).toBeLessThan(0.03);
+  expect(standing / all).toBeLessThan(0.07);
 }, 60_000);
 
 test('kinds', () => {
@@ -86,7 +101,7 @@ test('kinds', () => {
   for (let seed = 1; seed <= 50; seed++) {
     const p = planGame(seed, 'youth', 'pro');
     let run = 1;
-    p.shots.filter((s) => !s.easy).forEach((s, i, all) => {
+    p.shots.forEach((s, i, all) => {
       seen.add(kind(s));
       if (i && kind(s) === kind(all[i - 1]!)) run++; else run = 1;
       expect(run).toBeLessThanOrEqual(3);

@@ -29,6 +29,8 @@ export interface Scenario {
   ai5v5?: boolean;
   /** Explicit NHL offensive possession scenario (optional; when omitted, chosen dynamically from preset/seed). */
   possession?: string | null;
+  /** Everyone in the possession is already skating as it opens, and nobody settles on their spot (Full game). Missing: as before. */
+  keepMoving?: boolean;
 }
 
 export function makeScenario(preset: PresetId = 'slot', difficulty: Difficulty = 'college'): Scenario {

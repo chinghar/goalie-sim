@@ -161,10 +161,10 @@ for (const [width, height] of [[667, 375], [390, 664]] as const) {
 for (const [width, height] of [[568, 320], [667, 375], [390, 664], [820, 1180]] as const) {
   test(`${width}x${height}: nothing covers the buttons of a full game's card`, async ({ page }) => {
     await page.setViewportSize({ width, height });
-    const plan = planGame(5, 'pro', 'college');
+    const plan = planGame(2, 'pro', 'college'); // its 1st period ends with its last regular shot
     const outcomes = Array(plan.shots.filter((s) => s.period === 1 && !s.spare).length - 1).fill('save');
     await page.addInitScript((v) => localStorage.setItem('goalie-sim-game', v), JSON.stringify({
-      current: { planVersion: PLAN_VERSION, seed: 5, level: 'pro', difficulty: 'college', outcomes, shootout: null, summary: { home: 0, away: 0, period: 1 } },
+      current: { planVersion: PLAN_VERSION, seed: 2, level: 'pro', difficulty: 'college', outcomes, shootout: null, summary: { home: 0, away: 0, period: 1 } },
       record: { wins: 0, losses: 0 },
     }));
     await page.goto('/');

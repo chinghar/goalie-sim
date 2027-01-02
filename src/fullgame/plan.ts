@@ -4,7 +4,6 @@ import { PLAY_PRESETS, type PlayPresetId } from '../sim/plays';
 import type { PossessionScenario } from '../sim/possession';
 import { createRng, nextFloat, type Rng } from '../sim/rng';
 import { makeScenario, type Scenario } from '../sim/scenario';
-import { EASY_SHOTS, mirrored } from './easyShots';
 import { getNhlTeam } from './nhlTeams';
 
 // Full-game mode: one seed plans a whole made-up game (shots against, opponent power plays, your team's goals);
@@ -14,8 +13,8 @@ export { PLAN_VERSION } from './version';
 
 export type Period = 1 | 2 | 3;
 export type GameScenario = Omit<Scenario, 'goalieHeightFt'>;
-/** `easy`: an easier shot, always on the net. `spare`: only taken if the period is still short of its shots on goal (`shotsFaced`). */
-export interface GameShot { k: number; period: Period; t: number; pp: boolean; scenario: GameScenario; seed: number; easy?: true; spare?: true }
+/** `spare`: only taken if the period is still short of its shots on goal (`shotsFaced`). */
+export interface GameShot { k: number; period: Period; t: number; pp: boolean; scenario: GameScenario; seed: number; spare?: true }
 export interface TeamGoal { period: Period; t: number }
 export interface GamePlan {
   seed: number; level: Level; difficulty: Difficulty;
@@ -29,8 +28,9 @@ export interface GameState {
 }
 
 type Kind = keyof typeof G.mix | 'powerPlay' | 'shootout';
-/** Where the spare shots of a period begin, in seconds into it: everything but its last shot comes before. */
-const SPARES_FROM = G.periodS - G.lateS - G.easy.spares * G.minGapS;
+/** When a period's last regular shot can come, in seconds into it: spare shots come just before and after. All its other shots come before those. */
+const LAST = [G.periodS - G.lateS, G.periodS - G.edgeS - 1 - G.spares[1] * G.minGapS] as const;
+const SPARES_FROM = LAST[0] - G.spares[0] * G.minGapS;
 const PRESETS = new Set<string>(['point', 'slot', 'oneTimer', 'breakaway']);
 const u32 = (r: Rng) => Math.floor(nextFloat(r) * 4294967296);
 const int = (r: Rng, lo: number, hi: number) => lo + Math.floor(nextFloat(r) * (hi - lo + 1)); // inclusive
@@ -68,37 +68,14 @@ function scenarioFor(kind: Kind, traffic: Traffic | null, level: Level, difficul
       possession = pool[Math.floor(nextFloat(createRng(shotSeed ^ 0x51a7)) * pool.length)]!;
     }
   }
-  return { ...base, level, traffic, ai5v5: isPreset, possession, play: isPreset ? null : PLAY_PRESETS[kind as PlayPresetId] };
+  return { ...base, level, traffic, ai5v5: isPreset, possession, keepMoving: true, play: isPreset ? null : PLAY_PRESETS[kind as PlayPresetId] };
 }
 
-/** Times of one period's dangerous chances: `c` whole seconds, sorted, at least minGapS apart, the last one late in the period. */
+/** Times of one period's shots: `c` whole seconds, sorted, at least minGapS apart, the last one late in the period. */
 function periodTimes(r: Rng, c: number, start: number): number[] {
   const span = SPARES_FROM - G.edgeS - G.minGapS * (c - 1);
   return [...Array.from({ length: c - 1 }, () => Math.floor(nextFloat(r) * span)).sort((a, b) => a - b).map((u, i) => start + G.edgeS + u + G.minGapS * i),
-    start + int(r, G.periodS - G.lateS, G.periodS - G.edgeS - 1)];
-}
-
-/** Times for `c` easier shots in a period, each put in the longest wait there is. Power plays have none. */
-function easyTimes(r: Rng, c: number, start: number, taken: readonly number[], pps: GamePlan['pps']): number[] {
-  const out: number[] = [], end = start + SPARES_FROM;
-  while (out.length < c) {
-    const stops = [start + G.edgeS - G.minGapS, end, ...taken, ...out, ...pps.flatMap((w) => [w.start, w.end])]
-      .filter((t) => t >= start + G.edgeS - G.minGapS && t <= end).sort((a, b) => a - b);
-    let lo = 0, room = -1;
-    for (let i = 1; i < stops.length; i++) {
-      const from = stops[i - 1]!, free = stops[i]! - from - 2 * G.minGapS;
-      if (free > room && !pps.some((w) => from >= w.start && from < w.end)) { lo = from + G.minGapS; room = free; }
-    }
-    out.push(lo + Math.floor(room * (0.3 + 0.4 * nextFloat(r))));
-  }
-  return out;
-}
-
-function easyShot(r: Rng, level: Level, difficulty: Difficulty): GameScenario {
-  const { goalieHeightFt: _h, ...base } = makeScenario('slot', difficulty), E = G.easy;
-  const play = EASY_SHOTS[int(r, 0, EASY_SHOTS.length - 1)]!, side = nextFloat(r) < 0.5;
-  return { ...base, level, play: side ? play : mirrored(play), shotType: 'wrist', puckMotion: 'clean', speedMph: int(r, E.mph[0], E.mph[1]),
-    target: { y: (nextFloat(r) * 2 - 1) * E.y, z: E.z[0] + nextFloat(r) * (E.z[1] - E.z[0]) } };
+    start + int(r, LAST[0], LAST[1])];
 }
 
 export function planGame(
@@ -118,9 +95,9 @@ export function planGame(
   const counts = [0, 1, 2].map((p) => Math.floor(n / 3) + (p < n % 3 ? 1 : 0));
   for (let m = 0; m < G.periodMoves; m++) {
     const from = int(r, 0, 2), to = int(r, 0, 2);
-    if (from !== to && Math.abs(counts[from]! - 1 - n / 3) <= 2 && Math.abs(counts[to]! + 1 - n / 3) <= 2) { counts[from]!--; counts[to]!++; }
+    if (from !== to && Math.abs(counts[from]! - 1 - n / 3) <= G.periodSpread && Math.abs(counts[to]! + 1 - n / 3) <= G.periodSpread) { counts[from]!--; counts[to]!++; }
   }
-  const times = counts.flatMap((c, p) => periodTimes(r, c, p * G.periodS)); // the dangerous chances
+  const times = counts.flatMap((c, p) => periodTimes(r, c, p * G.periodS)); // the shots that always come
   const periodOf = (t: number) => (Math.floor(t / G.periodS) + 1) as Period;
 
   // Power plays: each starts at or just before a shot whose next shot is in the same period and within the window.
@@ -142,18 +119,17 @@ export function planGame(
   }
   pps.sort((a, b) => a.start - b.start);
 
-  const slots: { t: number; easy?: true; spare?: true }[] = times.map((t) => ({ t }));
-  counts.forEach((c, p) => {
-    const start = p * G.periodS;
-    for (const t of easyTimes(r, G.minOnGoal - Math.min(G.easy.spares, Math.round(c * G.easy.chanceOnGoal)), start, times, pps)) slots.push({ t, easy: true });
-    for (let i = 0; i < G.easy.spares; i++) slots.push({ t: start + SPARES_FROM + i * G.minGapS, easy: true, spare: true });
+  const slots: { t: number; spare?: true }[] = times.map((t) => ({ t }));
+  const lasts = counts.map((_, p) => Math.max(...times.filter((t) => periodOf(t) === p + 1)));
+  lasts.forEach((last, p) => {
+    for (let i = 0; i < G.spares[0]; i++) slots.push({ t: p * G.periodS + SPARES_FROM + i * G.minGapS, spare: true });
+    for (let i = 1; i <= G.spares[1]; i++) slots.push({ t: last + i * G.minGapS, spare: true });
   });
   slots.sort((a, b) => a.t - b.t);
 
   const kinds: Kind[] = [];
   const runOk = (k: Kind) => kinds.length < G.maxRun || kinds.slice(-G.maxRun).some((x) => x !== k);
   const shots: GameShot[] = slots.map(({ t, ...extra }, k) => {
-    if (extra.easy) return { k, period: periodOf(t), t, pp: false, scenario: easyShot(r, level, difficulty), seed: u32(seeds), ...extra };
     const pp = pps.some((w) => t >= w.start && t < w.end);
     let kind: Kind = 'slot', traffic: Traffic | null = null;
     for (let tries = 0; tries < 20; tries++) {
@@ -167,13 +143,13 @@ export function planGame(
     const period = periodOf(t);
     const baseScen = scenarioFor(kind, traffic, level, difficulty, shotSeed);
     // Late 3rd period empty-net pressure (final 2 minutes, non-PK, non-scripted play) for authentic NHL closing siege.
-    const lateEmptyNet = period === 3 && !pp && !baseScen.play && t >= 3 * G.periodS - 120 && k === slots.length - 1 && nextFloat(r) < G.emptyNetChance;
+    const lateEmptyNet = t === lasts[2] && !pp && !baseScen.play && nextFloat(r) < G.emptyNetChance;
     const scenario: GameScenario = lateEmptyNet
       ? { ...baseScen, ai5v5: true, possession: 'emptyNet6v5', traffic: 'screen' }
       : pp && !baseScen.play
         ? { ...baseScen, possession: 'powerPlay5v4' }
         : baseScen;
-    return { k, period, t, pp, scenario, seed: shotSeed };
+    return { k, period, t, pp, scenario, seed: shotSeed, ...extra };
   });
 
   // Your team's goals: Poisson count (inverse transform), at whole seconds after the first shot, never on a shot,
@@ -196,12 +172,14 @@ export function planGame(
   return { seed, level, difficulty, homeTeam: homeInfo?.abbr, awayTeam: awayInfo?.abbr, shots, goals, pps };
 }
 
-/** The shots that came, one for each outcome, and the next one. A spare shot only comes if its period is still short of shots on goal. */
+/** The shots that came, one for each outcome, and the next one. A spare shot only comes if its period is going to be short of shots on goal. */
 export function shotsFaced(plan: GamePlan, outcomes: readonly ShotOutcome[]): { faced: GameShot[]; next: GameShot | null } {
-  const faced: GameShot[] = [], onGoal = [0, 0, 0, 0];
+  const faced: GameShot[] = [], onGoal = [0, 0, 0, 0], toCome = [0, 0, 0, 0];
+  for (const s of plan.shots) if (!s.spare) toCome[s.period]!++;
   for (const s of plan.shots) {
-    if (s.spare && onGoal[s.period]! >= G.minOnGoal) continue;
+    if (s.spare && onGoal[s.period]! + toCome[s.period]! >= G.minOnGoal) continue;
     if (faced.length === outcomes.length) return { faced, next: s };
+    if (!s.spare) toCome[s.period]!--;
     if (outcomes[faced.length] !== 'miss') onGoal[s.period]!++;
     faced.push(s);
   }

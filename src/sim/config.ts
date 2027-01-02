@@ -156,19 +156,16 @@ export const STANCES_BY_HAND: Record<Catches, Record<StanceId, StancePose>> = {
 
 /** Full-game mode (Milestone 6 part 11): how a made-up game is planned. Changing a planning value means bumping PLAN_VERSION in src/fullgame/plan.ts. */
 export const FULL_GAME = {
-  // The dangerous chances against, per game, uniform. With many more, no goalie could win: easier shots make up the rest.
-  shots: [16, 20] as const,
+  // Every shot you face is a real scoring chance, so a game has fewer than an NHL total: with more, no goalie could win.
+  shots: [14, 17] as const, // shots against that always come, per game, uniform
   /** Every full period has at least this many shots on goal. */
-  minOnGoal: 10,
-  /**
-   * The easier shots (src/fullgame/easyShots.ts), always on the net. Each period plans enough to reach `minOnGoal` when `chanceOnGoal`
-   * of its dangerous chances are on goal. `spares` more wait near its end, and are only taken if it is still short.
-   */
-  easy: { chanceOnGoal: 0.8, spares: 6, mph: [46, 56] as const, y: 2, z: [1.6, 2.7] as const },
-  lateS: 120, // a period's last shot comes this late, after its spares
+  minOnGoal: 5,
+  spares: [5, 4] as const, // more shots before and after a period's last one, each only taken if the period is going to be short of `minOnGoal`
+  lateS: 120, // a period's last regular shot comes this late
   emptyNetChance: 0.45, // the game's last shot, when it is a plain even-strength one, comes with their goalie pulled
   periodS: 1200,
-  periodMoves: 2, // up to this many shots move between periods (each stays within a third ±2)
+  periodMoves: 2, // up to this many shots move between periods (each stays within a third ± `periodSpread`)
+  periodSpread: 1,
   edgeS: 5, // no shot in the first or last 5 s of a period
   minGapS: 20,
   pps: 1, // opponent power plays per game
@@ -328,6 +325,16 @@ export const DEFAULT_CONFIG = {
   },
   /** Shared skater locomotion & shot-animation parameters across all live modes (5v5, Drills, 3v3 OT). */
   skating: {
+    /** Skating around before the shot (keepMoving.ts), for possessions with `keepMoving`. */
+    keepMoving: {
+      radiusFt: 5, turnRadS: 2, // the curl: its size, and how fast it is skated
+      settleS: 1, // it runs out this long before a pass is made or taken
+      tiedFt: 5, tiedGain: 1.6, // between two touches of the puck: how far away at most, and for one second between them
+      slowFts: 7, fastFts: 27, // a way is picked that keeps a skater between these speeds
+      roomFt: 4.5, // and this far from everyone else
+      onsideX: 27,
+      followCost: 2, // and, for a defender, that goes where their check goes
+    },
     maxAccel: 39.0,           // ft/s^2 base skating acceleration
     carrierSpeedFactor: 0.96, // puck carrier top-speed multiplier
     urgentAccelMult: 1.12,    // explosive pursuit / pressure acceleration boost
@@ -367,6 +374,7 @@ export const DEFAULT_CONFIG = {
       leadInMinS: 0.5, leadCarryS: 0.5,     // for this long at least; the play opens from a standstill, so they carry their speed into it for this long
       leadRoomFt: 5, leadRoomFts: 14,       // closer than this they move apart on that way, this fast at most
       leadCatchFts: 10,                      // whoever is this many feet off, for each second of that way, can still catch up on it
+      leadCircleFts: 12,                     // whoever is there early circles at up to this speed until the others are
       leadPassFt: [10, 45] as const, leadPassFts: 62, leadPassEndS: 0.2, // on the way the puck is passed to whoever opens the play
       shotAfterS: 3,                        // full game: after a fast forward the next shot is released no sooner than this
       leaveFts: 11, leaveX: -20,

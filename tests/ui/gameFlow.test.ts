@@ -3,7 +3,8 @@ import { planGame, shotsFaced, type GamePlan, type GameShot, type ShotOutcome } 
 import { PLAN_VERSION } from '../../src/fullgame/version';
 import { TICK_HZ } from '../../src/sim/config';
 import { createSim } from '../../src/sim/sim';
-import { MAX_SKATERS, S_PUCK, S_SHOOTER, S_SKATERS, SKATER_FIELDS } from '../../src/sim/snapshot';
+import { runReplay } from '../../src/sim/replay';
+import { S_GOALIE, MAX_SKATERS, S_PUCK, S_SHOOTER, S_SKATERS, SKATER_FIELDS } from '../../src/sim/snapshot';
 
 // Whole games played without a browser, looked at after every frame.
 type Press = 'at once' | 'late' | 'twice' | 'never';
@@ -64,11 +65,11 @@ const spots = (): number[][] => {
 
 export interface Audit { longestWait: number; problems: string[]; cards: string[]; faced: number; plan: GamePlan; shortest: number; secondsPlayed: number; longestStill: number; clockHeld: number; last?: string | null; lastAt?: number }
 
-async function play(seed: number, on: boolean, press: Press, o: { tie?: boolean; faced?: number; until?: string; dt?: number } = {}): Promise<Audit> {
+async function play(seed: number, on: boolean, press: Press, o: { tie?: boolean; faced?: number; missed?: boolean; until?: string; dt?: number } = {}): Promise<Audit> {
   const plan = planGame(seed, 'pro', 'college'), dt = o.dt ?? 1 / 60, faced = o.faced ?? 0;
   const a: Audit = { longestWait: 0, problems: [], cards: [], faced: 0, plan, shortest: 99, secondsPlayed: 0, longestStill: 0, clockHeld: 0 };
   const say = (s: string) => { if (a.problems.length < 40) a.problems.push(`${s} | shot ${F.currentGame()?.outcomes.length} at ${F.gameClock().period}/${F.gameClock().left.toFixed(1)} ${session.sim?.playOn?.kind ?? 'shot'}`); };
-  open(seed, on, faced, o.tie ? nearEnd(plan, 2, plan.goals.length - 1) : undefined);
+  open(seed, on, faced, o.tie ? nearEnd(plan, 2, plan.goals.length - 1) : o.missed ? Array<string>(faced).fill('miss') : undefined);
   let sim = session.sim, clock = F.gameClock(), score = [F.goalsShown(), F.currentGame()!.outcomes.filter((x) => x === 'goal').length], pressed = 0, since = 0, was = spots(), still = 0, held = 0, control = 0, cut = 0, card: string | null = null;
   let hurried = 1;
   for (;;) {
@@ -228,17 +229,47 @@ describe('a full game', () => {
     expect(homeWin.t0).toBe(0);
   });
 
+  it.each([0, 1.2])('has both teams skating while it counts 3, 2, 1, and the shot is the one it was anyway: skipped after %s s', { timeout: 60000 }, (skipAt) => {
+    let slowest = 99, longest = 0;
+    for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) {
+      store.getState().set({ screen: 'menu', sceneReady: true });
+      open(seed, false, 0);
+      const { scenario, seed: shotSeed } = session.sim!;
+      let was = spots(), skipped = false, turned = 0;
+      const speeds: number[] = [];
+      for (let t = 0; session.startIn > 0; t++) {
+        expect(session.sim!.tick).toBe(0);
+        if (skipAt && t > skipAt * 60) { session.skipStart(); skipped = true; }
+        frame(1 / 60);
+        const now = spots(), moved = now.slice(1).map((b) => Math.min(...was.slice(1).map((c) => Math.hypot(b[0]! - c[0]!, b[1]! - c[1]!))));
+        if (!skipped) { speeds.push(moved.reduce((x, y) => x + y, 0) / moved.length * 60); longest = Math.max(longest, ...moved); }
+        was = now;
+      }
+      expect(speeds.length).toBeGreaterThan(60);
+      for (let i = 1; i + 15 < speeds.length; i += 15) slowest = Math.min(slowest, speeds.slice(i, i + 15).reduce((x, y) => x + y, 0) / 15);
+      for (let i = 0; i < 60 * 15 && !session.sim!.outcome; i++) { frame(1 / 60); turned = Math.max(turned, Math.abs(session.view[S_GOALIE + 2]!)); }
+      expect(turned).toBeLessThan(1.9); // the goalie, and the camera with them, does not swing round past the puck
+      const own = createSim(scenario, shotSeed).shot, { shot, outcome, resolvedTick } = session.sim!;
+      expect([shot.releaseTick, shot.play!.track, shot.play!.puck]).toEqual([own.releaseTick, own.play!.track, own.play!.puck]);
+      const again = runReplay(session.lastReplay!).sim;
+      expect([again.outcome, again.resolvedTick]).toEqual([outcome, resolvedTick]);
+      F.leaveGame();
+    }
+    expect(slowest).toBeGreaterThan(6); // feet per second, both teams on average, over each quarter of a second
+    expect(longest * 60).toBeLessThan(40); // and nobody jumps
+  });
+
   it('goes to overtime when it is tied after three periods', { timeout: 60000 }, async () => {
-    const a = await play(13, false, 'at once', { tie: true });
+    const a = await play(5, false, 'at once', { tie: true });
     expect(a.problems).toEqual([]);
     expect(a.cards[0]).toBe('overtime');
   });
 
   it('ends the period at 0:00 in the middle of a shot, without a result', { timeout: 60000 }, async () => {
-    // The one shot in thousands that is still going on at the buzzer.
-    const plan = planGame(2578, 'pro', 'college'), { faced } = shotsFaced(plan, nearEnd(plan, 0, 0)), k = faced.findIndex((s) => s.period * 1200 - s.t <= 7), shot = faced[k]!;
-    expect(k).toBeGreaterThan(-1);
-    const a = await play(2578, false, 'at once', { faced: k, until: shot.period < 3 ? `intermission${shot.period}` : 'final' });
+    // One of the few shots still going on at the buzzer: the last one of a period without enough shots on goal.
+    const plan = planGame(1186, 'pro', 'college'), k = 27, shot = shotsFaced(plan, Array<ShotOutcome>(k).fill('miss')).next!;
+    expect(shot.period * 1200 - shot.t).toBe(8);
+    const a = await play(1186, false, 'at once', { faced: k, missed: true, until: 'intermission2' });
     expect(a.problems).toEqual([]);
     expect(a.faced).toBe(0);
     expect(a.last).toBe('miss');

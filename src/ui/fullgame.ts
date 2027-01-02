@@ -221,6 +221,7 @@ function face(scenario: GameScenario, seed: number, onResult: (r: ShotResult) =>
   card = null;
   st.set({ screen: 'play', panel: null, game: { card: null, note: null, cut: continuous() && (cut || !flows) ? ++cuts : 0 }, shootout: null, prompt: null, guess: null, choice: null,
     blackout: false, trackPct: null, tutorialStep: null, shotCount: st.shotCount + 1 });
+  if (session.startIn > 0) session.openPlay();
 }
 
 const leadInto = (next: GameShot): boolean => session.leadInto({ ...next.scenario, ...yourGoalie(useStore.getState().settings) }, next.seed);

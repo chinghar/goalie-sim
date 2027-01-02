@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { openMode } from './menu';
 import { PLAN_VERSION, planGame, type GamePlan } from '../../src/fullgame/plan';
+import { FULL_GAME } from '../../src/sim/config';
 
 // Full-game mode: a made-up game, saved after every shot. Saved games are seeded with the real planner.
 const KEY = 'goalie-sim-game';
@@ -10,6 +11,11 @@ const saved = (seed: number, outcomes: string[], over: object = {}) => ({
 });
 /** The shots that come when every one before them was on goal. */
 const regular = (p: GamePlan) => p.shots.filter((s) => !s.spare);
+/** The 1st period ends with its last regular shot, whatever becomes of it: no more shots, no goal of yours. */
+const endsP1 = (p: GamePlan) => {
+  const first = regular(p).filter((s) => s.period === 1);
+  return first.length > FULL_GAME.minOnGoal && !p.goals.some((g) => g.t > first.at(-1)!.t && g.t < 1200);
+};
 /** Seed localStorage once per test (not again on reload). */
 const seedStore = (page: Page, key: string, value: object) => page.addInitScript(([k, v]) => {
   if (!sessionStorage.getItem(`seeded-${k}`)) { localStorage.setItem(k, v); sessionStorage.setItem(`seeded-${k}`, '1'); }
@@ -34,7 +40,7 @@ test('game: start and face a shot', async ({ page }) => {
 
 test('game: the clock runs on after a shot, your goals count, and the next shot starts by itself', async ({ page }) => {
   await continuous(page);
-  let seed = 45; // your team scores between the first two shots, and the first one is no goal, which would stop the clock for longer
+  let seed = 9; // your team scores between the first two shots, and the first one is no goal, which would stop the clock for longer
   for (;; seed++) {
     const { shots: [a, b], goals } = planGame(seed, 'pro', 'college');
     if (b!.period === 1 && goals.some((g) => g.t > a!.t + 25 && g.t < b!.t)) break;
@@ -149,9 +155,10 @@ test('game: leave mid-shot, continue faces the same shot', async ({ page }) => {
 });
 
 test('game: intermission card', async ({ page }) => {
-  const plan = planGame(5, 'pro', 'college');
+  let seed = 1, plan = planGame(seed, 'pro', 'college');
+  while (!endsP1(plan)) plan = planGame(++seed, 'pro', 'college');
   const n1 = regular(plan).filter((s) => s.period === 1).length;
-  await seedStore(page, KEY, { current: saved(5, Array(n1 - 1).fill('save')), record: { wins: 0, losses: 0 } });
+  await seedStore(page, KEY, { current: saved(seed, Array(n1 - 1).fill('save')), record: { wins: 0, losses: 0 } });
   await page.goto('/');
   await page.getByRole('button', { name: /^Continue game/ }).click();
   await outcome(page);
@@ -174,7 +181,7 @@ test('game: the picked difficulty is used', async ({ page }) => {
 
 test('game: Rematch keeps the level of the game just played', async ({ page }) => {
   let seed = 1, plan = planGame(seed, 'pro', 'college');
-  while (plan.goals.some((g) => g.t > plan.shots.at(-1)!.t)) plan = planGame(++seed, 'pro', 'college'); // no goal of yours comes before the card
+  while (plan.goals.some((g) => g.t > regular(plan).at(-1)!.t)) plan = planGame(++seed, 'pro', 'college'); // no goal of yours comes before the card
   await seedStore(page, KEY, { current: saved(seed, Array(regular(plan).length - 1).fill('goal')), record: { wins: 0, losses: 0 } }); // lost by far
   await page.goto('/');
   await page.getByRole('button', { name: /^Continue game/ }).click();
@@ -189,7 +196,7 @@ test('game: Rematch keeps the level of the game just played', async ({ page }) =
 
 test('game: final screen and record', async ({ page }) => {
   let seed = 1;
-  const late = (p: GamePlan) => p.goals.length >= 2 && p.goals.at(-1)!.t > p.shots.at(-1)!.t; // HOME wins even if the last shot goes in, and scores after it
+  const late = (p: GamePlan) => p.goals.length >= 2 && p.goals.at(-1)!.t > regular(p).at(-1)!.t; // HOME wins even if the last shot goes in, and scores after it
   while (!late(planGame(seed, 'pro', 'college'))) seed++;
   const plan = planGame(seed, 'pro', 'college');
   await seedStore(page, KEY, { current: saved(seed, Array(regular(plan).length - 1).fill('save')), record: { wins: 0, losses: 0 } });
@@ -257,7 +264,7 @@ test('game: watch best save plays and the final card comes back', async ({ page 
 test('game: intermission score leaves out goals from the next period', async ({ page }) => {
   let seed = 1, plan = planGame(seed, 'pro', 'college');
   const p2 = (p: typeof plan) => p.shots.find((s) => s.period === 2)!.t;
-  while (!plan.goals.some((g) => g.t >= 1200 && g.t < p2(plan))) plan = planGame(++seed, 'pro', 'college');
+  while (!endsP1(plan) || !plan.goals.some((g) => g.t >= 1200 && g.t < p2(plan))) plan = planGame(++seed, 'pro', 'college');
   const n1 = regular(plan).filter((s) => s.period === 1).length;
   const home = plan.goals.filter((g) => g.t < 1200).length;
   await seedStore(page, KEY, { current: saved(seed, Array(n1 - 1).fill('save')), record: { wins: 0, losses: 0 } });
@@ -284,7 +291,7 @@ test('game: the strip above agrees with the intermission card', async ({ page })
   // A game where the opponent's or your goal comes early in the 2nd, before its first shot.
   let seed = 1, plan = planGame(seed, 'pro', 'college');
   const p2 = (p: typeof plan) => p.shots.find((s) => s.period === 2)!.t;
-  while (!plan.goals.some((g) => g.t >= 1200 && g.t < p2(plan))) plan = planGame(++seed, 'pro', 'college');
+  while (!endsP1(plan) || !plan.goals.some((g) => g.t >= 1200 && g.t < p2(plan))) plan = planGame(++seed, 'pro', 'college');
   const n1 = regular(plan).filter((s) => s.period === 1).length;
   const home = plan.goals.filter((g) => g.t < 1200).length;
   await seedStore(page, KEY, { current: saved(seed, Array(n1 - 1).fill('save')), record: { wins: 0, losses: 0 } });
@@ -319,9 +326,9 @@ const tied = (seed: number) => {
 };
 
 test('game: a tie goes to 3-on-3 overtime, and a goal there ends the game', async ({ page }) => {
-  // Seed 272: your team has 1 goal, a goalie who never moves lets in the last shot, and your team scores 14 s into overtime.
-  const n = regular(planGame(272, 'pro', 'college')).length;
-  await seedStore(page, KEY, { current: saved(272, Array(n - 1).fill('save')), record: { wins: 0, losses: 0 } });
+  // Seed 709: your team has 1 goal, a goalie who never moves lets in the last shot, and your team scores 20 s into overtime.
+  const n = regular(planGame(709, 'pro', 'college')).length;
+  await seedStore(page, KEY, { current: saved(709, Array(n - 1).fill('save')), record: { wins: 0, losses: 0 } });
   await page.goto('/');
   await page.getByRole('button', { name: /^Continue game/ }).click();
   await outcome(page);
@@ -346,8 +353,8 @@ test('game: a tie goes to 3-on-3 overtime, and a goal there ends the game', asyn
 
 test('game: overtime without a goal goes to the shootout', async ({ page }) => {
   test.setTimeout(400_000);
-  // Seed 46: nobody scores in overtime in front of a goalie who never moves.
-  await seedStore(page, KEY, { current: saved(46, tied(46), { summary: { home: 4, away: 4, period: 'OT' } }), record: { wins: 0, losses: 0 } });
+  // Seed 194: nobody scores in overtime in front of a goalie who never moves.
+  await seedStore(page, KEY, { current: saved(194, tied(194), { summary: { home: 4, away: 4, period: 'OT' } }), record: { wins: 0, losses: 0 } });
   await page.goto('/');
   // Left halfway, overtime starts again.
   await page.getByRole('button', { name: 'Continue game (4–4, OT)' }).click();

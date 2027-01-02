@@ -789,6 +789,10 @@ export function stepPlayOn(cfg: SimConfig, cp: CompiledPlay, pos: Float64Array, 
     else if (toD > 0.2) {
       const go = (toD < arrive ? cap * (toD / arrive) : cap) / toD;
       wx = toX * go; wy = toY * go;
+      if (way && !urgent && toD < arrive) { // early for the way in: circles instead of standing there
+        const turn = C.leadCircleFts * (1 - toD / arrive) / toD * (toX * vel[v + 1]! - toY * vel[v]! < 0 ? -1 : 1);
+        wx -= toY * turn; wy += toX * turn;
+      }
     }
     for (let j = 0; j < n; j++) {
       if (j === i) continue;

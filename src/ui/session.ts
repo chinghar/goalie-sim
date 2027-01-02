@@ -66,6 +66,8 @@ class Session {
   onFreeze: (() => void) | null = null;
   /** Seconds left before play begins, after entering from a menu: until then the sim does not advance. */
   startIn = 0;
+  /** Full game: the play shown under that count, on its way into the shot. */
+  private opening: Sim | null = null;
   /** Replaces player input for a live tick (pick-the-save autopilot and chosen save). Writes into `out`. */
   script: ((sim: Sim, out: InputState) => void) | null = null;
   /** Puck tracking: ticks the aim stayed on the puck, out of ticks counted. */
@@ -127,6 +129,7 @@ class Session {
     this.track.total = 0;
     const old = this.sim, was = this.mode === 'live' && old?.playOn?.ready && old.lead?.seed === seed ? this.cur.slice() : null;
     this.sim = createSim(scenario, seed);
+    this.opening = null;
     if (!analyzeShotFn) void loadAnalysis();
     this.mode = 'live';
     this.log = [];
@@ -404,9 +407,11 @@ class Session {
     if (this.startIn > 0) {
       if (this.paused) this.recount();
       else this.setStart(this.startIn - Math.min(realDt, 0.1));
-      realDt = 0; // everything is drawn, nothing moves
+      if (this.opening) this.stepOpening(this.paused ? 0 : Math.min(realDt, 0.1));
+      realDt = 0; // the shot has not begun, and without an opening nothing moves
       this.fresh = 0;
     }
+    if (this.opening && this.startIn === 0) this.endOpening();
     // A quick press made while the goalie is not being played is dropped, not saved up for later.
     if (this.paused || (this.otActive ? useStore.getState().ot?.cam !== 'goalie' : this.mode !== 'live' || this.held || this.sim?.phase === 'done')) this.fresh = 0;
     const a11y = useStore.getState().settings.a11y;
@@ -571,6 +576,50 @@ class Session {
     if (this.startIn === 0 || this.paused || !useStore.getState().sceneReady) return false;
     if (this.startIn < LOOK.start.settleS + LOOK.start.countS - LOOK.start.guardS) this.setStart(0);
     return true;
+  }
+
+  /** While the count runs, both teams skate into the shot instead of standing there. The shot itself knows nothing of it. */
+  openPlay(): void {
+    const next = this.sim!, old = createSim(next.scenario, next.seed);
+    if (!old.shot.play || this.startIn === 0) return;
+    while (!old.outcome) step(old, IDLE);
+    old.goalie = createGoalie(old.cfg, old.scenario.goalieHeightFt, old.scenario.goalieCatches);
+    old.lead = createLeadIn(old, next);
+    if (!old.lead) return;
+    cutForward(old, this.startIn);
+    this.opening = old;
+    this.acc = 0;
+    writeSnapshot(old, this.cur);
+    this.prev.set(this.cur);
+    resetSkating(this.cur);
+  }
+
+  private stepOpening(dt: number): void {
+    const left = this.opening!.lead!.readyFrom - this.opening!.tick;
+    if (Math.abs(left * DT - this.startIn - dt) > 0.1) { this.openPlay(); return; } // the count began again
+    const old = this.opening!;
+    for (this.acc += dt; this.acc >= DT; this.acc -= DT) {
+      if (old.playOn!.ready) continue;
+      this.prev.set(this.cur);
+      step(old, IDLE, true);
+      writeSnapshot(old, this.cur);
+      tickSkating(this.prev, this.cur);
+    }
+  }
+
+  /** The count is over: the shot carries on from there, or, if it was skipped, starts with a cut. */
+  private endOpening(): void {
+    const old = this.opening!;
+    this.opening = null;
+    if (this.mode !== 'live') return;
+    for (let k = 0; k < 0.1 * TICK_HZ && !old.playOn!.ready; k++) { step(old, IDLE, true); writeSnapshot(old, this.cur); }
+    const there = old.playOn!.ready, was = this.cur.slice();
+    if (there) { // looking at the puck already
+      this.sim!.goalie = old.goalie;
+      this.lastReplay!.goalie = structuredClone(old.goalie);
+    }
+    this.reset(there);
+    if (there) this.flowFrom(old, was);
   }
 
   /** Let a held shot continue. */
