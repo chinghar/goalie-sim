@@ -2,6 +2,7 @@ import { S_CATCHES_RIGHT } from '../sim/snapshot';
 import { session } from './session';
 import css from './app.module.css';
 import { PRESET_LABEL, SPEEDS, Segmented } from './Segmented';
+import { useFresh } from './exit';
 import { playSpeed, useStore, type CameraMode } from './store';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { openEditor, openSettings, toggleView } from './actions';
@@ -79,6 +80,7 @@ export function Hud() {
   const ot = useStore((s) => s.ot);
   const lock = useStore((s) => s.possessionLock);
   const result = useStore((s) => s.result);
+  const noted = useFresh(game?.note);
   if (embed?.error || ot?.active) return null;
   const speed = playSpeed({ challenge, settings });
   const difficulty = session.sim?.scenario.difficulty ?? settings.difficulty;
@@ -92,7 +94,7 @@ export function Hud() {
     <>
       {/* A shot that starts from new places fades in. */}
       {game?.cut && <div key={`cut${game.cut}`} className={css.cut} aria-hidden="true" />}
-      {game?.forward === 'soon' && game.note && <p className={css.goalNote} role="status" data-testid="game-note">{game.note}</p>}
+      {game?.forward === 'soon' && noted && <p className={css.goalNote} role="status" data-testid="game-note">{game.note}</p>}
       {flashClass && <div key={`${shotCount}-${result?.outcome}`} className={flashClass} aria-hidden="true" />}
       <div className={css.hudTop} hidden={tutorial !== null}>
         <span>

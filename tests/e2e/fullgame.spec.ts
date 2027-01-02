@@ -38,6 +38,18 @@ test('game: start and face a shot', async ({ page }) => {
   await expect(page.getByRole('button', { name: /^Next shot/ })).toBeVisible();
 });
 
+test('the word for a result goes away after about 4 seconds, and the button stays', async ({ page }) => {
+  await page.goto('/');
+  await openMode(page, 'Full game');
+  await playMatchup(page);
+  await outcome(page);
+  const since = Date.now();
+  await expect(page.getByTestId('outcome')).toBeHidden({ timeout: 8_000 });
+  expect(Date.now() - since).toBeGreaterThan(2_500);
+  await expect(page.getByTestId('result')).not.toContainText('mph'); // nor anything else but the buttons
+  await expect(page.getByRole('button', { name: /^Next shot/ })).toBeVisible();
+});
+
 test('game: the clock runs on after a shot, your goals count, and the next shot starts by itself', async ({ page }) => {
   await continuous(page);
   let seed = 9; // your team scores between the first two shots, and the first one is no goal, which would stop the clock for longer

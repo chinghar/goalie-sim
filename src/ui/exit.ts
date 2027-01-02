@@ -1,4 +1,4 @@
-import { useLayoutEffect, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useState, type RefObject } from 'react';
 
 const OUT_MS = 140;
 
@@ -22,4 +22,17 @@ export function useFadeOut(ref: RefObject<HTMLElement | null>): void {
       ghost.animate([{ opacity: 1 }, { opacity: 0 }], { duration: OUT_MS, easing: 'ease-in', fill: 'forwards' }).onfinish = () => ghost.remove();
     };
   }, [ref]);
+}
+
+/** How long the word for a result, or a goal's note, stays up. */
+const FLASH_MS = 4000;
+/** Whether `value` is there and came less than that long ago. */
+export function useFresh(value: unknown): boolean {
+  const [old, setOld] = useState<unknown>(null);
+  useEffect(() => {
+    if (!value) return;
+    const id = setTimeout(() => setOld(value), FLASH_MS);
+    return () => { clearTimeout(id); setOld(null); };
+  }, [value]);
+  return !!value && old !== value;
 }

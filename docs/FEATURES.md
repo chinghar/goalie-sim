@@ -240,6 +240,13 @@ The mode replayed segments of real NHL games. The owner removed it on 2026-12-28
   - After a fast forward, whoever is in place early circles instead of waiting.
   - The easier long shots of part 83 are gone. Every shot is an ordinary play, and a full period has at least 5 on goal.
   - A full game saved before this change cannot be continued. The win-loss record stays.
+- [x] Plays that make hockey sense (part 85), asked for by the owner. Full game only; free play, drills and challenges do not change.
+  - Whoever has the puck attacks with pace, and his teammates get open, keep their distance and stay onside.
+  - Every defender has a man and stays between him and the net. The nearest one closes on whoever has the puck. On a rush they skate back hard and the middle is covered first.
+  - Play flows into the next shot: no more slow seconds while the defense drifts off to its places. This holds with continuous play on or off and after a fast forward.
+  - Who shoots, from where, when and how well stays what the play had decided.
+  - The crowd wears the home team's color, about 1 fan in 10 the away team's, and a few neutral coats. All graphics levels.
+  - SAVE, BLOCKED, GOAL and the other result words go away after 4 seconds, in every mode. In a full game the details go with them and the buttons stay.
 - [~] Youth, junior, and pro presets, plus outdoor, ball, and roller hockey: a Level setting (main menu and Settings) makes shooters Youth, Junior or Pro, scaling shot speed, windup and aim on top of difficulty; Daily Shootout and the Daily challenge drill stay Pro. Outdoor, ball and roller hockey are not built (owner plays indoor ice only).
 - [x] Spatial audio, crowd noise, teammate callouts: hits are panned, quieter with distance and muffled from behind; a synthesized home crowd murmurs, swells as a shot builds and cheers, groans or gasps at the result; teammates call "Screen!", "Pass!" and "Rebound!" with the browser's built-in speech (the voice depends on the computer). Volume, crowd and callouts are in Settings; callouts are captioned.
 - [x] VR with tracked hands, experimental webcam body tracking: Enter VR (main menu, shown only when the browser supports WebXR `immersive-vr`) opens a browser-only stereo WebXR session in the crease at 1:1 physical scale, maps tracked left/right hands/controllers to glove and blocker aim, and maps controller thumbsticks/triggers/buttons to shuffle, butterfly, next shot and replay. Experimental webcam head tracking (camera look & lean, browser-only, zero-dependency) is in Settings.

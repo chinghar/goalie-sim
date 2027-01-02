@@ -5,6 +5,7 @@ import { describeSpot, NetDiagram } from './NetDiagram';
 import { DrillResult } from './DrillUI';
 import { isRoutine } from './drills';
 import { keyHint } from './bindings';
+import { useFresh } from './exit';
 import { useStore } from './store';
 import { PHONE, useMedia } from './screen';
 import { useTouchActive } from './TouchControls';
@@ -56,6 +57,7 @@ export function ResultPanel() {
   const mode = useStore((s) => s.settings.mode);
   const routineDone = useStore((s) => s.drill.finished) && isRoutine(mode) && drills;
   const compact = useMedia(PHONE) && touch;
+  const flash = useFresh(result), noted = useFresh(game?.note);
   if (!result || tutorial !== null || game?.card || game?.forward === 'soon' || challenge?.card) return null;
   let reaction = 'No reaction';
   if (result.reactionTicks !== null) {
@@ -64,7 +66,9 @@ export function ResultPanel() {
   }
   // The angle drill says where the goalie stood, on every shot.
   const why = !analysis || guess !== null || choice !== null ? null : drills && mode === 'angle' ? positionText(analysis) : whyText(analysis, result);
-  const accentClass = result.outcome === 'save' ? css.resultSave
+  // In a full game play goes on, so the whole panel makes room but for its buttons; elsewhere the details stay to be read.
+  const details = flash || !game;
+  const accentClass = !flash ? '' : result.outcome === 'save' ? css.resultSave
     : result.outcome === 'goal' ? css.resultGoal
     : result.outcome === 'post' || result.outcome === 'crossbar' ? css.resultPost
     : '';
@@ -85,11 +89,11 @@ export function ResultPanel() {
       : '';
   return (
     <div className={`${touch ? css.resultTop : css.result} ${accentClass}`} data-testid="result">
-      <div className={css.resultHead}>
+      {flash && <div className={css.resultHead}>
         <p className={`${css.outcome} ${css[result.outcome]}`} data-testid="outcome">{labelOf(result)}</p>
         <span className={css.resultSpeed}>{Math.round(result.speedMph)} mph</span>
-      </div>
-      <p className={`${css.meta} ${css.why}`}>
+      </div>}
+      {details && <><p className={`${css.meta} ${css.why}`}>
         {shotHeadline}
         {/* On a phone the reason takes this line's room. */}
         {shotMods && <span hidden={compact && why !== null}><span className={css.note}>{shotMods}</span></span>}
@@ -120,7 +124,8 @@ export function ResultPanel() {
           </>
         )}
       </div>
-      {game?.note && <p className={css.meta} data-testid="game-note">{game.note}</p>}
+      </>}
+      {noted && <p className={css.meta} data-testid="game-note">{game!.note}</p>}
       {challenge && <Suspense fallback={null}><ChallengeStrip /></Suspense>}
       {replayActive && (
         <p className={css.meta} data-testid="replay-outcome">

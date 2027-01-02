@@ -326,14 +326,22 @@ export const DEFAULT_CONFIG = {
   /** Shared skater locomotion & shot-animation parameters across all live modes (5v5, Drills, 3v3 OT). */
   skating: {
     /** Skating around before the shot (keepMoving.ts), for possessions with `keepMoving`. */
-    keepMoving: {
-      radiusFt: 5, turnRadS: 2, // the curl: its size, and how fast it is skated
-      settleS: 1, // it runs out this long before a pass is made or taken
-      tiedFt: 5, tiedGain: 1.6, // between two touches of the puck: how far away at most, and for one second between them
-      slowFts: 7, fastFts: 27, // a way is picked that keeps a skater between these speeds
-      roomFt: 4.5, // and this far from everyone else
-      onsideX: 27,
-      followCost: 2, // and, for a defender, that goes where their check goes
+    sense: { // full game: why everyone skates where they do until the shot (keepMoving.ts)
+      speeds: [6, 10, 14, 18, 22], turns: [-2, -1, 0, 1, 2], // ft/s and rad/s an attacker's route is made of
+      gripFts2: 38, // and nobody turns or brakes harder
+      routes: 12, // how many routes are followed up at each step
+      carryFts: 17, supportFts: 12, // the puck carrier attacks at about this speed, the others keep up
+      spaceFt: 11, // attackers spread out
+      passFts: [30, 82], squareUp: 4, // ft/s of a pass; and how much a shooter wants to come at the net as they shoot
+      onsideX: 28,
+      turnRadS: 7, // and turn their bodies this fast at most
+      bodyFt: 2.5, // skaters stay this far apart
+      pressFt: [4, 8], coverFt: [3.2, 10], // how far a defender is from the puck carrier, and from another man, near the net and far out
+      jockey: [1.7, 2.6], // and they jockey for it: ft and rad/s
+      keepManFt: 9, // men are switched only when someone else is closer by this much
+      reactS: 0.12, readS: 0.15, // a defender sees a pass this late, and where their man is going this far ahead
+      closeRate: 3.2, chaseFts: 27,
+      laneFt: 2.6, clearS: 1.2, blockS: 1.3, // the shot goes past a defender, not through: who was not in its way is out of it by then
     },
     maxAccel: 39.0,           // ft/s^2 base skating acceleration
     carrierSpeedFactor: 0.96, // puck carrier top-speed multiplier
@@ -368,18 +376,20 @@ export const DEFAULT_CONFIG = {
       lineupFts: 15, lineupMostFts: 27,     // skating to a faceoff: faster the further away
       watchEase: 5,                         // how fast the goalie's eyes move to the celebration or the dot, per second
       dropFt: 3.2, dropS: 0.4,              // the puck falls from this high; the draw is won this long after it leaves the hand
-      leadAfterS: 7, leadAfterDrawS: 2, leadWaitS: 2.5, leadMostS: 12, // full game: play heads into the next shot after this long, once the attackers have the puck, and takes this long at most
-      leadAheadFt: [18, 34] as const,       // how far ahead of the puck attackers and defenders go on the way
+      leadAfterS: 6, leadAfterDrawS: 1.5, leadWaitS: 1.5, leadMostS: 12, // full game: play heads into the next shot after this long, once the attackers have the puck, and takes this long at most
+      leadAheadFt: 18, leadPaceFts: 17,     // on the way attackers go this far ahead of the puck at most, and whoever has it keeps this pace
+      leadPressFt: 5, leadStepUpFt: [26, 5] as const, // the nearest defender, if this close, steps up to this far from them, leaving their place by so much at most
       leadInFts: 20, leadInTurnS: 0.8,      // everyone skates into the next shot's places at about this speed, and over the last part turns to the way the play opens
       leadInMinS: 0.5, leadCarryS: 0.5,     // for this long at least; the play opens from a standstill, so they carry their speed into it for this long
-      leadRoomFt: 5, leadRoomFts: 14,       // closer than this they move apart on that way, this fast at most
-      leadCatchFts: 10,                      // whoever is this many feet off, for each second of that way, can still catch up on it
-      leadCircleFts: 12,                     // whoever is there early circles at up to this speed until the others are
+      leadRoomFt: 5, leadRoomFts: 14, leadNetFt: 12,       // closer than this they move apart on that way, this fast at most
+      leadCatchFts: 9.5, leadPatienceS: 4, leadPatience: 0.35, leadMostFts: 37, // whoever is this many feet off, for each second of that way, can still catch up on it (further after so many seconds of waiting), at up to this speed
+      leadTurnShare: 0.16,                   // and the more they have to turn for it (ft/s), the less far off they may be
+      leadCircleFts: 15,                     // whoever is there early circles at up to this speed until the others are
       leadPassFt: [10, 45] as const, leadPassFts: 62, leadPassEndS: 0.2, // on the way the puck is passed to whoever opens the play
       shotAfterS: 3,                        // full game: after a fast forward the next shot is released no sooner than this
       leaveFts: 11, leaveX: -20,
       celebrateS: 6, celebrateGlideFt: 14, celebrateX: [56, 64] as const, celebrateY: 37, // by the side boards
-      scorerFts: 23, huddleFt: 3.2, partyRoomFt: 12,
+      scorerFts: 23, huddleFt: 3.2, huddleRush: 1.2, partyRoomFt: 12,
       beatenFts: 6,                         // the beaten team drifts
       moodRate: 2.6,                        // how fast arms go up and heads go down, per second
     },

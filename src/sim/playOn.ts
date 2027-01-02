@@ -537,11 +537,12 @@ function followPath(cfg: SimConfig, cp: CompiledPlay, lead: LeadIn, st: PlayOn, 
       if (go > 0) { blendSkaterFacing(pos[o + 2]!, pos[o + 3]!, dx, dy, cfg.skating.faceBlend, vel2); pos[o + 2] = vel2[0]!; pos[o + 3] = vel2[1]!; }
       continue;
     }
-    for (let c = 0; c < 2; c++) {
-      const to = path[a + i * 2 + c]! + lead.off[o + c]! * w + lead.off[o + 2 + c]! * run;
-      vel[i * 2 + c] = (to - pos[o + c]!) * TICK_HZ;
-      pos[o + c] = to;
-    }
+    const dx = path[a + i * 2]! + lead.off[o]! * w + lead.off[o + 2]! * run - pos[o]!, dy = path[a + i * 2 + 1]! + lead.off[o + 1]! * w + lead.off[o + 3]! * run - pos[o + 1]!;
+    const d = Math.sqrt(dx * dx + dy * dy), most = cfg.skating.playOn.leadMostFts * DT, go = d > most ? most / d : 1; // catches up a little later rather than faster than anyone skates
+    let nx = pos[o]! + dx * go, ny = pos[o + 1]! + dy * go;
+    if (clampPointOutsideBothGoals(nx, ny, tmp)) { nx = tmp[0]!; ny = tmp[1]!; } // round the net, never through it
+    vel[i * 2] = (nx - pos[o]!) * TICK_HZ; vel[i * 2 + 1] = (ny - pos[o + 1]!) * TICK_HZ;
+    pos[o] = nx; pos[o + 1] = ny;
     // Attackers look where they go until they are nearly there; the others watch the puck.
     const ahead = !turned && teamDir(cp, i) > 0, fc = turned ? lead.at[o + 2]! : ahead ? vel[i * 2]! : pk.x - pos[o]!, fs = turned ? lead.at[o + 3]! : ahead ? vel[i * 2 + 1]! : pk.y - pos[o + 1]!;
     blendSkaterFacing(pos[o + 2]!, pos[o + 3]!, fc, fs, cfg.skating.faceBlend, vel2);
@@ -698,10 +699,21 @@ export function stepPlayOn(cfg: SimConfig, cp: CompiledPlay, pos: Float64Array, 
       if (st.kind === 'rush') loud = Math.max(loud, rush(cfg, cp, st, pos, pk, t));
     } else {
       const h = lead!.holder, path = lead!.path, last = path ? path.length - n * 2 : 0, hx = path ? path[last + h * 2]! : lead!.at[h * 4]!;
-      for (let i = 0; i < n; i++) { // up the ice together, not ahead to stand and wait
-        const x = path ? path[last + i * 2]! : lead!.at[i * 4]!;
-        st.tx[i] = pk.x > hx - 30 ? x : Math.min(x, pk.x + C.leadAheadFt[teamDir(cp, i) > 0 ? 0 : 1]!);
-        st.ty[i] = path ? path[last + i * 2 + 1]! : lead!.at[i * 4 + 1]!;
+      const hy = path ? path[last + h * 2 + 1]! : lead!.at[h * 4 + 1]!, out = pk.x < RINK.blueLineX, away = clamp((dist(pk.x, pk.y, hx, hy) - 10) / 12, 0, 1);
+      for (let i = 0; i < n; i++) { // up the ice together: everyone keeps the place from the puck they will have, defenders between it and the net
+        const x = path ? path[last + i * 2]! : lead!.at[i * 4]!, y = path ? path[last + i * 2 + 1]! : lead!.at[i * 4 + 1]!, def = teamDir(cp, i) < 0;
+        const by = !def || !path || lead!.from[i]! < 0 ? 0 : clamp(pk.x - hx, -GX - x + 12, 20) * away;
+        st.tx[i] = def ? x + by : i === h || pk.x > hx - 30 ? x : Math.min(x, pk.x + C.leadAheadFt, out ? RINK.blueLineX - 1 : GX); // onside
+        st.ty[i] = clamp(y + (by ? (pk.y - hy) * 0.7 * away : 0), -MAX_Y + 2, MAX_Y - 2);
+      }
+      if (path && st.carrier === h) { // and the nearest of them steps up to whoever has it
+        const x = pos[h * 4]!, y = pos[h * 4 + 1]!, e = dist(x, y, GX, 0) || 1, sx = x + (GX - x) / e * C.leadPressFt, sy = y - y / e * C.leadPressFt;
+        let k = -1, best = C.leadStepUpFt[0] as number;
+        for (let i = 0; i < n; i++) {
+          const d = dist(st.tx[i]!, st.ty[i]!, sx, sy);
+          if (teamDir(cp, i) < 0 && lead!.from[i]! >= 0 && d < best) { best = d; k = i; }
+        }
+        if (k >= 0) { const go = Math.min(1, C.leadStepUpFt[1] / (best || 1)); st.tx[k] = st.tx[k]! + (sx - st.tx[k]!) * go; st.ty[k] = st.ty[k]! + (sy - st.ty[k]!) * go; }
       }
       if (st.carrier !== h) { meet(pos, pk, h, st.speed[h]!, C.looseDrag); st.tx[h] = spotX[0]!; st.ty[h] = spotY[0]!; }
     }
@@ -733,7 +745,7 @@ export function stepPlayOn(cfg: SimConfig, cp: CompiledPlay, pos: Float64Array, 
   const party = st.kind === 'goal', partyDir = teamDir(cp, st.scorer);
   const so = st.scorer * 4;
   before.set(pos);
-  const way = st.kind === 'lead' ? lead!.path : null, first = way ? way.length - n * 2 : 0, wayS = first / (n * 2) * DT, reach = C.leadCatchFts * wayS;
+  const way = st.kind === 'lead' ? lead!.path : null, first = way ? way.length - n * 2 : 0, wayS = first / (n * 2) * DT, reach = C.leadCatchFts * wayS * (1 + clamp((since - C.leadPatienceS) * 0.15, 0, C.leadPatience));
   let furthest = 1;
   for (let i = 0; i < n && way; i++) if (lead!.from[i]! >= 0) furthest = Math.max(furthest, dist(pos[i * 4]!, pos[i * 4 + 1]!, st.tx[i]!, st.ty[i]!));
   for (let i = 0; i < n; i++) {
@@ -754,8 +766,8 @@ export function stepPlayOn(cfg: SimConfig, cp: CompiledPlay, pos: Float64Array, 
       const d = dist(x, y, st.tx[i]!, st.ty[i]!), v2 = vel[v]! * vel[v]! + vel[v + 1]! * vel[v + 1]!;
       urgent = i === lead!.holder && st.carrier !== i;
       if (urgent) arrive = 1.2; else arrive = 8;
-      if (urgent || lead!.from[i]! >= 0) there &&= way ? dist(x, y, way[first + v]!, way[first + v + 1]!) + wayS * 0.22 * dist(vel[v]!, vel[v + 1]!, (way[first - n * 2 + v]! - way[first + v]!) * TICK_HZ, (way[first - n * 2 + v + 1]! - way[first + v + 1]!) * TICK_HZ) < reach : d < 1.2 && v2 < 6; // no speeding to catch up
-      if (way && !urgent) cap = Math.max(8, cap * Math.min(1, d / furthest + 0.1)); // all there at about the same time
+      if (urgent || lead!.from[i]! >= 0) there &&= way ? dist(x, y, way[first + v]!, way[first + v + 1]!) + wayS * C.leadTurnShare * dist(vel[v]!, vel[v + 1]!, (way[first - n * 2 + v]! - way[first + v]!) * TICK_HZ, (way[first - n * 2 + v + 1]! - way[first + v + 1]!) * TICK_HZ) < reach : d < 1.2 && v2 < 6; // no speeding to catch up
+      if (way && !urgent && dir > 0) cap = Math.max(i === lead!.holder ? C.leadPaceFts : 8, cap * Math.min(1, d / furthest + 0.1)); // all there at about the same time
       near = clamp(d * 0.6, 0.5, 5.2); // the next shot may start with two of them close together
       if (d > 7 && !urgent) face = 1; else if (!urgent) { lookX = x + lead!.at[i * 4 + 2]! * 9; lookY = y + lead!.at[i * 4 + 3]! * 9; }
     } else if (st.kind === 'leave') {
@@ -773,7 +785,7 @@ export function stepPlayOn(cfg: SimConfig, cp: CompiledPlay, pos: Float64Array, 
         if (d > 14 || dist(x, y, st.atX, st.atY) > 9) face = 1;
       } else {
         const d = huddleSpot(x, y, before[so]!, before[so + 1]!, C.huddleFt, tmp);
-        st.tx[i] = tmp[0]!; st.ty[i] = tmp[1]!; arrive = 5; urgent = d > 12; mood = cheerFor(d);
+        st.tx[i] = tmp[0]!; st.ty[i] = tmp[1]!; arrive = 5; urgent = d > 12; mood = cheerFor(d); if (urgent) cap *= C.huddleRush;
         lookX = before[so]!; lookY = before[so + 1]!;
       }
     } else {

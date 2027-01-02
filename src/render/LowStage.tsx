@@ -51,7 +51,13 @@ function crowdStrips(): THREE.BufferGeometry {
   return g;
 }
 
-/** The crowd picture: seated people in team colours and dull jackets, with gaps. The same every time. */
+/** What someone in the crowd wears, from two numbers in 0..1. */
+export function coatFor(pick: number, shade: number, home: string, away: string): string {
+  const { shirts, away: visitors, palette } = LOOK.crowd;
+  return pick >= shirts ? palette[Math.floor(shade * palette.length)]! : pick < shirts * (1 - visitors) ? home : away;
+}
+
+/** The crowd picture: seated people, nearly all in the home team's colour, with gaps. The same every time. */
 function crowdPicture(home: string, away: string): THREE.CanvasTexture {
   const c = document.createElement('canvas'), W = c.width = 1536, H = c.height = 480, x = c.getContext('2d')!;
   const w = W / PEOPLE, h = H / VARIANTS;
@@ -61,7 +67,7 @@ function crowdPicture(home: string, away: string): THREE.CanvasTexture {
     const n = r * 97 + i * 7, pick = rnd(n);
     if (pick > 0.93) continue; // an empty seat
     const cx = (i + 0.5 + (rnd(n + 1) - 0.5) * 0.25) * w, base = (r + 1) * h, tall = h * (0.74 + rnd(n + 2) * 0.18), size = w * (0.15 + rnd(n + 3) * 0.02);
-    const coat = pick < 0.27 ? home : pick < 0.31 ? away : LOOK.crowd.palette[Math.floor(rnd(n + 4) * LOOK.crowd.palette.length)]!;
+    const coat = coatFor(pick / 0.93, rnd(n + 4), home, away);
     const neck = base - tall + size * 2.1, wide = w * (0.34 + rnd(n + 5) * 0.06);
     x.fillStyle = coat;
     x.beginPath(); x.moveTo(cx - wide * 0.5, neck); x.quadraticCurveTo(cx - wide, neck + 3, cx - wide * 1.08, base); x.lineTo(cx + wide * 1.08, base); x.quadraticCurveTo(cx + wide, neck + 3, cx + wide * 0.5, neck); x.fill();
@@ -76,7 +82,7 @@ function crowdPicture(home: string, away: string): THREE.CanvasTexture {
     x.fillStyle = shade; x.fillRect(cx - w, neck - 4, w * 2, h);
     x.fillStyle = 'rgba(8,12,22,0.3)'; x.fillRect(cx - wide * 0.72, neck + 12, 3, h); x.fillRect(cx + wide * 0.72 - 3, neck + 12, 3, h); // arms
     x.restore();
-    if (pick < 0.12) { x.fillStyle = 'rgba(225,232,240,0.5)'; x.fillRect(cx - wide * 0.94, base - h * 0.27, wide * 1.88, 5); }
+    if (rnd(n + 11) < 0.3) { x.fillStyle = 'rgba(225,232,240,0.5)'; x.fillRect(cx - wide * 0.94, base - h * 0.27, wide * 1.88, 5); }
     const skin = x.fillStyle = skins[Math.floor(rnd(n + 6) ** 1.4 * skins.length)]!;
     const hy = neck - size * 1.05, fx = cx + (rnd(n + 9) - 0.5) * size * 0.5; // heads turn a little
     x.fillRect(cx - size * 0.45, hy + size * 0.6, size * 0.9, size * 0.9); // neck

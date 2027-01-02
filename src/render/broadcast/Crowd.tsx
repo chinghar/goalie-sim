@@ -211,7 +211,7 @@ export function Crowd({ count, fill, nearFt, light }: { count: number; fill: num
     return { group, sectors, mat, shapes };
   }, [count, fill, light, uTime, uFlash, uGoalAge, uCheer, uEnergy, uOtWin, uCheerTeam]);
 
-  // About 90% home and 10% away colours, always vivid, updating live on team change. Some wear the trim colour or a team hat.
+  // About 90% home and 10% away colours, always vivid, updating live on team change. Some wear a team hat.
   // Layout effect: the shader needs the colours to exist before the first frame compiles it.
   useLayoutEffect(() => {
     const kits = resolveCrowdKits(teamColors);
@@ -223,15 +223,15 @@ export function Crowd({ count, fill, nearFt, light }: { count: number; fill: num
     for (const { mesh, ids, cheer, trim, hairAttr, hairs } of crowd.sectors) {
       ids.forEach((i, j) => {
         const k = cheer[j * 4 + 3]! * 2, base = set[k]!, second = set[k + 1]!;
-        const r = hash01(i * 4.17 + 53), swap = r > 0.86 && !pale(second);
-        // About half wear team shirts; the rest wear coats.
+        const r = hash01(i * 4.17 + 53);
+        // Nearly all wear their team's shirt; the rest wear coats.
         const fan = hash01(i * 15.1 + 27) < C.shirts;
-        col.copy(fan ? (swap ? second : base) : COATS[Math.floor(hash01(i * 16.3 + 2) * COATS.length)]!);
+        col.copy(fan ? base : COATS[Math.floor(hash01(i * 16.3 + 2) * COATS.length)]!);
         col.multiplyScalar(0.62 + hash01(i * 9.13 + 17) * 0.45);
         mesh.setColorAt(j, col);
-        const t = !fan ? col : r < 0.45 ? white : swap ? base : second;
+        const t = !fan ? col : r < 0.45 || pale(second) ? white : second;
         trim.setXYZ(j, t.r, t.g, t.b);
-        if (hasHat(i)) { hat.copy(r < 0.4 ? base : COATS[Math.floor(hash01(i * 7.9 + 3) * COATS.length)]!).multiplyScalar(0.7); hairAttr.setXYZ(j, hat.r, hat.g, hat.b); }
+        if (hasHat(i)) { hat.copy(r < 0.7 ? base : COATS[Math.floor(hash01(i * 7.9 + 3) * COATS.length)]!).multiplyScalar(0.7); hairAttr.setXYZ(j, hat.r, hat.g, hat.b); }
         else hairAttr.setXYZ(j, hairs[j * 3]!, hairs[j * 3 + 1]!, hairs[j * 3 + 2]!);
       });
       mesh.instanceColor!.needsUpdate = true;

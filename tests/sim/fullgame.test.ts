@@ -75,9 +75,9 @@ test('attackers and defenders keep skating until every shot, and the shot is the
   for (let seed = 1; seed <= 25; seed++) for (const s of planGame(seed, 'pro', seed % 2 ? 'college' : 'youth').shots) {
     const sc = { ...s.scenario, goalieHeightFt: 6.2 }, sim = createSim(sc, s.seed), cp = sim.shot.play!, was = createSim({ ...sc, keepMoving: false }, s.seed).shot, end = cp.releaseTick * cp.n * 4;
     expect(cp.scenario).toBeTruthy(); // live 5-on-5, never a drawn-up play
-    // The same shot, with everyone in the same places.
+    // The same shot, with every attacker in the same place, and the same defenders in its way.
     expect({ ...sim.shot, play: null, start: null }).toEqual({ ...was, play: null, start: null });
-    for (let i = 0; i < cp.n * 4; i++) expect(cp.track[end + i]).toBeCloseTo(was.play!.track[end + i]!, 6);
+    for (let i = 0; i < cp.n * 4; i++) if (cp.teams[i >> 2] === 'att') expect(cp.track[end + i]).toBeCloseTo(was.play!.track[end + i]!, 6);
     const still = { att: 0, def: 0 }, one = Array<number>(cp.n).fill(0);
     for (let t = 24; t <= cp.releaseTick; t += 24) {
       const v = speeds(cp, t);
@@ -94,6 +94,34 @@ test('attackers and defenders keep skating until every shot, and the shot is the
     }
   }
   expect(standing / all).toBeLessThan(0.07);
+}, 60_000);
+
+test('every play makes hockey sense: the carrier attacks with pace, a defender is on them from the net side, and the others have a man', () => {
+  let carried = 0, slow = 0, alone = 0, netSide = 0, threats = 0, marked = 0, rushes = 0, back = 0;
+  for (let seed = 1; seed <= 16; seed++) for (const s of planGame(seed, 'pro', seed % 2 ? 'college' : 'youth').shots) {
+    const cp = createSim({ ...s.scenario, goalieHeightFt: 6.2 }, s.seed).shot.play!, rush = cp.scenario === 'twoOnOne', at = (t: number, i: number) => [cp.track[(t * cp.n + i) * 4]!, cp.track[(t * cp.n + i) * 4 + 1]!] as const;
+    const apart = (a: readonly number[], b: readonly number[]) => Math.hypot(a[0]! - b[0]!, a[1]! - b[1]!), net = [89, 0] as const;
+    const team = (t: 'att' | 'def') => cp.teams.flatMap((x, i) => (x === t ? [i] : []));
+    for (let t = 24; t < cp.releaseTick; t += 24) {
+      const h = cp.holder[t]!, D = team('def').map((i) => at(t, i));
+      if (h >= 0) {
+        const p = at(t, h), v = speeds(cp, t)[h]!, gap = Math.min(...D.map((d) => apart(d, p)));
+        if (rush) { rushes++; if (D.some((d) => apart(d, net) < apart(p, net))) back++; } else { // a rush has beaten all but one, who backs up with it
+          carried++;
+          if (v < 8 && gap > 6) slow++;
+          if (gap > 12) alone++;
+          if (D.some((d) => apart(d, p) < 14 && apart(d, net) < apart(p, net))) netSide++;
+        }
+      }
+      if (!rush) for (const i of team('att')) { const p = at(t, i); if (p[0] > 60 && p[0] < 86) { threats++; if (D.some((d) => apart(d, p) < 11 && apart(d, net) < apart(p, net) + 1)) marked++; } }
+    }
+  }
+  expect(carried).toBeGreaterThan(1500);
+  expect(slow / carried, 'dawdles in open ice').toBeLessThan(0.03);
+  expect(alone / carried, 'nobody near the puck').toBeLessThan(0.06);
+  expect(netSide / carried, 'nobody between the puck and the net').toBeGreaterThan(0.94);
+  expect(marked / threats, 'open men near the net').toBeGreaterThan(0.85);
+  expect(back / rushes, 'a rush nobody is back for').toBeGreaterThan(0.97);
 }, 60_000);
 
 test('kinds', () => {

@@ -27,19 +27,15 @@ const BASE = {
     rows: 16, rowRise: 1.5, rowDepth: 2.8, firstRowOffset: 5, firstRowHeight: 2.5,
     aisleEveryFt: 26, aisleWidthFt: 3.5, concourseDepth: 10, wallHeight: 16,
   },
-  // Spectators: realistic NHL arena crowd palette (muted jackets/hoodies with scattered team jerseys).
+  // Spectators: nearly all in the home team's colour, a few in the visitors', and a few in plain coats.
   crowd: {
     seats: 5000, packed: 0.92, // seats in the bowl; share taken on a full night
-    shirts: 0.5, fade: 0.3, // share in team shirts, and how far those fade towards grey
+    shirts: 0.92, away: 0.1, fade: 0.3, // share in team shirts, share of those in the visitors', and how far they fade towards grey
     home: '#1d4b9e', // default home shirts
     lightLow: 0.74, lightHigh: 1.2, // arena light on the front and back rows (1 = as lit as the ice)
     upper: { clothes: 2.1, shade: 0.8 }, // upper rows: clothes lifted so they do not read as black, and light left at the feet
     nearFt: { medium: [8, 45], high: [22, 80] }, // close-up, middle and distant people: where each gives way to the next
-    palette: [
-      '#1e2938', '#263344', '#1b222c', '#2c3848', '#333b46', '#212c38',
-      '#7d222e', '#8e2835', '#cfd8e3', '#233856', '#38323c', '#2a3632',
-      '#1f2630', '#424b57', '#5a4a3a', '#3d4a3f', '#6d7078', '#4b3a4d', '#7c6a52', '#2d4a55',
-    ],
+    palette: ['#333b46', '#1b222c', '#8b95a1'], // the few without a team shirt: charcoal, black and grey coats
   },
   ice: {
     roughness: 0.11, wearAlpha: 0.11, wearColor: '#90a2b4', wearPxPerFt: 8, // clean resurfaced ice with restrained blade wear

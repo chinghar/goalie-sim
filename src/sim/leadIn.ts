@@ -1,6 +1,7 @@
 import { DEFAULT_CONFIG, DT, RINK, TICK_HZ } from './config';
 import { MAX_SKATERS, S_EYE, S_PUCK, S_PUCK_TILT, S_SHOOTER, S_SIZE, S_SKATERS, SKATER_FIELDS } from './snapshot';
 import type { InputState } from './input';
+import { datan2, dcos, dsin } from './math';
 import { openLead } from './playOn';
 import { clampPointOutsideCrease, clampPointOutsideGoal, clampPointToRink, SKATER_GOAL_MARGIN, SKATER_WALL_MARGIN } from './rinkBounds';
 import { step, type Sim } from './sim';
@@ -72,6 +73,7 @@ function planPath(sim: Sim, seconds?: number): number {
   const lead = sim.lead!, C = sim.cfg.skating.playOn, n = lead.from.length, turn = C.leadInTurnS * TICK_HZ;
   const ticks = seconds !== undefined ? Math.round(seconds * TICK_HZ) : Math.max(Math.round(C.leadInMinS * TICK_HZ), Math.round(C.shotAfterS * TICK_HZ) - lead.releaseTick), path = lead.path = new Float64Array((ticks + 1) * n * 2);
   for (let i = 0; i < n; i++) for (let c = 0; c < 2; c++) path[i * 2 + c] = lead.at[i * 4 + c]! - (lead.vel[i * 2 + c]! - lead.open[i * 2 + c]!) * C.leadCarryS / 2;
+  for (let i = 0; i < n; i++) if (lead.from[i]! >= 0 && clampPointToRink(path[i * 2]!, path[i * 2 + 1]!, SKATER_WALL_MARGIN, tmp)) path.set(tmp.subarray(0, 2), i * 2);
   for (let i = 0; i < n; i++) if (clampPointOutsideGoal(path[i * 2]!, path[i * 2 + 1]!, SKATER_GOAL_MARGIN, tmp)) path.set(tmp.subarray(0, 2), i * 2);
   for (let k = 1; k <= ticks; k++) {
     const u = Math.min(1, k / turn), w = u * u * (3 - 2 * u), o = k * n * 2, q = o - n * 2;
@@ -85,6 +87,8 @@ function planPath(sim: Sim, seconds?: number): number {
           const dx = px - path[q + j * 2]!, dy = py - path[q + j * 2 + 1]!, d = Math.sqrt(dx * dx + dy * dy), push = j !== i && d < C.leadRoomFt && d > 0.05 ? (1 - d / C.leadRoomFt) * C.leadRoomFts * DT / d : 0;
           x += dx * push; y += dy * push;
         }
+        const gx = px - RINK.goalLineX, net = Math.sqrt(gx * gx + py * py); // round the net in good time
+        if (net < C.leadNetFt) y += (1 - net / C.leadNetFt) * C.leadRoomFts * 1.5 * DT * (py < 0 ? -1 : 1);
         if (clampPointToRink(x, y, SKATER_WALL_MARGIN, tmp)) { x = tmp[0]!; y = tmp[1]!; }
         if (clampPointOutsideCrease(x, y, px, py, sim.cfg.skating.creaseRoomFt, sim.cfg.skating.creaseLeaveRate * DT, tmp)) { x = tmp[0]!; y = tmp[1]!; }
         if (clampPointOutsideGoal(x, y, SKATER_GOAL_MARGIN, tmp)) { x = tmp[0]!; y = tmp[1]!; }
@@ -150,7 +154,7 @@ export function pictureGap(old: Sim, was: Float64Array, next: Sim, b: Float64Arr
     const p = next.playPos!, q = j * 4;
     let x = p[q]! - COMES_ON_FT, y = p[q + 1]!, fc = 1, fs = 0;
     if (i >= 0) { x = old.playPos![i * 4]!; y = old.playPos![i * 4 + 1]!; fc = old.playPos![i * 4 + 2]!; fs = old.playPos![i * 4 + 3]!; }
-    gap[o] = x - p[q]!; gap[o + 1] = y - p[q + 1]!; gap[o + 2] = fc - p[q + 2]!; gap[o + 3] = fs - p[q + 3]!;
+    gap[o] = x - p[q]!; gap[o + 1] = y - p[q + 1]!; gap[o + 2] = datan2(fs * p[q + 2]! - fc * p[q + 3]!, fc * p[q + 2]! + fs * p[q + 3]!); // the turn between the two
     if (i < 0) for (let c = 0; c < 9; c++) if (to > 0 && c !== 4 && c !== 5) gap[S_SIZE + o + c] = 2; // comes on: takes longer
     if (i >= 0 && lead.path) for (let c = 0; c < 2; c++) {
       gap[S_SIZE + o + c] = 1;
@@ -164,6 +168,12 @@ export function pictureGap(old: Sim, was: Float64Array, next: Sim, b: Float64Arr
   return gap;
 }
 
+/** Whether snapshot field `k` is a skater's facing. */
+const isFace = (k: number): boolean => {
+  const f = k >= S_SKATERS && k < S_SKATERS + MAX_SKATERS * SKATER_FIELDS ? (k - S_SKATERS) % SKATER_FIELDS : k - S_SHOOTER;
+  return f === 2 || f === 3;
+};
+
 /** Move snapshot `b`, taken at `tick` of the next shot, back toward the last picture. False once nothing is left. */
 export function easeGap(b: Float64Array, gap: Float64Array, tick: number): boolean {
   const slow = 1 - Math.min(1, tick / COMES_ON_TICKS), u = Math.min(1, tick / EASE_TICKS);
@@ -175,11 +185,11 @@ export function easeGap(b: Float64Array, gap: Float64Array, tick: number): boole
   b[S_SHOOTER + 1] = b[S_SHOOTER + 1]! - fs0 * CF + fc0 * ps * CL;
   // The way in ended short of the place (planPath): they keep the speed they came with while the play, which opens from a standstill, gets going.
   const c = Math.max(0, 1 - tick / CARRY_TICKS), carried = c * c;
-  for (let k = 0; k < S_SIZE; k++) b[k] = b[k]! + gap[k]! * (gap[S_SIZE + k] === 1 ? carried : gap[S_SIZE + k] === 2 ? slow * slow : w);
-  for (let s = 0; s <= MAX_SKATERS; s++) {
-    const o = s === 0 ? S_SHOOTER : S_SKATERS + (s - 1) * SKATER_FIELDS, c = b[o + 2]!, n = b[o + 3]!, l = Math.sqrt(c * c + n * n);
-    if (l > 1e-6) { b[o + 2] = c / l; b[o + 3] = n / l; }
+  for (let s = 0; s <= MAX_SKATERS; s++) { // bodies turn, the short way round
+    const o = s === 0 ? S_SHOOTER : S_SKATERS + (s - 1) * SKATER_FIELDS, a = gap[o + 2]! * (gap[S_SIZE + o + 2] === 2 ? slow * slow : w), c = b[o + 2]!, n = b[o + 3]!, ca = dcos(a), sa = dsin(a);
+    b[o + 2] = c * ca - n * sa; b[o + 3] = c * sa + n * ca;
   }
+  for (let k = 0; k < S_SIZE; k++) if (!isFace(k)) b[k] = b[k]! + gap[k]! * (gap[S_SIZE + k] === 1 ? carried : gap[S_SIZE + k] === 2 ? slow * slow : w);
   const fc = b[S_SHOOTER + 2]!, fs = b[S_SHOOTER + 3]!;
   b[S_SHOOTER] = b[S_SHOOTER]! + fc * CF + fs * ps * CL;
   b[S_SHOOTER + 1] = b[S_SHOOTER + 1]! + fs * CF - fc * ps * CL;

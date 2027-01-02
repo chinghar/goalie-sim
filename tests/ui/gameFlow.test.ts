@@ -267,9 +267,9 @@ describe('a full game', () => {
 
   it('ends the period at 0:00 in the middle of a shot, without a result', { timeout: 60000 }, async () => {
     // One of the few shots still going on at the buzzer: the last one of a period without enough shots on goal.
-    const plan = planGame(1186, 'pro', 'college'), k = 27, shot = shotsFaced(plan, Array<ShotOutcome>(k).fill('miss')).next!;
+    const plan = planGame(271, 'pro', 'college'), k = 28, shot = shotsFaced(plan, Array<ShotOutcome>(k).fill('miss')).next!;
     expect(shot.period * 1200 - shot.t).toBe(8);
-    const a = await play(1186, false, 'at once', { faced: k, missed: true, until: 'intermission2' });
+    const a = await play(271, false, 'at once', { faced: k, missed: true, until: 'intermission2' });
     expect(a.problems).toEqual([]);
     expect(a.faced).toBe(0);
     expect(a.last).toBe('miss');
